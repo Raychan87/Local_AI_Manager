@@ -181,6 +181,14 @@ internal sealed class PageStrip : Grid, IRegionView
         Scrolled?.Invoke();
     }
 
+    /// <summary>Zu einer Seite blättern, wenn nichts von ihr zu sehen ist (z. B. nach Rückgängig auf einer anderen Seite).</summary>
+    public void RevealPage(int index)
+    {
+        if (index < 0 || index >= pages.Count) return;
+        Rect r = PageRect(index);
+        if (r.Bottom <= 0 || r.Top >= ViewHeight) ShowPage(index);
+    }
+
     public async Task<bool> CopySelectionAsync()
     {
         if (!await selection.CopyAsync(this)) return false;

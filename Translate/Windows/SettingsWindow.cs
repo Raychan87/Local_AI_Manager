@@ -66,6 +66,7 @@ internal sealed class SettingsWindow : Form
         model.DropDownStyle = ComboBoxStyle.DropDown;
         server = Ui.NewInput("127.0.0.1 oder IP des PCs");
         port = Ui.NewNumber(1, 65535, 9292);
+        server.TextChanged += (_, _) => UpdatePortField();
         key = Ui.NewInput("leer = Umgebungsvariable LLAMA_SWAP_KEY");
         key.UseSystemPasswordChar = true;
         showKey = Ui.NewCheckBox("anzeigen");
@@ -495,8 +496,10 @@ internal sealed class SettingsWindow : Form
 
     private void Fill()
     {
+        ownPort = Math.Clamp(settings.SwapPort, 1, 65535);
+        port.Value = ownPort;
         server.Text = settings.Server;
-        port.Value = Math.Clamp(settings.SwapPort, 1, 65535);
+        UpdatePortField();
         key.Text = settings.EncryptedKey != null ? settings.Key : "";
         OnModelListChanged();
         format.SelectedIndex = (int)settings.Format;
@@ -688,12 +691,29 @@ internal sealed class SettingsWindow : Form
             : "→ Chat-Modell: Anweisung „übersetze nur“, Denkmodus aus";
     }
 
+    /// <summary>Eigener Port (für einen anderen PC); bleibt erhalten, solange der Port des Managers angezeigt wird.</summary>
+    private int ownPort = LocalPorts.DefaultSwap;
+
+    /// <summary>Server ist dieser PC: Port des Managers zeigen (ausgegraut), sonst den eigenen.</summary>
+    private void UpdatePortField()
+    {
+        bool local = LocalPorts.IsLocal(server.Text);
+        if (local == !port.Enabled) return;
+        if (local)
+        {
+            ownPort = (int)port.Value;
+            port.Value = LocalPorts.Swap;
+        }
+        else port.Value = ownPort;
+        port.Enabled = !local;
+    }
+
     private void ApplyConnection()
     {
         settings.Server = server.Text.Trim().Length > 0 ? server.Text.Trim() : "127.0.0.1";
-        settings.SwapPort = (int)port.Value;
+        settings.SwapPort = port.Enabled ? (int)port.Value : ownPort;   // dieser PC: Port kommt aus dem Manager
         settings.Key = key.Text;
-        llm.Configure(settings.SwapBase, settings.Key);
+        llm.Configure(() => settings.SwapBase, settings.Key);
     }
 
     /// <param name="providerMaxAge">Jüngere Abrufe externer Anbieter übernehmen (spart Anfragen); null = neu abrufen.</param>

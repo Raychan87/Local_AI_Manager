@@ -117,12 +117,15 @@ internal sealed class PageStrip : Control, IRegionView
     /// über Pixel: Die beiden Leisten sind oft um ein Pixel verschieden breit, die Seiten damit verschieden hoch – Pixel
     /// übernommen liefen sie über viele Seiten auseinander.
     /// </summary>
-    private (int Page, double Fraction) TopPosition()
+    private (int Page, double Fraction) TopPosition() => TopPosition(PageWidth);
+
+    /// <summary>Wie <see cref="TopPosition()"/>, aber mit den Seitenhöhen bei einer bestimmten Seitenbreite (beim Größenwechsel: der alten).</summary>
+    private (int Page, double Fraction) TopPosition(int pageWidth)
     {
         int top = Gap;
         for (int i = 0; i < pages.Count; i++)
         {
-            int h = PageHeight(i);
+            int h = PageHeightFor(i, pageWidth);
             if (bar.Value < top + h + Gap || i == pages.Count - 1) return (i, (double)(bar.Value - top) / Math.Max(1, h));
             top += h + Gap;
         }
@@ -217,6 +220,14 @@ internal sealed class PageStrip : Control, IRegionView
         Scrolled?.Invoke();
     }
 
+    /// <summary>Zu einer Seite blättern, wenn nichts von ihr zu sehen ist (z. B. nach Rückgängig auf einer anderen Seite).</summary>
+    public void RevealPage(int index)
+    {
+        if (index < 0 || index >= pages.Count) return;
+        Rectangle r = PageRect(index);
+        if (r.Bottom <= 0 || r.Top >= ViewHeight) ShowPage(index);
+    }
+
     /// <summary>Eine Seite neu zeichnen (ihr Bild hat sich geändert).</summary>
     public void InvalidatePage(int index)
     {
@@ -231,7 +242,11 @@ internal sealed class PageStrip : Control, IRegionView
     private int PageWidth => Math.Max(1, (int)Math.Round(FitWidth * zoom));
     /// <summary>Linker Rand der Seiten: kleiner gezoomt mittig, größer mit waagerechter Verschiebung.</summary>
     private int PageX => PageWidth < FitWidth ? Gap + (FitWidth - PageWidth) / 2 : Gap - HOffset;
-    private int PageHeight(int i) => (int)Math.Round(PageWidth * pages[i].Height / Math.Max(1, pages[i].Width));
+    private int PageHeight(int i) => PageHeightFor(i, PageWidth);
+    private int PageHeightFor(int i, int pageWidth) => (int)Math.Round(pageWidth * pages[i].Height / Math.Max(1, pages[i].Width));
+
+    /// <summary>Seitenbreite, mit der die Bildlaufleiste zuletzt eingerichtet wurde (vor einem Größenwechsel also die alte).</summary>
+    private int laidOutWidth;
 
     private int PageTop(int index)
     {
@@ -261,6 +276,7 @@ internal sealed class PageStrip : Control, IRegionView
         bar.SmallChange = Math.Max(1, Ui.S(this, 60));
         bar.Maximum = Math.Max(0, TotalHeight - 1);
         if (bar.Value > Math.Max(0, bar.Maximum - bar.LargeChange + 1)) bar.Value = Math.Max(0, bar.Maximum - bar.LargeChange + 1);
+        laidOutWidth = PageWidth;
     }
 
     protected override CreateParams CreateParams
@@ -294,11 +310,12 @@ internal sealed class PageStrip : Control, IRegionView
 
     protected override void OnResize(EventArgs e)
     {
-        // Beim Verbreitern wachsen alle Seiten: die gleiche Stelle im Dokument oben halten
-        double share = TotalHeight > 0 ? (double)bar.Value / TotalHeight : 0;
+        // Beim Verbreitern wachsen alle Seiten: die gleiche Stelle im Dokument oben halten. ClientSize ist hier schon neu –
+        // die Stelle (Seite + Anteil) daher mit der alten Seitenbreite bestimmen, sonst springt die Ansicht (z. B. beim Maximieren)
+        (int page, double fraction) = pages.Count > 0 && laidOutWidth > 0 ? TopPosition(laidOutWidth) : (0, 0);
         base.OnResize(e);
         UpdateBar();
-        Offset = (int)Math.Round(share * TotalHeight);
+        if (pages.Count > 0) Offset = PageTop(page) + (int)Math.Round(fraction * PageHeight(page));
         Scrolled?.Invoke();
     }
 

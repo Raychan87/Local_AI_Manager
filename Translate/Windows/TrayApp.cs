@@ -25,7 +25,7 @@ internal sealed class TrayApp : ApplicationContext
 
     public TrayApp(bool trayOnly)
     {
-        llm.Configure(settings.SwapBase, settings.Key);
+        llm.Configure(() => settings.SwapBase, settings.Key);
         Autostart.UpdatePath();
         ExplorerMenu.UpdatePath();
         icon = Icons.App();
@@ -104,7 +104,7 @@ internal sealed class TrayApp : ApplicationContext
         triggers.Configure(settings);
         settings.Changed += () =>
         {
-            llm.Configure(settings.SwapBase, settings.Key);
+            llm.Configure(() => settings.SwapBase, settings.Key);
             triggers.Configure(settings);
         };
         // Aussehen geändert (auch in Manager oder Chat): Ereignis kommt aus einem anderen Thread

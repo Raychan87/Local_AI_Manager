@@ -39,7 +39,7 @@ public partial class App : Application
             desktop = d;
             d.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             ApplyTheme();
-            llm.Configure(settings.SwapBase, settings.Key);
+            llm.Configure(() => settings.SwapBase, settings.Key);
             FileManagerMenu.UpdatePath();
             bool hasTray = TraySupport.IsAvailable();
             using (Stream png = AssetLoader.Open(new Uri("avares://Local_KI_Translate.Linux/Assets/local-ki-translate.png")))
@@ -71,7 +71,7 @@ public partial class App : Application
 
             settings.Changed += () =>
             {
-                llm.Configure(settings.SwapBase, settings.Key);
+                llm.Configure(() => settings.SwapBase, settings.Key);
                 ApplyTheme();
             };
             _ = ModelList.LoadAsync(llm, settings);

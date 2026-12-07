@@ -140,7 +140,9 @@ internal sealed class Settings
         }
     }
 
-    [JsonIgnore] public string SwapBase => $"http://{Server}:{SwapPort}";
+    // Server ist dieser PC: Port aus dem Manager (ports.json), sonst der eigene
+    [JsonIgnore] public int ActiveSwapPort => LocalPorts.IsLocal(Server) ? LocalPorts.Swap : SwapPort;
+    [JsonIgnore] public string SwapBase => $"http://{Server}:{ActiveSwapPort}";
 
     [JsonIgnore]
     public HashSet<string> ExclusionList => Exclusions

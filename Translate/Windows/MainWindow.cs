@@ -56,6 +56,7 @@ internal sealed class MainWindow : Form
 
     // Bearbeiten (Bild- und Dokumentmodus)
     private readonly RegionChoice choice = new();
+    private readonly RegionHistory history = new();
     private bool editMode;
 
     private TextBox Input => left.Box;
@@ -227,6 +228,8 @@ internal sealed class MainWindow : Form
             if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Start(); }
             else if (e.Control && e.KeyCode == Keys.O) { e.SuppressKeyPress = true; OpenFileDialog(); }
             else if (e.KeyCode == Keys.Escape && editMode) { e.SuppressKeyPress = true; SetEditMode(false); }
+            else if (editMode && e.Control && !e.Alt && e.KeyCode == Keys.Z) { e.SuppressKeyPress = true; UndoEdit(redo: e.Shift); }
+            else if (editMode && e.Control && !e.Alt && e.KeyCode == Keys.Y) { e.SuppressKeyPress = true; UndoEdit(redo: true); }
             else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Close(); }
             else if ((e.Control && !e.Alt && e.KeyCode == Keys.V) || (e.Shift && e.KeyCode == Keys.Insert))
             {
@@ -403,6 +406,7 @@ internal sealed class MainWindow : Form
         originalImage?.Dispose();
         originalImage = image;
         blocks = null;
+        history.Clear();
         choice.Select(-1, null);
         hintBar.Visible = false;
         originalView.Image = new Bitmap(image);
@@ -605,6 +609,7 @@ internal sealed class MainWindow : Form
         documentMode = imageText = false;
         SetEditMode(false);
         choice.Select(-1, null);
+        history.Clear();
         originalPages.SetPages(Array.Empty<(double, double)>());
         translatedPages.SetPages(Array.Empty<(double, double)>());
         originalImages?.Dispose();
@@ -901,6 +906,7 @@ internal sealed class MainWindow : Form
         SetEditMode(false);
         choice.Select(-1, null);
         blocks = null;
+        history.Clear();
         originalView.Image = null;
         translatedView.Image = null;
         originalView.Layer = translatedView.Layer = null;
@@ -914,7 +920,7 @@ internal sealed class MainWindow : Form
 
     private const string EditHint =
         "Bearbeiten: Rechteck ziehen = eigener Bereich · Klick = wählen · Doppelklick = Text ändern · " +
-        "rechts ziehen = verschieben, an den Ecken = Größe · Entf = löschen · Esc = fertig";
+        "rechts ziehen = verschieben, an den Ecken = Größe · Entf = löschen · Strg+Z = zurück · Esc = fertig";
 
     private RegionEditor WireEditor(RegionEditor editor)
     {
@@ -922,6 +928,7 @@ internal sealed class MainWindow : Form
         editor.Placed += (page, region, box) =>
         {
             if (Busy()) return;
+            if (BlocksOf(page) is { } list) history.Record(page, list);
             region.Placement = box;
             region.Fitted = null;
             region.Manual = true;   // bearbeitet: bleibt beim erneuten Übersetzen der Seite erhalten
@@ -976,6 +983,7 @@ internal sealed class MainWindow : Form
     private async void AddRegion(int pageIndex, OcrBox box)
     {
         if (Busy()) return;
+        RegionHistory.Snapshot before = RegionHistory.Capture(BlocksOf(pageIndex));
         var cts = BeginWork();
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
         void Status(string m) { if (active()) SetStatus(m, Palette.Dimmed); }
@@ -994,6 +1002,7 @@ internal sealed class MainWindow : Form
                 Language chosen = target.SelectedItem as Language ?? Languages.German;
                 region = await documentTranslator.AddRegionAsync(job, page, box, src, chosen, settings, Status, cts.Token);
                 if (!ReferenceEquals(document, job)) return;
+                if (region != null && page.Blocks != null) history.Commit(pageIndex, page.Blocks, before);
                 originalPages.InvalidatePage(pageIndex);
                 translatedPages.InvalidatePage(pageIndex);
             }
@@ -1005,6 +1014,7 @@ internal sealed class MainWindow : Form
                 {
                     blocks ??= new List<TextRegion>();
                     RegionEdits.Insert(blocks, region);
+                    history.Commit(pageIndex, blocks, before);
                     (Language? src, Language effective) = LanguagesFor(region.Text);
                     await blockTranslator.TranslateRegionAsync(region, src, effective, settings, Status, cts.Token);
                     if (active()) RenderImage();
@@ -1033,8 +1043,10 @@ internal sealed class MainWindow : Form
     private void DeleteRegion(int pageIndex, TextRegion region)
     {
         if (Busy()) return;
-        List<TextRegion>? list = documentMode ? document?.Pages.ElementAtOrDefault(pageIndex)?.Blocks : blocks;
-        if (list == null || !list.Remove(region)) return;
+        List<TextRegion>? list = BlocksOf(pageIndex);
+        if (list == null || !list.Contains(region)) return;
+        history.Record(pageIndex, list);
+        list.Remove(region);
         choice.Select(-1, null);
         _ = RerenderAsync(pageIndex);
         SetStatus("Bereich gelöscht – dort steht wieder das Original.", Palette.Dimmed);
@@ -1059,6 +1071,7 @@ internal sealed class MainWindow : Form
         dialog.ShowDialog(this);
         if (dialog.Choice == RegionDialogResult.Delete) { DeleteRegion(pageIndex, region); return; }
         if (dialog.Choice != RegionDialogResult.Apply) return;
+        if (BlocksOf(pageIndex) is { } blocksBefore) history.Record(pageIndex, blocksBefore);
 
         string text = dialog.OriginalText;
         if (text.Length > 0 && text != region.Text.Trim())
@@ -1104,6 +1117,26 @@ internal sealed class MainWindow : Form
         }
         await RerenderAsync(pageIndex);
         SetStatus("Textstelle geändert.", Palette.Green);
+    }
+
+    /// <summary>Textstellen einer Seite (Bildmodus: die des Bildes); null = noch keine.</summary>
+    private List<TextRegion>? BlocksOf(int pageIndex) =>
+        documentMode ? document?.Pages.ElementAtOrDefault(pageIndex)?.Blocks : imageMode ? blocks : null;
+
+    /// <summary>Strg+Z / Strg+Y (Strg+Umschalt+Z) im Bearbeiten-Modus: letzte Änderung an den Textstellen zurücknehmen bzw. wiederherstellen.</summary>
+    private void UndoEdit(bool redo)
+    {
+        if (Busy()) return;
+        int? changed = redo ? history.Redo(BlocksOf) : history.Undo(BlocksOf);
+        if (changed is not int page)
+        {
+            SetStatus(redo ? "Nichts wiederherzustellen." : "Nichts rückgängig zu machen.", Palette.Dimmed);
+            return;
+        }
+        choice.Select(-1, null);
+        if (documentMode) originalPages.RevealPage(page);
+        _ = RerenderAsync(page);
+        SetStatus(redo ? "Wiederhergestellt (Strg+Z nimmt es wieder zurück)." : "Rückgängig gemacht (Strg+Y stellt es wieder her).", Palette.Dimmed);
     }
 
     /// <summary>Nach einer Änderung: Bild bzw. Seite mit der Übersetzung neu zeichnen.</summary>
@@ -1287,7 +1320,7 @@ internal sealed class MainWindow : Form
         cancelButton.Enabled = false;
     }
 
-    /// <summary>Quelle ↔ Ziel tauschen, die Übersetzung wird zum neuen Eingabetext.</summary>
+    /// <summary>Quelle ↔ Ziel tauschen, die Übersetzung wird zum neuen Eingabetext (und zurückübersetzt).</summary>
     private void Swap()
     {
         Language? src = CurrentSource();
@@ -1300,7 +1333,11 @@ internal sealed class MainWindow : Form
         }
         string newText = Output.Text;
         filling = true;
-        source.SelectedItem = chosen.Code == Languages.RomajiCode ? source.Items[0] : Languages.Source(chosen.Code) ?? source.Items[0];
+        // Neue Quelle ist die Sprache, in die wirklich übersetzt wurde (bei Text schon in der Zielsprache die Zweitsprache).
+        // „Automatisch erkennen“ bleibt eingestellt, die Erkennung findet die Sprache des neuen Textes selbst.
+        Language translatedTo = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
+        if (source.SelectedIndex > 0)
+            source.SelectedItem = translatedTo.Code == Languages.RomajiCode ? source.Items[0] : (object?)Languages.Source(translatedTo.Code) ?? source.Items[0];
         target.SelectedItem = newTarget;
         settings.SetTarget(newTarget.Code);
         filling = false;

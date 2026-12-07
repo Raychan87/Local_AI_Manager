@@ -42,6 +42,7 @@ public partial class SettingsWindow : Window
         ocrLanguageHint.Text = systemOcr.LanguageHint;
 
         showKeyBox.IsCheckedChanged += (_, _) => keyBox.RevealPassword = showKeyBox.IsChecked == true;
+        serverBox.TextChanged += (_, _) => UpdatePortField();
         testButton.Click += async (_, _) => await TestConnectionAsync();
         reloadButton.Click += async (_, _) => await TestConnectionAsync();
         modelBox.SelectionChanged += (_, _) => UpdateFormatHint();
@@ -91,8 +92,10 @@ public partial class SettingsWindow : Window
 
     private void Fill()
     {
+        ownPort = Math.Clamp(settings.SwapPort, 1, 65535);
+        portBox.Value = ownPort;
         serverBox.Text = settings.Server;
-        portBox.Value = Math.Clamp(settings.SwapPort, 1, 65535);
+        UpdatePortField();
         keyBox.Text = settings.EncryptedKey != null ? settings.Key : "";
         OnModelListChanged();
         formatBox.SelectedIndex = (int)settings.Format;
@@ -154,13 +157,31 @@ public partial class SettingsWindow : Window
             : "→ Chat-Modell: Anweisung „übersetze nur“, Denkmodus aus";
     }
 
+    /// <summary>Eigener Port (für einen anderen PC); bleibt erhalten, solange der Port des Managers angezeigt wird.</summary>
+    private int ownPort = LocalPorts.DefaultSwap;
+
+    /// <summary>Server ist dieser PC: Port des Managers zeigen (ausgegraut), sonst den eigenen.</summary>
+    private void UpdatePortField()
+    {
+        bool local = LocalPorts.IsLocal(serverBox.Text);
+        if (local == !portBox.IsEnabled) return;
+        if (local)
+        {
+            ownPort = (int)(portBox.Value ?? LocalPorts.DefaultSwap);
+            portBox.Value = LocalPorts.Swap;
+        }
+        else portBox.Value = ownPort;
+        portBox.IsEnabled = !local;
+        ToolTip.SetTip(portBox, local ? "Dieser PC: Port aus den Einstellungen des Managers" : null);
+    }
+
     private void ApplyConnection()
     {
         string server = (serverBox.Text ?? "").Trim();
         settings.Server = server.Length > 0 ? server : "127.0.0.1";
-        settings.SwapPort = (int)(portBox.Value ?? 9292);
+        settings.SwapPort = portBox.IsEnabled ? (int)(portBox.Value ?? LocalPorts.DefaultSwap) : ownPort;   // dieser PC: Port kommt aus dem Manager
         settings.Key = keyBox.Text ?? "";
-        llm.Configure(settings.SwapBase, settings.Key);
+        llm.Configure(() => settings.SwapBase, settings.Key);
     }
 
     /// <param name="providerMaxAge">Jüngere Abrufe externer Anbieter übernehmen (spart Anfragen); null = neu abrufen.</param>
