@@ -69,7 +69,7 @@ Später nachholen: Statusfenster → **Versionen** → „fehlt → installieren
 | Sprachmodelle (GGUF) | Tray → **Modelle …** → Reiter *llama.cpp* | **+ Hugging Face …** suchen, Variante wählen, laden – der Manager trägt das Modell ein |
 | EXL3-Modelle | Reiter *exllamav3* | wie oben, je Bit-Stufe eine Variante |
 | Code-Modelle | Reiter *Strata* oder Tray → *Strata-Modelle …* | im Strata-Launcher ein Modell laden und als Preset speichern; der Manager trägt es automatisch ein |
-| NPU-Modelle | Tray → **NPU-Modelle (FastFlowLM) …** | Namen eingeben, z. B. `qwen3.5:4b`; der Manager trägt das Modell als „[NPU] …“ ein. Es bleibt neben einem GPU-Modell geladen. |
+| NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Tray → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[NPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. Es bleibt neben einem GPU-Modell geladen. |
 | Bildmodelle | Tray → **ComfyUI - Rezepte …** | **Alle fehlenden laden** oder je Rezept |
 
 <img src="images/manager-models.png" alt="Fenster Modelle" width="800">

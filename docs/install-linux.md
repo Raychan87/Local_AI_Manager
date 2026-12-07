@@ -80,7 +80,7 @@ or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoR
 | GGUF models | `~/LocalKI/Data/Models/` | **Modelle** window → llama.cpp |
 | EXL3 models | `~/LocalKI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
-| NPU models | menu → **NPU-Modelle (FastFlowLM) …** (NPU models) | enter a name, e.g. `qwen3.5:4b`, the manager adds it as "[NPU] …" |
+| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or menu → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. |
 | Image models | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.

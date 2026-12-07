@@ -71,7 +71,7 @@ Add them later: status window → **Versionen** (Versions) → "fehlt → instal
 | Language models (GGUF) | tray → **Modelle …** (Models) → tab *llama.cpp* | **+ Hugging Face …**: search, pick a variant, download – the manager adds the model |
 | EXL3 models | tab *exllamav3* | same, one variant per bit level |
 | Code models | tab *Strata* or tray → *Strata-Modelle …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
-| NPU models | tray → **NPU-Modelle (FastFlowLM) …** (NPU models) | enter a name, e.g. `qwen3.5:4b`; the manager adds it as "[NPU] …". It stays loaded next to a GPU model. |
+| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or tray → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. It stays loaded next to a GPU model. |
 | Image models | tray → **ComfyUI - Rezepte …** (ComfyUI recipes) | **Alle fehlenden laden** (load all missing) or per recipe |
 
 <img src="images/manager-models.png" alt="Models window" width="800">

@@ -14,7 +14,7 @@ internal sealed record TestResult(string Mode, double VramGb, double RamGb, doub
                                   int PromptTokens, double PromptTps, int GenTokens, double GenTps, string Cmd, DateTime Time);
 
 /// <summary>Was getestet wird: Engine, Startbefehl (mit Makros wie in config.yaml), Prüfadresse und Betriebsart.</summary>
-internal sealed record TestRequest(string Kind, string Cmd, string HealthPath, string Mode, string? CmdStop, string Id = "test", string Name = "");
+internal sealed record TestRequest(string Kind, string Cmd, string HealthPath, string Mode, string? CmdStop, string Id = "test", string Name = "", string? Model = null);
 
 /// <summary>
 /// „Testen“ im Modellfenster: startet den Server eines Modells selbst – außerhalb von llama-swap, auf einem freien Port, auch mit
@@ -131,7 +131,7 @@ internal static class ModelTest
             }
             load.Stop();
             Current = Current with { Status = "ready" };
-            string model = await ModelNameAsync(baseUrl, ct) ?? "test";
+            string model = req.Model ?? await ModelNameAsync(baseUrl, ct) ?? "test";   // FastFlowLM: /v1/models nennt den ganzen Katalog
 
             // ---- Speicher nach dem Laden (kurz warten, bis alles zugeteilt ist)
             await Task.Delay(2000, ct);

@@ -129,7 +129,7 @@ internal partial class App : Application, IManagerHost
         };
         // NPU (FastFlowLM): nur mit AMD Ryzen AI 300/400 oder wenn schon installiert
         if (Updater.Shown(Tool.Flm))
-            list.Insert(list.FindIndex(x => x.Text == "Strata-Modelle …") + 1, ("NPU-Modelle (FastFlowLM) …", () => _ = c.ManageFlmAsync(), null));
+            list.Insert(list.FindIndex(x => x.Text == "Strata-Modelle …") + 1, ("NPU-Modelle (FastFlowLM) …", () => OpenModels(npu: true), null));
         return list;
     }
 
@@ -312,13 +312,15 @@ internal partial class App : Application, IManagerHost
         if (!Shell.Start(exe)) Hint($"{name} startet nicht.", HintKind.Error);
     }
 
-    /// <summary>Modelle verwalten (llama.cpp, Strata, exllamav3); ein offenes Fenster wird nur nach vorn geholt.</summary>
-    private void OpenModels()
+    /// <summary>Modelle verwalten (llama.cpp, Strata, exllamav3, FastFlowLM); ein offenes Fenster wird nur nach vorn geholt.</summary>
+    private void OpenModels() => OpenModels(false);
+
+    private void OpenModels(bool npu)
     {
         if (controller == null) return;
-        if (modelsWindow != null) { modelsWindow.ShowAndFocus(); return; }
+        if (modelsWindow != null) { modelsWindow.ShowAndFocus(); if (npu) _ = modelsWindow.ShowNpuAsync(); return; }
         ManagerController c = controller;
-        var w = new LlamaManagerWindow(c.Swap, c.RestartSwapAsync, c.ManageStrataAsync, c.UpdateAsync);
+        var w = new LlamaManagerWindow(c.Swap, c.RestartSwapAsync, c.ManageStrataAsync, c.UpdateAsync, npu);
         w.Closed += (_, _) => { if (modelsWindow == w) modelsWindow = null; _ = RefreshDisplayAsync(); };
         modelsWindow = w;
         w.ShowAndFocus();

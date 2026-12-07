@@ -419,7 +419,7 @@ internal sealed partial class LlamaManagerWindow
     private void StrataFormChanged()
     {
         if (filling || sEdited == null) return;
-        sEdited.Name = ModelBlock.WithPrefix("Strata", sName.Text ?? "");
+        sEdited.Name = ModelBlock.WithPrefix(IsFlmCurrent ? "FastFlowLM" : "Strata", sName.Text ?? "");
         sEdited.Ttl = Val(sTtl) * 60;
         sEdited.Vision = sVision.SelectedIndex == 1;
         changed = true;

@@ -179,39 +179,6 @@ internal sealed class ManagerController : IDisposable
     }
 
     /// <summary>
-    /// NPU-Modelle laden oder entfernen (FastFlowLM): Fenster mit „flm list“ und Eingabe, danach neue Modelle übernehmen
-    /// und llama-swap neu starten.
-    /// </summary>
-    public async Task ManageFlmAsync()
-    {
-        if (!Flm.Present())
-        {
-            if (!Updater.Available(Tool.Flm))
-            {
-                await host.MessageAsync("Local KI Manager", "FastFlowLM braucht eine NPU von AMD Ryzen AI 300/400 (XDNA2). "
-                                        + "Erkannt: " + Hardware.Summary(), HintKind.Info);
-                return;
-            }
-            if (await host.AskAsync("Local KI Manager", "FastFlowLM ist nicht installiert (optional). Jetzt installieren?"))
-                await UpdateAsync(Tool.Flm);
-            return;
-        }
-        string window = OperatingSystem.IsWindows() ? "einem Konsolenfenster" : "einem Terminalfenster";
-        if (!await host.ConfirmAsync("Local KI Manager – NPU-Modelle",
-                $"FastFlowLM öffnet sich in {window} und zeigt alle Modelle für die NPU.\n\n" +
-                "• Laden: Namen eingeben, z. B. qwen3.5:4b oder gemma3:4b (lädt von Hugging Face).\n" +
-                "• Entfernen: Namen mit Minus davor eingeben, z. B. -gemma3:4b.\n" +
-                "• Leere Eingabe schließt das Fenster.\n\n" +
-                "Danach übernimmt der Manager neue Modelle automatisch (Name „[NPU] …“) und startet llama-swap neu."))
-            return;
-        try { await Flm.ModelWindowAsync(); }
-        catch (Exception ex) { host.Hint(ex.Message, HintKind.Error); return; }
-        List<string> added = await SyncFlmAsync();
-        if (added.Count == 0) host.Hint("Keine neuen NPU-Modelle. Entfernte Modelle werden nach dem Neustart von llama-swap ausgeblendet.", HintKind.Info);
-        await RestartSwapAsync();
-    }
-
-    /// <summary>
     /// Strata-Launcher öffnen: dort ein Modell einrichten (inkl. Download) und als Preset speichern.
     /// Vorher wird die Grafikkarte frei gemacht, danach werden neue Presets übernommen und llama-swap neu gestartet.
     /// </summary>

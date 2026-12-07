@@ -28,7 +28,7 @@ internal static class VsCodeConfig
         string[] lines = File.ReadAllLines(Paths.SwapConfig);
         foreach (ConfigFile.Model m in ConfigFile.Models())
         {
-            if (m.Kind is not ("llama.cpp" or "Strata" or "exllamav3")) continue;
+            if (m.Kind is not ("llama.cpp" or "Strata" or "exllamav3" or "FastFlowLM")) continue;
             List<string> block = Block(lines, m.Id);
             string text = string.Join("\n", block.Where(z => !z.TrimStart().StartsWith('#')));
             bool vision = Regex.IsMatch(text, @"(?m)^      vision:\s*true");
@@ -77,6 +77,9 @@ internal static class VsCodeConfig
         if (m.Kind == "llama.cpp")
             return Regex.Match(text, @"(?<![\w-])(?:-c|--ctx-size)\s+(\d+)") is { Success: true } c && int.Parse(c.Groups[1].Value) > 0
                 ? int.Parse(c.Groups[1].Value) : null;
+        if (m.Kind == "FastFlowLM")
+            return Regex.Match(text, @"--ctx-len[ =](\d+)") is { Success: true } f ? int.Parse(f.Groups[1].Value)
+                : Flm.Find(Flm.TagOf(text))?.Context is int fc && fc > 0 ? fc : null;
         if (Regex.Match(text, @"-Context\s+""?(\d+)([kK]?)") is { Success: true } s)
             return int.Parse(s.Groups[1].Value) * (s.Groups[2].Length > 0 ? 1024 : 1);
         return Strata.Find(m.StrataPreset)?.Context is int k && k > 0 ? k : null;   // "preset": Wert aus Strata

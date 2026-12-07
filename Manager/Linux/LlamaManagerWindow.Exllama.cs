@@ -54,31 +54,35 @@ internal sealed partial class LlamaManagerWindow
     {
         Engine.Llama => !Setup.LlamaCppPresent(),
         Engine.Strata => !Setup.StrataPresent(),
+        Engine.Flm => !Flm.Present(),
         _ => !Setup.TabbyPresent(),
     };
 
-    private static Tool ToolOf(Engine e) => e switch { Engine.Llama => Tool.LlamaCpp, Engine.Strata => Tool.Strata, _ => Tool.ExLlama };
+    private static Tool ToolOf(Engine e) => e switch { Engine.Llama => Tool.LlamaCpp, Engine.Strata => Tool.Strata, Engine.Flm => Tool.Flm, _ => Tool.ExLlama };
 
     /// <summary>Aktiven Reiter hervorheben und die beiden Knöpfe unter der Liste passend beschriften.</summary>
     private void SwitchTabLook()
     {
-        for (int i = 0; i < tabs.Length; i++) tabs[i].Classes.Set("accent", i == (int)engine);
+        foreach (Button t in tabs) t.Classes.Set("accent", t.Tag is Engine e && e == engine);
         (leftA.Content, leftB.Content) = engine switch
         {
             Engine.Llama => ("+ Hugging Face …", "+ GGUF-Datei …"),
             Engine.Strata => ("+ Strata-Launcher …", "Neu einlesen"),
+            Engine.Flm => ("+ Modell laden …", "Neu einlesen"),
             _ => ("+ Hugging Face …", "+ EXL3-Ordner …"),
         };
         Tip(leftA, engine switch
         {
             Engine.Llama => "GGUF-Modell auf Hugging Face suchen, ansehen und herunterladen",
             Engine.Strata => "Strata-Launcher öffnen: Modell einrichten (lädt es herunter) und als Preset speichern",
+            Engine.Flm => "Modelle von FastFlowLM für die NPU ansehen und laden (von Hugging Face)",
             _ => "EXL3-Modell auf Hugging Face suchen, ansehen und herunterladen",
         });
         Tip(leftB, engine switch
         {
             Engine.Llama => "Eine GGUF-Datei von der Platte wählen (wird nach Data/Models verschoben)",
             Engine.Strata => "Die Strata-Presets neu lesen",
+            Engine.Flm => "Die Modelle von FastFlowLM neu lesen (z. B. nach „flm pull“ im Terminal)",
             _ => "Einen Ordner mit einem EXL3-Modell wählen (wird nach Data/Models/exl3 verschoben)",
         });
     }
@@ -117,6 +121,7 @@ internal sealed partial class LlamaManagerWindow
                 await Strata.ReadAsync();
                 await LoadListAsync();
                 break;
+            case Engine.Flm: await ReloadFlmAsync(); break;
             default: await ChooseExlFolderAsync(); break;
         }
     }
@@ -158,6 +163,10 @@ internal sealed partial class LlamaManagerWindow
                             "Der Manager lädt den passenden Build von GitHub.",
             Engine.Strata => "Strata führt schnelle Code- und Agent-Modelle aus und wird fest installiert (Terminalfenster). " +
                              "Modelle richtet danach der Strata-Launcher ein.",
+            Engine.Flm => (Updater.Available(Tool.Flm) ? "" : "Keine passende NPU erkannt (" + Hardware.Summary() + ") – FastFlowLM braucht AMD Ryzen AI 300/400 (XDNA2).\n\n") +
+                          "FastFlowLM führt kleine Sprachmodelle auf der NPU von AMD Ryzen AI aus – sparsam und neben einem Modell auf der " +
+                          "Grafikkarte. Der Manager installiert dafür den NPU-Treiber und FastFlowLM per apt (Terminalfenster mit sudo). " +
+                          "Modelle lädt man danach hier im Reiter.",
             _ => "exllamav3 führt EXL3-Modelle aus – sehr schnell, aber nur auf NVIDIA-Grafikkarten und ganz im Grafikspeicher " +
                  "(kein Auslagern auf den Prozessor). Der Manager installiert dafür TabbyAPI, den Server für exllamav3, mit eigener " +
                  "Python-Umgebung (PyTorch mit CUDA) über uv – im Terminalfenster, einige Minuten, ca. 6 GB.",
@@ -640,9 +649,10 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Suche umstellen: GGUF (llama.cpp) oder EXL3 (exllamav3). Beim Wechsel wird die alte Suche geleert.</summary>
     private void PrepareHf(bool exl)
     {
-        if (hfExl != exl)
+        if (hfExl != exl || hfFlm)
         {
             hfExl = exl;
+            hfFlm = false;
             hfCts?.Cancel();
             hfResults.Items.Clear();
             ResetScroll(hfResults);
@@ -656,6 +666,9 @@ internal sealed partial class LlamaManagerWindow
             HfReport("", K.Dimmed);
             FillHfContext(0);
         }
+        hfHeading.Text = "Von Hugging Face hinzufügen";
+        hfVariantsTitle.Text = "Variante (Quantisierung)";
+        hfSort.IsVisible = hfSettingsLine.IsVisible = true;
         hfDescription.Text = exl
             ? "Nur Repos mit EXL3-Modellen (exllamav3, nur NVIDIA). Ohne Download: Varianten (bpw), Größe und ob sie in die Grafikkarte passen."
             : "Nur Repos mit GGUF-Dateien. Ohne Download: Fähigkeiten, Größe und ob es in die Grafikkarte passt.";

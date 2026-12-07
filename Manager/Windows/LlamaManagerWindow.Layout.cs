@@ -139,6 +139,7 @@ internal sealed partial class LlamaManagerWindow
         BuildExlForm(exlArea, tips);
         infoArea = FormPanel();
         BuildStrataForm(infoArea, tips);
+        BuildFlmRows(infoArea, tips);
         paramArea = FormPanel();
         BuildParamArea(paramArea, tips);
 

@@ -52,7 +52,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 | **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) oder nur CPU; auch RAM + VRAM gemischt |
 | **Strata** | Code und Agenten | schnell bei langem Kontext, per Knopf optimierbar |
 | **exllamav3** | EXL3 | sehr kompakt, nur NVIDIA |
-| **FastFlowLM** | kleine Modelle auf der NPU | AMD Ryzen AI 300/400; läuft neben einem Modell auf der Grafik, Modelle über „NPU-Modelle …“ |
+| **FastFlowLM** | kleine Modelle auf der NPU | AMD Ryzen AI 300/400; läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
 
 - Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung

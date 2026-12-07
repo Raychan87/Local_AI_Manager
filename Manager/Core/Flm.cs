@@ -10,11 +10,11 @@ namespace Local_KI_Manager;
 
 /// <summary>
 /// FastFlowLM: kleine Sprachmodelle auf der NPU von AMD Ryzen AI (XDNA2). Das Programm „flm“ wird fest installiert
-/// (Windows: flm-setup.msi von GitHub, Linux: .deb und NPU-Treiber per apt). Modelle lädt man mit „flm pull“ (Fenster
-/// „NPU-Modelle …“); geladene Modelle übernimmt der Manager wie Strata-Presets automatisch als Einträge in config.yaml:
+/// (Windows: flm-setup.msi von GitHub, Linux: .deb und NPU-Treiber per apt). Modelle lädt man im Modellfenster, Reiter
+/// „FastFlowLM“ („flm pull“, Flm.Catalog.cs); geladene Modelle übernimmt der Manager wie Strata-Presets automatisch als Einträge in config.yaml:
 /// je Modell „flm serve &lt;tag&gt; --port ${PORT}“, in der Gruppe npu (bleibt neben einem GPU-Modell geladen).
 /// </summary>
-internal static class Flm
+internal static partial class Flm
 {
     public const string Marker = "  # --- vom Local KI Manager hinzugefügt (FastFlowLM, NPU) – darf angepasst werden ---";
     public const string Group = "npu";
@@ -200,17 +200,59 @@ internal static class Flm
     // ------------------------------------------------------------------ config.yaml
 
     /// <summary>Eintrag für ein Modell: Name „[NPU] tag“, flm serve auf dem Port von llama-swap, Prüfung über /health.</summary>
-    public static List<string> NewBlock(string id, string tag, string? header = null) => new()
+    public static List<string> NewBlock(string id, string tag, string? header = null)
     {
-        header ?? $"  {id}:   # FastFlowLM-Modell {tag} (NPU), übernommen am {DateTime.Now:dd.MM.yyyy}",
-        "    name: " + LlamaSettings.YamlText(ModelBlock.WithPrefix("FastFlowLM", tag)),
-        $"    cmd: {CommandName()} serve {tag} --port ${{PORT}}",
-        "    proxy: http://127.0.0.1:${PORT}",
-        "    checkEndpoint: /health",
-        // FastFlowLM wählt das Modell nach dem Feld "model" der Anfrage: dort den Tag statt der llama-swap-ID schicken
-        $"    useModelName: {LlamaSettings.YamlText(tag)}",
-        "    ttl: 900              # 15 Minuten ohne Anfrage -> Arbeitsspeicher frei",
-    };
+        var b = new List<string>
+        {
+            header ?? $"  {id}:   # FastFlowLM-Modell {tag} (NPU), übernommen am {DateTime.Now:dd.MM.yyyy}",
+            "    name: " + LlamaSettings.YamlText(ModelBlock.WithPrefix("FastFlowLM", tag)),
+            $"    cmd: {CommandName()} serve {tag} --port ${{PORT}}",
+            "    proxy: http://127.0.0.1:${PORT}",
+            "    checkEndpoint: /health",
+            // FastFlowLM wählt das Modell nach dem Feld "model" der Anfrage: dort den Tag statt der llama-swap-ID schicken
+            $"    useModelName: {LlamaSettings.YamlText(tag)}",
+            "    ttl: 900              # 15 Minuten ohne Anfrage -> Arbeitsspeicher frei",
+        };
+        // Bildverständnis aus dem Katalog (für den Local KI Chat)
+        if (Find(tag) is { Vision: true }) ModelBlock.SetCommon(b, ModelBlock.ReadName(b), 900, true);
+        return b;
+    }
+
+    /// <summary>Kontextlänge aus „--ctx-len N“ im cmd; null = Standard des Modells.</summary>
+    public static int? ReadContext(IReadOnlyList<string> block) =>
+        Regex.Match(string.Join("\n", block), @"(?m)^    cmd:.*?--ctx-len[ =](\d+)") is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
+
+    /// <summary>„--ctx-len N“ im cmd setzen bzw. entfernen (null = Standard des Modells).</summary>
+    public static void SetContext(List<string> b, int? tokens)
+    {
+        int c = b.FindIndex(z => Regex.IsMatch(z, @"^    cmd:"));
+        if (c < 0) return;
+        string line = Regex.Replace(b[c], @"\s+--ctx-len[ =]\d+", "");
+        if (tokens is int k)
+        {
+            // hinter den Port, vor einen Kommentar am Zeilenende
+            Match port = Regex.Match(line, @"--port\s+\S+");
+            line = port.Success ? line.Insert(port.Index + port.Length, $" --ctx-len {k}") : line.TrimEnd() + $" --ctx-len {k}";
+        }
+        b[c] = line;
+    }
+
+    /// <summary>Ein geladenes Modell als neuen Eintrag in der Gruppe npu anlegen. Gibt die ID zurück.</summary>
+    public static string AddEntry(string tag, string name, int ttl, bool vision, int? context)
+    {
+        string file = Paths.SwapConfig;
+        if (!File.Exists(file)) throw new Exception("config.yaml fehlt.");
+        HashSet<string> ids = ConfigFile.ModelIds(File.ReadAllLines(file));
+        string id = ConfigFile.FreeId(SuggestId(tag), ids);
+        List<string> b = NewBlock(id, tag);
+        ModelBlock.SetCommon(b, ModelBlock.WithPrefix("FastFlowLM", name), ttl, vision);
+        SetContext(b, context);
+        ConfigFile.Insert(Marker, new[] { (id, b) }, Group);
+        return id;
+    }
+
+    /// <summary>Vorschlag für die ID: „npu-“ und der Tag mit „-“ statt „:“.</summary>
+    public static string SuggestId(string tag) => "npu-" + tag.Replace(':', '-');
 
     /// <summary>Neue geladene Modelle (in config.yaml noch ohne „flm serve &lt;tag&gt;“) eintragen. Gibt die neuen IDs zurück.</summary>
     public static List<string> Apply(IReadOnlyList<string> installed)
@@ -224,7 +266,7 @@ internal static class Flm
         var blocks = new List<(string, List<string>)>();
         foreach (string tag in installed.Where(t => !used.Contains(t)))
         {
-            string id = ConfigFile.FreeId("npu-" + tag.Replace(':', '-'), ids);
+            string id = ConfigFile.FreeId(SuggestId(tag), ids);
             ids.Add(id);
             blocks.Add((id, NewBlock(id, tag)));
             added.Add(id);
@@ -233,54 +275,7 @@ internal static class Flm
         return added;
     }
 
-    // ------------------------------------------------------------------ Modelle laden (Fenster)
-
-    /// <summary>
-    /// Modelle laden oder entfernen: Konsolen- bzw. Terminalfenster mit „flm list“ und einer Eingabe (Tag laden, „-tag“ entfernen,
-    /// leer = fertig). Downloads laufen über den Proxy des Systems (HTTPS_PROXY), lokale Adressen nicht.
-    /// </summary>
-    public static async Task ModelWindowAsync()
-    {
-        if (Exe is not string exe) throw new Exception("FastFlowLM ist nicht installiert.");
-        string work = Path.Combine(Paths.Root, "Tools", "_installation");
-        Directory.CreateDirectory(work);
-        string? proxy = SystemProxy();
-        if (OperatingSystem.IsWindows())
-        {
-            string script = Path.Combine(work, "flm-modelle.cmd");
-            var sb = new StringBuilder("@echo off\r\nchcp 65001 >nul\r\n");
-            if (proxy != null) sb.Append($"set \"HTTPS_PROXY={proxy}\"\r\nset \"HTTP_PROXY={proxy}\"\r\nset \"NO_PROXY=localhost,127.0.0.1,::1\"\r\n");
-            sb.Append($"set \"FLM={exe}\"\r\n" +
-                      ":loop\r\ncls\r\necho FastFlowLM - Modelle fuer die NPU\r\necho.\r\n" +
-                      "\"%FLM%\" list\r\necho.\r\n" +
-                      "echo Modell laden: Namen eingeben, z. B. qwen3.5:4b   -   entfernen: -name, z. B. -qwen3.5:4b\r\n" +
-                      "set \"TAG=\"\r\nset /p TAG=Eingabe (leer = fertig): \r\n" +
-                      "if \"%TAG%\"==\"\" exit /b 0\r\n" +
-                      "if \"%TAG:~0,1%\"==\"-\" (\"%FLM%\" remove %TAG:~1%) else (\"%FLM%\" pull %TAG%)\r\n" +
-                      "echo.\r\npause\r\ngoto loop\r\n");
-            await File.WriteAllTextAsync(script, sb.ToString(), new UTF8Encoding(false));
-            await Platform.TerminalAsync($"\"{script}\"", "FastFlowLM-Modelle", Paths.Root, Paths.Log("flm-modelle.log"));
-            try { File.Delete(script); } catch { }
-        }
-        else
-        {
-            string q = Platform.Quote(exe);
-            string env = proxy != null ? $"export HTTPS_PROXY={Platform.Quote(proxy)} HTTP_PROXY={Platform.Quote(proxy)} NO_PROXY=localhost,127.0.0.1,::1\n" : "";
-            await Platform.TerminalAsync(
-                env +
-                "while true; do\n" +
-                "  clear; echo 'FastFlowLM - Modelle für die NPU'; echo\n" +
-                $"  {q} list; echo\n" +
-                "  echo 'Modell laden: Namen eingeben, z. B. qwen3.5:4b   -   entfernen: -name, z. B. -qwen3.5:4b'\n" +
-                "  printf 'Eingabe (leer = fertig): '; read tag || break\n" +
-                "  [ -z \"$tag\" ] && break\n" +
-                $"  case \"$tag\" in -*) {q} remove \"${{tag#-}}\" ;; *) {q} pull \"$tag\" ;; esac\n" +
-                "  echo; printf 'Enter …'; read _\n" +
-                "done",
-                "FastFlowLM-Modelle", Paths.Root, Paths.Log("flm-modelle.log"));
-        }
-        await ReadAsync();
-    }
+    // ------------------------------------------------------------------ Proxy
 
     /// <summary>Proxy des Systems für Downloads (Windows: Internetoptionen; Linux: https_proxy), null = direkt.</summary>
     public static string? SystemProxy()

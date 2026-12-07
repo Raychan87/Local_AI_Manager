@@ -59,6 +59,7 @@ internal sealed partial class LlamaManagerWindow
         if (current is not ModelItem mp) return null;
         if (IsExlCurrent && xEdited != null) return (xEdited.Hybrid ? ModeLabels[1] : ModeLabels[0], ExlKey(xEdited));
         if (mp.IsLlama && edited != null) return (ModeLabels[ModeOf(edited)], CmdKey(edited));
+        if (mp.IsFlm && FlmBlockNow() is List<string> fb) return (FlmMode, LlamaSettings.CmdText(fb));
         if (mp.Model.Kind == "Strata" && mp.Block != null) return ("Strata", LlamaSettings.CmdText(mp.Block));
         return null;
     }
@@ -143,6 +144,13 @@ internal sealed partial class LlamaManagerWindow
             if (!Setup.TabbyPresent()) { problem = "exllamav3 ist nicht installiert."; return null; }
             if (xEdited != null && xEdited.Context < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {xEdited.Context / 1024}k)."; return null; }
             return new TestRequest("exllamav3", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)));
+        }
+        if (mp.IsFlm)
+        {
+            if (!Flm.Present()) { problem = "FastFlowLM ist nicht installiert."; return null; }
+            if (mp.FlmTag == null) { problem = "Im Eintrag fehlt „flm serve <Modell>“."; return null; }
+            if (Flm.ReadContext(FlmBlockNow()!) is int fk && fk < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {fk / 1024}k)."; return null; }
+            return new TestRequest("FastFlowLM", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix("FastFlowLM", ShownName(mp)), mp.FlmTag);
         }
         if (!Setup.StrataPresent()) { problem = "Strata ist nicht installiert."; return null; }
         string? stop = mp.Block is { } b && Regex.Match(string.Join("\n", b), @"(?m)^    cmdStop:\s*(.+?)\s*$") is { Success: true } s ? s.Groups[1].Value : null;

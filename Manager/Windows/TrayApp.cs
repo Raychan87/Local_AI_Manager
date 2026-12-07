@@ -48,7 +48,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         menu.Items.Add(Item("Strata-Modelle …", async (_, _) => await controller.ManageStrataAsync()));
         // NPU (FastFlowLM): nur auf Rechnern mit AMD Ryzen AI 300/400 oder wenn FastFlowLM schon installiert ist
         if (Updater.Shown(Tool.Flm))
-            menu.Items.Add(Item("NPU-Modelle (FastFlowLM) …", async (_, _) => await controller.ManageFlmAsync()));
+            menu.Items.Add(Item("NPU-Modelle (FastFlowLM) …", (_, _) => ManageLlamaModels(npu: true)));
         ToolStripMenuItem imagesItem = Item("ComfyUI - Rezepte …", async (_, _) => await ManageImagesAsync());
         menu.Items.Add(imagesItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -110,19 +110,20 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     private LlamaManagerWindow? llamaWindow;
 
     /// <summary>
-    /// Modelle verwalten (Reiter llama.cpp, Strata, exllamav3: hinzufügen, einstellen, VRAM, entfernen). Das Fenster startet
+    /// Modelle verwalten (Reiter llama.cpp, Strata, exllamav3, FastFlowLM: hinzufügen, einstellen, VRAM, entfernen). Das Fenster startet
     /// llama-swap nach jeder Änderung selbst neu; es bleibt offen, ohne das Tray-Menü zu blockieren.
     /// </summary>
-    private void ManageLlamaModels()
+    private void ManageLlamaModels(bool npu = false)
     {
         if (!File.Exists(Paths.SwapConfig)) { Hint("config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error); return; }
         if (llamaWindow is { IsDisposed: false })
         {
             if (llamaWindow.WindowState == FormWindowState.Minimized) llamaWindow.WindowState = FormWindowState.Normal;
             llamaWindow.Activate();
+            if (npu) _ = llamaWindow.ShowNpuAsync();
             return;
         }
-        llamaWindow = new LlamaManagerWindow(basis, controller.Swap, controller.RestartSwapAsync, controller.ManageStrataAsync, controller.UpdateAsync);
+        llamaWindow = new LlamaManagerWindow(basis, controller.Swap, controller.RestartSwapAsync, controller.ManageStrataAsync, controller.UpdateAsync, npu);
         llamaWindow.FormClosed += (_, _) => { llamaWindow = null; _ = RefreshDisplayAsync(); };
         llamaWindow.Show();
     }
@@ -216,7 +217,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             window.LoadClicked += id => _ = controller.LoadModelAsync(id);
             window.ChatClicked += OpenChat;
             window.TranslateClicked += OpenTranslate;
-            window.ModelsClicked += ManageLlamaModels;
+            window.ModelsClicked += () => ManageLlamaModels();
             window.ImagesClicked += async () => await ManageImagesAsync();
             window.UnloadClicked += id => _ = controller.UnloadModelAsync(id);
             window.UpdateClicked += w => _ = controller.UpdateAsync(w);

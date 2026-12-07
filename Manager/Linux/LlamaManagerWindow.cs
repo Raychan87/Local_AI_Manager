@@ -29,9 +29,10 @@ internal sealed partial class LlamaManagerWindow : Window
     private readonly Func<Tool, Task> install;
 
     /// <summary>Reiter: welche Engine links in der Liste steht.</summary>
-    private enum Engine { Llama, Strata, Exl }
+    private enum Engine { Llama, Strata, Exl, Flm }
     private Engine engine = Engine.Llama;
-    private readonly Button[] tabs = new Button[3];
+    /// <summary>Reiter-Knöpfe; Tag = Engine. FastFlowLM nur, wenn eine passende NPU da ist (oder FastFlowLM installiert).</summary>
+    private readonly List<Button> tabs = new();
     private readonly Button leftA, leftB;
     // Rechts, wenn die Engine des Reiters fehlt: Hinweis und „Installieren …“
     private readonly StackPanel missingPanel;
@@ -58,6 +59,10 @@ internal sealed partial class LlamaManagerWindow : Window
         public Exl3Config? XConfig;
         public long XWeights;
         public bool IsExl => X != null;
+        // FastFlowLM: Tag des Modells und Angaben aus dem Katalog
+        public string? FlmTag;
+        public FlmModel? F;
+        public bool IsFlm => Model.Kind == "FastFlowLM";
         public string Name => Model.Name ?? Model.Id;
     }
     private sealed class FileItem : Item { public string FileName = ""; public GgufInfo? Info; public long Size; }
@@ -124,7 +129,7 @@ internal sealed partial class LlamaManagerWindow : Window
 
     private long Budget => LlamaModels.Budget(gpu);
 
-    public LlamaManagerWindow(SwapClient swap, Func<Task> restartSwap, Func<Task> manageStrata, Func<Tool, Task> install)
+    public LlamaManagerWindow(SwapClient swap, Func<Task> restartSwap, Func<Task> manageStrata, Func<Tool, Task> install, bool npu = false)
     {
         this.swap = swap;
         this.restartSwap = restartSwap;
@@ -140,19 +145,23 @@ internal sealed partial class LlamaManagerWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         // ---------------- links: Reiter, Liste + zwei gleich breite Knöpfe nebeneinander
-        var tabBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 6, Height = 38, Margin = new Thickness(0, 0, 0, 8) };
-        string[] tabNames = { "llama.cpp", "Strata", "exllamav3" };
-        for (int i = 0; i < 3; i++)
+        var shown = new List<(Engine E, string Text)> { (Engine.Llama, "llama.cpp"), (Engine.Strata, "Strata"), (Engine.Exl, "exllamav3") };
+        if (Updater.Shown(Tool.Flm)) shown.Add((Engine.Flm, "FastFlowLM"));
+        if (npu && shown.Any(t => t.E == Engine.Flm)) engine = Engine.Flm;
+        var tabBar = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", shown.Select(_ => "*"))), ColumnSpacing = 6, Height = 38, Margin = new Thickness(0, 0, 0, 8) };
+        for (int i = 0; i < shown.Count; i++)
         {
-            Button b = MakeButton(tabNames[i]);
+            Button b = MakeButton(shown[i].Text);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.VerticalAlignment = VerticalAlignment.Stretch;
+            b.HorizontalContentAlignment = HorizontalAlignment.Center;
             b.Padding = new Thickness(0);
-            var nr = (Engine)i;
+            Engine nr = shown[i].E;
+            b.Tag = nr;
             b.Click += async (_, _) => await SwitchEngineAsync(nr);
             Grid.SetColumn(b, i);
             tabBar.Children.Add(b);
-            tabs[i] = b;
+            tabs.Add(b);
         }
         list = List();
         var leftButtons = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, Height = 46, Margin = new Thickness(0, 8, 0, 0) };
@@ -219,7 +228,8 @@ internal sealed partial class LlamaManagerWindow : Window
         hfSettingsLine = hfSettings;
         hfVariantsHint = Small("kleiner = weniger Speicher, etwas ungenauer · Q4_K_M ist meist ein guter Kompromiss", 10);
         var variantsHeader = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        variantsHeader.Children.Add(SectionLabel("Variante (Quantisierung)"));
+        hfVariantsTitle = SectionLabel("Variante (Quantisierung)");
+        variantsHeader.Children.Add(hfVariantsTitle);
         variantsHeader.Children.Add(hfVariantsHint);
         var searchLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         searchLine.Children.Add(hfSearch);
@@ -230,7 +240,7 @@ internal sealed partial class LlamaManagerWindow : Window
         hfDescription.Margin = new Thickness(0, 4, 0, 0);
         Control[] hfRows =
         {
-            Label("Von Hugging Face hinzufügen", K.Text, 20, bold: true), hfDescription, searchLine, hfResults, hfRepo,
+            hfHeading = Label("Von Hugging Face hinzufügen", K.Text, 20, bold: true), hfDescription, searchLine, hfResults, hfRepo,
             variantsHeader, hfVariants, hfSettings, hfProgress, hfStatus, hfButtons,
         };
         for (int i = 0; i < hfRows.Length; i++)
@@ -287,6 +297,7 @@ internal sealed partial class LlamaManagerWindow : Window
             if (Selected(hfResults) is not HfModel m) return;
             if (hfExl) await ShowHfExlRepoAsync(m); else await ShowHfRepoAsync(m);
         };
+        hfResults.SelectionChanged += (_, _) => { if (Selected(hfResults) is FlmFamily f) ShowFlmFamily(f); };
         hfVariants.SelectionChanged += (_, _) => CheckHfButton();
         foreach (ComboBox c in new[] { hfPlacement, hfContext, hfMmproj }) c.SelectionChanged += (_, _) => Redraw(hfVariants);
         hfVariants.SelectionChanged += (_, _) => HfVariantChanged();
@@ -390,10 +401,16 @@ internal sealed partial class LlamaManagerWindow : Window
             if (current is ModelItem old) selectedId = old.Model.Id;
             else if (current is FileItem d) selectedFile = d.FileName;
             else if (current is ExlFolderItem x) selectedFile = x.Folder;
+            else if (current is FlmTagItem t) selectedFile = t.Tag;
         }
         List<Item> found;
         tests = ModelTests.All();
         Engine tab = engine;
+        if (tab == Engine.Flm && Flm.Present() && Flm.Catalog == null)
+        {
+            detailStatus.Text = "lese die Modelle von FastFlowLM …";
+            try { await Flm.ReadCatalogAsync(); } catch (Exception ex) { detailStatus.Text = "FastFlowLM: " + ex.Message; }
+        }
         try { found = await Task.Run(() => Collect(tab)); }
         catch (Exception ex) { detailStatus.Text = "config.yaml nicht lesbar: " + ex.Message; return; }
         if (closed || tab != engine) return;   // inzwischen anderer Reiter
@@ -408,7 +425,7 @@ internal sealed partial class LlamaManagerWindow : Window
             list.Items.Add(Row(item, item is Header ? 34 : 50, (g, r) => DrawList(g, r, item), item is not Header));
         }
         int index = found.FindIndex(p => p is ModelItem m && m.Model.Id == selectedId || p is FileItem d && d.FileName == selectedFile
-                                         || p is ExlFolderItem x && x.Folder == selectedFile);
+                                         || p is ExlFolderItem x && x.Folder == selectedFile || p is FlmTagItem t && t.Tag == selectedFile);
         bool missing = EngineMissing(tab);
         if (index < 0 && !missing) index = found.FindIndex(p => p is not Header);
         list.SelectedIndex = -1;
@@ -437,6 +454,7 @@ internal sealed partial class LlamaManagerWindow : Window
             {
                 Engine.Llama => m.Kind is "llama.cpp" or "anderes",
                 Engine.Strata => m.Kind == "Strata",
+                Engine.Flm => m.Kind == "FastFlowLM",
                 _ => m.Kind == "exllamav3",
             };
             if (!mine) continue;
@@ -466,6 +484,14 @@ internal sealed partial class LlamaManagerWindow : Window
                 if (!p.FileMissing) { p.XConfig = ExLlama.ReadConfig(p.X.FolderPath); p.XWeights = ExLlama.WeightBytes(p.X.FolderPath); }
                 gpuList.Add(p);
             }
+            else if (m.Kind == "FastFlowLM" && p.Block != null)
+            {
+                p.FlmTag = Flm.TagOf(string.Join("\n", p.Block));
+                p.F = Flm.Find(p.FlmTag);
+                // Modell in FastFlowLM nicht (mehr) geladen?
+                p.FileMissing = Flm.Installed != null && p.FlmTag != null && !Flm.Installed.Contains(p.FlmTag, StringComparer.OrdinalIgnoreCase);
+                others.Add(p);
+            }
             else others.Add(p);
         }
 
@@ -493,6 +519,13 @@ internal sealed partial class LlamaManagerWindow : Window
                 break;
             case Engine.Strata:
                 Group("STRATA-PRESETS", WithAliases(others));
+                break;
+            case Engine.Flm:
+                var used = others.Select(o => o.FlmTag).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var tags = (Flm.Installed ?? new()).Where(t => !used.Contains(t))
+                    .Select(t => new FlmTagItem { Tag = t, Info = Flm.Find(t) }).ToList();
+                Group("NPU (FASTFLOWLM)", WithAliases(others));
+                Group("GELADEN, NICHT EINGETRAGEN", tags);
                 break;
             default:
                 var folders = ExLlama.Unused().Select(f =>
@@ -557,6 +590,17 @@ internal sealed partial class LlamaManagerWindow : Window
                     rightColor = Rating(s.Gpu).Color;
                 }
             }
+            else if (p.IsFlm)
+            {
+                var parts = new List<string> { p.FlmTag ?? "?" };
+                if (p.F?.Bytes > 0) parts.Add(Gb(p.F.Bytes));
+                if (p.F?.Vision == true) parts.Add("Bild");
+                if (p.FileMissing) parts.Add("nicht geladen!");
+                line2 = string.Join(" · ", parts);
+                if (p.Block != null && TestFor(p.Model.Id, FlmMode, LlamaSettings.CmdText(p.Block)) is { } tf2)
+                { rightText = $"{tf2.GenTps:0.0} t/s"; rightColor = K.Text; }
+                else rightText = "NPU";
+            }
             else
             {
                 line2 = p.Model.Kind + (p.Model.StrataPreset != null ? $" · Preset {p.Model.StrataPreset}" : "");
@@ -566,6 +610,11 @@ internal sealed partial class LlamaManagerWindow : Window
             if (p.AliasOf != null) line2 = "Alias · " + line2;
             if (loaded.Contains(p.Model.Id)) entry = K.Green;
             if (p.FileMissing || p.MmprojMissing || (p.E != null && p.E.VisionMeta && p.E.MmprojPath == null)) entry = K.Red;
+        }
+        else if (item is FlmTagItem ft)
+        {
+            line1 = ft.Tag;
+            line2 = (ft.Info?.Bytes > 0 ? Gb(ft.Info.Bytes) + " · " : "") + "geladen, noch nicht eingetragen";
         }
         else if (item is ExlFolderItem ef)
         {
@@ -635,8 +684,15 @@ internal sealed partial class LlamaManagerWindow : Window
             otherText.IsVisible = false;
             sEdited = null;
             paramsAvailable = false;
-            alias.IsVisible = p is ModelItem { Model.Kind: "llama.cpp" or "Strata" or "exllamav3" };
+            alias.IsVisible = p is ModelItem { Model.Kind: "llama.cpp" or "Strata" or "exllamav3" or "FastFlowLM" };
             alias.IsEnabled = true;
+            ResetFlmRows();
+
+            if (p is FlmTagItem || p is ModelItem { IsFlm: true })
+            {
+                DisplayFlm(p);
+                return;
+            }
 
             if (p is ExlFolderItem || p is ModelItem { IsExl: true })
             {
@@ -1005,6 +1061,7 @@ internal sealed partial class LlamaManagerWindow : Window
     private void ShowEstimate()
     {
         if (IsExlCurrent) { ShowExlEstimate(); return; }
+        if (IsFlmCurrent) { ShowFlmEstimate(); return; }
         if (edited == null) return;
         GgufInfo? info = CurrentInfo;
         LlamaSettings e = edited;
@@ -1116,6 +1173,7 @@ internal sealed partial class LlamaManagerWindow : Window
     private async Task SaveAsync()
     {
         if (IsExlCurrent) { await SaveExlAsync(); return; }
+        if (IsFlmCurrent) { await SaveFlmAsync(); return; }
         if (sEdited != null && current is ModelItem { Model.Kind: "Strata" }) { await SaveStrataAsync(); return; }
         if (edited == null || current == null) return;
         LlamaSettings e = edited;
@@ -1185,6 +1243,7 @@ internal sealed partial class LlamaManagerWindow : Window
     private async Task RemoveAsync()
     {
         if (IsExlCurrent) { await RemoveExlAsync(); return; }
+        if (IsFlmCurrent) { await RemoveFlmAsync(); return; }
         if (current is FileItem d)
         {
             List<string> parts = FileParts(d.FileName).ToList();
@@ -1323,16 +1382,19 @@ internal sealed partial class LlamaManagerWindow : Window
     {
         changed = false;
         detail.IsVisible = missingPanel.IsVisible = false;
-        PrepareHf(engine == Engine.Exl);
+        if (engine == Engine.Flm) PrepareFlm();
+        else PrepareHf(engine == Engine.Exl);
         hf.IsVisible = true;
         SetSelection(-1);
         lastSelection = -1;
         hfSearch.Focus();
+        if (hfFlm && Flm.Catalog == null) _ = LoadFlmCatalogAsync();
     }
 
     private async Task HfSearchAsync()
     {
         string t = (hfSearch.Text ?? "").Trim();
+        if (hfFlm) { FillFlmFamilies(t); return; }
         if (t.Length == 0) return;
         hfCts?.Cancel();
         hfCts = new CancellationTokenSource();
@@ -1539,6 +1601,7 @@ internal sealed partial class LlamaManagerWindow : Window
     /// <summary>Gewählte Variante bzw. Betriebsart: Aufteilung der Schätzung in der Statuszeile (GGUF hier, EXL3 im Exllama-Teil).</summary>
     private void HfVariantChanged()
     {
+        if (hfFlm) { FlmVariantChanged(); return; }
         if (hfExl) { HfExlVariantChanged(); return; }
         if (download != null || Selected(hfVariants) is not GgufVariant v || HfChecks(v) is not ModeCheck[] c) return;
         int mode = Math.Clamp(hfPlacement.SelectedIndex, 0, 2);
@@ -1556,7 +1619,7 @@ internal sealed partial class LlamaManagerWindow : Window
     }
 
     private void CheckHfButton() =>
-        hfLoad.IsEnabled = download == null && hfModel != null && Selected(hfVariants) is GgufVariant or Exl3Variant;
+        hfLoad.IsEnabled = download == null && (hfFlm ? Selected(hfVariants) is FlmModel : hfModel != null && Selected(hfVariants) is GgufVariant or Exl3Variant);
 
     private void HfReport(string text, string color)
     {
@@ -1566,6 +1629,7 @@ internal sealed partial class LlamaManagerWindow : Window
 
     private async Task HfDownloadAsync()
     {
+        if (hfFlm) { await FlmDownloadAsync(); return; }
         if (hfExl) { await HfExlDownloadAsync(); return; }
         if (hfModel == null || Selected(hfVariants) is not GgufVariant v) return;
         string repo = hfModel.Id;
