@@ -23,6 +23,8 @@ Start-Transcript -Path (Join-Path $logs "strata-serve-$Preset.log") -Append | Ou
 function Zeit { (Get-Date).ToString("HH:mm:ss") }
 Write-Host "$(Zeit) ===== Start: Port $Port, Preset $Preset, Kontext $Context"
 $url = "http://127.0.0.1:$Port/v1/models"
+# Lokale Abfragen nie ueber den System-Proxy schicken (der kennt 127.0.0.1 nicht oder antwortet mit 503)
+[System.Net.WebRequest]::DefaultWebProxy = New-Object System.Net.WebProxy
 
 # Strata starten (--no-tui kehrt sofort zurueck, der Server laeuft weiter).
 # --restart ersetzt einen Strata-Server, der noch mit anderen Einstellungen laeuft.

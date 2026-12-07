@@ -224,6 +224,12 @@ internal sealed class SwapClient : IDisposable
     private static readonly object logLock = new();
     private static StreamWriter? swapLog;
 
+    /// <summary>Letzte Ausgabezeile von llama-swap (für den Hinweis, wenn es gleich nach dem Start endet).</summary>
+    public static string? LastLine { get; private set; }
+
+    /// <summary>Exitcode, falls llama-swap seit dem letzten Start beendet ist.</summary>
+    public static int? ExitCode { get; private set; }
+
     /// <summary>
     /// llama-swap unsichtbar starten (kein Konsolenfenster). Die Ausgabe landet in Data/Logs/llama-swap.log.
     /// Was llama-swap startet (Strata, ComfyUI, llama-server), erbt die unsichtbare Konsole.
@@ -241,6 +247,10 @@ internal sealed class SwapClient : IDisposable
             swapLog?.Dispose();
             swapLog = new StreamWriter(Paths.Log("llama-swap.log"), false,
                                        new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            // Steht immer im Log, auch wenn llama-swap selbst nichts mehr ausgibt
+            swapLog.WriteLine($"[Manager {DateTime.Now:HH:mm:ss}] Start: \"{exe}\" --config \"{config}\" --listen 0.0.0.0:{Port}");
+            LastLine = null;
+            ExitCode = null;
         }
         var p = new Process
         {
@@ -256,11 +266,25 @@ internal sealed class SwapClient : IDisposable
         DataReceivedEventHandler write = (_, e) =>
         {
             if (e.Data == null) return;
+            if (e.Data.Trim().Length > 0) LastLine = e.Data.Trim();
             lock (logLock) { try { swapLog?.WriteLine(e.Data); } catch { } }
         };
         p.OutputDataReceived += write;
         p.ErrorDataReceived += write;
-        p.Start();
+        p.EnableRaisingEvents = true;
+        p.Exited += (_, _) =>
+        {
+            int code = -1;
+            try { code = p.ExitCode; } catch { }
+            ExitCode = code;
+            lock (logLock) { try { swapLog?.WriteLine($"[Manager {DateTime.Now:HH:mm:ss}] llama-swap beendet, Exitcode {code}"); } catch { } }
+        };
+        try { p.Start(); }
+        catch (Exception ex)
+        {
+            lock (logLock) { try { swapLog?.WriteLine($"[Manager] Start fehlgeschlagen: {ex.Message}"); } catch { } }
+            throw;
+        }
         Job.Record(p);   // endet der Local KI Manager (auch per Task-Manager), endet llama-swap mit
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();

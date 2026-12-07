@@ -372,10 +372,19 @@ internal sealed class ManagerController : IDisposable
                 return;
             }
             startingUntil = DateTime.Now.AddSeconds(30);
+            // Endet llama-swap gleich wieder (z. B. Fehler in config.yaml, Port belegt, vom Virenscanner blockiert),
+            // das sichtbar machen statt nur "startet …"
+            await Task.Delay(3000);
+            if (SwapClient.ExitCode is int code && !SwapClient.ProcessRunning())
+            {
+                startingUntil = DateTime.MinValue;
+                host.Hint($"llama-swap ist gleich wieder beendet (Code {code})" + (SwapClient.LastLine is string z ? ": " + z : "")
+                          + " – Log: " + Paths.Log("llama-swap.log"), HintKind.Error);
+            }
         }
         catch (Exception ex)
         {
-            host.Hint("llama-swap startet nicht: " + ex.Message, HintKind.Error);
+            host.Hint("llama-swap startet nicht: " + ex.Message + " (" + SwapClient.Exe + ")", HintKind.Error);
         }
     }
 
