@@ -53,7 +53,7 @@ internal sealed class LlamaSettings
     /// <summary>Pfad aus cmd (${modelle}/x.gguf, Data/Models/x.gguf, absolut) → Datei auf der Platte.</summary>
     public static string Resolve(string path)
     {
-        string p = Without(path).Replace("${modelle}", LlamaModels.ModelFolder).Replace('/', '\\');
+        string p = Paths.Native(Without(path).Replace("${modelle}", LlamaModels.ModelFolder));
         return Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(Paths.Root, p));
     }
 

@@ -38,6 +38,12 @@ internal static class Paths
         ? Path.Combine(ComfyUI, "python_embeded", "python.exe")
         : Path.Combine(ComfyUI, "venv", "bin", "python");
 
+    /// <summary>
+    /// Pfad aus config.yaml (mit / oder \ geschrieben) mit dem Trennzeichen dieses Systems: Windows \, Linux /.
+    /// Unter Linux ist \ kein Trennzeichen – ohne Umwandlung würde aus ${modelle}/x.gguf „\home\…“ und die Datei fehlte.
+    /// </summary>
+    public static string Native(string path) => OperatingSystem.IsWindows() ? path.Replace('/', '\\') : path.Replace('\\', '/');
+
     public static string Logs => Path.Combine(Root, "Data", "Logs");
     public static string Downloads => Path.Combine(Root, "Data", "Downloads");
 

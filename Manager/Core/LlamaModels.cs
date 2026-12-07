@@ -146,7 +146,7 @@ internal static class LlamaModels
         try
         {
             foreach (Match m in Regex.Matches(File.ReadAllText(Paths.SwapConfig), @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)"))
-                names.Add(Path.GetFileName(m.Groups[1].Value.Replace('/', '\\')));
+                names.Add(Path.GetFileName(Paths.Native(m.Groups[1].Value)));
         }
         catch { }
         return names;
