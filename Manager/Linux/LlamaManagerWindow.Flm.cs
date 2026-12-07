@@ -195,8 +195,24 @@ internal sealed partial class LlamaManagerWindow
         "single-turn" => "nur eine Frage je Chat",
         "audio" or "asr" => "Sprache",
         "embedding" or "embeddings" => "Embeddings",
+        "speculative" or "mtp" => "schneller (spekulativ)",
         _ => l,
     };
+
+    /// <summary>
+    /// Passt das Modell in diesen PC? Die NPU nutzt den Arbeitsspeicher: Bedarf laut FastFlowLM gegen den jetzt freien bzw.
+    /// den gesamten RAM (4 GB bleiben für das System). Ergebnis: kurzer Text, Farbe, Erklärung.
+    /// </summary>
+    private static (string Short, string Color, string Text) FlmFit(FlmModel v)
+    {
+        if (v.Footprint <= 0) return ("", K.Dimmed, "Bedarf unbekannt");
+        (double used, double total) = SystemInfo.Ram();
+        double free = total - used, usable = total - 4;
+        if (v.Footprint <= free - 2) return ("✓ passt", K.Green, $"passt: braucht ≈ {v.Footprint:0.0} GB, frei sind {free:0.0} von {total:0} GB");
+        if (v.Footprint <= free) return ("~ knapp", K.Yellow, $"knapp: braucht ≈ {v.Footprint:0.0} GB, frei sind nur {free:0.0} GB – andere Programme schließen");
+        if (v.Footprint <= usable) return ("~ RAM belegt", K.Yellow, $"passt in den PC ({total:0} GB), aber jetzt sind nur {free:0.0} GB frei – andere Modelle entladen oder Programme schließen");
+        return ("✗ zu groß", K.Red, $"zu groß: braucht ≈ {v.Footprint:0.0} GB, der PC hat {total:0} GB");
+    }
 
     /// <summary>Speicherbedarf: kein Balken (die NPU nutzt den Arbeitsspeicher), Angabe aus dem Katalog und gemessener RAM.</summary>
     private void ShowFlmEstimate()
@@ -437,14 +453,13 @@ internal sealed partial class LlamaManagerWindow
 
     private static void DrawFlmVariant(DrawingContext g, Rect r, FlmModel v)
     {
-        string left = v.Tag + (v.Context > 0 ? $"   ·   {v.Context / 1024}k Kontext" : "") + (v.Installed ? "   (schon geladen ✓)" : "");
-        Draw.Text(g, left, new Rect(10, 0, r.Width - 420, r.Height), v.Installed ? K.Green : K.Text, vcenter: true);
-        if (v.Bytes > 0) Draw.Text(g, "Download " + Gb(v.Bytes), new Rect(r.Width - 400, 0, 160, r.Height), K.Dimmed, right: true, vcenter: true);
+        string left = v.Tag + (v.Context > 0 ? $"  ·  {v.Context / 1024}k Kontext" : "") + (v.Installed ? "  ·  geladen ✓" : "");
+        Draw.Text(g, left, new Rect(10, 0, r.Width - 380, r.Height), v.Installed ? K.Green : K.Text, vcenter: true);
+        if (v.Bytes > 0) Draw.Text(g, "↓ " + Gb(v.Bytes), new Rect(r.Width - 370, 0, 90, r.Height), K.Dimmed, right: true, vcenter: true);
         if (v.Footprint > 0)
         {
-            double free = RamFreeBytes() / 1073741824.0;
-            (string mark, string c) = v.Footprint < free * 0.7 ? ("✓ passt", K.Green) : v.Footprint < free ? ("~ knapp", K.Yellow) : ("✗ zu wenig frei", K.Red);
-            Draw.Text(g, $"RAM ≈ {v.Footprint:0.0} GB  {mark}", new Rect(r.Width - 230, 0, 220, r.Height), c, right: true, vcenter: true);
+            (string mark, string c, _) = FlmFit(v);
+            Draw.Text(g, $"RAM ≈ {v.Footprint:0.0} GB  {mark}", new Rect(r.Width - 270, 0, 260, r.Height), c, right: true, vcenter: true);
         }
     }
 
@@ -460,7 +475,7 @@ internal sealed partial class LlamaManagerWindow
         var parts = new List<string> { v.Tag };
         if (v.Parameters != null) parts.Add(v.Parameters + " Parameter");
         if (v.Bytes > 0) parts.Add("Download " + Gb(v.Bytes));
-        if (v.Footprint > 0) parts.Add($"Arbeitsspeicher ≈ {v.Footprint:0.0} GB");
+        if (v.Footprint > 0) parts.Add(FlmFit(v).Text);
         if (v.Base != null) parts.Add("braucht " + v.Base);
         HfReport(string.Join(" · ", parts) + (v.Installed ? " – schon geladen; „Herunterladen & eintragen“ trägt es nur ein." : ""), K.Dimmed);
     }

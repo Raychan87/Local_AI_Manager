@@ -190,8 +190,24 @@ internal sealed partial class LlamaManagerWindow
         "single-turn" => "nur eine Frage je Chat",
         "audio" or "asr" => "Sprache",
         "embedding" or "embeddings" => "Embeddings",
+        "speculative" or "mtp" => "schneller (spekulativ)",
         _ => l,
     };
+
+    /// <summary>
+    /// Passt das Modell in diesen PC? Die NPU nutzt den Arbeitsspeicher: Bedarf laut FastFlowLM gegen den jetzt freien bzw.
+    /// den gesamten RAM (4 GB bleiben für das System). Ergebnis: kurzer Text, Farbe, Erklärung.
+    /// </summary>
+    private static (string Short, Color Color, string Text) FlmFit(FlmModel v)
+    {
+        if (v.Footprint <= 0) return ("", ThemeColors.Dimmed, "Bedarf unbekannt");
+        (double used, double total) = SystemInfo.Ram();
+        double free = total - used, usable = total - 4;
+        if (v.Footprint <= free - 2) return ("✓ passt", ThemeColors.Green, $"passt: braucht ≈ {v.Footprint:0.0} GB, frei sind {free:0.0} von {total:0} GB");
+        if (v.Footprint <= free) return ("~ knapp", ThemeColors.Yellow, $"knapp: braucht ≈ {v.Footprint:0.0} GB, frei sind nur {free:0.0} GB – andere Programme schließen");
+        if (v.Footprint <= usable) return ("~ RAM belegt", ThemeColors.Yellow, $"passt in den PC ({total:0} GB), aber jetzt sind nur {free:0.0} GB frei – andere Modelle entladen oder Programme schließen");
+        return ("✗ zu groß", ThemeColors.Red, $"zu groß: braucht ≈ {v.Footprint:0.0} GB, der PC hat {total:0} GB");
+    }
 
     /// <summary>Speicherbedarf: kein Balken (die NPU nutzt den Arbeitsspeicher), Angabe aus dem Katalog und gemessener RAM.</summary>
     private void ShowFlmEstimate()
@@ -448,15 +464,16 @@ internal sealed partial class LlamaManagerWindow
         bool selected = (e.State & DrawItemState.Selected) != 0;
         Skin.FillItem(g, r, this, selected, ThemeColors.Surface);
         var tf = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-        string left = v.Tag + (v.Context > 0 ? $"   ·   {v.Context / 1024}k Kontext" : "") + (v.Installed ? "   (schon geladen ✓)" : "");
-        TextRenderer.DrawText(g, left, Font, new Rectangle(r.X + S(10), r.Y, r.Width - S(420), r.Height), v.Installed ? ThemeColors.Green : ThemeColors.Text, tf);
+        // nie breiter als der sichtbare Teil der Liste
+        r.Width = Math.Min(r.Width, hfVariants.ClientSize.Width - r.X);
+        string left = v.Tag + (v.Context > 0 ? $"  ·  {v.Context / 1024}k Kontext" : "") + (v.Installed ? "  ·  geladen ✓" : "");
+        TextRenderer.DrawText(g, left, Font, new Rectangle(r.X + S(10), r.Y, r.Width - S(380), r.Height), v.Installed ? ThemeColors.Green : ThemeColors.Text, tf);
         if (v.Bytes > 0)
-            TextRenderer.DrawText(g, "Download " + Gb(v.Bytes), Font, new Rectangle(r.Right - S(400), r.Y, S(160), r.Height), ThemeColors.Dimmed, tf | TextFormatFlags.Right);
+            TextRenderer.DrawText(g, "↓ " + Gb(v.Bytes), Font, new Rectangle(r.Right - S(370), r.Y, S(90), r.Height), ThemeColors.Dimmed, tf | TextFormatFlags.Right);
         if (v.Footprint > 0)
         {
-            double free = RamFreeBytes() / 1073741824.0;
-            (string mark, Color c) = v.Footprint < free * 0.7 ? ("✓ passt", ThemeColors.Green) : v.Footprint < free ? ("~ knapp", ThemeColors.Yellow) : ("✗ zu wenig frei", ThemeColors.Red);
-            TextRenderer.DrawText(g, $"RAM ≈ {v.Footprint:0.0} GB  {mark}", Font, new Rectangle(r.Right - S(230), r.Y, S(220), r.Height), c, tf | TextFormatFlags.Right);
+            (string mark, Color c, _) = FlmFit(v);
+            TextRenderer.DrawText(g, $"RAM ≈ {v.Footprint:0.0} GB  {mark}", Font, new Rectangle(r.Right - S(270), r.Y, S(260), r.Height), c, tf | TextFormatFlags.Right);
         }
     }
 
@@ -472,7 +489,7 @@ internal sealed partial class LlamaManagerWindow
         var parts = new List<string> { v.Tag };
         if (v.Parameters != null) parts.Add(v.Parameters + " Parameter");
         if (v.Bytes > 0) parts.Add("Download " + Gb(v.Bytes));
-        if (v.Footprint > 0) parts.Add($"Arbeitsspeicher ≈ {v.Footprint:0.0} GB");
+        if (v.Footprint > 0) parts.Add(FlmFit(v).Text);
         if (v.Base != null) parts.Add("braucht " + v.Base);
         HfReport(string.Join(" · ", parts) + (v.Installed ? " – schon geladen; „Herunterladen & eintragen“ trägt es nur ein." : ""), ThemeColors.Dimmed);
     }

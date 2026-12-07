@@ -321,7 +321,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private void AdjustWidths()
     {
         int w = Math.Max(S(300), right.ClientSize.Width - right.Padding.Horizontal - S(4));
-        foreach (Control c in new Control[] { hfChips, hfInfo, hfStatus, missingText })
+        foreach (Control c in new Control[] { hfDescription, hfTitle, hfChips, hfInfo, hfStatus, missingText })
             c.MaximumSize = new Size(w, 0);
     }
 
