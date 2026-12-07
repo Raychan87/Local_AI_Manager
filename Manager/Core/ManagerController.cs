@@ -134,7 +134,11 @@ internal sealed class ManagerController : IDisposable
             List<string> updated = presets == null ? new() : Strata.Apply(presets);
             if (updated.Count > 0)
                 host.Hint("Neue Strata-Modelle übernommen: " + string.Join(", ", updated), HintKind.Info);
-            return updated;
+            // Linux: alte Einträge prüften /v1/models – neuere Strata-Versionen verlangen dort den API-Key
+            List<string> repaired = Strata.FixHealthCheck();
+            if (repaired.Count > 0)
+                host.Hint("Strata-Modelle angepasst (Startprüfung über /health): " + string.Join(", ", repaired), HintKind.Info);
+            return updated.Concat(repaired).ToList();
         }
         catch (Exception ex)
         {

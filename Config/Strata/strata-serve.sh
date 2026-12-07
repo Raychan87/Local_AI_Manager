@@ -39,17 +39,18 @@ exec >>"$log" 2>&1
 
 zeit() { date +%H:%M:%S; }
 echo "$(zeit) ===== Start: Port $Port, Preset $Preset, Kontext $Context"
-url="http://127.0.0.1:$Port/v1/models"
+# /health antwortet ohne API-Key (neuere Strata-Versionen verlangen ihn für /v1/models und melden sonst 401)
+url="http://127.0.0.1:$Port/health"
 
 # Programme des Benutzers (Strata installiert sich nach ~/.local/bin)
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
 
-# Antwortet der Server? (curl, sonst wget)
+# Antwortet der Server? (curl, sonst wget) – am System-Proxy vorbei, der lokale Adressen sonst mit 503 beantwortet
 antwortet() {
     if command -v curl >/dev/null 2>&1; then
-        curl -fsS --max-time "$1" "$url" >/dev/null 2>&1
+        curl -fsS --noproxy '*' --max-time "$1" "$url" >/dev/null 2>&1
     else
-        wget -q -T "$1" -O /dev/null "$url" >/dev/null 2>&1
+        wget -q --no-proxy -T "$1" -O /dev/null "$url" >/dev/null 2>&1
     fi
 }
 

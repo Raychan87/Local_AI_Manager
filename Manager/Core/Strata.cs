@@ -121,6 +121,55 @@ internal static class Strata
         : $"/bin/sh Config/Strata/strata-serve.sh -Port ${{PORT}} -Preset \"{preset}\" -Context {context} -Set none";
 
     /// <summary>
+    /// Pfad, an dem llama-swap prüft, ob Strata bereit ist. Neuere Strata-Versionen (Linux, 0.2.28) verlangen für /v1/models den
+    /// API-Key und antworten ohne ihn mit 401 – llama-swap wartet dann vergeblich. /health antwortet ohne Key.
+    /// Windows bleibt bei /v1/models (dort so erprobt).
+    /// </summary>
+    public static string HealthEndpoint => OperatingSystem.IsWindows() ? "/v1/models" : "/health";
+
+    /// <summary>
+    /// Linux: vorhandene Strata-Einträge in config.yaml von „checkEndpoint: /v1/models“ auf /health umstellen.
+    /// Gibt die geänderten Modell-IDs zurück (leer = nichts geändert).
+    /// </summary>
+    public static List<string> FixHealthCheck()
+    {
+        var changedIds = new List<string>();
+        string file = Paths.SwapConfig;
+        if (OperatingSystem.IsWindows() || !File.Exists(file)) return changedIds;
+        List<string> lines = File.ReadAllLines(file).ToList();
+        // Modell-Blöcke beginnen mit "  id:" (zwei Leerzeichen); darin cmd mit strata-serve.sh und die alte Prüfadresse
+        int start = -1;
+        bool modified = false;
+        void Check(int end)
+        {
+            if (start < 0) return;
+            var block = Enumerable.Range(start, end - start);
+            if (!block.Any(i => lines[i].Contains("strata-serve.sh"))) return;
+            foreach (int i in block)
+                if (lines[i].Trim() == "checkEndpoint: /v1/models")
+                {
+                    lines[i] = lines[i].Replace("/v1/models", HealthEndpoint);
+                    changedIds.Add(lines[start].Trim().Split(':')[0]);
+                    modified = true;
+                }
+        }
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string l = lines[i];
+            bool modelStart = l.StartsWith("  ") && !l.StartsWith("   ") && l.TrimEnd().Contains(':') && !l.TrimStart().StartsWith('#');
+            bool topLevel = l.Length > 0 && !char.IsWhiteSpace(l[0]) && !l.StartsWith('#');
+            if (modelStart || topLevel)
+            {
+                Check(i);
+                start = modelStart ? i : -1;
+            }
+        }
+        Check(lines.Count);
+        if (modified) File.WriteAllLines(file, lines);
+        return changedIds;
+    }
+
+    /// <summary>
     /// Eintrag für ein Preset mit den Standardwerten (wie beim Übernehmen): Name „[Strata] Preset“, Kontext aus dem Preset,
     /// bleibt geladen, Bild laut Preset. header = vorhandene Kopfzeile (beim Zurücksetzen), sonst eine neue.
     /// </summary>
@@ -135,7 +184,7 @@ internal static class Strata
             $"    cmd: {ServeCommand(p.Name, context)}",
             "    cmdStop: strata launch --stop",
             "    proxy: http://127.0.0.1:${PORT}",
-            "    checkEndpoint: /v1/models",
+            "    checkEndpoint: " + HealthEndpoint,
             "    ttl: 0                # bleibt geladen, bis etwas anderes die GPU braucht",
         };
         // Bildverständnis (vision on/cpu/gpu) für den Local KI Chat kenntlich machen
