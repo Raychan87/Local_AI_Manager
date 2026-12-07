@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using static Local_KI_Manager.Fixed;
 
 namespace Local_KI_Manager;
 
@@ -257,7 +258,7 @@ internal sealed partial class LlamaManagerWindow
         xMore.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top;
         Tip(xMore, moreTip);
 
-        foreach (TextBox t in new[] { xName, xMore }) t.TextChanged += (_, _) => ExlFormChanged();
+        foreach (TextBox t in new[] { xName, xMore }) t.OnText(() => ExlFormChanged());
         xContext.PropertyChanged += (_, e) => { if (e.Property == ComboBox.TextProperty) ExlFormChanged(); };
         foreach (ComboBox c in new[] { xCache, xVision }) c.SelectionChanged += (_, _) => ExlFormChanged();
         xTtl.ValueChanged += (_, _) => ExlFormChanged();
@@ -448,7 +449,7 @@ internal sealed partial class LlamaManagerWindow
                          "Mit dem Startparameter --ngram-ram true liegt sie im Arbeitsspeicher (schneller, braucht so viel RAM)."));
         if (origin != null)
         {
-            sourceLink.Content = "Hugging Face: " + origin;
+            sourceLink.Content = NoKeys("Hugging Face: " + origin);
             sourceLink.Tag = "https://huggingface.co/" + origin;
             sourceLink.IsVisible = true;
         }
@@ -644,6 +645,7 @@ internal sealed partial class LlamaManagerWindow
             hfExl = exl;
             hfCts?.Cancel();
             hfResults.Items.Clear();
+            ResetScroll(hfResults);
             hfVariants.Items.Clear();
             ClearHfChips();
             hfTitle.Text = hfInfo.Text = "";

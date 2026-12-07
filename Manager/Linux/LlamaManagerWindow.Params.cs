@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using static Local_KI_Manager.Fixed;
 
 namespace Local_KI_Manager;
 
@@ -75,7 +76,7 @@ internal sealed partial class LlamaManagerWindow
         Caption(f, "Temperatur", 14, 14, tempTip);
         pTemp = At(f, Input(""), GField, 14, 70, 32);
         Tip(pTemp, tempTip);
-        pTemp.TextChanged += (_, _) => ParamsChanged();
+        pTemp.OnText(() => ParamsChanged());
         Caption(f, "Denken", 14, 14 + GRowH, thinkTip);
         pThinking = At(f, Dropdown(200), GField, 14 + GRowH);
         Tip(pThinking, thinkTip);
@@ -138,7 +139,7 @@ internal sealed partial class LlamaManagerWindow
     {
         TextBox t = Input("", 76);
         t.Text = value;
-        t.TextChanged += (_, _) => ParamsChanged();
+        t.OnText(() => ParamsChanged());
         return t;
     }
 
@@ -192,7 +193,7 @@ internal sealed partial class LlamaManagerWindow
         infoTable = At(f, new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto") }, 14, 92);
         otherText = At(f, Label("", K.Dimmed), 14, 14, GInner, 80);
         otherText.IsVisible = false;
-        sName.TextChanged += (_, _) => StrataFormChanged();
+        sName.OnText(() => StrataFormChanged());
         sVision.SelectionChanged += (_, _) => StrataFormChanged();
         sTtl.ValueChanged += (_, _) => StrataFormChanged();
     }

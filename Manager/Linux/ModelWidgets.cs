@@ -417,8 +417,8 @@ internal sealed class AliasWindow : Window
         // ID folgt dem Namen, bis sie von Hand geändert wird
         bool idTouched = false, setting = false;
         string Suggest(string n) => ConfigFile.FreeId(baseId + "-" + (n.Trim().Length > 0 ? n : "alias"), usedIds);
-        name.TextChanged += (_, _) => { if (idTouched) return; setting = true; id.Text = Suggest(name.Text ?? ""); setting = false; };
-        id.TextChanged += (_, _) => { if (!setting) idTouched = true; };
+        name.OnText(() => { if (idTouched) return; setting = true; id.Text = Suggest(name.Text ?? ""); setting = false; });
+        id.OnText(() => { if (!setting) idTouched = true; });
         name.Text = ModelBlock.WithoutPrefix(baseName) + " ";
         setting = true;
         id.Text = Suggest("");
@@ -471,6 +471,20 @@ internal static class FileOps
             p.WaitForExit();
             if (p.ExitCode != 0) throw new Exception($"{Path.GetFileName(path)} ließ sich nicht in den Papierkorb legen: {err.Trim()}");
         }
+    }
+
+    /// <summary>
+    /// Datei im Dateimanager markieren (org.freedesktop.FileManager1, z. B. Nautilus, Dolphin, Nemo); sonst den Ordner öffnen.
+    /// Bei einem Ordner wird er selbst geöffnet.
+    /// </summary>
+    public static void ShowInFolder(string path)
+    {
+        if (Directory.Exists(path)) { Shell.Open(path); return; }
+        if (!File.Exists(path)) return;
+        string uri = new Uri(path).AbsoluteUri;
+        if (Shell.Output("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "--type=method_call",
+                         "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:" + uri, "string:") != null) return;
+        if (Path.GetDirectoryName(path) is string folder) Shell.Open(folder);
     }
 
     /// <summary>Ordner verschieben; liegt das Ziel auf einem anderen Laufwerk, wird kopiert und danach gelöscht.</summary>

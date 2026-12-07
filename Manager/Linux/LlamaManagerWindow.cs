@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using static Local_KI_Manager.Fixed;
 
 namespace Local_KI_Manager;
 
@@ -265,7 +266,7 @@ internal sealed partial class LlamaManagerWindow : Window
         leftA.Click += async (_, _) => await LeftAAsync();
         leftB.Click += async (_, _) => await LeftBAsync();
 
-        foreach (TextBox t in new[] { name, additional }) t.TextChanged += (_, _) => FormChanged();
+        foreach (TextBox t in new[] { name, additional }) t.OnText(() => FormChanged());
         foreach (ComboBox c in new[] { cacheType, flash, mmproj }) c.SelectionChanged += (_, _) => FormChanged();
         context.PropertyChanged += (_, e) => { if (e.Property == ComboBox.TextProperty) FormChanged(); };
         foreach (NumericUpDown n in new[] { layers, cpuMoe, threads, ttl }) n.ValueChanged += (_, _) => FormChanged();
@@ -400,6 +401,7 @@ internal sealed partial class LlamaManagerWindow : Window
         switchingSelection = true;
         entries = found;
         list.Items.Clear();
+        ResetScroll(list);
         foreach (Item p in found)
         {
             Item item = p;
@@ -849,7 +851,7 @@ internal sealed partial class LlamaManagerWindow : Window
         }
         if (origin != null)
         {
-            sourceLink.Content = "Hugging Face: " + origin;
+            sourceLink.Content = NoKeys("Hugging Face: " + origin);
             sourceLink.Tag = "https://huggingface.co/" + origin;
             sourceLink.IsVisible = true;
         }
@@ -1336,6 +1338,7 @@ internal sealed partial class LlamaManagerWindow : Window
         hfCts = new CancellationTokenSource();
         CancellationToken ct = hfCts.Token;
         hfResults.Items.Clear();
+        ResetScroll(hfResults);
         try
         {
             if (t.Contains('/') && LlamaModels.RepoFrom(t) is string repo)

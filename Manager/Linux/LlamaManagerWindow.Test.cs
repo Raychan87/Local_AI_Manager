@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using static Local_KI_Manager.Fixed;
 
 namespace Local_KI_Manager;
 
