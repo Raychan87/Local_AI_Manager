@@ -28,6 +28,7 @@ internal partial class App : Application, IManagerHost
     private StatusWindow? window;
     private SettingsWindow? settingsWindow;
     private VsCodeWindow? vsCodeWindow;
+    private LlamaManagerWindow? modelsWindow;
     private Led? currentLed;
     private bool hasTray;
     private bool exiting;
@@ -94,8 +95,7 @@ internal partial class App : Application, IManagerHost
 
     /// <summary>
     /// Alle Befehle des Menüs (Tray, Rechtsklick und Menüknopf im Statusfenster), wie unter Windows. Enabled = nur
-    /// manchmal wählbar (KI-Dienste starten/stoppen). Die Fenster „llama.cpp-Modelle“ und „ComfyUI“ gibt es
-    /// unter Linux noch nicht (Stufe 2 und 3, siehe docs/todo/linux.md).
+    /// manchmal wählbar (KI-Dienste starten/stoppen). Das Fenster „ComfyUI“ gibt es unter Linux noch nicht.
     /// </summary>
     private List<(string? Text, Action? Action, Func<bool>? Enabled)> Commands()
     {
@@ -106,6 +106,7 @@ internal partial class App : Application, IManagerHost
             ("Chat öffnen", OpenChat, null),
             ("Translate öffnen", OpenTranslate, null),
             (null, null, null),
+            ("Modelle …", OpenModels, null),
             ("Strata-Modelle …", () => _ = c.ManageStrataAsync(), null),
             (null, null, null),
             ("llama-swap-Oberfläche (Browser)", () => Open(c.WithKey("/ui/")), null),
@@ -241,6 +242,7 @@ internal partial class App : Application, IManagerHost
             window.UninstallClicked += w => _ = c.UninstallAsync(w);
             window.DeleteOldClicked += w => _ = c.DeleteOldAsync(w);
             window.ChatClicked += OpenChat;
+            window.ModelsClicked += OpenModels;
             window.TranslateClicked += OpenTranslate;
             window.Closing += (_, e) =>
             {
@@ -300,6 +302,18 @@ internal partial class App : Application, IManagerHost
         string? exe = Setup.FindInPath(command);
         if (exe == null) { Hint($"{name} ist nicht installiert (Paket {command}, gebaut mit {name}/build.sh).", HintKind.Warning); return; }
         if (!Shell.Start(exe)) Hint($"{name} startet nicht.", HintKind.Error);
+    }
+
+    /// <summary>Modelle verwalten (llama.cpp, Strata, exllamav3); ein offenes Fenster wird nur nach vorn geholt.</summary>
+    private void OpenModels()
+    {
+        if (controller == null) return;
+        if (modelsWindow != null) { modelsWindow.ShowAndFocus(); return; }
+        ManagerController c = controller;
+        var w = new LlamaManagerWindow(c.Swap, c.RestartSwapAsync, c.ManageStrataAsync, c.UpdateAsync);
+        w.Closed += (_, _) => { if (modelsWindow == w) modelsWindow = null; _ = RefreshDisplayAsync(); };
+        modelsWindow = w;
+        w.ShowAndFocus();
     }
 
     /// <summary>Modell-Einträge für VS Code anzeigen; ein offenes Fenster wird neu erzeugt (aktueller Stand).</summary>
@@ -368,6 +382,7 @@ internal partial class App : Application, IManagerHost
         controller?.Dispose();
         if (tray != null) { tray.IsVisible = false; tray.Dispose(); }
         settingsWindow?.Close();
+        modelsWindow?.Close();
         window?.Close();
         desktop?.Shutdown();
     }

@@ -2,7 +2,7 @@
 
 [English](install-linux.md) · **Deutsch** · [Windows](install-windows.de.md)
 
-> 🧪 **Die Linux-Fassung ist gebaut, aber noch nicht auf einem Linux-Rechner getestet.** Der Manager kann installieren und starten; die Fenster *Modelle* und *ComfyUI* gibt es unter Linux noch nicht (Modelle trägst du von Hand in `config.yaml` ein).
+> 🧪 **Die Linux-Fassung ist gebaut, aber noch nicht auf einem Linux-Rechner getestet.** Der Manager kann installieren und starten; das Fenster *Modelle* gibt es auch unter Linux, das Fenster *ComfyUI* noch nicht.
 
 <img src="images/install-steps.svg" alt="Ablauf: Herunterladen, Starten, Einrichten, Modelle laden" width="900">
 
@@ -63,21 +63,18 @@ Nachholen und aktualisieren: Statusfenster → **Versionen**.
 
 ## 4. Modelle
 
+Statusfenster → **Modelle** (oder Menü → **Modelle …**): wie unter Windows ein Reiter je Engine (llama.cpp, Strata, exllamav3).
+Modelle von Hugging Face suchen und herunterladen, GGUF-Dateien bzw. EXL3-Ordner übernehmen, Kontext, KV-Cache und Betriebsart
+(nur VRAM, RAM + VRAM, nur CPU) einstellen, Speicherbedarf schätzen und mit **Testen** messen.
+
 | Was | Wohin | So |
 |---|---|---|
-| GGUF-Modelle | `~/LocalKI/Data/Models/` | Datei ablegen, Eintrag in `config.yaml` (Beispiel unten) |
-| EXL3-Modelle | `~/LocalKI/Data/Models/exl3/` | je Modell ein Ordner |
+| GGUF-Modelle | `~/LocalKI/Data/Models/` | Fenster **Modelle** → llama.cpp |
+| EXL3-Modelle | `~/LocalKI/Data/Models/exl3/` | Fenster **Modelle** → exllamav3 |
 | Strata-Modelle | Strata-Launcher | Preset speichern, der Manager trägt es ein |
 | Bildmodelle | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | von Hand; Quellen in `ComfyUI-MCP/models.json` |
 
-Beispiel-Eintrag unter `models:` in `Config/llama-swap/config.yaml`:
-
-```yaml
-  mein-modell:
-    name: "[llama.cpp] Mein Modell"
-    cmd: ${llama} -m ${modelle}/mein-modell.gguf -ngl 99 -c 8192
-    ttl: 300
-```
+Gelöschte Dateien landen über `gio trash` im Papierkorb.
 
 Danach `mein-modell` in `groups:` → `gpu:` → `members:` ergänzen und llama-swap neu starten (Menü → *KI-Dienste stoppen*, dann *KI-Dienste starten*).
 

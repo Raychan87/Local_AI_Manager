@@ -1,5 +1,5 @@
 <!-- Farben für Hell und Dunkel mit Lila als Akzent, wie der Local KI Manager unter Windows (ThemeColors) und Translate.
-     Eigene Farben: LkText, LkSurface, LkBorder, LkDimmed, LkAccent, LkAccentDark, LkRed, LkYellow, LkGreen, LkBlue.
+     Eigene Farben: LkText, LkSurface, LkBorder, LkDimmed, LkAccent, LkAccentDark, LkAccentHover, LkBackground, LkRed, LkYellow, LkGreen, LkBlue.
      Das Design stellt App.ApplyTheme ein (Einstellung „Design“). -->
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -21,6 +21,8 @@
           <SolidColorBrush x:Key="LkYellow" Color="#E8C13E" />
           <SolidColorBrush x:Key="LkGreen" Color="#3FC380" />
           <SolidColorBrush x:Key="LkBlue" Color="#4B9BFF" />
+          <SolidColorBrush x:Key="LkBackground" Color="#1C1A22" />
+          <SolidColorBrush x:Key="LkAccentHover" Color="#5A408C" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="LkText" Color="#1E1B24" />
@@ -33,6 +35,8 @@
           <SolidColorBrush x:Key="LkYellow" Color="#8A6100" />
           <SolidColorBrush x:Key="LkGreen" Color="#1E8A4C" />
           <SolidColorBrush x:Key="LkBlue" Color="#2F6FD6" />
+          <SolidColorBrush x:Key="LkBackground" Color="#F7F6FA" />
+          <SolidColorBrush x:Key="LkAccentHover" Color="#DCCBFA" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

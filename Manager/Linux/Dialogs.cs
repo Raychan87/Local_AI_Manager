@@ -90,11 +90,18 @@ internal sealed class MessageWindow : Window
     }
 
     /// <summary>Meldung zeigen und auf einen Knopf warten.</summary>
-    public static Task<int> ShowAsync(string title, string text, HintKind kind, string[] buttons, int defaultButton = 0, Action<Window>? opened = null)
+    /// <param name="owner">Fenster, zu dem die Meldung modal ist (mittig darüber); null = eigenständig.</param>
+    public static Task<int> ShowAsync(string title, string text, HintKind kind, string[] buttons, int defaultButton = 0, Action<Window>? opened = null,
+                                      Window? owner = null)
     {
         var w = new MessageWindow(title, text, kind, buttons, defaultButton);
         w.Opened += (_, _) => opened?.Invoke(w);
-        w.ShowAndFocus();
+        if (owner is { IsVisible: true })
+        {
+            w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            _ = w.ShowDialog(owner);
+        }
+        else w.ShowAndFocus();
         return w.result.Task;
     }
 }

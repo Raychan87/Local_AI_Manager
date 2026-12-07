@@ -29,6 +29,7 @@ internal sealed class StatusWindow : Window
     public event Action<Tool>? UninstallClicked;
     public event Action<Tool>? DeleteOldClicked;
     public event Action? ChatClicked;
+    public event Action? ModelsClicked;
     public event Action? TranslateClicked;
 
     /// <param name="menu">Befehle des Tray-Menüs: als Kontextmenü (Rechtsklick) und – ohne Tray – hinter dem Menüknopf.</param>
@@ -41,10 +42,11 @@ internal sealed class StatusWindow : Window
         CanResize = false;
         ContextMenu = menu();
 
-        // Kopfzeile: Titel, Chat, Translate, (Menü), rechts LED und Status
+        // Kopfzeile: Titel, Chat, Modelle, Translate, (Menü), rechts LED und Status
         var title = new TextBlock { Text = "Local KI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(SmallButton("Chat", () => ChatClicked?.Invoke()));
+        buttons.Children.Add(SmallButton("Modelle", () => ModelsClicked?.Invoke()));
         buttons.Children.Add(SmallButton("Translate", () => TranslateClicked?.Invoke()));
         if (menuButton)
         {
