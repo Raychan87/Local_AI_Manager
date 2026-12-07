@@ -46,6 +46,9 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item("Modelle …", (_, _) => ManageLlamaModels()));
         menu.Items.Add(Item("Strata-Modelle …", async (_, _) => await controller.ManageStrataAsync()));
+        // NPU (FastFlowLM): nur auf Rechnern mit AMD Ryzen AI 300/400 oder wenn FastFlowLM schon installiert ist
+        if (Updater.Shown(Tool.Flm))
+            menu.Items.Add(Item("NPU-Modelle (FastFlowLM) …", async (_, _) => await controller.ManageFlmAsync()));
         ToolStripMenuItem imagesItem = Item("ComfyUI - Rezepte …", async (_, _) => await ManageImagesAsync());
         menu.Items.Add(imagesItem);
         menu.Items.Add(new ToolStripSeparator());

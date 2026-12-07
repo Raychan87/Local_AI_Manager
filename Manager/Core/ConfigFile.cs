@@ -62,16 +62,20 @@ internal static class ConfigFile
     {
         int groups = lines.FindIndex(z => z.StartsWith("groups:", StringComparison.Ordinal));
         int g = groups < 0 ? -1 : lines.FindIndex(groups + 1, z => Regex.IsMatch(z, $@"^  {Regex.Escape(groupName)}:\s*(#.*)?$"));
-        if (g < 0 && groupName is "gpu" or "cpu")
+        if (g < 0 && groupName is "gpu" or "cpu" or "npu")
         {
             // Gruppe fehlt (z. B. cpu in einer neuen config.yaml): am Ende von groups: anlegen, groups: notfalls auch
             if (groups < 0) { lines.AddRange(new[] { "", "groups:" }); groups = lines.Count - 1; }
             var (_, until) = GroupRange(lines);
             int at = until;
             while (at > groups + 1 && lines[at - 1].Trim().Length == 0) at--;
-            lines.InsertRange(at, groupName == "gpu"
-                ? new[] { "  # Teilen sich die GPU: immer nur eines davon geladen", "  gpu:", "    swap: true", "    exclusive: true", "    members:" }
-                : new[] { "  # CPU-Modelle bleiben geladen, egal was auf der GPU passiert", "  cpu:", "    swap: false", "    exclusive: false", "    persistent: true", "    members:" });
+            lines.InsertRange(at, groupName switch
+            {
+                "gpu" => new[] { "  # Teilen sich die GPU: immer nur eines davon geladen", "  gpu:", "    swap: true", "    exclusive: true", "    members:" },
+                // NPU (FastFlowLM): immer nur ein Modell, bleibt aber neben einem GPU- oder CPU-Modell geladen
+                "npu" => new[] { "  # NPU-Modelle (FastFlowLM): immer nur eines geladen, bleibt neben GPU-Modellen geladen", "  npu:", "    swap: true", "    exclusive: false", "    persistent: true", "    members:" },
+                _ => new[] { "  # CPU-Modelle bleiben geladen, egal was auf der GPU passiert", "  cpu:", "    swap: false", "    exclusive: false", "    persistent: true", "    members:" },
+            });
             g = lines.FindIndex(groups + 1, z => Regex.IsMatch(z, $@"^  {Regex.Escape(groupName)}:\s*(#.*)?$"));
         }
         int members = g < 0 ? -1 : lines.FindIndex(g + 1, z => Regex.IsMatch(z, @"^    members:\s*(#.*)?$"));
@@ -170,6 +174,7 @@ internal static class ConfigFile
             Match preset = Regex.Match(b, Strata.PresetPattern);
             string kind = preset.Success || b.Contains("strata-serve", StringComparison.OrdinalIgnoreCase) ? "Strata"
                        : ExLlama.IsBlock(b) ? "exllamav3"
+                       : Flm.IsBlock(b) ? "FastFlowLM"
                        : b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase) ? "llama.cpp"
                        : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : "anderes";
             string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;

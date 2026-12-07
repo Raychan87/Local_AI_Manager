@@ -7,12 +7,12 @@ using System.Text.RegularExpressions;
 
 namespace Local_KI_Manager;
 
-internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama }
+internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm }
 
 internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error);
 
 /// <summary>
-/// Versionen von llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata und exllamav3 ermitteln, mit GitHub vergleichen, aktualisieren –
+/// Versionen von llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3 und FastFlowLM ermitteln, mit GitHub vergleichen, aktualisieren –
 /// und fehlende Teile neu installieren. Pflicht ist nur llama-swap, der Rest ist optional.
 /// Vor jedem Update werden die betroffenen Modelle entladen bzw. llama-swap beendet.
 /// </summary>
@@ -35,6 +35,7 @@ internal sealed partial class Updater : IDisposable
         (Tool.Ffmpeg, "ffmpeg", "GyanD/codexffmpeg"),
         (Tool.Strata, "Strata", "Niko1221/Strata"),
         (Tool.ExLlama, "exllamav3", "theroyallab/tabbyAPI"),   // über TabbyAPI; Version = die von TabbyAPI vorgegebene exllamav3
+        (Tool.Flm, "FastFlowLM", Flm.Repo),                      // NPU von AMD Ryzen AI (XDNA2)
     };
 
     public static IEnumerable<Tool> All => Items.Select(x => x.W);
@@ -48,6 +49,21 @@ internal sealed partial class Updater : IDisposable
     /// <summary>Kann der Manager das Teil selbst installieren? (Linux: ffmpeg kommt aus dem Systempaket.)</summary>
     public static bool Installable(Tool w) => OperatingSystem.IsWindows() || w != Tool.Ffmpeg;
 
+    /// <summary>
+    /// Passt das Teil zur Hardware? exllamav3 und ComfyUI Portable (Windows) brauchen NVIDIA, FastFlowLM eine NPU der Generation
+    /// XDNA2 (AMD Ryzen AI 300/400). Nicht passende Teile bietet der Manager nicht an; installierte zeigt er trotzdem.
+    /// </summary>
+    public static bool Available(Tool w) => w switch
+    {
+        Tool.ExLlama => Hardware.HasNvidia,
+        Tool.ComfyUI => !OperatingSystem.IsWindows() || Hardware.HasNvidia,
+        Tool.Flm => Hardware.NpuForFlm,
+        _ => true,
+    };
+
+    /// <summary>Anbieten bzw. anzeigen: passt zur Hardware oder ist schon installiert.</summary>
+    public static bool Shown(Tool w) => Available(w) || Exists(w);
+
     /// <summary>Schnelle Prüfung ohne Programmstart: ist das Teil installiert?</summary>
     public static bool Exists(Tool w) => w switch
     {
@@ -57,6 +73,7 @@ internal sealed partial class Updater : IDisposable
         Tool.Ffmpeg => FfmpegExe is string f && File.Exists(f),
         Tool.Strata => Setup.StrataPresent(),
         Tool.ExLlama => Setup.TabbyPresent(),
+        Tool.Flm => Flm.Present(),
         _ => false,
     };
 
@@ -65,23 +82,35 @@ internal sealed partial class Updater : IDisposable
         ? w switch
         {
             Tool.LlamaSwap => "schaltet die Modelle um (Port 9292) – Pflicht, ca. 20 MB",
-            Tool.LlamaCpp => "führt GGUF-Modelle aus (CUDA 13) – ca. 600 MB",
+            Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
             Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – ca. 2 GB Download, entpackt ca. 6 GB",
             Tool.Ffmpeg => "für animierte WEBM-Sticker – ca. 115 MB",
             Tool.Strata => "schnelle Code-/Agent-Modelle, wird fest installiert; Modell danach selbst einrichten (docs\\install-windows.de.md, Schritt 4)",
             Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Konsolenfenster, ca. 6 GB",
+            Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – Installationsprogramm von FastFlowLM, fragt nach Administratorrechten; " +
+                        "Modelle danach über „NPU-Modelle …“ laden",
             _ => "",
         }
         : w switch
         {
             Tool.LlamaSwap => "schaltet die Modelle um (Port 9292) – Pflicht, ca. 20 MB",
-            Tool.LlamaCpp => "führt GGUF-Modelle aus (CUDA 13 oder 12 je nach Treiber, ohne NVIDIA Vulkan) – ca. 600 MB",
+            Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
             Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – per git mit eigener Python-Umgebung (PyTorch mit CUDA), ca. 6 GB; braucht git und python3-venv",
             Tool.Ffmpeg => "für animierte WEBM-Sticker – Systempaket: sudo apt install ffmpeg",
             Tool.Strata => "schnelle Code-/Agent-Modelle, Installation mit dem install.sh von Strata (Terminalfenster); Modell danach selbst einrichten",
             Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Terminalfenster, ca. 6 GB",
+            Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – NPU-Treiber (amdxdna, XRT) und FastFlowLM per apt, Terminalfenster mit sudo; " +
+                        "Modelle danach über „NPU-Modelle …“ laden",
             _ => "",
         };
+
+    /// <summary>„CUDA 13“, „CUDA 13 oder 12 je nach Treiber“, „Vulkan für AMD Radeon 860M“, „nur Prozessor“ – für den Einrichtungsdialog.</summary>
+    private static string LlamaVariantText => Hardware.WantedBackend switch
+    {
+        LlamaBackend.Cuda => OperatingSystem.IsWindows() ? "CUDA 13" : "CUDA 13 oder 12 je nach Treiber",
+        LlamaBackend.Vulkan => "Vulkan" + (Hardware.Gpus.FirstOrDefault(g => !g.Nvidia) is GpuDevice g ? " für " + g.Name : ""),
+        _ => "nur Prozessor, keine passende Grafik erkannt",
+    };
 
     public Updater()
     {
@@ -97,7 +126,8 @@ internal sealed partial class Updater : IDisposable
     }
 
     public IReadOnlyList<VersionRow> Lines =>
-        Items.Select(x => state.TryGetValue(x.W, out VersionRow? z) ? z : new VersionRow(x.W, x.Name, null, null, null)).ToList();
+        Items.Where(x => Shown(x.W))
+             .Select(x => state.TryGetValue(x.W, out VersionRow? z) ? z : new VersionRow(x.W, x.Name, null, null, null)).ToList();
 
     public string GetName(Tool w) => ToolName(w);
     public static string ToolName(Tool w) => Items.First(x => x.W == w).Name;
@@ -110,8 +140,15 @@ internal sealed partial class Updater : IDisposable
         checking = true;
         try
         {
+            string? llamaWanted = null;   // llama.cpp: passende Variante (CUDA/Vulkan/CPU), falls eine andere installiert ist
+            if (Exists(Tool.LlamaCpp))
+            {
+                string want = (await LlamaVariantAsync()).Key;
+                if (InstalledLlamaVariant() is string have && have != want) llamaWanted = want;
+            }
             foreach (var (w, name, repo) in Items)
             {
+                if (!Shown(w)) continue;
                 string? inst = null, updated = null, error = null;
                 try { inst = await InstalledAsync(w); } catch (Exception ex) { error = ex.Message; }
                 if (!Installable(w)) { state[w] = new VersionRow(w, name, inst, null, error); continue; }   // Systempaket
@@ -122,6 +159,8 @@ internal sealed partial class Updater : IDisposable
                     string? tag = w == Tool.ExLlama ? await ExLlama.LatestAsync(gh) : (await ReleaseAsync(repo))?.Tag;
                     bool oldBuild = w == Tool.LlamaCpp && inst != null && inst.StartsWith('b');
                     if (tag != null && (inst == null || oldBuild || Compare(tag, inst) > 0)) updated = tag;
+                    // andere Variante nötig (z. B. CUDA installiert, aber nur AMD-Grafik da): als Update anbieten
+                    if (w == Tool.LlamaCpp && tag != null && llamaWanted != null) updated = $"{tag} {VariantLabel(llamaWanted)}";
                 }
                 catch (Exception ex) { error ??= "GitHub: " + ex.Message; }
                 state[w] = new VersionRow(w, name, inst, updated, error);
@@ -175,6 +214,9 @@ internal sealed partial class Updater : IDisposable
 
             case Tool.ExLlama:
                 return Setup.TabbyPresent() ? ExLlama.InstalledVersion() ?? "?" : null;
+
+            case Tool.Flm:
+                return Flm.Present() ? await Flm.VersionAsync() ?? "?" : null;
         }
         return null;
     }
@@ -235,10 +277,11 @@ internal sealed partial class Updater : IDisposable
                     break;
                 case Tool.Strata: if (updated) await InstallStrataAsync(); else await StrataAsync(swap); break;
                 case Tool.ExLlama: await TabbyAsync(swap, updated); break;
+                case Tool.Flm: await FlmAsync(swap, updated); break;
             }
             // Neu installiertes ComfyUI/Strata/exllamav3 (und llama.cpp ohne Neustart): llama-swap neu starten,
             // damit deren Modelle nicht mehr ausgeblendet sind
-            if (updated && startSwap && (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama) && File.Exists(SwapClient.Exe))
+            if (updated && startSwap && (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm) && File.Exists(SwapClient.Exe))
             {
                 ProgressInfo = "starte llama-swap neu …";
                 await StopAllAsync(swap);
@@ -302,7 +345,7 @@ internal sealed partial class Updater : IDisposable
         }
         // Windows: wie installiert CUDA 13, x64 (+ passende CUDA-Laufzeit).
         // Linux: nach Treiber – CUDA 13 bzw. 12 (+ CUDA-Laufzeit), ohne NVIDIA-Treiber Vulkan.
-        (string mainPattern, string? cudartPattern, string variant) = await LlamaVariantAsync();
+        (string mainPattern, string? cudartPattern, string variant, string variantKey) = await LlamaVariantAsync();
         var main = rel.Files.Where(d => Regex.IsMatch(d.Name, mainPattern)).OrderByDescending(d => d.Name).FirstOrDefault();
         var cudart = cudartPattern == null ? default
             : rel.Files.Where(d => Regex.IsMatch(d.Name, cudartPattern)).OrderByDescending(d => d.Name).FirstOrDefault();
@@ -356,6 +399,7 @@ internal sealed partial class Updater : IDisposable
             Directory.Move(folder, old);                // Sicherung: llama.cpp_alt
         }
         Directory.Move(updated, folder);
+        try { File.WriteAllText(Path.Combine(folder, VariantFile), variantKey); } catch { }   // für den Vergleich beim nächsten Prüfen
         File.Delete(archive1);
         if (archive2 != null) File.Delete(archive2);
         if (!start) return;
@@ -366,17 +410,58 @@ internal sealed partial class Updater : IDisposable
     /// <summary>
     /// Welcher llama.cpp-Build: Muster für das Hauptarchiv, für die CUDA-Laufzeit (null = keine) und ein Name für Meldungen.
     /// </summary>
-    private static async Task<(string Main, string? Cudart, string Name)> LlamaVariantAsync()
+    /// <summary>
+    /// Passender llama.cpp-Build: NVIDIA → CUDA (Windows 13, Linux 13 bzw. 12 je nach Treiber, dazu die CUDA-Laufzeit),
+    /// andere Grafik (AMD, Intel) → Vulkan, ohne Grafik → CPU. Die Wahl in den Einstellungen geht vor.
+    /// Key wird in Tools/llama.cpp/local-ki-variante.txt gemerkt.
+    /// </summary>
+    private static async Task<(string Main, string? Cudart, string Name, string Key)> LlamaVariantAsync()
     {
+        LlamaBackend b = Hardware.WantedBackend;
         if (OperatingSystem.IsWindows())
-            return (@"^llama-.*-bin-win-cuda-13[\d.]*-x64\.zip$", @"^cudart-.*win-cuda-13[\d.]*-x64\.zip$", "Windows CUDA 13");
-        (int Major, int Minor)? cuda = await SystemInfo.DriverCudaAsync();
-        if (cuda is { Major: >= 13 })
-            return (@"^llama-.*-bin-ubuntu-cuda-13[\d.]*-x64\.tar\.gz$", @"^cudart-.*ubuntu-cuda-13[\d.]*-x64\.tar\.gz$", "Linux CUDA 13");
-        if (cuda is { Major: 12 })
-            return (@"^llama-.*-bin-ubuntu-cuda-12[\d.]*-x64\.tar\.gz$", @"^cudart-.*ubuntu-cuda-12[\d.]*-x64\.tar\.gz$", "Linux CUDA 12");
-        return (@"^llama-.*-bin-ubuntu-vulkan-x64\.tar\.gz$", null, "Linux Vulkan");
+            return b switch
+            {
+                LlamaBackend.Cuda => (@"^llama-.*-bin-win-cuda-13[\d.]*-x64\.zip$", @"^cudart-.*win-cuda-13[\d.]*-x64\.zip$", "Windows CUDA 13", "cuda13"),
+                LlamaBackend.Vulkan => (@"^llama-.*-bin-win-vulkan-x64\.zip$", null, "Windows Vulkan", "vulkan"),
+                _ => (@"^llama-.*-bin-win-cpu-x64\.zip$", null, "Windows CPU", "cpu"),
+            };
+        if (b == LlamaBackend.Cuda)
+        {
+            (int Major, int Minor)? cuda = await SystemInfo.DriverCudaAsync();
+            if (cuda is { Major: >= 13 })
+                return (@"^llama-.*-bin-ubuntu-cuda-13[\d.]*-x64\.tar\.gz$", @"^cudart-.*ubuntu-cuda-13[\d.]*-x64\.tar\.gz$", "Linux CUDA 13", "cuda13");
+            if (cuda is { Major: 12 })
+                return (@"^llama-.*-bin-ubuntu-cuda-12[\d.]*-x64\.tar\.gz$", @"^cudart-.*ubuntu-cuda-12[\d.]*-x64\.tar\.gz$", "Linux CUDA 12", "cuda12");
+        }
+        if (b == LlamaBackend.Cpu)
+            return (@"^llama-.*-bin-ubuntu-x64\.tar\.gz$", null, "Linux CPU", "cpu");
+        return (@"^llama-.*-bin-ubuntu-vulkan-x64\.tar\.gz$", null, "Linux Vulkan", "vulkan");
     }
+
+    private const string VariantFile = "local-ki-variante.txt";
+
+    /// <summary>
+    /// Installierte llama.cpp-Variante (cuda13, cuda12, vulkan, cpu). Ältere Installationen ohne Vermerk: Windows hatte nur
+    /// CUDA 13 (erkennbar an ggml-cuda.dll), unter Linux unbekannt (null = nicht vergleichen).
+    /// </summary>
+    public static string? InstalledLlamaVariant()
+    {
+        try
+        {
+            string f = Path.Combine(Paths.LlamaCpp, VariantFile);
+            if (File.Exists(f)) return File.ReadAllText(f).Trim();
+            if (OperatingSystem.IsWindows())
+                return File.Exists(Path.Combine(Paths.LlamaCpp, "ggml-cuda.dll")) ? "cuda13"
+                     : File.Exists(Path.Combine(Paths.LlamaCpp, "ggml-vulkan.dll")) ? "vulkan" : null;
+        }
+        catch { }
+        return null;
+    }
+
+    private static string VariantLabel(string key) => key switch
+    {
+        "cuda13" => "CUDA 13", "cuda12" => "CUDA 12", "vulkan" => "Vulkan", "cpu" => "CPU", _ => key,
+    };
 
     /// <summary>PyTorch-Paketquelle für ComfyUI unter Linux, passend zum NVIDIA-Treiber.</summary>
     private static async Task<string> TorchIndexAsync()
@@ -673,6 +758,111 @@ internal sealed partial class Updater : IDisposable
                                 (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
                                 (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\TabbyAPI_alt." : ""));
         Directory.CreateDirectory(Paths.Exl3Models);
+    }
+
+    /// <summary>
+    /// FastFlowLM installieren bzw. aktualisieren. Windows: flm-setup.msi aus dem GitHub-Release mit msiexec (Fenster von Windows,
+    /// fragt nach Administratorrechten). Linux: NPU-Treiber und XRT (Paketquelle ppa:lemonade-team/stable), dann das .deb des
+    /// Releases per apt, Speicherlimit (memlock) – im Terminalfenster mit sudo.
+    /// </summary>
+    private async Task FlmAsync(SwapClient swap, bool install)
+    {
+        Release rel = await ReleaseAsync(Flm.Repo) ?? throw new Exception("kein FastFlowLM-Release gefunden");
+        if (!install)
+        {
+            ProgressInfo = "beende FastFlowLM …";
+            await StopFlmAsync(swap);
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            var file = rel.Files.FirstOrDefault(d => d.Name.Equals("flm-setup.msi", StringComparison.OrdinalIgnoreCase));
+            if (file.Url == null) file = rel.Files.FirstOrDefault(d => d.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
+            if (file.Url == null) throw new Exception("kein Installationsprogramm (.msi) im Release " + rel.Tag);
+            string msi = await LoadAsync(file.Url, file.Name, file.Size);
+            ProgressInfo = (install ? "FastFlowLM wird installiert" : "FastFlowLM wird aktualisiert") + " (Fenster von Windows, Administratorrechte) …";
+            string log = Paths.Log("flm-install.log");
+            int code = await ElevatedAsync("msiexec.exe", $"/i \"{msi}\" /qb /norestart /l*v \"{log}\"");
+            try { File.Delete(msi); } catch { }
+            if (code is 1223 or 1602) throw new Exception("Abgebrochen – die Installation braucht Administratorrechte.");
+            if (code is not (0 or 3010 or 1641))
+                throw new Exception($"Das Installationsprogramm endete mit Code {code}"
+                                    + (code is 1625 or 1730 or 1925 ? " (Administratorrechte fehlen oder sind per Richtlinie gesperrt)" : "")
+                                    + ". Protokoll: Data\\Logs\\flm-install.log");
+            Setup.RefreshPath();
+            Flm.Forget();
+            if (!Flm.Present()) throw new Exception("flm.exe ist nach der Installation nicht zu finden. Protokoll: Data\\Logs\\flm-install.log");
+            if (code is 3010 or 1641) ProgressInfo = "FastFlowLM installiert – Windows möchte neu starten";
+        }
+        else
+        {
+            var debs = rel.Files.Where(d => d.Name.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) && d.Name.Contains("amd64", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (debs.Count == 0) debs = rel.Files.Where(d => d.Name.EndsWith(".deb", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (debs.Count == 0) throw new Exception($"kein .deb im Release {rel.Tag} – Anleitung: https://fastflowlm.com/docs/install_lin/");
+            string? osVersion = OsReleaseValue("VERSION_ID");   // z. B. 24.04, 26.04
+            var deb = debs.FirstOrDefault(d => osVersion != null && d.Name.Contains(osVersion));
+            if (deb.Url == null) deb = debs[0];
+            string file = await LoadAsync(deb.Url, deb.Name, deb.Size);
+            ProgressInfo = (install ? "FastFlowLM wird installiert" : "FastFlowLM wird aktualisiert") + " (Terminalfenster, sudo) …";
+            int code = await Platform.TerminalAsync(
+                "set -e\n" +
+                "command -v apt-get >/dev/null || { echo 'Automatisch geht das nur mit apt (Ubuntu/Debian). Anleitung: https://fastflowlm.com/docs/install_lin/'; exit 2; }\n" +
+                (install
+                    ? "echo 'FastFlowLM braucht den NPU-Treiber (amdxdna) und XRT aus der Paketquelle ppa:lemonade-team/stable.'\n" +
+                      "command -v add-apt-repository >/dev/null || sudo apt-get install -y software-properties-common\n" +
+                      "sudo add-apt-repository -y ppa:lemonade-team/stable\n" +
+                      "sudo apt-get update\n" +
+                      // Kernel ab 7.0 bringt amdxdna mit, ältere brauchen das DKMS-Paket
+                      "pkgs=libxrt-npu2\n" +
+                      "[ \"$(uname -r | cut -d. -f1)\" -ge 7 ] || pkgs=\"$pkgs amdxdna-dkms\"\n" +
+                      "sudo apt-get install -y $pkgs\n"
+                    : "") +
+                $"sudo apt-get install -y {Platform.Quote(file)}\n" +
+                "if [ \"$(ulimit -l)\" != unlimited ]; then\n" +
+                "  printf '* soft memlock unlimited\\n* hard memlock unlimited\\n' | sudo tee /etc/security/limits.d/99-fastflowlm.conf >/dev/null\n" +
+                "  echo; echo 'Speicherlimit (memlock) für die NPU gesetzt – gilt nach dem nächsten Anmelden bzw. Neustart.'\n" +
+                "fi\n" +
+                "echo; flm validate || echo 'flm validate meldet ein Problem – evtl. erst nach einem Neustart in Ordnung.'",
+                "FastFlowLM-Installation", Paths.Root, Paths.Log("flm-install.log"));
+            try { File.Delete(file); } catch { }
+            Setup.RefreshPath();
+            Flm.Forget();
+            if (code != 0 || !Flm.Present())
+                throw new Exception($"Die Installation endete mit Code {code} (Protokoll: Data/Logs/flm-install.log, falls kein Terminal da war).");
+        }
+        await Flm.ReadAsync();
+    }
+
+    /// <summary>NPU-Modelle entladen und flm-Prozesse beenden (vor Update und Deinstallation).</summary>
+    private static async Task StopFlmAsync(SwapClient swap)
+    {
+        if (SwapClient.ProcessRunning()) await swap.UnloadAsync();
+        foreach (Process p in Process.GetProcessesByName("flm")) { Platform.Terminate(p, 3000); p.Dispose(); }
+        await Task.Delay(1500);
+    }
+
+    /// <summary>Wert aus /etc/os-release (Linux), z. B. VERSION_ID → „24.04“.</summary>
+    private static string? OsReleaseValue(string key)
+    {
+        try
+        {
+            foreach (string line in File.ReadLines("/etc/os-release"))
+                if (line.StartsWith(key + "=", StringComparison.Ordinal)) return line[(key.Length + 1)..].Trim('"');
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>Programm mit Administratorrechten starten (UAC-Abfrage) und auf das Ende warten. 1223 = Abfrage abgelehnt.</summary>
+    private static async Task<int> ElevatedAsync(string file, string arguments)
+    {
+        try
+        {
+            using Process p = Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = true, Verb = "runas" })
+                              ?? throw new Exception(file + " startet nicht");
+            await p.WaitForExitAsync();
+            return p.ExitCode;
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { return 1223; }
     }
 
     private static async Task StopAllAsync(SwapClient swap)

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Local_KI_Manager;
@@ -156,7 +157,7 @@ internal static class Setup
         try { lines = File.ReadAllLines(Paths.SwapConfig); }
         catch { return Paths.SwapConfig; }
 
-        bool strata = StrataPresent(), comfy = ComfyPresent(), llama = LlamaCppPresent(), tabby = TabbyPresent();
+        bool strata = StrataPresent(), comfy = ComfyPresent(), llama = LlamaCppPresent(), tabby = TabbyPresent(), flm = Flm.Present();
         string? models2 = lines.Select(z => Regex.Match(z, "^\\s+\"?modelle\"?\\s*:\\s*(.+?)\\s*$"))
                                 .FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim('"');
         var insert = new SortedDictionary<int, string>();   // Zeilenindex -> eingerückte Zeile "unlisted: true"
@@ -188,6 +189,11 @@ internal static class Setup
                 reason = "ComfyUI fehlt";
             else if (!llama && (b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase)))
                 reason = "llama.cpp fehlt";
+            else if (Flm.IsBlock(b) && !flm)
+                reason = "FastFlowLM fehlt";
+            else if (Flm.IsBlock(b) && Flm.TagOf(b) is string tag && Flm.Installed is List<string> have
+                     && !have.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                reason = "FastFlowLM-Modell fehlt: " + tag;
             else if (ExLlama.IsBlock(b) && !tabby)
                 reason = "exllamav3 fehlt";
             else if (ExLlama.IsBlock(b) && ExLlama.Folder(b) is string folder && !File.Exists(Path.Combine(Paths.Exl3Models, folder, "config.json")))
@@ -241,22 +247,41 @@ internal static class Setup
     {
         get
         {
-            try
-            {
-                using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(SettingsFile));
-                return Json.Items(doc.RootElement, "dont_ask").ToHashSet(StringComparer.OrdinalIgnoreCase);
-            }
-            catch { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (LoadSettings()["dont_ask"] is JsonArray a)
+                foreach (JsonNode? n in a) if (n?.GetValueKind() == JsonValueKind.String) set.Add(n.GetValue<string>());
+            return set;
         }
         set
         {
-            try
-            {
-                File.WriteAllText(SettingsFile,
-                    JsonSerializer.Serialize(new Dictionary<string, object> { ["dont_ask"] = value.OrderBy(x => x).ToArray() },
-                                             new JsonSerializerOptions { WriteIndented = true }));
-            }
-            catch { }
+            JsonObject o = LoadSettings();
+            o["dont_ask"] = new JsonArray(value.OrderBy(x => x).Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+            SaveSettings(o);
         }
+    }
+
+    /// <summary>Einzelne Einstellung (Text) aus Data\manager.json, z. B. llama_backend; null = nicht gesetzt.</summary>
+    public static string? Setting(string key) =>
+        LoadSettings()[key] is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+
+    /// <summary>Einstellung setzen; null entfernt sie. Andere Einträge bleiben erhalten.</summary>
+    public static void SetSetting(string key, string? value)
+    {
+        JsonObject o = LoadSettings();
+        if (value == null) o.Remove(key);
+        else o[key] = value;
+        SaveSettings(o);
+    }
+
+    private static JsonObject LoadSettings()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject ?? new JsonObject(); }
+        catch { return new JsonObject(); }
+    }
+
+    private static void SaveSettings(JsonObject o)
+    {
+        try { File.WriteAllText(SettingsFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); }
+        catch { }
     }
 }

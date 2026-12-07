@@ -105,13 +105,20 @@ internal sealed class ManagerController : IDisposable
         if (newKey != null) await host.ShowNewKeyAsync(newKey);
 
         HashSet<string> dontAsk = Setup.DontAsk;
-        List<Tool> missingList = Updater.All.Where(w => !Updater.Exists(w) && Updater.Installable(w)).ToList();
+        List<Tool> missingList = Updater.All.Where(w => !Updater.Exists(w) && Updater.Installable(w) && Updater.Available(w)).ToList();
         if (missingList.Any(Updater.Required) || missingList.Any(w => !dontAsk.Contains(w.ToString())))
             await host.SetupAsync(missingList);   // installierte Teile prüft der Updater danach selbst neu
+
+        // llama.cpp für andere Hardware installiert (z. B. CUDA, aber nur AMD-Grafik): Update auf die passende Variante anbieten
+        if (Updater.Exists(Tool.LlamaCpp) && Updater.InstalledLlamaVariant() is string have
+            && !have.StartsWith(Hardware.WantedBackend switch { LlamaBackend.Cuda => "cuda", LlamaBackend.Vulkan => "vulkan", _ => "cpu" }, StringComparison.Ordinal))
+            host.Hint($"llama.cpp ist für {have} installiert, dieser Rechner braucht {Hardware.BackendName(Hardware.WantedBackend)} ({Hardware.Summary()}). "
+                      + "Statusfenster → Versionen → llama.cpp → Update.", HintKind.Warning);
 
         // In Strata (Launcher oder App) neu angelegte Presets gleich als Modell übernehmen
         bool ran = SwapClient.ProcessRunning();
         List<string> updated = await SyncStrataAsync();
+        updated.AddRange(await SyncFlmAsync());
         // Einmaliger Neuanfang: alle Modelle auf Standardwerte (Windows; alter Stand in docs/archive/legacy-config.md)
         int reset = 0;
         if (OperatingSystem.IsWindows())
@@ -145,6 +152,57 @@ internal sealed class ManagerController : IDisposable
             host.Hint("Strata-Presets nicht übernommen: " + ex.Message, HintKind.Warning);
             return new();
         }
+    }
+
+    /// <summary>Geladene FastFlowLM-Modelle (NPU) als Einträge übernehmen. Gibt die neuen IDs zurück.</summary>
+    public async Task<List<string>> SyncFlmAsync()
+    {
+        if (!Flm.Present()) return new();
+        try
+        {
+            List<string>? installed = await Flm.ReadAsync();
+            List<string> added = installed == null ? new() : Flm.Apply(installed);
+            if (added.Count > 0) host.Hint("Neue NPU-Modelle (FastFlowLM) übernommen: " + string.Join(", ", added), HintKind.Info);
+            return added;
+        }
+        catch (Exception ex)
+        {
+            host.Hint("NPU-Modelle nicht übernommen: " + ex.Message, HintKind.Warning);
+            return new();
+        }
+    }
+
+    /// <summary>
+    /// NPU-Modelle laden oder entfernen (FastFlowLM): Fenster mit „flm list“ und Eingabe, danach neue Modelle übernehmen
+    /// und llama-swap neu starten.
+    /// </summary>
+    public async Task ManageFlmAsync()
+    {
+        if (!Flm.Present())
+        {
+            if (!Updater.Available(Tool.Flm))
+            {
+                await host.MessageAsync("Local KI Manager", "FastFlowLM braucht eine NPU von AMD Ryzen AI 300/400 (XDNA2). "
+                                        + "Erkannt: " + Hardware.Summary(), HintKind.Info);
+                return;
+            }
+            if (await host.AskAsync("Local KI Manager", "FastFlowLM ist nicht installiert (optional). Jetzt installieren?"))
+                await UpdateAsync(Tool.Flm);
+            return;
+        }
+        string window = OperatingSystem.IsWindows() ? "einem Konsolenfenster" : "einem Terminalfenster";
+        if (!await host.ConfirmAsync("Local KI Manager – NPU-Modelle",
+                $"FastFlowLM öffnet sich in {window} und zeigt alle Modelle für die NPU.\n\n" +
+                "• Laden: Namen eingeben, z. B. qwen3.5:4b oder gemma3:4b (lädt von Hugging Face).\n" +
+                "• Entfernen: Namen mit Minus davor eingeben, z. B. -gemma3:4b.\n" +
+                "• Leere Eingabe schließt das Fenster.\n\n" +
+                "Danach übernimmt der Manager neue Modelle automatisch (Name „[NPU] …“) und startet llama-swap neu."))
+            return;
+        try { await Flm.ModelWindowAsync(); }
+        catch (Exception ex) { host.Hint(ex.Message, HintKind.Error); return; }
+        List<string> added = await SyncFlmAsync();
+        if (added.Count == 0) host.Hint("Keine neuen NPU-Modelle. Entfernte Modelle werden nach dem Neustart von llama-swap ausgeblendet.", HintKind.Info);
+        await RestartSwapAsync();
     }
 
     /// <summary>
@@ -433,12 +491,15 @@ internal sealed class ManagerController : IDisposable
         string swapExe = Path.GetFileName(SwapClient.Exe);
         string text = updated
             ? $"{name} {v?.IsNew ?? ""} installieren?\n\n{Updater.Description(w)}"
-              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama ? "\n\nllama-swap wird danach neu gestartet." : "")
+              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm ? "\n\nllama-swap wird danach neu gestartet." : "")
             : $"{name} von {v?.Installed ?? "?"} auf {v?.IsNew ?? "die neueste Version"} aktualisieren?\n\n"
               + (w == Tool.ComfyUI ? "ComfyUI wird dafür entladen."
                  : w == Tool.Strata ? "Strata wird dafür beendet."
                  : w == Tool.ExLlama ? "Alle Modelle werden dafür entladen. Der alte Stand bleibt als TabbyAPI_alt erhalten."
                  : w == Tool.Ffmpeg ? "Die alte Version bleibt als ffmpeg_alt erhalten."
+                 : w == Tool.Flm ? "Die NPU-Modelle werden dafür entladen. Das Installationsprogramm fragt nach Administratorrechten."
+                 : w == Tool.LlamaCpp && v?.IsNew is string n && Regex.IsMatch(n, @"\s(CUDA|Vulkan|CPU)") ?
+                     $"Installiert wird die Variante für diesen Rechner ({Hardware.Summary()}).\nAlle Modelle werden entladen und llama-swap kurz beendet."
                  : "Alle Modelle werden entladen und llama-swap kurz beendet.")
               + (w == Tool.LlamaCpp ? "\nDie alte Version bleibt als llama.cpp_alt erhalten." : "")
               + (w == Tool.LlamaSwap ? $"\nDie alte Version bleibt als {swapExe}.alt erhalten." : "");
@@ -452,12 +513,13 @@ internal sealed class ManagerController : IDisposable
         host.Hint($"{name} wird {(updated ? "installiert" : "aktualisiert")} … (Fortschritt im Statusfenster)", HintKind.Info);
         host.ShowStatus();
         string? error = await Updater.RefreshAsync(w, Swap);
-        if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama))
+        if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm))
             startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null)
             host.Hint($"{name} ist {(updated ? "installiert" : "aktualisiert")}."
                       + (updated && w == Tool.Strata ? " Modell einrichten: docs/install-windows.de.md, Schritt 4." : "")
-                      + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? " Modelle: Rechtsklick → Modelle … → Reiter exllamav3." : ""), HintKind.Info);
+                      + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? " Modelle: Rechtsklick → Modelle … → Reiter exllamav3." : "")
+                      + (updated && w == Tool.Flm ? " Modelle laden: Menü → „NPU-Modelle …“." : ""), HintKind.Info);
         else
             await host.MessageAsync("Local KI Manager", $"{name}: {(updated ? "Die Installation" : "Das Update")} hat nicht geklappt.\n\n{error}",
                                     HintKind.Error);
@@ -485,6 +547,8 @@ internal sealed class ManagerController : IDisposable
         foreach (string p in old) text.Append($"  {Updater.Rel(p)} (alte Version)\n");
         if (old.Count > 0) text.Append($"  alte Versionen zusammen {Updater.SizeText(oldBytes)}\n");
         if (w == Tool.Strata && OperatingSystem.IsWindows()) text.Append("  der Strata-Eintrag im Benutzer-PATH\n");
+        if (w == Tool.Flm) text.Append(OperatingSystem.IsWindows() ? "  über das Deinstallationsprogramm von Windows (Administratorrechte)\n"
+                                                                   : "  das Paket per apt (sudo); NPU-Treiber und XRT bleiben\n");
         if (plan.Kept.Count > 0)
             text.Append("\nBleibt erhalten:\n  " + string.Join(", ", plan.Kept.Select(Path.GetFileName)) + " (in " + Updater.Rel(Path.Combine(Paths.ComfyUI, "ComfyUI")) + ")\n"
                         + "  Eine spätere Neuinstallation übernimmt diese Ordner.\n");

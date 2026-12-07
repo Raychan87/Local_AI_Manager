@@ -11,7 +11,8 @@
 | What | Note |
 |---|---|
 | Windows 10/11, 64-bit | |
-| NVIDIA graphics card, **current driver** | llama.cpp uses CUDA 13; without NVIDIA only the CPU is used |
+| Graphics with a **current driver** | NVIDIA: llama.cpp with CUDA 13. AMD or Intel (also integrated, e.g. Radeon 860M): llama.cpp with Vulkan. Neither: CPU build. The manager detects this itself. |
+| AMD Ryzen AI 300/400 (optional) | NPU for small models via **FastFlowLM**; NPU driver 32.0.203.311 or newer, admin rights for the installation |
 | Disk space | about 300 GB with all models (Strata ~95 GB, image models ~80 GB) |
 | Visual C++ Redistributable x64 | only if ComfyUI fails with a `c10.dll` error: <https://aka.ms/vc14/vc_redist.x64.exe> |
 | WebView2 runtime | only for the chat, already part of Windows 10/11 |
@@ -54,7 +55,9 @@ The setup dialog offers:
 | **ffmpeg** | | animated stickers |
 | **Strata** | | code and agent models |
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
+| **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
 
+The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU.
 Add them later: status window → **Versionen** (Versions) → "fehlt → installieren" (missing → install).
 
 <img src="images/manager-status.png" alt="Status window" width="480">
@@ -68,6 +71,7 @@ Add them later: status window → **Versionen** (Versions) → "fehlt → instal
 | Language models (GGUF) | tray → **Modelle …** (Models) → tab *llama.cpp* | **+ Hugging Face …**: search, pick a variant, download – the manager adds the model |
 | EXL3 models | tab *exllamav3* | same, one variant per bit level |
 | Code models | tab *Strata* or tray → *Strata-Modelle …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
+| NPU models | tray → **NPU-Modelle (FastFlowLM) …** (NPU models) | enter a name, e.g. `qwen3.5:4b`; the manager adds it as "[NPU] …". It stays loaded next to a GPU model. |
 | Image models | tray → **ComfyUI - Rezepte …** (ComfyUI recipes) | **Alle fehlenden laden** (load all missing) or per recipe |
 
 <img src="images/manager-models.png" alt="Models window" width="800">

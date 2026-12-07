@@ -65,6 +65,7 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI | Apache-2.0 **oder** MIT, © Astral |
 | [TabbyAPI](https://github.com/theroyallab/tabbyAPI) | Server für exllamav3 | AGPL-3.0, © theroyallab |
 | [exllamav3](https://github.com/turboderp-org/exllamav3) | EXL3-Modelle | MIT, © turboderp |
+| [FastFlowLM](https://github.com/ROCm/FastFlowLM) | Modelle auf der NPU (AMD Ryzen AI) – Powered by FastFlowLM | Programm und Werkzeuge MIT; NPU-Kernel nur als Binärdatei unter der FastFlowLM NPU Binary License (frei, auch kommerziell) |
 | [Kartenbilder (danbooru_tag_mochi)](https://github.com/bosen12/danbooru_tag_mochi) | Vorschaubilder der Prompt-Karten, Release `card-art-v14` | **CC BY 4.0** – Nennung: „card art from danbooru_tag_mochi by bosen12“; nur die Bilder, kein Code |
 | Bildmodelle, Videomodelle, LoRAs | Rezepte des Bild-MCP | je Datei in `ComfyUI-MCP/models.json` (`url`, `page`, `license`); u. a. Wan 2.2, AniSora V3.2, RIFE, ToonOut (Apache-2.0/MIT); die Anime-LoRA „Anime Style [WAN 2.2 I2V]“ nur **nicht-kommerziell** |
 

@@ -101,7 +101,7 @@ internal partial class App : Application, IManagerHost
     private List<(string? Text, Action? Action, Func<bool>? Enabled)> Commands()
     {
         ManagerController c = controller!;
-        return new()
+        List<(string? Text, Action? Action, Func<bool>? Enabled)> list = new()
         {
             ("Statusfenster öffnen", ShowWindow, null),
             ("Chat öffnen", OpenChat, null),
@@ -126,6 +126,10 @@ internal partial class App : Application, IManagerHost
             (null, null, null),
             ("Beenden (KI wird gestoppt)", () => _ = ExitAsync(), null),
         };
+        // NPU (FastFlowLM): nur mit AMD Ryzen AI 300/400 oder wenn schon installiert
+        if (Updater.Shown(Tool.Flm))
+            list.Insert(list.FindIndex(x => x.Text == "Strata-Modelle …") + 1, ("NPU-Modelle (FastFlowLM) …", () => _ = c.ManageFlmAsync(), null));
+        return list;
     }
 
     private void CreateTray()

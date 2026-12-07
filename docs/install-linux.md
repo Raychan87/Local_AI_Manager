@@ -13,7 +13,8 @@
 | What | Note |
 |---|---|
 | Ubuntu or Debian, amd64 | GNOME, KDE, XFCE, Cinnamon …; X11 and Wayland |
-| NVIDIA driver (recommended) | the manager picks llama.cpp with CUDA 13 or 12.8, without NVIDIA with Vulkan |
+| NVIDIA driver (recommended) | the manager picks llama.cpp with CUDA 13 or 12.8, without NVIDIA with Vulkan (AMD, Intel), without graphics the CPU build |
+| AMD Ryzen AI 300/400 (optional) | NPU for small models via **FastFlowLM**; installed with apt and sudo (NPU driver, XRT), Ubuntu 24.04 or newer |
 | `git`, `python3`, `python3-venv` | for ComfyUI and the image MCP (`sudo apt install git python3 python3-venv`) |
 | `ffmpeg` | for animated stickers (`sudo apt install ffmpeg`) |
 | Disk space | about 300 GB with all models |
@@ -58,6 +59,7 @@ The setup dialog offers:
 | **ComfyUI** | | images and stickers (`git clone` with its own Python environment, PyTorch with CUDA) |
 | **Strata** | | code and agent models (via its `install.sh`) |
 | **exllamav3** | | EXL3 models, NVIDIA only |
+| **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
 
 Add or update later: status window → **Versionen** (Versions).
 
@@ -78,6 +80,7 @@ or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoR
 | GGUF models | `~/LocalKI/Data/Models/` | **Modelle** window → llama.cpp |
 | EXL3 models | `~/LocalKI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
+| NPU models | menu → **NPU-Modelle (FastFlowLM) …** (NPU models) | enter a name, e.g. `qwen3.5:4b`, the manager adds it as "[NPU] …" |
 | Image models | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.

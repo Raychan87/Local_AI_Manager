@@ -116,6 +116,16 @@ internal sealed partial class Updater
                 modelLabel = $"{Rel(strataData)} – Modelle und Daten von Strata";
                 break;
 
+            case Tool.Flm:
+                kind = "FastFlowLM";
+                if (Flm.Exe is string flmExe)
+                    program.Add(OperatingSystem.IsWindows() ? Path.GetDirectoryName(flmExe)! : flmExe);
+                if (Directory.Exists(Flm.ModelFolder))
+                    models.AddRange(Directory.EnumerateFileSystemEntries(Flm.ModelFolder));
+                modelCount = models.Count(Directory.Exists);
+                modelLabel = $"{Flm.ModelFolder} – {modelCount} Modelle";
+                break;
+
             case Tool.ExLlama:
                 kind = "exllamav3";
                 Add(program, Paths.TabbyApi);
@@ -174,7 +184,15 @@ internal sealed partial class Updater
                 catch (Exception ex) { errors.Add("config.yaml: " + ex.Message); }
             }
 
-            var paths = new List<string>(plan.Program);
+            // FastFlowLM ist fest installiert: Deinstallationsprogramm von Windows bzw. apt statt Dateien löschen
+            if (plan.Tool == Tool.Flm)
+            {
+                await StopFlmAsync(swap);
+                ProgressInfo = OperatingSystem.IsWindows() ? "FastFlowLM wird entfernt (Fenster von Windows) …" : "FastFlowLM wird entfernt (Terminalfenster, sudo) …";
+                if (await UninstallFlmAsync() is string e) errors.Add(e);
+                Flm.Forget();
+            }
+            var paths = plan.Tool == Tool.Flm ? new List<string>() : new List<string>(plan.Program);
             paths.AddRange(OldVersions(plan.Tool));
             if (models) paths.AddRange(plan.Models);
             ProgressInfo = "lösche Dateien …";
@@ -202,6 +220,29 @@ internal sealed partial class Updater
             CheckedAt = DateTime.MinValue;
         }
         return errors.Count == 0 ? null : string.Join("\n", errors.Take(8)) + (errors.Count > 8 ? $"\n… und {errors.Count - 8} weitere" : "");
+    }
+
+    /// <summary>FastFlowLM entfernen: Windows msiexec /x (Administratorrechte), Linux apt remove des Pakets von flm. Fehlertext oder null.</summary>
+    private static async Task<string?> UninstallFlmAsync()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (Flm.WindowsUninstallEntry() is not (string code, _, _))
+                return "FastFlowLM steht nicht unter „Apps“ von Windows – bitte dort von Hand entfernen.";
+            int c = code.StartsWith('{')
+                ? await ElevatedAsync("msiexec.exe", $"/x {code} /qb /norestart")
+                : -1;
+            if (c == -1) return "FastFlowLM bitte unter Einstellungen → Apps entfernen (kein MSI-Eintrag).";
+            return c is 0 or 3010 or 1605 ? null
+                 : c is 1223 or 1602 ? "Abgebrochen – das Entfernen braucht Administratorrechte."
+                 : $"Das Deinstallationsprogramm endete mit Code {c}.";
+        }
+        int r = await Platform.TerminalAsync(
+            "exe=$(readlink -f \"$(command -v flm)\")\n" +
+            "pkg=$(dpkg -S \"$exe\" 2>/dev/null | cut -d: -f1 | head -n1)\n" +
+            "if [ -n \"$pkg\" ]; then sudo apt-get remove -y \"$pkg\"; else echo \"flm ($exe) gehört zu keinem Paket - bitte von Hand entfernen.\"; exit 1; fi",
+            "FastFlowLM entfernen", Paths.Root, Paths.Log("flm-uninstall.log"));
+        return r == 0 ? null : $"Entfernen endete mit Code {r}.";
     }
 
     /// <summary>Alte Versionen eines Werkzeugs löschen.</summary>

@@ -18,6 +18,7 @@ internal static class ModelBlock
         "llama.cpp" => "[llama.cpp] ",
         "Strata" => "[Strata] ",
         "exllamav3" => "[exllamav3] ",
+        "FastFlowLM" => "[NPU] ",
         _ => null,
     };
 
@@ -25,7 +26,7 @@ internal static class ModelBlock
     public static string WithoutPrefix(string name)
     {
         string s = name.Trim();
-        s = Regex.Replace(s, @"^(\[(?:Strata|llama\.cpp|exllamav3)\]|\((?:Strata|llama\.cpp|exllamav3)\))\s*", "", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"^(\[(?:Strata|llama\.cpp|exllamav3|NPU)\]|\((?:Strata|llama\.cpp|exllamav3)\))\s*", "", RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"^Strata\s+", "");
         return s.Trim();
     }

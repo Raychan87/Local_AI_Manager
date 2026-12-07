@@ -327,7 +327,8 @@ internal sealed class StatusWindow : Form
             TextLine($"{g2.Name.Replace("NVIDIA ", "")}   ·   {temp}   ·   {watt}", null, ThemeColors.Dimmed, fSmall);
         }
         else if (z.GpuMissing)
-            TextLine("Grafikkarte: nvidia-smi nicht gefunden", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Hardware.HasNvidia ? "Grafikkarte: nvidia-smi nicht gefunden"
+                     : $"{Hardware.Summary()}   ·   llama.cpp: {Hardware.BackendName(Hardware.WantedBackend)}", null, ThemeColors.Dimmed, fSmall);
     }
 
     private void Images()

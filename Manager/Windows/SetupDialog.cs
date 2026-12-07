@@ -54,7 +54,7 @@ internal sealed class SetupDialog : Form
             var check = new CheckBox
             {
                 Text = updater.GetName(w) + (required ? "  (Pflicht)" : "  (optional)"),
-                Checked = required || w is Tool.LlamaCpp or Tool.ComfyUI or Tool.Ffmpeg,
+                Checked = required || w is Tool.LlamaCpp or Tool.ComfyUI or Tool.Ffmpeg or Tool.Flm,
                 Enabled = !required,
                 AutoSize = true, ForeColor = ThemeColors.Text, Margin = new Padding(0, 6, 0, 0),
                 Font = new Font("Segoe UI Semibold", 10f),
