@@ -105,7 +105,7 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 
 | Step | How |
 |---|---|
-| 1. Tap cards | about 7,200 cards with preview pictures, searchable in German and English (hair, clothes, pose, place, light, style …) |
+| 1. Tap cards | about 8,000 cards with preview pictures, searchable in German and English (hair, clothes, pose, place, light, style, animals …) |
 | 2. Colors and patterns | put them on a piece of clothing: kimono + red = red kimono |
 | 3. Characters and styles | your own characters (LoRA) with their own cards per character |
 | 4. "Erzeugen" (Generate) | the result lands in the gallery |

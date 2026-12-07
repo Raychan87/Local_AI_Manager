@@ -241,6 +241,10 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .modDot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
 :root[data-shape="square"] .modDot { border-radius: 0; }
 .chipMod { display: inline-flex; align-items: center; gap: 4px; margin-left: 5px; color: var(--muted); }
+.slotDots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
+.slotDot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 1px dashed var(--muted); cursor: copy; }
+.slotDot.second { border-style: solid; }
+.slotDot.dropTarget { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chip.colorable .chipName { cursor: pointer; }
 .chip.marked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .chip.dropTarget { border-color: var(--accent); background: var(--accentSoft); }

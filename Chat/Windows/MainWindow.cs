@@ -69,6 +69,8 @@ internal sealed class MainWindow : Form, IChatHost
         CoreWebView2 w = web.CoreWebView2;
         w.SetVirtualHostNameToFolderMapping("app.local", ui, CoreWebView2HostResourceAccessKind.Deny);
         w.SetVirtualHostNameToFolderMapping("data.local", Settings.DataFolder, CoreWebView2HostResourceAccessKind.Allow);
+        // NSFW-Kartenbilder liegen im LokalKI-Ordner unter Data (nicht im Repo, nicht im Datenordner)
+        w.SetVirtualHostNameToFolderMapping("nsfw.local", Path.Combine(AppContext.BaseDirectory, "Data", "cards-gen", "images"), CoreWebView2HostResourceAccessKind.Allow);
         w.Settings.AreDevToolsEnabled = Debugger.IsAttached;
         w.Settings.IsStatusBarEnabled = false;
         w.Settings.AreDefaultContextMenusEnabled = false;  // eigene Menüs in der Oberfläche (Text, Bilder, Dateien)

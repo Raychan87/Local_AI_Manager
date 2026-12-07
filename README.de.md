@@ -103,7 +103,7 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 | Schritt | So |
 |---|---|
-| 1. Karten antippen | rund 7 200 Karten mit Vorschaubild, deutsch und englisch durchsuchbar (Haare, Kleidung, Pose, Ort, Licht, Stil …) |
+| 1. Karten antippen | rund 8 000 Karten mit Vorschaubild, deutsch und englisch durchsuchbar (Haare, Kleidung, Pose, Ort, Licht, Stil, Tiere …) |
 | 2. Farben und Muster | auf ein Kleidungsstück legen: Kimono + Rot = roter Kimono |
 | 3. Figuren und Stile | eigene Figuren (LoRA) mit eigenen Karten je Figur |
 | 4. „Erzeugen“ | Ergebnis landet in der Galerie |

@@ -12,6 +12,7 @@ const cards = {
   art: { state: "unknown", base: "", files: null, credit: "" },
   colors: [], patterns: [],   // [[tag, deutsch, Farbwert?], …] aus dem Katalog
   colorable: new Set(),       // Tags, die Farbe und Muster annehmen (Gruppen mit "color": true)
+  dual: new Set(),            // Tags mit Haupt- und Sekundärfarbe (Gruppen mit "dual": true)
   mark: null,                 // Karte der Szene, auf die Farbe und Muster gehen: { key, tag }
   exclusive: new Map(),       // Tag → [Set] Ausschluss-Gruppen: je Bereich höchstens eine Karte einer Gruppe
   // Szene: Figuren mit eigenen Karten, Allgemein, Ausschließen (Negativ), Rezept-Stile, Extras
@@ -58,12 +59,13 @@ function buildCatalog() {
     if (same) same.groups.push(...groups); else categories.push({ id: k.id, name: k.name || k.id, icon: k.icon || "🃏", groups });
   }
   cards.catalog = { categories };
-  cards.known.clear(); cards.order.clear(); cards.colorable.clear();
+  cards.known.clear(); cards.order.clear(); cards.colorable.clear(); cards.dual.clear();
   categories.forEach((k, i) => {
     cards.order.set(k.id, i);
     for (const g of k.groups) for (const [t, de] of g.cards) {
       if (!cards.known.has(t)) cards.known.set(t, { de: de || t, cat: k.id, group: g.name, nsfw: g.nsfw });
       if (g.color) cards.colorable.add(t);
+      if (g.dual) cards.dual.add(t);
     }
   });
   cards.exclusive.clear();
@@ -274,11 +276,13 @@ function showMark() {
 }
 
 /** Farbe oder Muster auf eine Karte der Szene legen (ohne Angabe: die markierte); dieselbe noch einmal nimmt sie weg. */
-function applyMod(kind, value, key, tag) {
+function applyMod(kind, value, key, tag, slot = "color") {
   if (tag) cards.mark = { key, tag };
   const s = markedItem();
   if (!s) { toast("Erst eine Karte in die Szene legen, die Farbe oder Muster haben kann (z. B. Kleidung).", 3500); return; }
-  if (s[kind] === value) delete s[kind]; else s[kind] = value;
+  const field = kind === "color" && cards.dual.has(s.tag) ? slot : kind;
+  if (s[field] === value) delete s[field]; else s[field] = value;
+  if (!s.color) delete s.color2;   // Sekundärfarbe nur mit Hauptfarbe
   sceneChanged();
 }
 
@@ -336,14 +340,26 @@ function cardState(b) {
   b.classList.toggle("neg", where.includes("negative"));
 }
 
+/** Dateiname eines Kartenbildes aus dem Tag (wie der Bild-MCP beim Erzeugen: Buchstaben und Ziffern, Rest „_“). */
+function cardFileName(tag) {
+  const n = [...tag].map((ch) => (/[\p{L}\p{N}]/u.test(ch) ? ch : "_")).join("").replace(/^_+|_+$/g, "").slice(0, 80);
+  return (n || "card") + ".webp";
+}
+
 function cardEl(tag, de, nsfw) {
   const b = el("button", "card"); b.dataset.tag = tag;
   b.title = (de ? `${de}\n${tag}` : tag) + "\nKlick: in die Szene · Rechtsklick: ausschließen";
   const pic = el("div", "cardPic");
+  // eigene Bilder zuerst (jugendfrei im Programm, NSFW im Datenordner); sonst das Mochi-Paket
+  const own = (nsfw ? "https://nsfw.local/" : "https://app.local/cards/img/") + encodeURIComponent(cardFileName(tag));
   const file = cards.art.state === "ready" && cards.art.files?.[tag];
-  if (file) {
-    const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = cards.art.base + encodeURIComponent(file);
-    img.onerror = () => img.replaceWith(el("span", "cardNoPic", tag));
+  const pack = file ? cards.art.base + encodeURIComponent(file) : "";
+  if (own || pack) {
+    const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = own;
+    img.onerror = () => {
+      if (pack && img.src !== pack) img.src = pack;
+      else img.replaceWith(nsfw && !pack ? el("span", "cardNoPic big", "🔞") : el("span", "cardNoPic", tag));
+    };
     pic.append(img);
   } else pic.append(nsfw ? el("span", "cardNoPic big", "🔞") : el("span", "cardNoPic", tag));
   b.append(pic, el("span", "cardName", de || tag));
@@ -465,6 +481,7 @@ function addTo(key, tag, weight = 1, mods = {}) {
   let item = list.find((s) => s.tag === tag);
   if (!item) list.push(item = { tag, weight, cat: catOf(tag) });
   if (mods.color) item.color = mods.color;
+  if (mods.color2 && item.color) item.color2 = mods.color2;
   if (mods.pattern) item.pattern = mods.pattern;
   // die zuletzt gewählte färbbare Karte ist das Ziel für Farbe und Muster
   if (cards.colorable.has(tag) && key !== "negative") cards.mark = { key, tag };
@@ -502,7 +519,9 @@ function sceneChanged() {
 }
 
 /** Tag samt Muster und Farbe, z. B. „striped red skirt“. */
-const fullTag = (s) => [s.pattern, s.color, s.tag].filter(Boolean).join(" ");
+const fullTag = (s) => cards.dual.has(s.tag)
+  ? [s.tag, s.color && `${s.color} hair`, s.color2 && `${s.color2} hair`].filter(Boolean).join(", ")
+  : [s.pattern, s.color, s.tag].filter(Boolean).join(" ");
 
 /** Tag für den Prompt: Klammern maskieren, Gewicht ≠ 1 als (tag:1.2). */
 function sceneToken(s) {
@@ -655,6 +674,30 @@ function chipEl(s, key) {
     mod.append([color?.[1], pattern?.[1]].filter(Boolean).join(", "));
     name.append(mod);
   }
+  if (cards.dual.has(s.tag)) {
+    const dots = el("span", "slotDots");
+    for (const slot of ["color", "color2"]) {
+      const v = s[slot], cc = cards.colors.find(([x]) => x === v);
+      const dot = el("span", "slotDot" + (slot === "color2" ? " second" : ""));
+      dot.dataset.slot = slot;
+      dot.title = (slot === "color" ? "Hauptfarbe" : "Sekundärfarbe") + (cc ? `: ${cc[1]}` : " (leer)") + "\nFarbe hierher ziehen";
+      dot.style.background = cc ? cc[2] : "transparent";
+      dot.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/x-mod")) { e.preventDefault(); e.stopPropagation(); dot.classList.add("dropTarget"); } });
+      dot.addEventListener("dragleave", () => dot.classList.remove("dropTarget"));
+      dot.addEventListener("drop", (e) => {
+        const raw = e.dataTransfer.getData("text/x-mod"); if (!raw) return;
+        e.preventDefault(); e.stopPropagation(); dot.classList.remove("dropTarget");
+        const d = JSON.parse(raw);
+        if (d.kind !== "color") { toast("Auf die Punkte nur Farben ziehen, Muster auf den Namen.", 3000); return; }
+        const s2 = listOf(key).find((x) => x.tag === s.tag); if (!s2) return;
+        if (slot === "color2" && !s2.color) { toast("Erst die Hauptfarbe setzen.", 3000); return; }
+        s2[slot] = d.value;
+        sceneChanged();
+      });
+      dots.append(dot);
+    }
+    name.append(dots);
+  }
   c.append(name);
   if (cards.colorable.has(s.tag)) {
     // Farbe und Muster: Klick auf den Namen markiert die Karte, eine Farbkarte lässt sich auch direkt darauf ziehen
@@ -684,7 +727,7 @@ function chipEl(s, key) {
   const x = el("button", "chipX", "×"); x.title = "Aus der Szene nehmen"; x.onclick = () => { removeFrom(key, s.tag); sceneChanged(); };
   c.append(x);
   c.draggable = true;
-  c.ondragstart = (e) => { e.dataTransfer.setData("text/x-card", JSON.stringify({ tag: s.tag, from: key, weight: s.weight, color: s.color, pattern: s.pattern })); e.dataTransfer.effectAllowed = "move"; };
+  c.ondragstart = (e) => { e.dataTransfer.setData("text/x-card", JSON.stringify({ tag: s.tag, from: key, weight: s.weight, color: s.color, color2: s.color2, pattern: s.pattern })); e.dataTransfer.effectAllowed = "move"; };
   c.oncontextmenu = (e) => { e.preventDefault(); toggleNegative(s.tag); };
   return c;
 }
