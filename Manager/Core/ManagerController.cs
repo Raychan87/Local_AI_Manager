@@ -102,12 +102,17 @@ internal sealed class ManagerController : IDisposable
     /// <summary>Beim Start: neuen Key zeigen, fehlende Teile anbieten, neue Strata-Presets übernehmen, llama-swap starten.</summary>
     public async Task StartSequenceAsync(string? newKey)
     {
+        ManagerLog.Write($"===== Start Local KI Manager {AppInfo.Version}, Ordner {Paths.Root}, Hardware: {Hardware.Summary()}");
         if (newKey != null) await host.ShowNewKeyAsync(newKey);
 
         HashSet<string> dontAsk = Setup.DontAsk;
         List<Tool> missingList = Updater.All.Where(w => !Updater.Exists(w) && Updater.Installable(w) && Updater.Available(w)).ToList();
         if (missingList.Any(Updater.Required) || missingList.Any(w => !dontAsk.Contains(w.ToString())))
+        {
+            ManagerLog.Write("Einrichtungsdialog: fehlt " + string.Join(", ", missingList));
             await host.SetupAsync(missingList);   // installierte Teile prüft der Updater danach selbst neu
+            ManagerLog.Write("Einrichtungsdialog geschlossen");
+        }
 
         // llama.cpp für andere Hardware installiert (z. B. CUDA, aber nur AMD-Grafik): Update auf die passende Variante anbieten
         if (Updater.Exists(Tool.LlamaCpp) && Updater.InstalledLlamaVariant() is string have
@@ -129,8 +134,9 @@ internal sealed class ManagerController : IDisposable
             try { reset += ModelReset.DropJinjaOnce(); }
             catch (Exception ex) { host.Hint("--jinja nicht entfernt: " + ex.Message, HintKind.Warning); }
         }
+        ManagerLog.Write($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
         if ((updated.Count > 0 || reset > 0) && ran) await RestartSwapAsync();
-        if (!SwapClient.ProcessRunning()) await StartSwapAsync();
+        else await StartSwapAsync();   // prüft selbst, ob schon eines läuft (und ob es antwortet)
     }
 
     public async Task<List<string>> SyncStrataAsync()
@@ -414,7 +420,22 @@ internal sealed class ManagerController : IDisposable
 
     public async Task StartSwapAsync()
     {
-        if (SwapClient.ProcessRunning()) return;
+        if (SwapClient.ProcessRunning())
+        {
+            // Läuft ein llama-swap, das nicht antwortet (hängt, von Hand ohne Konfiguration gestartet, Rest eines Absturzes),
+            // würde sonst nie ein neues gestartet – die Anzeige bliebe auf „aus“, ohne Log. Dann beenden und neu starten.
+            if (DateTime.Now < startingUntil || await SwapRespondsAsync()) { ManagerLog.Write("llama-swap läuft schon – kein neuer Start"); return; }
+            ManagerLog.Write("llama-swap-Prozess läuft, antwortet aber nicht auf Port " + SwapClient.Port + " – wird beendet und neu gestartet");
+            host.Hint("llama-swap lief, antwortete aber nicht – wird neu gestartet …", HintKind.Warning);
+            SwapClient.Exit();
+            for (int i = 0; i < 20 && SwapClient.ProcessRunning(); i++) await Task.Delay(250);
+            if (SwapClient.ProcessRunning())
+            {
+                ManagerLog.Write("hängender llama-swap-Prozess ließ sich nicht beenden");
+                host.Hint("Ein hängendes llama-swap lässt sich nicht beenden (läuft es unter einem anderen Benutzer?). Bitte im Task-Manager beenden.", HintKind.Error);
+                return;
+            }
+        }
         try
         {
             startingUntil = DateTime.Now.AddSeconds(60);
@@ -422,9 +443,11 @@ internal sealed class ManagerController : IDisposable
             // build.bat oder Absturz: Strata löst sich beim Start vom Job). Es belegt unsichtbar die Grafikkarte
             // und würde beim nächsten Laden per --restart ersetzt -> vorher sauber beenden.
             if (Setup.StrataPresent()) await Task.Run(() => Platform.StopStrata(30000));
-            if (SwapClient.ProcessRunning()) return;
+            if (SwapClient.ProcessRunning()) { ManagerLog.Write("llama-swap wurde inzwischen gestartet – kein neuer Start"); return; }
+            ManagerLog.Write($"starte llama-swap: {SwapClient.Exe} (vorhanden: {File.Exists(SwapClient.Exe)}), config.yaml vorhanden: {File.Exists(Paths.SwapConfig)}");
             if (!SwapClient.Launch())
             {
+                ManagerLog.Write("Start nicht möglich: Programm oder config.yaml fehlt");
                 host.Hint(File.Exists(Paths.SwapConfig) ? Path.GetFileName(SwapClient.Exe) + " nicht gefunden in " + Paths.SwapFolder
                                                         : "config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error);
                 return;
@@ -433,6 +456,7 @@ internal sealed class ManagerController : IDisposable
             // Endet llama-swap gleich wieder (z. B. Fehler in config.yaml, Port belegt, vom Virenscanner blockiert),
             // das sichtbar machen statt nur "startet …"
             await Task.Delay(3000);
+            ManagerLog.Write(SwapClient.ProcessRunning() ? "llama-swap läuft nach 3 s" : $"llama-swap nach 3 s beendet, Code {SwapClient.ExitCode}, letzte Zeile: {SwapClient.LastLine}");
             if (SwapClient.ExitCode is int code && !SwapClient.ProcessRunning())
             {
                 startingUntil = DateTime.MinValue;
@@ -442,8 +466,20 @@ internal sealed class ManagerController : IDisposable
         }
         catch (Exception ex)
         {
+            ManagerLog.Write("llama-swap startet nicht: " + ex);
             host.Hint("llama-swap startet nicht: " + ex.Message + " (" + SwapClient.Exe + ")", HintKind.Error);
         }
+    }
+
+    /// <summary>Antwortet llama-swap? Bis zu drei Versuche im Abstand von einer Sekunde (gerade erst gestartet).</summary>
+    private async Task<bool> SwapRespondsAsync()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            if (await Swap.RunningAsync()) return true;
+            await Task.Delay(1000);
+        }
+        return false;
     }
 
     public async Task UnloadAllAsync()
