@@ -248,6 +248,7 @@ internal partial class App : Application, IManagerHost
             window.UpdateClicked += w => _ = c.UpdateAsync(w);
             window.UninstallClicked += w => _ = c.UninstallAsync(w);
             window.DeleteOldClicked += w => _ = c.DeleteOldAsync(w);
+            window.RollbackClicked += w => _ = c.RollbackAsync(w);
             window.ChatClicked += OpenChat;
             window.ModelsClicked += OpenModels;
             window.ImagesClicked += () => _ = OpenImagesAsync();
@@ -358,7 +359,7 @@ internal partial class App : Application, IManagerHost
     private void OpenSettings(int startTab = 0)
     {
         if (settingsWindow != null) { settingsWindow.ShowAndFocus(); return; }
-        settingsWindow = new SettingsWindow(controller!.Swap.Key, ApplyTheme, startTab);
+        settingsWindow = new SettingsWindow(controller!.Swap.Key, ApplyTheme, controller.ChangePortsAsync, startTab);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
         settingsWindow.ShowAndFocus();
     }

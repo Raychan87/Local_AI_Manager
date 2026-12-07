@@ -3,20 +3,21 @@ using System.Diagnostics;
 namespace Local_KI_Manager;
 
 /// <summary>
-/// Bild-MCP als Dauerdienst: ComfyUI-MCP\comfy_mcp.py --http auf Port 9294 (auch vom Notebook erreichbar, Schutz per API-Key).
+/// Bild-MCP als Dauerdienst: ComfyUI-MCP\comfy_mcp.py --http auf seinem Port (Einstellungen, Standard 9294; auch vom Notebook
+/// erreichbar, Schutz per API-Key).
 /// Läuft zusammen mit llama-swap: startet, wenn llama-swap läuft, und endet mit ihm. Gehört wie llama-swap zum Job-Objekt,
 /// endet also auch, wenn der Local KI Manager hart beendet wird. Stürzt er ab, wird er nach kurzer Pause neu gestartet.
 /// </summary>
 internal sealed class ImageMcp : IDisposable
 {
-    public const int Port = 9294;
+    public static int Port => LocalPorts.Mcp;
 
     private static string Python => Paths.Python;
     private static string Script => Path.Combine(Paths.Mcp, "comfy_mcp.py");
     private static string LogFile => Paths.Log("comfy-mcp.log");
 
     private readonly string key;
-    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(2) };
+    private readonly HttpClient http = new HttpClient(new CurrentPortHandler(() => Port)) { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(2) };
     private readonly object logLock = new();
     private Process? process;
     private StreamWriter? log;
@@ -90,6 +91,7 @@ internal sealed class ImageMcp : IDisposable
         nextAttempt = DateTime.Now.AddSeconds(Math.Min(60, 5 * failedStarts));
         if (!File.Exists(Python)) { Error = "Python von ComfyUI fehlt: " + Python; return; }
         if (!File.Exists(Script)) { Error = "comfy_mcp.py fehlt: " + Script; return; }
+        if (!LocalPorts.IsFree(Port)) { Error = $"Port {Port} ist belegt – in den Einstellungen des Managers einen anderen wählen."; return; }
         try
         {
             lock (logLock)
@@ -114,6 +116,7 @@ internal sealed class ImageMcp : IDisposable
             foreach (string a in new[] { "-I", "-X", "utf8", Script, "--http", "--port", Port.ToString() })
                 psi.ArgumentList.Add(a);
             if (key.Length > 0) psi.Environment["SWAP_KEY"] = key;   // nur für diesen Prozess, auch wenn der Key nur in config.yaml steht
+            psi.Environment["SWAP_URL"] = SwapClient.Base;             // Port von llama-swap aus den Einstellungen (geht vor settings.json)
 
             var p = new Process { StartInfo = psi };
             DataReceivedEventHandler write = (_, e) =>

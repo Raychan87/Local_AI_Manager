@@ -51,6 +51,9 @@ internal sealed class StatusWindow : Form
 
     /// <summary>Klick auf „alt löschen“: alte Versionen (…_alt) des Werkzeugs löschen.</summary>
     public event Action<Tool>? DeleteOldClicked;
+
+    /// <summary>Klick auf „→ … (Downgrade)“: alte Version zurückspielen.</summary>
+    public event Action<Tool>? RollbackClicked;
     private readonly List<(Rectangle Field, Tool W, ToolAction A)> updateFields = new();
     private readonly ToolTip tip = new();
     private (Tool W, ToolAction A)? hover;
@@ -498,6 +501,18 @@ internal sealed class StatusWindow : Form
                 if (idle) updateFields.Add((fo, v.Tool, ToolAction.DeleteOld));
                 rightX -= go.Width + S(10);
             }
+            // davor „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
+            if (z.UpdateRunning != v.Tool && Updater.RollbackSource(v.Tool) != null)
+            {
+                string t = "→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)";
+                Size gb = TextRenderer.MeasureText(t, fText);
+                var fb = new Rectangle(rightX - gb.Width, y, gb.Width, h);
+                TextRenderer.DrawText(g!, t, fText, fb, ThemeColors.Dimmed, AlignRight);
+                using (var p = new Pen(ThemeColors.Dimmed, 1))
+                    g!.DrawLine(p, fb.Left, fb.Bottom - S(3), fb.Right, fb.Bottom - S(3));
+                if (idle) updateFields.Add((fb, v.Tool, ToolAction.Rollback));
+                rightX -= gb.Width + S(10);
+            }
             if (z.UpdateRunning == v.Tool)
             {
                 string t = z.UpdateText ?? "wird aktualisiert …";
@@ -521,7 +536,13 @@ internal sealed class StatusWindow : Form
                                   missing ? (Updater.Required(v.Tool) ? ThemeColors.Red : ThemeColors.Dimmed)
                                         : v.IsNew == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, v.Name, fText, new Rectangle(S(16), y, S(110), h), ThemeColors.Text, AlignLeft);
-            if (v.Tool == Tool.LlamaSwap) SwapStatus(S(16) + TextRenderer.MeasureText(v.Name, fText).Width, y, h);
+            int nameWidth = TextRenderer.MeasureText(v.Name, fText).Width;
+            var nameField = new Rectangle(S(16), y, nameWidth, h);
+            updateFields.Add((nameField, v.Tool, ToolAction.OpenRepo));   // Klick auf den Namen: GitHub-Seite
+            if (hover == (v.Tool, ToolAction.OpenRepo))                   // Unterstrich nur, solange die Maus darüber ist
+                using (var p = new Pen(ThemeColors.Text, 1))
+                    g!.DrawLine(p, nameField.Left, nameField.Bottom - S(3), nameField.Right, nameField.Bottom - S(3));
+            if (v.Tool == Tool.LlamaSwap) SwapStatus(S(16) + nameWidth, y, h);
             y += h;
             if (v.Error != null && v.Installed == null && !missing)
                 TextLine(v.Error, null, ThemeColors.Dimmed, fSmall);
@@ -544,16 +565,27 @@ internal sealed class StatusWindow : Form
         if (onImages) return;
         if (hit != hover)
         {
+            bool repaint = hit?.Item2 == ToolAction.OpenRepo || hover?.A == ToolAction.OpenRepo;
             hover = hit;
+            if (repaint) Invalidate();   // Unterstrich am Namen ein- bzw. ausblenden
             tip.SetToolTip(this, hit is (Tool w, ToolAction a)
                 ? a switch
                 {
                     ToolAction.Uninstall => Updater.ToolName(w) + " deinstallieren …",
                     ToolAction.DeleteOld => "Alte Versionen von " + Updater.ToolName(w) + " löschen …",
+                    ToolAction.Rollback => RollbackTip(w),
+                    ToolAction.OpenRepo => "GitHub-Seite von " + Updater.ToolName(w) + " öffnen",
                     _ => null,
                 }
                 : null);
         }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (hover?.A == ToolAction.OpenRepo) Invalidate();   // Unterstrich am Namen ausblenden
+        hover = null;
     }
 
     protected override void OnMouseClick(MouseEventArgs e)
@@ -563,10 +595,24 @@ internal sealed class StatusWindow : Form
         foreach (var (fieldControl, w, a) in updateFields)
             if (fieldControl.Contains(e.Location))
             {
-                (a switch { ToolAction.Uninstall => UninstallClicked, ToolAction.DeleteOld => DeleteOldClicked, _ => UpdateClicked })?.Invoke(w);
+                if (a == ToolAction.OpenRepo)
+                {
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.RepoUrl(w)) { UseShellExecute = true }); }
+                    catch { }
+                    return;
+                }
+                (a switch
+                {
+                    ToolAction.Uninstall => UninstallClicked, ToolAction.DeleteOld => DeleteOldClicked,
+                    ToolAction.Rollback => RollbackClicked, _ => UpdateClicked,
+                })?.Invoke(w);
                 return;
             }
     }
+
+    /// <summary>Tooltip für „→ … (Downgrade)“: Werkzeug und volle alte Version.</summary>
+    private string RollbackTip(Tool w) =>
+        Updater.ToolName(w) + " auf " + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? "die alte Version") + " zurücksetzen …";
 
     // ------------------------------------------------------------------ Bausteine
 

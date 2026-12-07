@@ -340,6 +340,7 @@ internal sealed class SetupWindow : Window
 ///   Allgemein        – Design (Wie System / Hell / Dunkel), mit der Anmeldung starten, Datenordner öffnen
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen (Data/keys.json, Rechte 600),
 ///                      LLAMA_SWAP_KEY anzeigen/kopieren
+///   Ports            – Ports von llama-swap und Bild-MCP (ports.json, gemeinsam mit Chat und Translate)
 /// Ein „Speichern“ unten gilt für alle Reiter; „Datenordner öffnen“ wirkt sofort.
 /// </summary>
 internal sealed class SettingsWindow : Window
@@ -351,12 +352,16 @@ internal sealed class SettingsWindow : Window
     private readonly CheckBox autostart = new() { Content = "Mit der Anmeldung starten" };
     private readonly List<(string Name, TextBox Field)> fields = new();
     private readonly TextBlock status = Ui.Text("", "dimmed");
+    private readonly NumericUpDown swapPort = Fixed.Number(1024, 65535), mcpPort = Fixed.Number(1024, 65535);
+    private readonly Func<int, int, Task<string?>> changePorts;
 
     /// <param name="applyTheme">Nach dem Speichern: Design übernehmen (alle Fenster färben sich selbst um).</param>
-    /// <param name="startTab">0 = Allgemein, 1 = Zugangsschlüssel.</param>
-    public SettingsWindow(string swapKey, Action applyTheme, int startTab = 0)
+    /// <param name="changePorts">Neue Ports übernehmen (llama-swap und Bild-MCP neu starten); Fehlertext oder null.</param>
+    /// <param name="startTab">0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
+    public SettingsWindow(string swapKey, Action applyTheme, Func<int, int, Task<string?>> changePorts, int startTab = 0)
     {
         this.applyTheme = applyTheme;
+        this.changePorts = changePorts;
         Title = AppInfo.Versioned("Local KI Manager – Einstellungen");
         Icon = Ui.AppIcon();
         Width = 720;
@@ -394,9 +399,30 @@ internal sealed class SettingsWindow : Window
         var key = new TextBox { Text = swapKey, IsReadOnly = true, PasswordChar = '•', Width = 440 };
         keys.Children.Add(Ui.Row(key, Ui.Button("Kopieren", () => _ = CopyAsync(swapKey)), ShowToggle(key)));
 
+        // ---------------- Reiter „Ports“
+        var ports = Page();
+        ports.Children.Add(Section("Ports", first: true));
+        foreach (var (label, box, standard) in new[] { ("llama-swap", swapPort, LocalPorts.DefaultSwap), ("Bild-MCP", mcpPort, LocalPorts.DefaultMcp) })
+        {
+            box.Width = 110;
+            TextBlock caption = Ui.Text(label);
+            caption.Width = 90;
+            caption.VerticalAlignment = VerticalAlignment.Center;
+            TextBlock hint = Ui.Text($"Standard {standard}", "dimmed");
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            ports.Children.Add(Ui.Row(caption, box, hint));
+        }
+        ports.Children.Add(Ui.Text("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten llama-swap und der Bild-MCP " +
+            "auf den neuen Ports neu (geladene Modelle werden entladen).", "hint"));
+        ports.Children.Add(Ui.Text("Chat und Translate auf diesem PC übernehmen die Ports von selbst. Von Hand anpassen: VS Code " +
+            "(Menü → „VS-Code-Konfiguration …“), Chat und Translate auf dem Notebook, Firewall (ufw).", "hint"));
+        swapPort.Value = LocalPorts.Swap;
+        mcpPort.Value = LocalPorts.Mcp;
+
         var tabs = new TabControl { Margin = new Thickness(12, 8, 12, 0) };
         tabs.Items.Add(new TabItem { Header = "Allgemein", Content = Scroll(general) });
         tabs.Items.Add(new TabItem { Header = "Zugangsschlüssel", Content = Scroll(keys) });
+        tabs.Items.Add(new TabItem { Header = "Ports", Content = Scroll(ports) });
         tabs.SelectedIndex = startTab;
 
         // ---------------- Knopfleiste unten
@@ -457,7 +483,7 @@ internal sealed class SettingsWindow : Window
         try { await Clipboard.SetTextAsync(text.Trim()); } catch { }
     }
 
-    private void Save()
+    private async void Save()
     {
         var problems = new List<string>();
         try
@@ -477,9 +503,18 @@ internal sealed class SettingsWindow : Window
             foreach (var (name, field) in fields) AccessKeys.Set(name, field.Text);
         }
         catch (Exception ex) { problems.Add("Zugangsschlüssel: " + ex.Message); }
+        bool portsChanged = Fixed.Val(swapPort) != LocalPorts.Swap || Fixed.Val(mcpPort) != LocalPorts.Mcp;
+        if (portsChanged)
+        {
+            ShowStatus("Ports werden geändert – llama-swap und Bild-MCP starten neu …", "dimmed");
+            if (await changePorts(Fixed.Val(swapPort), Fixed.Val(mcpPort)) is string e) problems.Add("Ports: " + e);
+            swapPort.Value = LocalPorts.Swap;   // bei einem Fehler die gültigen Werte zeigen
+            mcpPort.Value = LocalPorts.Mcp;
+        }
 
         if (problems.Count == 0)
-            ShowStatus("Gespeichert. Neue Schlüssel (Data/keys.json, nur für dich lesbar) gelten sofort für den Manager.", "green");
+            ShowStatus(portsChanged ? $"Gespeichert. llama-swap läuft jetzt auf Port {LocalPorts.Swap}, der Bild-MCP auf {LocalPorts.Mcp}."
+                                    : "Gespeichert. Neue Schlüssel (Data/keys.json, nur für dich lesbar) gelten sofort für den Manager.", "green");
         else
             ShowStatus("Nicht alles gespeichert – " + string.Join(" · ", problems), "red");
     }

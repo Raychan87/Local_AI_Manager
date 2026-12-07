@@ -35,11 +35,11 @@ internal sealed record ModelEntry(string Id, string Name)
 
 internal sealed record TokenInfo(string Model, double TokensPerSec, double PromptPerSec, int Output, int Input, DateTime? ToTime);
 
-/// <summary>Zugriff auf llama-swap (Port 9292) mit dem API-Key wie im Startmenü.</summary>
+/// <summary>Zugriff auf llama-swap (Port aus den Einstellungen, Standard 9292) mit dem API-Key wie im Startmenü.</summary>
 internal sealed class SwapClient : IDisposable
 {
-    public const int Port = 9292;
-    public static readonly string Base = $"http://127.0.0.1:{Port}";
+    public static int Port => LocalPorts.Swap;
+    public static string Base => $"http://127.0.0.1:{Port}";
 
     private readonly HttpClient http;
     private readonly HttpClient httpLong;   // Modell vorladen kann mehrere Minuten dauern
@@ -49,8 +49,9 @@ internal sealed class SwapClient : IDisposable
     public SwapClient()
     {
         Key = ReadKey();
-        http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromSeconds(30) };
-        httpLong = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromMinutes(10) };
+        // CurrentPortHandler: wird der Port in den Einstellungen geändert, gehen die Anfragen ohne neuen Client an den neuen Port
+        http = new HttpClient(new CurrentPortHandler(() => Port)) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromSeconds(30) };
+        httpLong = new HttpClient(new CurrentPortHandler(() => Port)) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromMinutes(10) };
         if (Key.Length > 0)
         {
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Key);

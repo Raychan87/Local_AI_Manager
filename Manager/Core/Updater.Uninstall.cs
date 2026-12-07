@@ -4,7 +4,7 @@ using Microsoft.Win32;
 namespace Local_KI_Manager;
 
 /// <summary>Klickfelder der Versionszeilen im Statusfenster.</summary>
-internal enum ToolAction { Update, Uninstall, DeleteOld }
+internal enum ToolAction { Update, Uninstall, DeleteOld, Rollback, OpenRepo }
 
 /// <summary>
 /// Was beim Deinstallieren eines Werkzeugs gelöscht würde: Programm (immer), Modelle und config.yaml-Einträge (je nach Wahl).

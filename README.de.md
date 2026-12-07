@@ -32,7 +32,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 <td>
 
 - **Statusfenster:** geladene Modelle, RAM, VRAM, GPU, Token/s, Bildfortschritt
-- **Installieren und aktualisieren:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM
+- **Installieren und aktualisieren:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM – bei Problemen zurück zur alten Version
 - **Erkennt die Hardware:** llama.cpp mit CUDA (NVIDIA), Vulkan (AMD, Intel) oder für die CPU; FastFlowLM nur mit Ryzen-AI-NPU
 - **Eine Adresse** für alle Modelle (`http://127.0.0.1:9292/v1`) – passt für VS Code, Copilot und jeden OpenAI-Client
 - Autostart, Aussehen (Hell/Dunkel, Rund/Eckig, Akzentfarbe) für alle Programme

@@ -125,6 +125,8 @@ netsh advfirewall firewall add rule name="LokalKI Bild-MCP" dir=in action=allow 
 | 9292 | llama-swap (Modelle) |
 | 9294 | Bild-MCP |
 
+Port belegt? Manager → **Einstellungen** → **Ports**. Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
+
 Fragt Windows nach `python.exe`, nur **Private Netzwerke** erlauben.
 Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselbe wie auf dem PC (`LLAMA_SWAP_KEY`).
 
@@ -143,6 +145,7 @@ Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselb
 | Thema | Lösung |
 |---|---|
 | Update | Statusfenster → **Versionen** → rote Version anklicken |
+| Zurück zur alten Version | **Versionen** → graue Version „→ … (Downgrade)“ anklicken – die aktuelle Version wird gelöscht; bei ComfyUI bleiben Modelle und eigene Daten |
 | Alte Versionen entfernen | **Versionen** → „alt löschen“ |
 | Programm entfernen | **Versionen** → ✕ |
 | ComfyUI startet nicht (`c10.dll`) | Visual C++ Redistributable installieren (Link oben) |

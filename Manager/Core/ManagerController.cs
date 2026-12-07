@@ -411,6 +411,14 @@ internal sealed class ManagerController : IDisposable
             // und würde beim nächsten Laden per --restart ersetzt -> vorher sauber beenden.
             if (Setup.StrataPresent()) await Task.Run(() => Platform.StopStrata(30000));
             if (SwapClient.ProcessRunning()) { ManagerLog.Write("llama-swap wurde inzwischen gestartet – kein neuer Start"); return; }
+            if (!LocalPorts.IsFree(SwapClient.Port))
+            {
+                startingUntil = DateTime.MinValue;
+                ManagerLog.Write($"Port {SwapClient.Port} ist belegt – llama-swap wird nicht gestartet");
+                host.Hint($"Port {SwapClient.Port} ist belegt (anderes Programm) – llama-swap startet nicht. "
+                          + "In den Einstellungen des Managers einen anderen Port wählen.", HintKind.Error);
+                return;
+            }
             ManagerLog.Write($"starte llama-swap: {SwapClient.Exe} (vorhanden: {File.Exists(SwapClient.Exe)}), config.yaml vorhanden: {File.Exists(Paths.SwapConfig)}");
             if (!SwapClient.Launch())
             {
@@ -606,6 +614,82 @@ internal sealed class ManagerController : IDisposable
         if (error == null) host.Hint($"Alte Versionen von {name} gelöscht ({Updater.SizeText(bytes)}).", HintKind.Info);
         else await host.MessageAsync("Local KI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}", HintKind.Error);
         await host.RefreshDisplayAsync();
+    }
+
+    /// <summary>Alte Version (…_alt) zurückspielen – nach Rückfrage mit Versionen und Größe; die aktuelle Version wird gelöscht.</summary>
+    public async Task RollbackAsync(Tool w)
+    {
+        if (Updater.Running != null || Updater.RollbackSource(w) == null) return;
+        VersionRow? v = Updater.Lines.FirstOrDefault(x => x.Tool == w);
+        string name = Updater.GetName(w);
+        string to = v?.Previous ?? "die alte Version";
+        List<string> current = await Task.Run(() => Updater.RollbackRemoves(w));
+        long bytes = await Task.Run(() => Updater.Size(current));
+        string terminal = OperatingSystem.IsWindows() ? "Konsolenfenster" : "Terminalfenster";
+
+        var text = new System.Text.StringBuilder($"{name} von {v?.Installed ?? "?"} auf {to} zurücksetzen?\n\n");
+        if (current.Count > 0)
+        {
+            text.Append("Die aktuelle Version wird gelöscht:\n");
+            if (w is Tool.ComfyUI) text.Append($"  {Updater.Rel(Paths.ComfyUI)} – Programm und Python\n");
+            else if (w is Tool.ExLlama) text.Append($"  {Updater.Rel(Paths.TabbyApi)} – Quelltext (ohne venv)\n");
+            else foreach (string p in current) text.Append($"  {Updater.Rel(p)}\n");
+            text.Append($"  zusammen {Updater.SizeText(bytes)}\n\n");
+        }
+        text.Append(w switch
+        {
+            Tool.LlamaSwap or Tool.LlamaCpp => "Alle Modelle werden entladen und llama-swap kurz beendet.\n\n",
+            Tool.ExLlama => $"Alle Modelle werden entladen. Die Python-Umgebung (venv) und config.yml bleiben; uv passt die Pakete im {terminal} an den alten Stand an (einige Minuten).\n\n",
+            Tool.ComfyUI => "ComfyUI wird entladen. Modelle, eigene Knoten, Ausgabe und Einstellungen (models, custom_nodes, output, user) bleiben unverändert.\n\n",
+            _ => "",
+        });
+        text.Append("Das lässt sich nicht rückgängig machen – zur neuen Version geht es danach nur mit einem neuen Update.");
+        if (!await host.AskAsync("Local KI Manager – Alte Version zurückspielen", text.ToString()))
+            return;
+
+        host.Hint($"{name} wird auf {to} zurückgesetzt … (Fortschritt im Statusfenster)", HintKind.Info);
+        host.ShowStatus();
+        if (w == Tool.ComfyUI) ImageMcp.Stop();   // der Bild-MCP läuft mit dem Python von ComfyUI; startet danach von selbst wieder
+        string? error = await Updater.RollbackAsync(w, Swap);
+        if (w is Tool.LlamaSwap or Tool.LlamaCpp) startingUntil = DateTime.Now.AddSeconds(30);
+        if (error == null) host.Hint($"{name} ist auf {to} zurückgesetzt.", HintKind.Info);
+        else await host.MessageAsync("Local KI Manager", $"{name}: Beim Zurückspielen gab es ein Problem.\n\n{error}", HintKind.Error);
+        await Updater.CheckAsync();
+        await host.RefreshDisplayAsync();
+    }
+
+    /// <summary>
+    /// Neue Ports aus den Einstellungen übernehmen: speichern (ports.json, Chat und Translate auf diesem PC folgen),
+    /// llama-swap und den Bild-MCP auf den neuen Ports neu starten. Rückgabe: Fehlertext oder null.
+    /// </summary>
+    public async Task<string?> ChangePortsAsync(int swapPort, int mcpPort)
+    {
+        if (swapPort == SwapClient.Port && mcpPort == ImageMcp.Port) return null;
+        if (swapPort == mcpPort) return "llama-swap und Bild-MCP brauchen verschiedene Ports.";
+        if (Updater.Running != null) return "Es läuft gerade ein Update – bitte danach noch einmal speichern.";
+        bool swapRunning = SwapClient.ProcessRunning();
+        // Neue Ports müssen frei sein (die eigenen alten Ports zählen nicht, sie werden gleich frei)
+        if (swapPort != SwapClient.Port && !LocalPorts.IsFree(swapPort)) return $"Port {swapPort} ist belegt.";
+        if (mcpPort != ImageMcp.Port && !LocalPorts.IsFree(mcpPort)) return $"Port {mcpPort} ist belegt.";
+
+        host.Hint("Ports werden geändert – llama-swap und Bild-MCP starten neu …", HintKind.Info);
+        if (swapRunning)
+        {
+            await Swap.UnloadAsync();
+            await Task.Delay(1500);   // Modelle sauber beenden lassen, bevor llama-swap geht
+            SwapClient.Exit();
+            for (int i = 0; i < 20 && SwapClient.ProcessRunning(); i++) await Task.Delay(250);
+        }
+        ImageMcp.Stop();
+        try { LocalPorts.Save(swapPort, mcpPort); }
+        catch (Exception ex) { return "ports.json: " + ex.Message; }
+        ManagerLog.Write($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}");
+        ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
+        if (swapRunning) await StartSwapAsync();
+        host.Hint($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}. Chat und Translate auf diesem PC übernehmen sie; "
+                  + "VS Code, Notebook und Firewall-Regeln bitte anpassen (Menü → VS-Code-Konfiguration …).", HintKind.Info);
+        await host.RefreshDisplayAsync();
+        return null;
     }
 
     /// <summary>KI stoppen, Programm bleibt offen.</summary>

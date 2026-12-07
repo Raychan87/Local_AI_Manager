@@ -2,6 +2,6 @@
   <!-- Programmversion von Local KI Manager: einzige Stelle, gilt für Core, Windows und Linux (exe, dll, .deb, Fenstertitel).
        Kleine Änderungen/Fixes +0.0.1, größere Änderungen/neue Funktionen +0.1.0 (siehe AGENTS.md). -->
   <PropertyGroup>
-    <Version>1.3.1</Version>
+    <Version>1.4.0</Version>
   </PropertyGroup>
 </Project>

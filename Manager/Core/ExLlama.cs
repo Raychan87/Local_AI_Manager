@@ -546,10 +546,14 @@ internal static class ExLlama
     public static async Task<string?> LatestAsync(HttpClient http)
     {
         string text = await http.GetStringAsync("https://raw.githubusercontent.com/theroyallab/tabbyAPI/main/pyproject.toml");
-        return Regex.Matches(text, @"exllamav3/releases/download/v(\d+(?:\.\d+)*)/")
-                    .Select(m => m.Groups[1].Value).OrderByDescending(v => v, Comparer<string>.Create(Updater.Compare)).FirstOrDefault() is string v
-            ? "v" + v : null;
+        return RequiredVersion(text);
     }
+
+    /// <summary>exllamav3-Version, die eine pyproject.toml von TabbyAPI vorgibt (höchste der Wheel-Adressen), z. B. „v0.0.18“.</summary>
+    public static string? RequiredVersion(string pyproject) =>
+        Regex.Matches(pyproject, @"exllamav3/releases/download/v(\d+(?:\.\d+)*)/")
+             .Select(m => m.Groups[1].Value).OrderByDescending(v => v, Comparer<string>.Create(Updater.Compare)).FirstOrDefault() is string v
+            ? "v" + v : null;
 }
 
 /// <summary>Ergebnis je Betriebsart eines exllamav3-Modells: Bewertung, kurzer Text, Einstellungen dafür und deren Speicherbedarf.</summary>

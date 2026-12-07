@@ -9,7 +9,8 @@ namespace Local_KI_Manager;
 
 internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm }
 
-internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error);
+/// <summary>Previous = Version der alten Version (…_alt), die sich zurückspielen lässt; null = keine bzw. unbekannt.</summary>
+internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error, string? Previous = null);
 
 /// <summary>
 /// Versionen von llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3 und FastFlowLM ermitteln, mit GitHub vergleichen, aktualisieren –
@@ -81,7 +82,7 @@ internal sealed partial class Updater : IDisposable
     public static string Description(Tool w) => OperatingSystem.IsWindows()
         ? w switch
         {
-            Tool.LlamaSwap => "schaltet die Modelle um (Port 9292) – Pflicht, ca. 20 MB",
+            Tool.LlamaSwap => $"schaltet die Modelle um (Port {SwapClient.Port}) – Pflicht, ca. 20 MB",
             Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
             Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – ca. 2 GB Download, entpackt ca. 6 GB",
             Tool.Ffmpeg => "für animierte WEBM-Sticker – ca. 115 MB",
@@ -93,7 +94,7 @@ internal sealed partial class Updater : IDisposable
         }
         : w switch
         {
-            Tool.LlamaSwap => "schaltet die Modelle um (Port 9292) – Pflicht, ca. 20 MB",
+            Tool.LlamaSwap => $"schaltet die Modelle um (Port {SwapClient.Port}) – Pflicht, ca. 20 MB",
             Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
             Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – per git mit eigener Python-Umgebung (PyTorch mit CUDA), ca. 6 GB; braucht git und python3-venv",
             Tool.Ffmpeg => "für animierte WEBM-Sticker – Systempaket: sudo apt install ffmpeg",
@@ -132,6 +133,10 @@ internal sealed partial class Updater : IDisposable
     public string GetName(Tool w) => ToolName(w);
     public static string ToolName(Tool w) => Items.First(x => x.W == w).Name;
 
+    /// <summary>GitHub-Seite des Werkzeugs (Klick auf den Namen im Statusfenster). exllamav3: das Projekt selbst, nicht TabbyAPI.</summary>
+    public static string RepoUrl(Tool w) =>
+        "https://github.com/" + (w == Tool.ExLlama ? "turboderp-org/exllamav3" : Items.First(x => x.W == w).Repo);
+
     // ------------------------------------------------------------------ Pruefen
 
     public async Task CheckAsync()
@@ -152,6 +157,7 @@ internal sealed partial class Updater : IDisposable
                 string? inst = null, updated = null, error = null;
                 try { inst = await InstalledAsync(w); } catch (Exception ex) { error = ex.Message; }
                 if (!Installable(w)) { state[w] = new VersionRow(w, name, inst, null, error); continue; }   // Systempaket
+                string? previous = RollbackSource(w) is string source ? await PreviousVersionAsync(w, source) : null;
                 try
                 {
                     // "latest" = stabiler Release (bei llama.cpp v1.x, nicht die taeglichen bNNNNN-Builds);
@@ -163,7 +169,7 @@ internal sealed partial class Updater : IDisposable
                     if (w == Tool.LlamaCpp && tag != null && llamaWanted != null) updated = $"{tag} {VariantLabel(llamaWanted)}";
                 }
                 catch (Exception ex) { error ??= "GitHub: " + ex.Message; }
-                state[w] = new VersionRow(w, name, inst, updated, error);
+                state[w] = new VersionRow(w, name, inst, updated, error, previous);
             }
             CheckedAt = DateTime.Now;
         }
@@ -175,36 +181,10 @@ internal sealed partial class Updater : IDisposable
         Match m;
         switch (w)
         {
-            case Tool.LlamaSwap:
-                string exe = SwapClient.Exe;
-                if (!File.Exists(exe)) return null;
-                string a = await OutputAsync(exe, "--version");
-                m = Regex.Match(a, @"version[:\s]+v?(\d+(?:\.\d+)*)", RegexOptions.IgnoreCase);
-                if (!m.Success) m = Regex.Match(a, @"\bv?(\d+(?:\.\d+)+|\d{2,})\b");
-                return m.Success ? "v" + m.Groups[1].Value : null;
-
-            case Tool.LlamaCpp:
-                string srv = Path.Combine(Paths.LlamaCpp, Platform.Exe("llama-server"));
-                if (!File.Exists(srv)) return null;
-                string b = await OutputAsync(srv, "--version");
-                // neu: "version: 1.0.0 (build 12360, commit abc)"   alt: "version: 7123 (abc123)"
-                m = Regex.Match(b, @"(?m)^\s*version:\s*v?(\d+\.\d+\.\d+)\s*\(build\s*(\d+)", RegexOptions.IgnoreCase);
-                if (m.Success) return $"v{m.Groups[1].Value} (b{m.Groups[2].Value})";
-                m = Regex.Match(b, @"(?m)^\s*version:\s*v?(\d+\.\d+\.\d+)", RegexOptions.IgnoreCase);
-                if (m.Success) return "v" + m.Groups[1].Value;
-                m = Regex.Match(b, @"(?m)^\s*version:\s*b?(\d+)\s*\(", RegexOptions.IgnoreCase);
-                return m.Success ? "b" + m.Groups[1].Value : null;
-
-            case Tool.ComfyUI:
-                string py = Path.Combine(Paths.ComfyUI, "ComfyUI", "comfyui_version.py");
-                if (!File.Exists(py)) return null;
-                m = Regex.Match(await File.ReadAllTextAsync(py), "__version__\\s*=\\s*\"([^\"]+)\"");
-                return m.Success ? "v" + m.Groups[1].Value : null;
-
-            case Tool.Ffmpeg:
-                if (FfmpegExe is not string ff || !File.Exists(ff)) return null;
-                m = Regex.Match(await OutputAsync(ff, "-version"), @"ffmpeg version n?(\d+(?:\.\d+)*)");
-                return m.Success ? m.Groups[1].Value : null;
+            case Tool.LlamaSwap: return await SwapVersionAsync(SwapClient.Exe);
+            case Tool.LlamaCpp: return await LlamaServerVersionAsync(Path.Combine(Paths.LlamaCpp, Platform.Exe("llama-server")));
+            case Tool.ComfyUI: return await ComfyVersionAsync(Paths.ComfyUI);
+            case Tool.Ffmpeg: return FfmpegExe is string ff ? await FfmpegVersionAsync(ff) : null;
 
             case Tool.Strata:
                 if (!Setup.StrataPresent()) return null;
@@ -219,6 +199,46 @@ internal sealed partial class Updater : IDisposable
                 return Flm.Present() ? await Flm.VersionAsync() ?? "?" : null;
         }
         return null;
+    }
+
+    // Versionen aus einer bestimmten Datei bzw. einem Ordner – für die installierte und für die alte Version (…_alt)
+
+    private static async Task<string?> SwapVersionAsync(string exe)
+    {
+        if (!File.Exists(exe)) return null;
+        string a = await OutputAsync(exe, "--version");
+        Match m = Regex.Match(a, @"version[:\s]+v?(\d+(?:\.\d+)*)", RegexOptions.IgnoreCase);
+        if (!m.Success) m = Regex.Match(a, @"\bv?(\d+(?:\.\d+)+|\d{2,})\b");
+        return m.Success ? "v" + m.Groups[1].Value : null;
+    }
+
+    private static async Task<string?> LlamaServerVersionAsync(string server)
+    {
+        if (!File.Exists(server)) return null;
+        string b = await OutputAsync(server, "--version");
+        // neu: "version: 1.0.0 (build 12360, commit abc)"   alt: "version: 7123 (abc123)"
+        Match m = Regex.Match(b, @"(?m)^\s*version:\s*v?(\d+\.\d+\.\d+)\s*\(build\s*(\d+)", RegexOptions.IgnoreCase);
+        if (m.Success) return $"v{m.Groups[1].Value} (b{m.Groups[2].Value})";
+        m = Regex.Match(b, @"(?m)^\s*version:\s*v?(\d+\.\d+\.\d+)", RegexOptions.IgnoreCase);
+        if (m.Success) return "v" + m.Groups[1].Value;
+        m = Regex.Match(b, @"(?m)^\s*version:\s*b?(\d+)\s*\(", RegexOptions.IgnoreCase);
+        return m.Success ? "b" + m.Groups[1].Value : null;
+    }
+
+    /// <summary>ComfyUI-Version aus &lt;Ordner&gt;\ComfyUI\comfyui_version.py (Ordner = Tools\ComfyUI bzw. ComfyUI_alt_…).</summary>
+    private static async Task<string?> ComfyVersionAsync(string folder)
+    {
+        string py = Path.Combine(folder, "ComfyUI", "comfyui_version.py");
+        if (!File.Exists(py)) return null;
+        Match m = Regex.Match(await File.ReadAllTextAsync(py), "__version__\\s*=\\s*\"([^\"]+)\"");
+        return m.Success ? "v" + m.Groups[1].Value : null;
+    }
+
+    private static async Task<string?> FfmpegVersionAsync(string exe)
+    {
+        if (!File.Exists(exe)) return null;
+        Match m = Regex.Match(await OutputAsync(exe, "-version"), @"ffmpeg version n?(\d+(?:\.\d+)*)");
+        return m.Success ? m.Groups[1].Value : null;
     }
 
     private sealed record Release(string Tag, string Text, List<(string Name, string Url, long Size)> Files);
@@ -656,12 +676,7 @@ internal sealed partial class Updater : IDisposable
     /// </summary>
     private async Task TabbyAsync(SwapClient swap, bool install)
     {
-        (int Major, int Minor)? cuda = await SystemInfo.DriverCudaAsync();
-        if (cuda == null)
-            throw new Exception("exllamav3 braucht eine NVIDIA-Grafikkarte mit Treiber – nvidia-smi fehlt oder nennt keine CUDA-Version.");
-        if (cuda is { Major: < 12 } or { Major: 12, Minor: < 8 })
-            throw new Exception($"Der NVIDIA-Treiber kann nur CUDA {cuda.Value.Major}.{cuda.Value.Minor} – exllamav3 braucht mindestens CUDA 12.8. Bitte den Treiber aktualisieren.");
-        string extra = cuda.Value.Major >= 13 ? "cu13" : "cu12";
+        string extra = await TabbyExtraAsync();
 
         // uv: klein, wird jedes Mal frisch geladen
         Release uvRelease = await ReleaseAsync("astral-sh/uv") ?? throw new Exception("kein uv-Release gefunden");
@@ -707,11 +722,37 @@ internal sealed partial class Updater : IDisposable
 
         ProgressInfo = (install ? "exllamav3 wird installiert" : "exllamav3 wird aktualisiert")
                        + (OperatingSystem.IsWindows() ? " (Konsolenfenster, einige Minuten) …" : " (Terminalfenster, einige Minuten) …");
+        int code = await TabbyPackagesAsync(folder, extra);
+        if (code != 0 || !Setup.TabbyPresent() || ExLlama.InstalledVersion() == null)
+            throw new Exception($"Die Installation endete mit Code {code}." +
+                                (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
+                                (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\TabbyAPI_alt." : ""));
+        Directory.CreateDirectory(Paths.Exl3Models);
+    }
+
+    /// <summary>Paket-Variante für TabbyAPI nach dem NVIDIA-Treiber: „cu13“ bzw. „cu12“ (mindestens CUDA 12.8).</summary>
+    private static async Task<string> TabbyExtraAsync()
+    {
+        (int Major, int Minor)? cuda = await SystemInfo.DriverCudaAsync();
+        if (cuda == null)
+            throw new Exception("exllamav3 braucht eine NVIDIA-Grafikkarte mit Treiber – nvidia-smi fehlt oder nennt keine CUDA-Version.");
+        if (cuda is { Major: < 12 } or { Major: 12, Minor: < 8 })
+            throw new Exception($"Der NVIDIA-Treiber kann nur CUDA {cuda.Value.Major}.{cuda.Value.Minor} – exllamav3 braucht mindestens CUDA 12.8. Bitte den Treiber aktualisieren.");
+        return cuda.Value.Major >= 13 ? "cu13" : "cu12";
+    }
+
+    /// <summary>
+    /// venv in &lt;folder&gt; anlegen (falls sie fehlt) und mit dem Quelltext abgleichen: uv installiert, was TabbyAPI vorgibt
+    /// (auch ältere Versionen). Sichtbar im Konsolen- bzw. Terminalfenster, bis zu drei Versuche. Rückgabe: Exit-Code.
+    /// </summary>
+    private static async Task<int> TabbyPackagesAsync(string folder, string extra)
+    {
         string check = "import torch, exllamav3, importlib.metadata as m; print(); print('exllamav3', m.version('exllamav3'), '- PyTorch', torch.__version__, '- CUDA:', torch.cuda.is_available())";
         int code;
         if (OperatingSystem.IsWindows())
         {
             // Eigene .cmd-Datei: bei Fehlern bleibt das Fenster offen
+            Directory.CreateDirectory(WorkFolder);   // beim Zurückspielen wurde vorher nichts geladen
             string script = Path.Combine(WorkFolder, "tabby-install.cmd");
             string uv = Path.Combine(Paths.Uv, "uv.exe");
             await File.WriteAllTextAsync(script,
@@ -753,11 +794,7 @@ internal sealed partial class Updater : IDisposable
                 $"venv/bin/python -c \"{check}\"",
                 "exllamav3-Installation", folder, Paths.Log("exllamav3-install.log"));
         }
-        if (code != 0 || !Setup.TabbyPresent() || ExLlama.InstalledVersion() == null)
-            throw new Exception($"Die Installation endete mit Code {code}." +
-                                (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
-                                (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\TabbyAPI_alt." : ""));
-        Directory.CreateDirectory(Paths.Exl3Models);
+        return code;
     }
 
     /// <summary>

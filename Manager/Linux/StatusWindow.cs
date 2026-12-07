@@ -27,6 +27,7 @@ internal sealed class StatusWindow : Window
     public event Action<Tool>? UpdateClicked;
     public event Action<Tool>? UninstallClicked;
     public event Action<Tool>? DeleteOldClicked;
+    public event Action<Tool>? RollbackClicked;
     public event Action? ChatClicked;
     public event Action? ModelsClicked;
     /// <summary>Klick auf „ComfyUI“ (Rezepte, Modelle, Figuren und Extras verwalten).</summary>
@@ -83,6 +84,7 @@ internal sealed class StatusWindow : Window
         view.UpdateClicked += w => UpdateClicked?.Invoke(w);
         view.UninstallClicked += w => UninstallClicked?.Invoke(w);
         view.DeleteOldClicked += w => DeleteOldClicked?.Invoke(w);
+        view.RollbackClicked += w => RollbackClicked?.Invoke(w);
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -198,6 +200,7 @@ internal sealed class StatusView : Control
     public event Action<Tool>? UpdateClicked;
     public event Action<Tool>? UninstallClicked;
     public event Action<Tool>? DeleteOldClicked;
+    public event Action<Tool>? RollbackClicked;
 
     public StatusView()
     {
@@ -463,6 +466,17 @@ internal sealed class StatusView : Control
                 if (idle) updateFields.Add((field, v.Tool, ToolAction.DeleteOld));
                 rightX -= fo.Width + 10;
             }
+            // davor „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
+            if (z.UpdateRunning != v.Tool && Updater.RollbackSource(v.Tool) != null)
+            {
+                string t = "→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)";
+                FormattedText fb = Format(t, FText, Dimmed);
+                var field = new Rect(rightX - fb.Width, y, fb.Width, h);
+                g!.DrawText(fb, new Point(field.X, y + (h - fb.Height) / 2));
+                g.DrawLine(new Pen(Dimmed, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
+                if (idle) updateFields.Add((field, v.Tool, ToolAction.Rollback));
+                rightX -= fb.Width + 10;
+            }
             if (z.UpdateRunning == v.Tool)
             {
                 string t = z.UpdateText ?? "wird aktualisiert …";
@@ -491,6 +505,10 @@ internal sealed class StatusView : Control
             g!.DrawText(fi, new Point(rightX - fi.Width, y + (h - fi.Height) / 2));
             FormattedText fn = Format(v.Name, FText, TextBrush, 110);
             g.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
+            var nameField = new Rect(16, y, fn.Width, h);
+            updateFields.Add((nameField, v.Tool, ToolAction.OpenRepo));   // Klick auf den Namen: GitHub-Seite
+            if (hover == (v.Tool, ToolAction.OpenRepo))                   // Unterstrich nur, solange die Maus darüber ist
+                g.DrawLine(new Pen(TextBrush, 1), new Point(nameField.Left, nameField.Bottom - 2), new Point(nameField.Right, nameField.Bottom - 2));
             if (v.Tool == Tool.LlamaSwap) SwapStatus(16 + fn.Width, y, h);
             y += h;
             if (v.Error != null && v.Installed == null && !missing)
@@ -500,6 +518,13 @@ internal sealed class StatusView : Control
 
     // ------------------------------------------------------------------ Klicks auf "→ installieren / Update"
 
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (hover?.A == ToolAction.OpenRepo) InvalidateVisual();   // Unterstrich am Namen ausblenden
+        hover = null;
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
@@ -508,9 +533,19 @@ internal sealed class StatusView : Control
         Cursor = hit != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
         if (hit != hover)
         {
+            bool repaint = hit?.Item2 == ToolAction.OpenRepo || hover?.A == ToolAction.OpenRepo;
             hover = hit;
-            ToolTip.SetTip(this, hit is (Tool w, ToolAction a) && a != ToolAction.Update
-                ? (a == ToolAction.Uninstall ? Updater.ToolName(w) + " deinstallieren …" : "Alte Versionen von " + Updater.ToolName(w) + " löschen …")
+            if (repaint) InvalidateVisual();   // Unterstrich am Namen ein- bzw. ausblenden
+            ToolTip.SetTip(this, hit is (Tool w, ToolAction a)
+                ? a switch
+                {
+                    ToolAction.Uninstall => Updater.ToolName(w) + " deinstallieren …",
+                    ToolAction.DeleteOld => "Alte Versionen von " + Updater.ToolName(w) + " löschen …",
+                    ToolAction.Rollback => Updater.ToolName(w) + " auf "
+                        + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? "die alte Version") + " zurücksetzen …",
+                    ToolAction.OpenRepo => "GitHub-Seite von " + Updater.ToolName(w) + " öffnen",
+                    _ => null,
+                }
                 : null);
             ToolTip.SetIsOpen(this, ToolTip.GetTip(this) != null);
         }
@@ -524,7 +559,12 @@ internal sealed class StatusView : Control
         foreach (var (field, w, a) in updateFields)
             if (field.Contains(p))
             {
-                (a switch { ToolAction.Uninstall => UninstallClicked, ToolAction.DeleteOld => DeleteOldClicked, _ => UpdateClicked })?.Invoke(w);
+                if (a == ToolAction.OpenRepo) { Shell.Open(Updater.RepoUrl(w)); return; }
+                (a switch
+                {
+                    ToolAction.Uninstall => UninstallClicked, ToolAction.DeleteOld => DeleteOldClicked,
+                    ToolAction.Rollback => RollbackClicked, _ => UpdateClicked,
+                })?.Invoke(w);
                 return;
             }
     }

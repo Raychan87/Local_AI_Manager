@@ -223,6 +223,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             window.UpdateClicked += w => _ = controller.UpdateAsync(w);
             window.UninstallClicked += w => _ = controller.UninstallAsync(w);
             window.DeleteOldClicked += w => _ = controller.DeleteOldAsync(w);
+            window.RollbackClicked += w => _ = controller.RollbackAsync(w);
         }
         if (!window.Visible)
         {
@@ -302,7 +303,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             settingsWindow.Activate();
             return;
         }
-        settingsWindow = new SettingsWindow(basis, controller.Swap.Key);
+        settingsWindow = new SettingsWindow(basis, controller.Swap.Key, controller.ChangePortsAsync);
         settingsWindow.FormClosed += (_, _) => settingsWindow = null;
         settingsWindow.Show();
     }

@@ -5,11 +5,12 @@ namespace Local_KI_Manager;
 ///   Allgemein        – Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle LokalKI-Programme), mit Windows starten,
 ///                      Verknüpfung auf dem Desktop
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen, LLAMA_SWAP_KEY anzeigen/kopieren
+///   Ports            – Ports von llama-swap und Bild-MCP (ports.json, gemeinsam mit Chat und Translate)
 /// Ein „Speichern“ unten gilt für alle Reiter; die Desktop-Verknüpfung wirkt sofort.
 /// </summary>
 internal sealed class SettingsWindow : WindowBase
 {
-    private static readonly string[] TabNames = { "Allgemein", "Zugangsschlüssel" };
+    private static readonly string[] TabNames = { "Allgemein", "Zugangsschlüssel", "Ports" };
     private static readonly string[] ThemeNames = { "Wie System", "Hell", "Dunkel" };   // Reihenfolge wie AppTheme
     private static readonly string[] ShapeNames = { "Rund", "Eckig" };   // Reihenfolge wie AppShape
 
@@ -19,12 +20,18 @@ internal sealed class SettingsWindow : WindowBase
     private readonly AccentPicker accent;
     private readonly CheckBox autostart;
     private readonly List<(string Name, TextBox Field)> keyFields = new();
+    private readonly NumberBox swapPort, mcpPort;
+    private readonly Func<int, int, Task<string?>>? changePorts;
     private readonly Label status;
     private int activeTab;
 
-    /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel.</param>
-    public SettingsWindow(Icon icon, string swapKey, int startTab = 0) : base("Local KI Manager – Einstellungen", icon)
+    /// <param name="changePorts">Neue Ports übernehmen (llama-swap und Bild-MCP neu starten); Fehlertext oder null.
+    /// null (z. B. aus dem Civitai-Fenster): Ports nur anzeigen.</param>
+    /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
+    public SettingsWindow(Icon icon, string swapKey, Func<int, int, Task<string?>>? changePorts = null, int startTab = 0)
+        : base("Local KI Manager – Einstellungen", icon)
     {
+        this.changePorts = changePorts;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         ClientSize = new Size(S(720), S(580));
@@ -83,6 +90,21 @@ internal sealed class SettingsWindow : WindowBase
         keys.Controls.Add(Section("Local KI (LLAMA_SWAP_KEY)"));
         keys.Controls.Add(HintLabel("Der Schlüssel für VS Code, den Chat auf dem Notebook und andere Programme. Wird hier nur angezeigt.", width));
         keys.Controls.Add(TextLine(key, keyCopy, keyShow));
+
+        // ---------------- Reiter „Ports“
+        var ports = NewPage();
+        swapPort = PortBox();
+        mcpPort = PortBox();
+        swapPort.ReadOnly = mcpPort.ReadOnly = changePorts == null;
+        int portCaption = new[] { "llama-swap", "Bild-MCP" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
+        Label PortCaption(string text) => new() { Text = text, AutoSize = false, Width = portCaption, Height = S(32), TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
+        ports.Controls.Add(Section("Ports"));
+        ports.Controls.Add(TextLine(PortCaption("llama-swap"), swapPort, PortDefault($"Standard {LocalPorts.DefaultSwap}")));
+        ports.Controls.Add(TextLine(PortCaption("Bild-MCP"), mcpPort, PortDefault($"Standard {LocalPorts.DefaultMcp}")));
+        ports.Controls.Add(HintLabel("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten llama-swap und der Bild-MCP " +
+            "auf den neuen Ports neu (geladene Modelle werden entladen).", width));
+        ports.Controls.Add(HintLabel("Chat und Translate auf diesem PC übernehmen die Ports von selbst. Von Hand anpassen: VS Code " +
+            "(Menü → „VS-Code-Konfiguration …“), Chat und Translate auf dem Notebook, Firewall-Regeln.", width));
 
         // ---------------- Reiterleiste oben
         var tabBar = new TableLayoutPanel
@@ -172,6 +194,16 @@ internal sealed class SettingsWindow : WindowBase
         }
     }
 
+    private NumberBox PortBox() => new()
+    {
+        Minimum = 1024, Maximum = 65535, Width = S(100), Margin = new Padding(S(8), S(4), 0, 0),
+    };
+
+    private Label PortDefault(string text) => new()
+    {
+        Text = text, AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(S(10), S(8), 0, 0),
+    };
+
     private Label HintLabel(string text, int width) => new()
     {
         Text = text, AutoSize = true, MaximumSize = new Size(width, 0), ForeColor = ThemeColors.Dimmed, Margin = new Padding(0, S(2), 0, S(4)),
@@ -202,9 +234,11 @@ internal sealed class SettingsWindow : WindowBase
         accent.Selected = Appearance.Accent;
         autostart.Checked = Autostart.Active;
         foreach (var (name, field) in keyFields) field.Text = AccessKeys.Read(name) ?? "";
+        swapPort.Value = LocalPorts.Swap;
+        mcpPort.Value = LocalPorts.Mcp;
     }
 
-    private void Save()
+    private async void Save()
     {
         var problems = new List<string>();
         try
@@ -223,9 +257,19 @@ internal sealed class SettingsWindow : WindowBase
             foreach (var (name, field) in keyFields) AccessKeys.Set(name, field.Text);
         }
         catch (Exception ex) { problems.Add("Zugangsschlüssel: " + ex.Message); }
+        bool portsChanged = changePorts != null && ((int)swapPort.Value != LocalPorts.Swap || (int)mcpPort.Value != LocalPorts.Mcp);
+        if (portsChanged)
+        {
+            ShowStatus("Ports werden geändert – llama-swap und Bild-MCP starten neu …", ThemeColors.Dimmed);
+            if (await changePorts!((int)swapPort.Value, (int)mcpPort.Value) is string e) problems.Add("Ports: " + e);
+            if (IsDisposed) return;
+            swapPort.Value = LocalPorts.Swap;   // bei einem Fehler die gültigen Werte zeigen
+            mcpPort.Value = LocalPorts.Mcp;
+        }
 
         if (problems.Count == 0)
-            ShowStatus("Gespeichert. Neue Schlüssel gelten sofort für den Manager; schon laufende Programme sehen sie erst nach ihrem Neustart.", ThemeColors.Green);
+            ShowStatus(portsChanged ? $"Gespeichert. llama-swap läuft jetzt auf Port {LocalPorts.Swap}, der Bild-MCP auf {LocalPorts.Mcp}."
+                                    : "Gespeichert. Neue Schlüssel gelten sofort für den Manager; schon laufende Programme sehen sie erst nach ihrem Neustart.", ThemeColors.Green);
         else
             ShowStatus("Nicht alles gespeichert – " + string.Join(" · ", problems), ThemeColors.Red);
     }
