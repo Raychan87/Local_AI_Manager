@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Baut Local KI Chat für Linux (eigenständig, mit eingebauter .NET-Laufzeit, amd64) und packt das .deb.
 # Braucht einmalig das .NET 10 SDK und Internet (NuGet); dpkg-deb ist auf Ubuntu/Debian immer da.
-# Ergebnis: Chat/Linux/deb/local-ki-chat_<Version>_amd64.deb
-# Installieren: sudo apt install ./Linux/deb/local-ki-chat_<Version>_amd64.deb
+# Ergebnis: local-ki-chat_<Version>_amd64.deb im Projektordner (ältere Versionen davon werden gelöscht)
+# Installieren: sudo apt install ./local-ki-chat_<Version>_amd64.deb
 set -euo pipefail
 cd "$(dirname "$0")/Linux"   # Linux-Fassung; die Windows-Fassung baut build.bat
+REPO="$(cd ../.. && pwd)"
 
 export AVALONIA_TELEMETRY_OPTOUT=1   # beim Bauen keine Nutzungsdaten an Avalonia senden
 
@@ -59,11 +60,14 @@ Description: Chat mit lokaler KI (Local KI Manager / llama-swap)
  Bild-MCP (ComfyUI) und Websuche, auch übers Netz.
 EOF
 
-mkdir -p deb
-DEB="deb/${PACKAGE}_${VERSION}_amd64.deb"
+# Ergebnis direkt in den Projektordner; ältere Pakete dieses Programms (auch im alten Ordner Linux/deb) löschen
+rm -f deb/*.deb
+rm -f "$REPO/${PACKAGE}"_*_amd64.deb
+DEB="$REPO/${PACKAGE}_${VERSION}_amd64.deb"
 dpkg-deb --build --root-owner-group "$ROOT" "$DEB"
 rm -rf "$ROOT"
+rmdir deb 2>/dev/null || true   # alter Ordner, jetzt leer
 
 echo
-echo "Fertig: $(pwd)/$DEB"
-echo "Installieren: sudo apt install $(pwd)/$DEB"
+echo "Fertig: $DEB"
+echo "Installieren: sudo apt install $DEB"

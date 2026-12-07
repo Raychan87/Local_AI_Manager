@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Baut alle drei Programme fuer Linux nacheinander (Manager, Chat, Translate) und packt je ein .deb.
-# Ruft die build.sh der Programme auf; Ergebnis: <Programm>/Linux/deb/local-ki-<programm>_<Version>_amd64.deb
+# Ruft die build.sh der Programme auf; Ergebnis: local-ki-<programm>_<Version>_amd64.deb hier im Projektordner
+# (ältere Versionen werden dabei gelöscht)
 # Die Windows-Fassungen baut build-all.bat (auf Windows).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,4 +18,4 @@ done
 
 echo
 echo "Alle drei Programme sind gebaut:"
-ls -1 Manager/Linux/deb/*.deb Chat/Linux/deb/*.deb Translate/Linux/deb/*.deb
+ls -1 local-ki-*_amd64.deb
