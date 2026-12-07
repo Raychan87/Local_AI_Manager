@@ -96,8 +96,11 @@ internal sealed class Settings
         }
     }
 
-    [JsonIgnore] public string SwapBase => $"http://{Server}:{SwapPort}";
-    [JsonIgnore] public string McpBase => $"http://{Server}:{McpPort}";
+    // Server ist dieser PC: Ports aus dem Manager (ports.json), sonst die eigenen
+    [JsonIgnore] public int ActiveSwapPort => LocalPorts.IsLocal(Server) ? LocalPorts.Swap : SwapPort;
+    [JsonIgnore] public int ActiveMcpPort => LocalPorts.IsLocal(Server) ? LocalPorts.Mcp : McpPort;
+    [JsonIgnore] public string SwapBase => $"http://{Server}:{ActiveSwapPort}";
+    [JsonIgnore] public string McpBase => $"http://{Server}:{ActiveMcpPort}";
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

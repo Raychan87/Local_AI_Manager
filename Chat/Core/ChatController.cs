@@ -186,6 +186,7 @@ internal sealed class ChatController : IDisposable
 
     private async Task ConnectInnerAsync(bool reloadProviders, TimeSpan? providerMaxAge)
     {
+        configuredBases = (settings.SwapBase, settings.McpBase);
         llm.Configure(settings.SwapBase, settings.Key);
         mcp.Configure(settings.McpBase, settings.Key);
         Task<List<ProviderResult>>? external = reloadProviders ? LoadProvidersAsync(providerMaxAge) : null;
@@ -246,9 +247,13 @@ internal sealed class ChatController : IDisposable
     /// nicht erreichbar (z. B. Chat vor dem Manager gestartet) und antwortet jetzt, alles neu laden; fehlt nur der
     /// Bild-MCP (startet etwas nach llama-swap), alle 10 s erneut versuchen.
     /// </summary>
+    /// <summary>Adressen der letzten Verbindung; ändern sich die Ports im Manager (ports.json), wird neu verbunden.</summary>
+    private (string Swap, string Mcp) configuredBases;
+
     public async Task TickAsync()
     {
         if (!ready || connecting) return;
+        if (configuredBases != (settings.SwapBase, settings.McpBase)) { await ConnectAsync(reloadProviders: false); return; }
         try
         {
             List<RunningModel> l = await llm.GetRunningAsync();
@@ -431,6 +436,7 @@ internal sealed class ChatController : IDisposable
                 }
                 // Gedächtnis
                 case "memoryLoad": PostMemory(m!["projectId"]?.GetValue<string>()); break;
+                case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp }); break;
                 case "memorySave":
                 {
                     string? project = m!["projectId"]?.GetValue<string>();
