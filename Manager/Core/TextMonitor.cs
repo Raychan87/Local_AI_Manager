@@ -20,7 +20,7 @@ internal sealed record TextLast(
 /// </summary>
 internal sealed class TextMonitor : IDisposable
 {
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(3) };
     private readonly Dictionary<string, (int N, DateTime ToTime, DateTime Start, double? TokS)> slotState = new();
     private readonly HashSet<string> withoutSlots = new();
 

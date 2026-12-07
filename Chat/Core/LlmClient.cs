@@ -31,7 +31,7 @@ internal sealed class ResponseResult
 /// </summary>
 internal sealed class LlmClient : IDisposable
 {
-    private readonly HttpClient http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     /// <summary>Für externe Anbieter: ohne Standard-Header, damit der Key von llama-swap nie an einen fremden Dienst geht.</summary>
     private readonly HttpClient externalHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
     private string baseUrl = "";

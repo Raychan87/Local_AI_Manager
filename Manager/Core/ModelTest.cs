@@ -25,7 +25,7 @@ internal sealed record TestRequest(string Kind, string Cmd, string HealthPath, s
 internal static class ModelTest
 {
     public const int PromptTarget = 8192, GenTokens = 256;
-    private static readonly HttpClient http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public static string LogFile => Path.Combine(Paths.Root, "Data", "Logs", "model-test.log");
 

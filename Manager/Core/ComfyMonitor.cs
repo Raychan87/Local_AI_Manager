@@ -13,7 +13,7 @@ internal sealed record ComfyState(bool Computing, int Queued, int? Step, int? Ma
 internal sealed class ComfyMonitor : IDisposable
 {
     private readonly object syncLock = new();
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(3) };
     private readonly string clientId = Guid.NewGuid().ToString("N");
     private CancellationTokenSource? cts;
     private string? address;

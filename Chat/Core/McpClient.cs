@@ -26,7 +26,7 @@ internal sealed class McpResult
 /// </summary>
 internal sealed class McpClient : IDisposable
 {
-    private readonly HttpClient http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private string baseUrl = "";
     private int nextId = 1;
 

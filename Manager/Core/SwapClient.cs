@@ -49,8 +49,8 @@ internal sealed class SwapClient : IDisposable
     public SwapClient()
     {
         Key = ReadKey();
-        http = new HttpClient { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromSeconds(30) };
-        httpLong = new HttpClient { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromMinutes(10) };
+        http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromSeconds(30) };
+        httpLong = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri(Base), Timeout = TimeSpan.FromMinutes(10) };
         if (Key.Length > 0)
         {
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Key);

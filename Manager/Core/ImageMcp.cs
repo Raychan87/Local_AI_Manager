@@ -16,7 +16,7 @@ internal sealed class ImageMcp : IDisposable
     private static string LogFile => Paths.Log("comfy-mcp.log");
 
     private readonly string key;
-    private readonly HttpClient http = new() { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(2) };
+    private readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(2) };
     private readonly object logLock = new();
     private Process? process;
     private StreamWriter? log;
