@@ -353,7 +353,8 @@ internal sealed class SettingsWindow : Window
     private readonly TextBlock status = Ui.Text("", "dimmed");
 
     /// <param name="applyTheme">Nach dem Speichern: Design übernehmen (alle Fenster färben sich selbst um).</param>
-    public SettingsWindow(string swapKey, Action applyTheme)
+    /// <param name="startTab">0 = Allgemein, 1 = Zugangsschlüssel.</param>
+    public SettingsWindow(string swapKey, Action applyTheme, int startTab = 0)
     {
         this.applyTheme = applyTheme;
         Title = AppInfo.Versioned("Local KI Manager – Einstellungen");
@@ -396,6 +397,7 @@ internal sealed class SettingsWindow : Window
         var tabs = new TabControl { Margin = new Thickness(12, 8, 12, 0) };
         tabs.Items.Add(new TabItem { Header = "Allgemein", Content = Scroll(general) });
         tabs.Items.Add(new TabItem { Header = "Zugangsschlüssel", Content = Scroll(keys) });
+        tabs.SelectedIndex = startTab;
 
         // ---------------- Knopfleiste unten
         status.VerticalAlignment = VerticalAlignment.Center;

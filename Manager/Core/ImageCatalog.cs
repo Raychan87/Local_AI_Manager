@@ -33,7 +33,7 @@ internal sealed class CatalogFile
     public bool Exists;
     public long Size;
     public List<string> Recipes = new(), Characters = new(), Extras = new();
-    public string Name => Path.GetFileName(FileName.Replace('/', '\\'));
+    public string Name => Path.GetFileName(FileName.Replace('\\', '/'));   // '/' trennt unter Windows und Linux
     /// <summary>Gehört zu ComfyUI selbst (Vorschau-Decoder, Konfiguration) – nicht löschen.</summary>
     public bool Internal => Folder is "vae_approx" or "configs";
     public bool Used => Recipes.Count > 0 || Characters.Count > 0 || Extras.Count > 0;
@@ -362,7 +362,7 @@ internal static class ImageCatalog
             }
             loras[fam] = new JsonObject
             {
-                ["file"] = sub + "\\" + d.Name,
+                ["file"] = sub + Path.DirectorySeparatorChar + d.Name,
                 ["strength"] = character ? 0.9 : 0.8,
                 ["trigger"] = string.Join(", ", v.Trigger.Take(3)),
                 ["_source"] = $"https://civitai.com/models/{m.Id}?modelVersionId={v.Id}",
@@ -455,7 +455,7 @@ internal static class ImageCatalog
             : name.Trim();
         if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new Exception("Kein gültiger Dateiname: " + name);
         string target = Path.Combine(modelsFolder, folder, name);
-        if (File.Exists(target)) throw new Exception($"{folder}\\{name} gibt es schon.");
+        if (File.Exists(target)) throw new Exception(Path.Combine(folder, name) + " gibt es schon.");
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         long total = r.Content.Headers.ContentLength ?? 0;
         string part = target + ".part";

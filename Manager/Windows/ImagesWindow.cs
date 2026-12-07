@@ -331,7 +331,7 @@ internal sealed partial class ImagesWindow : WindowBase
         list.Items.Clear();
         foreach (Item p in entries) list.Items.Add(p);
         list.EndUpdate();
-        int i = entries.FindIndex(p => Key(p) == selection);
+        int i = selection == null ? -1 : entries.FindIndex(p => Key(p) == selection);   // null passt sonst auf die erste Überschrift
         if (i < 0) i = entries.FindIndex(p => p is not Header);
         lastSelection = -1;
         switching = false;
@@ -1199,11 +1199,11 @@ internal sealed partial class ImagesWindow : WindowBase
         return l.Where(x => x is not "configs" and not "vae_approx").OrderBy(x => x).ToList();
     }
 
-    /// <summary>Neue Charakter-LoRA: Figur-einrichten.bat im Konsolenfenster (fragt Name und Auslöser), danach neu einlesen.</summary>
+    /// <summary>Neue Charakter-LoRA: setup-character.bat im Konsolenfenster (fragt Name und Auslöser), danach neu einlesen.</summary>
     private async Task SetupLoraAsync()
     {
-        string bat = Path.Combine(Paths.Mcp, "Figur-einrichten.bat");
-        if (!File.Exists(bat)) { Report(status, "Figur-einrichten.bat fehlt.", ThemeColors.Red); return; }
+        string bat = Path.Combine(Paths.Mcp, "setup-character.bat");
+        if (!File.Exists(bat)) { Report(status, "setup-character.bat fehlt.", ThemeColors.Red); return; }
         using var dialog = new OpenFileDialog
         {
             Title = "Charakter-LoRA auswählen", Filter = "LoRA (*.safetensors)|*.safetensors", Multiselect = true,

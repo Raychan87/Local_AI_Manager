@@ -29,6 +29,7 @@ internal partial class App : Application, IManagerHost
     private SettingsWindow? settingsWindow;
     private VsCodeWindow? vsCodeWindow;
     private LlamaManagerWindow? modelsWindow;
+    private ImagesWindow? imagesWindow;
     private Led? currentLed;
     private bool hasTray;
     private bool exiting;
@@ -95,7 +96,7 @@ internal partial class App : Application, IManagerHost
 
     /// <summary>
     /// Alle Befehle des Menüs (Tray, Rechtsklick und Menüknopf im Statusfenster), wie unter Windows. Enabled = nur
-    /// manchmal wählbar (KI-Dienste starten/stoppen). Das Fenster „ComfyUI“ gibt es unter Linux noch nicht.
+    /// manchmal wählbar (KI-Dienste starten/stoppen, ComfyUI-Einträge nur mit ComfyUI).
     /// </summary>
     private List<(string? Text, Action? Action, Func<bool>? Enabled)> Commands()
     {
@@ -108,6 +109,7 @@ internal partial class App : Application, IManagerHost
             (null, null, null),
             ("Modelle …", OpenModels, null),
             ("Strata-Modelle …", () => _ = c.ManageStrataAsync(), null),
+            ("ComfyUI – Rezepte …", () => _ = OpenImagesAsync(), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
             (null, null, null),
             ("llama-swap-Oberfläche (Browser)", () => Open(c.WithKey("/ui/")), null),
             ("ComfyUI (Browser)", () => Open(c.WithKey("/comfyui/")), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
@@ -120,7 +122,7 @@ internal partial class App : Application, IManagerHost
             ("API-Key kopieren", () => _ = CopyKeyAsync(), null),
             ("VS-Code-Konfiguration …", OpenVsCode, null),
             ("Nach Updates suchen", () => _ = c.CheckUpdatesAsync(), null),
-            ("Einstellungen …", OpenSettings, null),
+            ("Einstellungen …", () => OpenSettings(), null),
             (null, null, null),
             ("Beenden (KI wird gestoppt)", () => _ = ExitAsync(), null),
         };
@@ -243,6 +245,7 @@ internal partial class App : Application, IManagerHost
             window.DeleteOldClicked += w => _ = c.DeleteOldAsync(w);
             window.ChatClicked += OpenChat;
             window.ModelsClicked += OpenModels;
+            window.ImagesClicked += () => _ = OpenImagesAsync();
             window.TranslateClicked += OpenTranslate;
             window.Closing += (_, e) =>
             {
@@ -316,6 +319,22 @@ internal partial class App : Application, IManagerHost
         w.ShowAndFocus();
     }
 
+    /// <summary>
+    /// ComfyUI – Rezepte, Modelle, Figuren und Extras des Bild-MCP. Fehlt ComfyUI, wird die Installation angeboten; ein offenes
+    /// Fenster wird nur nach vorn geholt. Das Fenster startet den Bild-MCP nach Änderungen selbst neu.
+    /// </summary>
+    private async Task OpenImagesAsync()
+    {
+        if (controller == null) return;
+        if (imagesWindow != null) { imagesWindow.ShowAndFocus(); return; }
+        ManagerController c = controller;
+        if (!await c.EnsureComfyAsync() || imagesWindow != null) return;
+        var w = new ImagesWindow(c.RestartImageMcp, () => OpenSettings(startTab: 1));
+        w.Closed += (_, _) => { if (imagesWindow == w) imagesWindow = null; _ = RefreshDisplayAsync(); };
+        imagesWindow = w;
+        w.ShowAndFocus();
+    }
+
     /// <summary>Modell-Einträge für VS Code anzeigen; ein offenes Fenster wird neu erzeugt (aktueller Stand).</summary>
     private void OpenVsCode()
     {
@@ -328,10 +347,11 @@ internal partial class App : Application, IManagerHost
     }
 
     /// <summary>Einstellungen: Design, Autostart, Datenordner, Zugangsschlüssel.</summary>
-    private void OpenSettings()
+    /// <param name="startTab">0 = Allgemein, 1 = Zugangsschlüssel (z. B. aus dem Civitai-Fenster).</param>
+    private void OpenSettings(int startTab = 0)
     {
         if (settingsWindow != null) { settingsWindow.ShowAndFocus(); return; }
-        settingsWindow = new SettingsWindow(controller!.Swap.Key, ApplyTheme);
+        settingsWindow = new SettingsWindow(controller!.Swap.Key, ApplyTheme, startTab);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
         settingsWindow.ShowAndFocus();
     }
@@ -383,6 +403,7 @@ internal partial class App : Application, IManagerHost
         if (tray != null) { tray.IsVisible = false; tray.Dispose(); }
         settingsWindow?.Close();
         modelsWindow?.Close();
+        imagesWindow?.Close();
         window?.Close();
         desktop?.Shutdown();
     }

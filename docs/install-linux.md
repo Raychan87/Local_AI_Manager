@@ -4,7 +4,7 @@
 
 > The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
 
-> 🧪 **The Linux version is built but has not been tested on a Linux machine yet.** The manager can install and start everything; the *Modelle* (Models) window exists on Linux too, the *ComfyUI* window does not yet.
+> 🧪 **The Linux version is built but has not been tested on a Linux machine yet.** The manager can install and start everything; the *Modelle* (Models) and *ComfyUI* windows exist on Linux too.
 
 <img src="images/install-steps.svg" alt="Steps: download, start, set up, load models" width="900">
 
@@ -69,16 +69,18 @@ Status window → **Modelle** (or menu → **Modelle …**): like on Windows, on
 Search and download models from Hugging Face, take over GGUF files or EXL3 folders, set context, KV cache and placement
 (VRAM only, RAM + VRAM, CPU only), see the estimated memory and measure it with **Testen** (Test).
 
+Status window → **ComfyUI** (or menu → **ComfyUI – Rezepte …**, only with ComfyUI installed): recipes, image models, characters
+and extras of the image MCP, like on Windows. Download missing image models, verify checksums, add LoRAs from Civitai as a character
+or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoRA; the script asks for name and trigger words in a terminal window.
+
 | What | Where | How |
 |---|---|---|
 | GGUF models | `~/LocalKI/Data/Models/` | **Modelle** window → llama.cpp |
 | EXL3 models | `~/LocalKI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
-| Image models | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | by hand; sources in `ComfyUI-MCP/models.json` |
+| Image models | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.
-
-Then add `my-model` under `groups:` → `gpu:` → `members:` and restart llama-swap (menu → *KI-Dienste stoppen*, then *KI-Dienste starten*).
 
 ## 5. Chat and Translate
 

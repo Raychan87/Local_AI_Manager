@@ -2,7 +2,7 @@
 
 [English](install-linux.md) · **Deutsch** · [Windows](install-windows.de.md)
 
-> 🧪 **Die Linux-Fassung ist gebaut, aber noch nicht auf einem Linux-Rechner getestet.** Der Manager kann installieren und starten; das Fenster *Modelle* gibt es auch unter Linux, das Fenster *ComfyUI* noch nicht.
+> 🧪 **Die Linux-Fassung ist gebaut, aber noch nicht auf einem Linux-Rechner getestet.** Der Manager kann installieren und starten; die Fenster *Modelle* und *ComfyUI* gibt es auch unter Linux.
 
 <img src="images/install-steps.svg" alt="Ablauf: Herunterladen, Starten, Einrichten, Modelle laden" width="900">
 
@@ -67,16 +67,18 @@ Statusfenster → **Modelle** (oder Menü → **Modelle …**): wie unter Window
 Modelle von Hugging Face suchen und herunterladen, GGUF-Dateien bzw. EXL3-Ordner übernehmen, Kontext, KV-Cache und Betriebsart
 (nur VRAM, RAM + VRAM, nur CPU) einstellen, Speicherbedarf schätzen und mit **Testen** messen.
 
+Statusfenster → **ComfyUI** (oder Menü → **ComfyUI – Rezepte …**, nur mit installiertem ComfyUI): Rezepte, Bildmodelle, Figuren
+und Extras des Bild-MCP wie unter Windows. Fehlende Bildmodelle laden, Prüfsummen prüfen, LoRAs von Civitai als Figur oder Extra
+anlegen. **+ LoRA-Datei …** richtet eine Figur aus einer eigenen LoRA ein; das Skript fragt im Terminalfenster nach Name und Auslösern.
+
 | Was | Wohin | So |
 |---|---|---|
 | GGUF-Modelle | `~/LocalKI/Data/Models/` | Fenster **Modelle** → llama.cpp |
 | EXL3-Modelle | `~/LocalKI/Data/Models/exl3/` | Fenster **Modelle** → exllamav3 |
 | Strata-Modelle | Strata-Launcher | Preset speichern, der Manager trägt es ein |
-| Bildmodelle | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | von Hand; Quellen in `ComfyUI-MCP/models.json` |
+| Bildmodelle | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | Fenster **ComfyUI** → Modelle (Quellen in `ComfyUI-MCP/models.json`) |
 
 Gelöschte Dateien landen über `gio trash` im Papierkorb.
-
-Danach `mein-modell` in `groups:` → `gpu:` → `members:` ergänzen und llama-swap neu starten (Menü → *KI-Dienste stoppen*, dann *KI-Dienste starten*).
 
 ## 5. Chat und Translate
 

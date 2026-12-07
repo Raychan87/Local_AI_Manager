@@ -21,6 +21,7 @@ internal sealed class StatusWindow : Window
     private readonly ComboBox selection = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button load = new() { Content = "Laden", Width = 84 };
     private readonly Button unload = new() { Content = "Entladen", Width = 84 };
+    private readonly Button images;
     private AppState z = new();
 
     public event Action<string>? LoadClicked;
@@ -30,6 +31,8 @@ internal sealed class StatusWindow : Window
     public event Action<Tool>? DeleteOldClicked;
     public event Action? ChatClicked;
     public event Action? ModelsClicked;
+    /// <summary>Klick auf „ComfyUI“ (Rezepte, Modelle, Figuren und Extras verwalten).</summary>
+    public event Action? ImagesClicked;
     public event Action? TranslateClicked;
 
     /// <param name="menu">Befehle des Tray-Menüs: als Kontextmenü (Rechtsklick) und – ohne Tray – hinter dem Menüknopf.</param>
@@ -42,11 +45,13 @@ internal sealed class StatusWindow : Window
         CanResize = false;
         ContextMenu = menu();
 
-        // Kopfzeile: Titel, Chat, Modelle, Translate, (Menü), rechts LED und Status
+        // Kopfzeile: Titel, Chat, Modelle, ComfyUI, Translate, (Menü), rechts LED und Status
         var title = new TextBlock { Text = "Local KI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(SmallButton("Chat", () => ChatClicked?.Invoke()));
         buttons.Children.Add(SmallButton("Modelle", () => ModelsClicked?.Invoke()));
+        images = SmallButton("ComfyUI", () => ImagesClicked?.Invoke());
+        buttons.Children.Add(images);
         buttons.Children.Add(SmallButton("Translate", () => TranslateClicked?.Invoke()));
         if (menuButton)
         {
@@ -157,6 +162,9 @@ internal sealed class StatusWindow : Window
         };
         MarkLoaded();
         CheckButtons();
+        // ohne ComfyUI gibt es keine Bilder und Rezepte
+        images.IsEnabled = !z.ComfyMissing;
+        ToolTip.SetTip(images, z.ComfyMissing ? "ComfyUI ist nicht installiert – unter „Versionen“ installieren." : "Rezepte, Modelle, Figuren und Extras des Bild-MCP");
         view.Display(z);
     }
 }
