@@ -4,6 +4,9 @@
 
 **Your own AI on your own PC** – chat, code, translator and image generator. Everything runs locally, no cloud, no account.
 
+Runs on **Windows and Linux** – with an **NVIDIA** graphics card, with **AMD or Intel graphics** (Vulkan, including integrated graphics)
+and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardware and installs what fits.
+
 <img src="docs/images/architecture.svg" alt="Structure: Local KI Manager with llama-swap, Chat, Translate and the engines" width="900">
 
 > The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
@@ -31,7 +34,8 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 <td>
 
 - **Statusfenster (status window):** loaded models, RAM, VRAM, GPU, tokens/s, image progress
-- **Install and update:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3
+- **Install and update:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM
+- **Detects the hardware:** llama.cpp with CUDA (NVIDIA), Vulkan (AMD, Intel) or for the CPU; FastFlowLM only with a Ryzen AI NPU
 - **One address** for all models (`http://127.0.0.1:9292/v1`) – works with VS Code, Copilot and any OpenAI client
 - Autostart, look (light/dark, round/square, accent color) shared by all programs
 
@@ -47,9 +51,10 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 
 | Engine | Models | Note |
 |---|---|---|
-| **llama.cpp** | GGUF | also runs with RAM + VRAM or on the CPU only |
+| **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) or CPU only; also RAM + VRAM mixed |
 | **Strata** | code and agents | fast with long context, tunable with one button |
-| **exllamav3** | EXL3 | very compact on NVIDIA cards |
+| **exllamav3** | EXL3 | very compact, NVIDIA only |
+| **FastFlowLM** | small models on the NPU | AMD Ryzen AI 300/400; runs next to a model on the graphics, models via "NPU-Modelle …" (NPU models) |
 
 - Search **Hugging Face** – with "fits into the graphics card?" before the download
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
@@ -153,8 +158,18 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 | | Windows | Linux |
 |---|---|---|
 | System | Windows 10/11 x64 | Ubuntu / Debian, amd64 |
-| Graphics card | NVIDIA with a current driver (recommended) | NVIDIA (CUDA) or Vulkan |
+| Graphics | NVIDIA (CUDA 13) or AMD/Intel (Vulkan), current driver | NVIDIA (CUDA 13/12) or AMD/Intel (Vulkan) |
+| NPU (optional) | AMD Ryzen AI 300/400, driver 32.0.203.311 or newer | AMD Ryzen AI 300/400, Ubuntu 24.04 or newer |
 | Disk space | about 300 GB, depending on models | same |
+
+**What runs on which hardware:**
+
+| Hardware | What runs |
+|---|---|
+| NVIDIA graphics card | everything: llama.cpp (CUDA), Strata, exllamav3, ComfyUI |
+| AMD or Intel graphics, also integrated (e.g. Radeon 860M) | llama.cpp with Vulkan; Strata with Radeon RX 7000/9000 |
+| AMD Ryzen AI 300/400 | additionally small models on the NPU (FastFlowLM) |
+| no suitable graphics | llama.cpp on the CPU |
 
 ## Installation
 

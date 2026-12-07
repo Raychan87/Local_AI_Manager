@@ -4,6 +4,9 @@
 
 **Eigene KI auf dem eigenen PC** – Chat, Code, Übersetzer und Bildgenerator. Alles lokal, ohne Cloud und ohne Konto.
 
+Läuft unter **Windows und Linux** – mit **NVIDIA**-Grafikkarte, mit **AMD- oder Intel-Grafik** (Vulkan, auch die Grafik im Prozessor)
+und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardware selbst und installiert, was dazu passt.
+
 <img src="docs/images/architecture.svg" alt="Aufbau: Local KI Manager mit llama-swap, Chat, Translate und den Engines" width="900">
 
 ## Das Paket
@@ -29,7 +32,8 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 <td>
 
 - **Statusfenster:** geladene Modelle, RAM, VRAM, GPU, Token/s, Bildfortschritt
-- **Installieren und aktualisieren:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3
+- **Installieren und aktualisieren:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM
+- **Erkennt die Hardware:** llama.cpp mit CUDA (NVIDIA), Vulkan (AMD, Intel) oder für die CPU; FastFlowLM nur mit Ryzen-AI-NPU
 - **Eine Adresse** für alle Modelle (`http://127.0.0.1:9292/v1`) – passt für VS Code, Copilot und jeden OpenAI-Client
 - Autostart, Aussehen (Hell/Dunkel, Rund/Eckig, Akzentfarbe) für alle Programme
 
@@ -45,9 +49,10 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 
 | Engine | Modelle | Besonderheit |
 |---|---|---|
-| **llama.cpp** | GGUF | läuft auch mit RAM + VRAM oder nur auf der CPU |
+| **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) oder nur CPU; auch RAM + VRAM gemischt |
 | **Strata** | Code und Agenten | schnell bei langem Kontext, per Knopf optimierbar |
-| **exllamav3** | EXL3 | sehr kompakt auf NVIDIA-Karten |
+| **exllamav3** | EXL3 | sehr kompakt, nur NVIDIA |
+| **FastFlowLM** | kleine Modelle auf der NPU | AMD Ryzen AI 300/400; läuft neben einem Modell auf der Grafik, Modelle über „NPU-Modelle …“ |
 
 - Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung
@@ -151,8 +156,18 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 | | Windows | Linux |
 |---|---|---|
 | System | Windows 10/11 x64 | Ubuntu / Debian, amd64 |
-| Grafikkarte | NVIDIA mit aktuellem Treiber (empfohlen) | NVIDIA (CUDA) oder Vulkan |
+| Grafik | NVIDIA (CUDA 13) oder AMD/Intel (Vulkan), jeweils aktueller Treiber | NVIDIA (CUDA 13/12) oder AMD/Intel (Vulkan) |
+| NPU (optional) | AMD Ryzen AI 300/400, Treiber ab 32.0.203.311 | AMD Ryzen AI 300/400, Ubuntu 24.04 oder neuer |
 | Platz | ca. 300 GB, je nach Modellen | wie Windows |
+
+**Was mit welcher Hardware läuft:**
+
+| Hardware | Was läuft |
+|---|---|
+| NVIDIA-Grafikkarte | alles: llama.cpp (CUDA), Strata, exllamav3, ComfyUI |
+| AMD- oder Intel-Grafik, auch im Prozessor (z. B. Radeon 860M) | llama.cpp mit Vulkan; Strata mit Radeon RX 7000/9000 |
+| AMD Ryzen AI 300/400 | zusätzlich kleine Modelle auf der NPU (FastFlowLM) |
+| keine passende Grafik | llama.cpp auf der CPU |
 
 ## Installation
 
