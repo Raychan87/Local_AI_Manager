@@ -34,11 +34,13 @@ internal static class Setup
     {
         try
         {
-            if (File.Exists(Paths.SwapConfig) || !File.Exists(SwapTemplate)) return false;
+            if (File.Exists(Paths.SwapConfig)) return false;
+            if (!File.Exists(SwapTemplate)) { ManagerLog.Write("config.yaml fehlt, Vorlage auch: " + SwapTemplate); return false; }
             File.Copy(SwapTemplate, Paths.SwapConfig);
+            ManagerLog.Write("config.yaml aus der Vorlage angelegt");
             return true;
         }
-        catch { return false; }
+        catch (Exception ex) { ManagerLog.Write("config.yaml nicht angelegt: " + ex.Message); return false; }
     }
 
     /// <summary>

@@ -18,6 +18,7 @@ internal static class Program
         // Erste Einrichtung: Ordner, config.yaml aus der Vorlage, API-Key (vor dem Tray, der den Key liest)
         Setup.CreateFolders();
         Setup.RefreshPath();
+        Templates.Restore();   // Vorlagen und Startskripte sind eingebaut: auch wenn nur die exe im Ordner liegt
         Setup.CreateConfig();
         try { ConfigFile.AdjustPrefixes(); } catch { }   // „[Strata] …“, „[llama.cpp] …“, „[exllamav3] …“ vor den Namen
         string? newKey = Setup.EnsureKey();

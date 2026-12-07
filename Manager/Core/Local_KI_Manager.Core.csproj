@@ -15,6 +15,15 @@
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Vorlagen und Startskripte eingebaut: legt der Manager im Datenordner an, wenn sie fehlen (z. B. nur die exe kopiert) -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../Config/llama-swap/config.vorlage.yaml" LogicalName="template/Config/llama-swap/config.vorlage.yaml" />
+    <EmbeddedResource Include="../../Config/llama-swap/config.vorlage.linux.yaml" LogicalName="template/Config/llama-swap/config.vorlage.linux.yaml" />
+    <EmbeddedResource Include="../../Config/Strata/strata-serve.ps1" LogicalName="template/Config/Strata/strata-serve.ps1" />
+    <EmbeddedResource Include="../../Config/Strata/strata-serve.sh" LogicalName="template/Config/Strata/strata-serve.sh" />
+    <EmbeddedResource Include="../../Config/TabbyAPI/tabby-serve.py" LogicalName="template/Config/TabbyAPI/tabby-serve.py" />
+  </ItemGroup>
+
   <!-- Die Klassen bleiben internal; die beiden Programme dürfen sie benutzen -->
   <ItemGroup>
     <InternalsVisibleTo Include="Local_KI_Manager" />

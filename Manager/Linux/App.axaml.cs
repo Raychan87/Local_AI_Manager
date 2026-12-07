@@ -66,6 +66,7 @@ internal partial class App : Application, IManagerHost
         // Erste Einrichtung: Ordner, Vorlagen, config.yaml aus der Vorlage, API-Key (vor dem Controller, der den Key liest)
         Setup.CreateFolders();
         LinuxSettings.CopyTemplates();
+        Templates.Restore();   // fehlende Vorlagen aus dem Programm (z. B. ohne Paket aus bin/ gestartet)
         Setup.RefreshPath();
         AccessKeys.Load();
         Setup.CreateConfig();
