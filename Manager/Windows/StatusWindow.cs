@@ -264,23 +264,8 @@ internal sealed class StatusWindow : Form
 
     private void Header()
     {
-        Color color = ThemeColors.From(z.Led);
         int height = TextRenderer.MeasureText("Ag", fHeader).Height;
         TextRenderer.DrawText(g!, "Local KI Manager", fHeader, new Rectangle(S(16), y, width * 2 / 3, height), ThemeColors.Text, AlignLeft);
-
-        string status = z.Led switch
-        {
-            Led.Red => "aus",
-            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
-            Led.Blue => "rechnet",
-            _ => "bereit",
-        };
-        Size gr = TextRenderer.MeasureText(status, fText);
-        int x = width - S(16) - gr.Width;
-        TextRenderer.DrawText(g!, status, fText, new Rectangle(x, y, gr.Width, height), color, AlignRight);
-        int d = S(10);
-        using (var b = new SolidBrush(color))
-            g!.FillEllipse(b, x - d - S(6), y + (height - d) / 2, d, d);
         y += height + S(2);
 
         if (z.KeyMissing)
@@ -453,12 +438,36 @@ internal sealed class StatusWindow : Form
             TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, ThemeColors.Dimmed);
     }
 
+    /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
+    private void SwapStatus(int nameRight, int rowY, int h)
+    {
+        Color color = ThemeColors.From(z.Led);
+        string status = z.Led switch
+        {
+            Led.Red => "aus",
+            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
+            Led.Blue => "rechnet",
+            _ => "bereit",
+        };
+        int d = S(9);
+        int x = nameRight + S(10);
+        using (var b = new SolidBrush(color))
+            g!.FillEllipse(b, x, rowY + (h - d) / 2, d, d);
+        Size gs = TextRenderer.MeasureText(status, fSmall);
+        TextRenderer.DrawText(g!, status, fSmall, new Rectangle(x + d + S(5), rowY, gs.Width, h), color, AlignLeft);
+    }
+
     private void Versions()
     {
         Section("Versionen");
         updateFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
         {
+            // llama-swap mit Zustand auch während der Prüfung zeigen
+            int hs = TextRenderer.MeasureText("Ag", fText).Height + S(2);
+            TextRenderer.DrawText(g!, "llama-swap", fText, new Rectangle(S(16), y, S(110), hs), ThemeColors.Text, AlignLeft);
+            SwapStatus(S(16) + TextRenderer.MeasureText("llama-swap", fText).Width, y, hs);
+            y += hs;
             TextLine("wird geprüft …", null, ThemeColors.Dimmed, fSmall);
             return;
         }
@@ -512,6 +521,7 @@ internal sealed class StatusWindow : Form
                                   missing ? (Updater.Required(v.Tool) ? ThemeColors.Red : ThemeColors.Dimmed)
                                         : v.IsNew == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, v.Name, fText, new Rectangle(S(16), y, S(110), h), ThemeColors.Text, AlignLeft);
+            if (v.Tool == Tool.LlamaSwap) SwapStatus(S(16) + TextRenderer.MeasureText(v.Name, fText).Width, y, h);
             y += h;
             if (v.Error != null && v.Installed == null && !missing)
                 TextLine(v.Error, null, ThemeColors.Dimmed, fSmall);

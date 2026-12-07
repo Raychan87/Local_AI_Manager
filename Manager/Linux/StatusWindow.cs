@@ -16,8 +16,6 @@ namespace Local_KI_Manager;
 internal sealed class StatusWindow : Window
 {
     private readonly StatusView view = new();
-    private readonly TextBlock ledText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
-    private readonly Ellipse led = new() { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox selection = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button load = new() { Content = "Laden", Width = 84 };
     private readonly Button unload = new() { Content = "Entladen", Width = 84 };
@@ -45,7 +43,7 @@ internal sealed class StatusWindow : Window
         CanResize = false;
         ContextMenu = menu();
 
-        // Kopfzeile: Titel, Chat, Modelle, ComfyUI, Translate, (Menü), rechts LED und Status
+        // Kopfzeile: Titel, Chat, Modelle, ComfyUI, Translate, (Menü)
         var title = new TextBlock { Text = "Local KI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(SmallButton("Chat", () => ChatClicked?.Invoke()));
@@ -59,15 +57,11 @@ internal sealed class StatusWindow : Window
             more.Click += (_, _) => { ContextMenu c = menu(); c.Open(more); };
             buttons.Children.Add(more);
         }
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        right.Children.Add(led);
-        right.Children.Add(ledText);
+        // Zustand von llama-swap (Punkt und Text) steht unter „Versionen“ neben llama-swap
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), Margin = new Thickness(16, 12, 16, 0) };
         header.Children.Add(title);
         Grid.SetColumn(buttons, 1);
         header.Children.Add(buttons);
-        Grid.SetColumn(right, 2);
-        header.Children.Add(right);
 
         // Leiste unten: Modell auswählen und vorladen
         load.Classes.Add("accent");
@@ -150,16 +144,6 @@ internal sealed class StatusWindow : Window
     public void Display(AppState updated)
     {
         z = updated;
-        IBrush color = StatusView.From(z.Led);
-        led.Fill = color;
-        ledText.Foreground = color;
-        ledText.Text = z.Led switch
-        {
-            Led.Red => "aus",
-            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
-            Led.Blue => "rechnet",
-            _ => "bereit",
-        };
         MarkLoaded();
         CheckButtons();
         // ohne ComfyUI gibt es keine Bilder und Rezepte
@@ -420,12 +404,36 @@ internal sealed class StatusView : Control
             TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, Dimmed);
     }
 
+    /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
+    private void SwapStatus(double nameRight, double rowY, double h)
+    {
+        IBrush color = From(z.Led);
+        string status = z.Led switch
+        {
+            Led.Red => "aus",
+            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
+            Led.Blue => "rechnet",
+            _ => "bereit",
+        };
+        const double d = 9;
+        double x = nameRight + 10;
+        g!.DrawEllipse(color, null, new Rect(x, rowY + (h - d) / 2, d, d));
+        FormattedText fs = Format(status, FSmall, color);
+        g.DrawText(fs, new Point(x + d + 5, rowY + (h - fs.Height) / 2));
+    }
+
     private void Versions()
     {
         Section("Versionen");
         updateFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
         {
+            // llama-swap mit Zustand auch während der Prüfung zeigen
+            double hs = LineHeight(FText) + 2;
+            FormattedText fl = Format("llama-swap", FText, TextBrush);
+            g!.DrawText(fl, new Point(16, y + (hs - fl.Height) / 2));
+            SwapStatus(16 + fl.Width, y, hs);
+            y += hs;
             TextLine("wird geprüft …", null, Dimmed, FSmall);
             return;
         }
@@ -483,6 +491,7 @@ internal sealed class StatusView : Control
             g!.DrawText(fi, new Point(rightX - fi.Width, y + (h - fi.Height) / 2));
             FormattedText fn = Format(v.Name, FText, TextBrush, 110);
             g.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
+            if (v.Tool == Tool.LlamaSwap) SwapStatus(16 + fn.Width, y, h);
             y += h;
             if (v.Error != null && v.Installed == null && !missing)
                 TextLine(v.Error, null, Dimmed, FSmall);
