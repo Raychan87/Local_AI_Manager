@@ -2,7 +2,7 @@
   <!-- Programmversion von Local AI Manager: einzige Stelle, gilt für Core, Windows und Linux (exe, dll, .deb, Fenstertitel).
        Kleine Änderungen/Fixes +0.0.1, größere Änderungen/neue Funktionen +0.1.0 (siehe AGENTS.md). -->
   <PropertyGroup>
-    <Version>1.6.0</Version>
+    <Version>1.6.1</Version>
     <Copyright>© 2026 Fototour-und-Technik.de</Copyright>
   </PropertyGroup>
 </Project>

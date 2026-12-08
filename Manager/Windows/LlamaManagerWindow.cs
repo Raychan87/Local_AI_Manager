@@ -73,6 +73,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private Panel settingsArea = null!, vramArea = null!;
     private TextBox name = null!, additional = null!, idField = null!;
     private ComboBox context = null!, cacheType = null!, flash = null!, mmproj = null!;
+    private (string Item, string Path)? mmprojOutside;   // mmproj außerhalb des Modellordners: Listeneintrag → Pfad aus cmd
     private PlacementSwitch placement = null!;
     private NumberBox layers = null!, cpuMoe = null!, threads = null!, ttl = null!;
     /// <summary>Schichten des gewählten Modells (0 = unbekannt) – für den Text bei „GPU-Schichten“, wenn nicht einstellbar.</summary>
@@ -984,7 +985,10 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         mmproj.Items.Clear();
         mmproj.Items.Add("keins (nur Text)");
         foreach (string f in LlamaModels.MmprojFiles()) mmproj.Items.Add(f);
-        string? currentMm = e.MmprojPath != null ? Path.GetFileName(e.MmprojFile!) : null;
+        // relativ zum Modellordner (mit Unterordner) wie in der Liste; Pfade außerhalb behalten ihren Pfad aus cmd
+        string? currentMm = e.MmprojPath != null ? LlamaModels.RelOfCmd(e.MmprojPath) : null;
+        mmprojOutside = currentMm != null && !e.MmprojPath!.Trim('"').Replace('\\', '/').StartsWith("${modelle}/", StringComparison.Ordinal)
+            ? (currentMm, e.MmprojPath) : null;
         if (currentMm != null && !mmproj.Items.Contains(currentMm)) mmproj.Items.Add(currentMm);
         mmproj.SelectedItem = currentMm ?? (object)"keins (nur Text)";
         FitWidth(mmproj, 300);
@@ -1027,7 +1031,9 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         e.Threads = (int)threads.Value;
         e.Ttl = (int)ttl.Value * 60;
         e.More = LlamaSettings.Words(additional.Text);
-        e.MmprojPath = mmproj.SelectedIndex > 0 ? "${modelle}/" + mmproj.SelectedItem : null;
+        e.MmprojPath = mmproj.SelectedIndex <= 0 ? null
+            : mmprojOutside is { } outside && Equals(mmproj.SelectedItem, outside.Item) ? outside.Path
+            : "${modelle}/" + mmproj.SelectedItem;
         GgufInfo? mmInfo = e.MmprojFile is string mf && File.Exists(mf) ? Gguf.Read(mf) : null;
         e.VisionMeta = e.MmprojPath != null && (mmInfo == null || mmInfo.HasImage);
         AdjustVisibility();
