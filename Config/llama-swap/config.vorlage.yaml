@@ -17,14 +17,14 @@
 apiKeys:
   - "${env.LLAMA_SWAP_KEY}"   # oder eigenen Key eintragen; erzeugen z. B. mit: "sk-" + zufällige Zeichen
 
-healthCheckTimeout: 300   # Strata braucht bis zu 3 Minuten zum Laden
+healthCheckTimeout: 900   # Strata: Laden bis ~3 min, nach Updates (Download, neues Tuning) auch über 5 min
 # Protokoll (llama-swap.log): mit Uhrzeit. Zur Fehlersuche logLevel: debug und logToStdout: "both" setzen
 logTimeFormat: "stampmilli"
 
 macros:
   "llama": Tools/llama.cpp/llama-server.exe --host 127.0.0.1 --port ${PORT}
   "tabby": Tools/TabbyAPI/venv/Scripts/python.exe Config/TabbyAPI/tabby-serve.py --host 127.0.0.1 --port ${PORT} --disable-auth true
-  "modelle": Data/Models
+  "modelle": Data/Models/llama.cpp
 
 models:
   # Bilder: der Name comfyui_auto ist Pflicht für den /comfyui/-Endpunkt

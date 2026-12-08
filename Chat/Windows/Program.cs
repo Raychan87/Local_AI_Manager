@@ -39,6 +39,15 @@ internal static class Program
             return;
         }
 
+        AppLog.Start();
+        // Fehler im Fenster-Thread: protokollieren und melden (ersetzt den Standard-Dialog von WinForms, das Programm läuft weiter)
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            AppLog.Crash("Fehler im Fenster", e.Exception);
+            MessageBox.Show(e.Exception.Message + "\n\nDetails stehen im Protokoll:\n" + AppLog.FilePath, AppInfo.Title,
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
         ApplicationConfiguration.Initialize();
         var window = new MainWindow();
         RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) =>

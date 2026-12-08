@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem Baut alle drei Programme fuer Windows nacheinander (Manager, Chat, Translate) und startet sie danach.
+rem Baut alle drei Programme fuer Windows nacheinander (Manager, Chat, Translate) und startet danach nur den Manager (Chat und Translate nicht).
 rem Ruft die build.bat der Programme mit dem Parameter "all" auf (ohne Pause, ohne Start). Beendet laufende Programme.
 rem Braucht einmalig das .NET 10 SDK und Internet (NuGet). Die Linux-Fassungen baut build-all.sh (auf Linux).
 setlocal
@@ -22,8 +22,6 @@ for %%A in (Manager Chat Translate) do (
   )
 )
 echo.
-echo Alle drei Programme sind gebaut. Starte sie ...
+echo Alle drei Programme sind gebaut. Starte den Manager ...
 start "" "%~dp0Local_KI_Manager.exe"
-start "" "%~dp0Local_KI_Chat.exe"
-start "" "%~dp0Local_KI_Translate.exe"
 pause

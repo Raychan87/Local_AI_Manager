@@ -649,7 +649,7 @@ internal sealed class SettingsWindow : Form
         if (index >= 0) store.Providers[index] = dialog.Result;
         else store.Providers.Add(dialog.Result);
         try { store.Save(); }
-        catch (Exception ex) { SetStatus("Anbieter nicht gespeichert: " + ex.Message, Palette.Red); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Anbieter nicht gespeichert: " + ex.Message, Palette.Red); return; }
         SetStatus($"Anbieter „{dialog.Result.Name}“ gespeichert.", Palette.Green);
         await TestConnectionAsync(Providers.RecentAge);
     }
@@ -662,7 +662,7 @@ internal sealed class SettingsWindow : Form
         ProviderStore store = ProviderStore.Load();
         store.Providers.RemoveAll(p => p.Id == item.Provider.Id);
         try { store.Save(); }
-        catch (Exception ex) { SetStatus("Nicht gespeichert: " + ex.Message, Palette.Red); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Nicht gespeichert: " + ex.Message, Palette.Red); return; }
         await TestConnectionAsync(Providers.RecentAge);
     }
 
@@ -760,9 +760,9 @@ internal sealed class SettingsWindow : Form
 
         var problems = new List<string>();
         try { if (autostart.Checked != Autostart.IsEnabled) Autostart.Set(autostart.Checked); }
-        catch (Exception ex) { problems.Add("Autostart: " + ex.Message); }
+        catch (Exception ex) { AppLog.Error(ex); problems.Add("Autostart: " + ex.Message); }
         try { if (explorerMenu.Checked != ExplorerMenu.IsEnabled) ExplorerMenu.Set(explorerMenu.Checked); }
-        catch (Exception ex) { problems.Add("Kontextmenü: " + ex.Message); }
+        catch (Exception ex) { AppLog.Error(ex); problems.Add("Kontextmenü: " + ex.Message); }
         if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add("Haupt- und Zweitsprache sind gleich.");
         settings.NotifyChanged();   // Tray richtet die Auslöser neu ein und meldet ein belegtes Kürzel
         if (settings.HotkeyEnabled && !Triggers.HotkeyOk) problems.Add($"Kürzel {HotkeyBox.Describe(settings.HotkeyKeys)} ist schon belegt.");

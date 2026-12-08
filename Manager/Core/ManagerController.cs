@@ -67,6 +67,8 @@ internal sealed class ManagerController : IDisposable
     private readonly Dictionary<string, string> modelNames = new();      // ID -> Anzeigename
     private readonly HashSet<string> strataModels = new();               // deren Werte kommen direkt von Strata
     private readonly DateTime started = DateTime.Now;
+    /// <summary>Abstand der automatischen Versionsprüfung (GitHub), solange der Manager läuft.</summary>
+    private static readonly TimeSpan VersionCheckInterval = TimeSpan.FromHours(6);
     private DateTime nextModelList = DateTime.MinValue;
     private string? lastProgress;
     private DateTime progressWritten = DateTime.MinValue;
@@ -102,16 +104,16 @@ internal sealed class ManagerController : IDisposable
     /// <summary>Beim Start: neuen Key zeigen, fehlende Teile anbieten, neue Strata-Presets übernehmen, llama-swap starten.</summary>
     public async Task StartSequenceAsync(string? newKey)
     {
-        ManagerLog.Write($"===== Start Local KI Manager {AppInfo.Version}, Ordner {Paths.Root}, Hardware: {Hardware.Summary()}");
+        ManagerLog.Start($"===== Start Local KI Manager {AppInfo.Version}, Ordner {Paths.Root}, Hardware: {Hardware.Summary()}");
         if (newKey != null) await host.ShowNewKeyAsync(newKey);
 
         HashSet<string> dontAsk = Setup.DontAsk;
         List<Tool> missingList = Updater.All.Where(w => !Updater.Exists(w) && Updater.Installable(w) && Updater.Available(w)).ToList();
         if (missingList.Any(Updater.Required) || missingList.Any(w => !dontAsk.Contains(w.ToString())))
         {
-            ManagerLog.Write("Einrichtungsdialog: fehlt " + string.Join(", ", missingList));
+            ManagerLog.Info("Einrichtungsdialog: fehlt " + string.Join(", ", missingList));
             await host.SetupAsync(missingList);   // installierte Teile prüft der Updater danach selbst neu
-            ManagerLog.Write("Einrichtungsdialog geschlossen");
+            ManagerLog.Info("Einrichtungsdialog geschlossen");
         }
 
         // llama.cpp für andere Hardware installiert (z. B. CUDA, aber nur AMD-Grafik): Update auf die passende Variante anbieten
@@ -122,6 +124,8 @@ internal sealed class ManagerController : IDisposable
 
         // In Strata (Launcher oder App) neu angelegte Presets gleich als Modell übernehmen
         bool ran = SwapClient.ProcessRunning();
+        bool layoutChanged = await FlmModelFolderAsync();
+        layoutChanged |= await LlamaLayoutAsync();   // llama-swap braucht danach das neue Makro „modelle“
         List<string> updated = await SyncStrataAsync();
         updated.AddRange(await SyncFlmAsync());
         // Einmaliger Neuanfang: alle Modelle auf Standardwerte (Windows; alter Stand in docs/archive/legacy-config.md)
@@ -134,8 +138,8 @@ internal sealed class ManagerController : IDisposable
             try { reset += ModelReset.DropJinjaOnce(); }
             catch (Exception ex) { host.Hint("--jinja nicht entfernt: " + ex.Message, HintKind.Warning); }
         }
-        ManagerLog.Write($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
-        if ((updated.Count > 0 || reset > 0) && ran) await RestartSwapAsync();
+        ManagerLog.Info($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
+        if ((updated.Count > 0 || reset > 0 || layoutChanged) && ran) await RestartSwapAsync();   // flm serve erbt den neuen Modellordner
         else await StartSwapAsync();   // prüft selbst, ob schon eines läuft (und ob es antwortet)
     }
 
@@ -220,6 +224,89 @@ internal sealed class ManagerController : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// FastFlowLM-Modelle unter Data\Models\flm wie bei den übrigen Werkzeugen (Entscheidung des Nutzers 08.12.2026):
+    /// FLM_MODEL_PATH als Benutzervariable setzen, vorhandene Modelle nach Rückfrage verschieben. Lehnt der Nutzer ab,
+    /// bleibt FastFlowLM beim bisherigen Ordner (Einstellung flm_model_folder = keep, keine weitere Frage).
+    /// Läuft gerade ein flm, geschieht nichts (nächster Start). true = umgestellt.
+    /// </summary>
+    private async Task<bool> FlmModelFolderAsync()
+    {
+        if (!Flm.Present()) return false;
+        string wanted = Flm.WantedModelFolder, current = Flm.ModelFolder;
+        if (Flm.SamePath(current, wanted))
+        {
+            // Prozess hat den Ordner schon; Windows: Benutzervariable sicherstellen (z. B. von Hand gelöscht)
+            if (OperatingSystem.IsWindows()
+                && !Flm.SamePath(Environment.GetEnvironmentVariable("FLM_MODEL_PATH", EnvironmentVariableTarget.User), wanted))
+                Flm.UseWantedModelFolder();
+            return false;
+        }
+        if (Setup.Setting("flm_model_folder") == "keep") return false;
+        if (Flm.Running) { ManagerLog.Info("FastFlowLM läuft – Modellordner wird beim nächsten Start umgestellt"); return false; }
+
+        long size = Flm.FolderSize(current);
+        if (size > 0)
+        {
+            bool move = await host.AskAsync("FastFlowLM-Modelle",
+                $"FastFlowLM speichert seine Modelle künftig wie die übrigen Werkzeuge unter\n{wanted}\n\n"
+                + $"Im bisherigen Ordner liegen {size / 1e9:0.#} GB Modelle:\n{current}\n\nJetzt dorthin verschieben?\n\n"
+                + "Nein: FastFlowLM bleibt beim bisherigen Ordner (keine weitere Frage).");
+            if (!move)
+            {
+                Setup.SetSetting("flm_model_folder", "keep");
+                ManagerLog.Info("FastFlowLM-Modellordner: Nutzer behält " + current);
+                return false;
+            }
+            host.Hint($"FastFlowLM-Modelle werden verschoben ({size / 1e9:0.#} GB) …", HintKind.Info);
+            try
+            {
+                int skipped = await Flm.MoveModelsAsync(current, wanted, new Progress<string>(ManagerLog.Info));
+                if (skipped > 0)
+                    host.Hint($"{skipped} Einträge gab es im neuen Ordner schon – sie liegen weiter in {current}.", HintKind.Warning);
+            }
+            catch (Exception ex)
+            {
+                ManagerLog.Write("FastFlowLM-Modelle nicht (ganz) verschoben: " + ex);
+                bool partly = Directory.Exists(wanted) && Directory.EnumerateFileSystemEntries(wanted).Any();
+                host.Hint("FastFlowLM-Modelle nicht (ganz) verschoben: " + ex.Message
+                          + (partly ? $" – der Rest liegt noch in {current}." : " – FastFlowLM bleibt beim bisherigen Ordner."), HintKind.Error);
+                if (!partly) return false;   // nichts verschoben: alter Ordner bleibt gültig
+            }
+        }
+        Flm.UseWantedModelFolder();
+        ManagerLog.Info($"FLM_MODEL_PATH = {wanted} (vorher {current})");
+        host.Hint("FastFlowLM speichert seine Modelle jetzt unter " + wanted, HintKind.Info);
+        return true;
+    }
+
+    /// <summary>
+    /// llama.cpp-Modelle in die neue Ablage Data\Models\llama.cpp\&lt;Modell&gt;\ umziehen (einmalig, ohne Rückfrage:
+    /// nur Umbenennen auf demselben Laufwerk). true = umgestellt.
+    /// </summary>
+    private async Task<bool> LlamaLayoutAsync()
+    {
+        string? skip = LlamaLayout.Skip();
+        if (skip != null)
+        {
+            if (skip != "schon umgestellt") ManagerLog.Info("llama.cpp-Ablage nicht umgestellt: " + skip);
+            return false;
+        }
+        try
+        {
+            int moved = await Task.Run(() => LlamaLayout.Run(ManagerLog.Info));
+            ManagerLog.Info($"llama.cpp-Ablage umgestellt: {moved} Einträge nach {LlamaModels.MacroValue}");
+            if (moved > 0) host.Hint($"llama.cpp-Modelle liegen jetzt je Modell in einem Ordner unter Data\\Models\\llama.cpp ({moved} verschoben).", HintKind.Info);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("llama.cpp-Ablage nicht umgestellt: " + ex);
+            host.Hint("llama.cpp-Modelle nicht umsortiert: " + ex.Message + " – alles bleibt wie bisher.", HintKind.Warning);
+            return false;
+        }
+    }
+
     /// <summary>llama-swap mit frisch erzeugter Konfiguration neu starten (Bild-MCP folgt von selbst).</summary>
     public async Task RestartSwapAsync()
     {
@@ -297,6 +384,7 @@ internal sealed class ManagerController : IDisposable
             {
                 z.Gpu = await SystemInfo.GpuAsync();
                 z.GpuMissing = SystemInfo.NvidiaMissing;
+                z.Sensors = Sensors.Read();
                 if (z.SwapRunning && DateTime.Now >= nextToken)
                 {
                     // llama.cpp-Modelle: Werte der letzten Anfrage aus llama-swap (Strata liefert sie dort nicht)
@@ -318,12 +406,15 @@ internal sealed class ManagerController : IDisposable
                 }
             }
 
-            // Versionen: einmal 20 s nach dem Programmstart (und von Hand über das Menü bzw. nach einem Update)
+            // Versionen: 20 s nach dem Programmstart, danach alle VersionCheckInterval (läuft der Manager tagelang, kämen
+            // neue Versionen sonst nie an); außerdem von Hand über das Menü und nach einem Update
             z.Versions = Updater.Lines;
             z.VersionsChecked = Updater.CheckedAt;
             z.UpdateRunning = Updater.Running;
             z.UpdateText = Updater.ProgressInfo;
-            bool due = Updater.CheckedAt == DateTime.MinValue && DateTime.Now - started > TimeSpan.FromSeconds(20);
+            bool due = Updater.CheckedAt == DateTime.MinValue
+                ? DateTime.Now - started > TimeSpan.FromSeconds(20)
+                : DateTime.Now - Updater.CheckedAt > VersionCheckInterval;
             if (due && Updater.Running == null) _ = Updater.CheckAsync();
 
             z.TextLast = lastText;
@@ -391,7 +482,7 @@ internal sealed class ManagerController : IDisposable
         {
             // Läuft ein llama-swap, das nicht antwortet (hängt, von Hand ohne Konfiguration gestartet, Rest eines Absturzes),
             // würde sonst nie ein neues gestartet – die Anzeige bliebe auf „aus“, ohne Log. Dann beenden und neu starten.
-            if (DateTime.Now < startingUntil || await SwapRespondsAsync()) { ManagerLog.Write("llama-swap läuft schon – kein neuer Start"); return; }
+            if (DateTime.Now < startingUntil || await SwapRespondsAsync()) { ManagerLog.Info("llama-swap läuft schon – kein neuer Start"); return; }
             ManagerLog.Write("llama-swap-Prozess läuft, antwortet aber nicht auf Port " + SwapClient.Port + " – wird beendet und neu gestartet");
             host.Hint("llama-swap lief, antwortete aber nicht – wird neu gestartet …", HintKind.Warning);
             SwapClient.Exit();
@@ -410,7 +501,7 @@ internal sealed class ManagerController : IDisposable
             // build.bat oder Absturz: Strata löst sich beim Start vom Job). Es belegt unsichtbar die Grafikkarte
             // und würde beim nächsten Laden per --restart ersetzt -> vorher sauber beenden.
             if (Setup.StrataPresent()) await Task.Run(() => Platform.StopStrata(30000));
-            if (SwapClient.ProcessRunning()) { ManagerLog.Write("llama-swap wurde inzwischen gestartet – kein neuer Start"); return; }
+            if (SwapClient.ProcessRunning()) { ManagerLog.Info("llama-swap wurde inzwischen gestartet – kein neuer Start"); return; }
             if (!LocalPorts.IsFree(SwapClient.Port))
             {
                 startingUntil = DateTime.MinValue;
@@ -419,7 +510,7 @@ internal sealed class ManagerController : IDisposable
                           + "In den Einstellungen des Managers einen anderen Port wählen.", HintKind.Error);
                 return;
             }
-            ManagerLog.Write($"starte llama-swap: {SwapClient.Exe} (vorhanden: {File.Exists(SwapClient.Exe)}), config.yaml vorhanden: {File.Exists(Paths.SwapConfig)}");
+            ManagerLog.Info($"starte llama-swap: {SwapClient.Exe} (vorhanden: {File.Exists(SwapClient.Exe)}), config.yaml vorhanden: {File.Exists(Paths.SwapConfig)}");
             if (!SwapClient.Launch())
             {
                 ManagerLog.Write("Start nicht möglich: Programm oder config.yaml fehlt");
@@ -431,7 +522,8 @@ internal sealed class ManagerController : IDisposable
             // Endet llama-swap gleich wieder (z. B. Fehler in config.yaml, Port belegt, vom Virenscanner blockiert),
             // das sichtbar machen statt nur "startet …"
             await Task.Delay(3000);
-            ManagerLog.Write(SwapClient.ProcessRunning() ? "llama-swap läuft nach 3 s" : $"llama-swap nach 3 s beendet, Code {SwapClient.ExitCode}, letzte Zeile: {SwapClient.LastLine}");
+            if (SwapClient.ProcessRunning()) ManagerLog.Info("llama-swap läuft nach 3 s");
+            else ManagerLog.Write($"llama-swap nach 3 s beendet, Code {SwapClient.ExitCode}, letzte Zeile: {SwapClient.LastLine}");
             if (SwapClient.ExitCode is int code && !SwapClient.ProcessRunning())
             {
                 startingUntil = DateTime.MinValue;
@@ -683,7 +775,7 @@ internal sealed class ManagerController : IDisposable
         ImageMcp.Stop();
         try { LocalPorts.Save(swapPort, mcpPort); }
         catch (Exception ex) { return "ports.json: " + ex.Message; }
-        ManagerLog.Write($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}");
+        ManagerLog.Info($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}");
         ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
         if (swapRunning) await StartSwapAsync();
         host.Hint($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}. Chat und Translate auf diesem PC übernehmen sie; "

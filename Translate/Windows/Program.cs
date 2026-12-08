@@ -30,6 +30,15 @@ internal static class Program
         }
 
         Settings.KeyProtector = new DpapiKeyProtector();
+        AppLog.Start();
+        // Fehler im Fenster-Thread: protokollieren und melden (ersetzt den Standard-Dialog von WinForms, das Programm läuft weiter)
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            AppLog.Crash("Fehler im Fenster", e.Exception);
+            MessageBox.Show(e.Exception.Message + "\n\nDetails stehen im Protokoll:\n" + AppLog.FilePath, AppInfo.Title,
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
         ApplicationConfiguration.Initialize();
         using var app = new TrayApp(trayOnly: file != null || args.Contains("--tray", StringComparer.OrdinalIgnoreCase));
         RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => app.ShowFromOutside(), null, Timeout.Infinite, false);

@@ -37,7 +37,7 @@ internal static class Setup
             if (File.Exists(Paths.SwapConfig)) return false;
             if (!File.Exists(SwapTemplate)) { ManagerLog.Write("config.yaml fehlt, Vorlage auch: " + SwapTemplate); return false; }
             File.Copy(SwapTemplate, Paths.SwapConfig);
-            ManagerLog.Write("config.yaml aus der Vorlage angelegt");
+            ManagerLog.Info("config.yaml aus der Vorlage angelegt");
             return true;
         }
         catch (Exception ex) { ManagerLog.Write("config.yaml nicht angelegt: " + ex.Message); return false; }
@@ -203,7 +203,7 @@ internal static class Setup
             else
                 foreach (Match m in Regex.Matches(b, "-m\\s+(\\S+\\.gguf)"))
                 {
-                    string p = m.Groups[1].Value.Replace("${modelle}", models2 ?? "Data/Models");
+                    string p = m.Groups[1].Value.Replace("${modelle}", models2 ?? LlamaModels.MacroValue);
                     if (!Path.IsPathRooted(p)) p = Path.Combine(Paths.Root, p);
                     if (!File.Exists(p)) { reason = "Modelldatei fehlt: " + Path.GetFileName(p); break; }
                 }

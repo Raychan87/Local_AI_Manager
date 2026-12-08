@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Local_KI_Chat;
@@ -71,7 +71,7 @@ internal sealed class ChatRunner
                 if (mcp.Connected)   // damit die Bild-Werkzeuge das Bild bearbeiten können (auch vom Notebook)
                 {
                     try { attachment.Upload = await mcp.UploadAsync(a.Data, a.Name, ct); }
-                    catch (Exception ex) { post(Notice("Bild nicht zum PC hochgeladen: " + ex.Message)); }
+                    catch (Exception ex) { AppLog.Error(ex); post(Notice("Bild nicht zum PC hochgeladen: " + ex.Message)); }
                 }
             }
             else if (TextExtensions.Contains(Path.GetExtension(a.Name)) || a.Mime.StartsWith("text/") || IsText(a.Data))
@@ -237,7 +237,7 @@ internal sealed class ChatRunner
             else { n.Text = $"Unbekanntes Werkzeug „{a.Name}“."; n.Error = true; }
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { n.Text = "Fehler: " + ex.Message; n.Error = true; }
+        catch (Exception ex) { AppLog.Error(ex); n.Text = "Fehler: " + ex.Message; n.Error = true; }
         return n;
     }
 
@@ -373,7 +373,7 @@ internal sealed class ChatRunner
             ResponseResult result;
             try { result = await llm.StreamAsync(request, _ => { }, _ => { }, ct); }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { return ($"Fehler beim Sub-Agenten {agent.Name}: {ChatController.ErrorText(ex)}", images); }
+            catch (Exception ex) { AppLog.Error(ex); return ($"Fehler beim Sub-Agenten {agent.Name}: {ChatController.ErrorText(ex)}", images); }
             var answer = new JsonObject { ["role"] = "assistant", ["content"] = result.Text.ToString() };
             if (result.ToolCalls.Count == 0) return (result.Text.ToString().Trim() is { Length: > 0 } t ? t : "(keine Antwort)", images);
             answer["tool_calls"] = new JsonArray(result.ToolCalls.Select(a => (JsonNode)new JsonObject

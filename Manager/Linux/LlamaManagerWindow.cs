@@ -508,14 +508,14 @@ internal sealed partial class LlamaManagerWindow : Window
             case Engine.Llama:
                 var files = LlamaModels.Unused().Select(f =>
                 {
-                    string path = Path.Combine(LlamaModels.ModelFolder, f);
+                    string path = LlamaModels.Full(f);
                     GgufInfo? info = Gguf.Read(path);
                     return new FileItem { FileName = f, Info = info, Size = info?.Total ?? new FileInfo(path).Length };
                 }).ToList();
                 Group("GRAFIKKARTE", WithAliases(gpuList));
                 Group("PROZESSOR (CPU)", WithAliases(cpuList));
                 Group("ANDERE", WithAliases(others));
-                Group("NICHT EINGETRAGEN (Data/Models)", files);
+                Group("NICHT EINGETRAGEN (Data/Models/llama.cpp)", files);
                 break;
             case Engine.Strata:
                 Group("STRATA-PRESETS", WithAliases(others));
@@ -766,7 +766,7 @@ internal sealed partial class LlamaManagerWindow : Window
             {
                 var d = (FileItem)p;
                 info = d.Info;
-                string? matching = LlamaModels.MmprojFiles().FirstOrDefault(f => f.StartsWith(LlamaModels.SuggestId(d.FileName), StringComparison.OrdinalIgnoreCase));
+                string? matching = LlamaModels.MatchingMmproj(d.FileName);
                 edited = LlamaModels.Defaults(d.FileName, matching, true, 32768);
                 if (info?.ContextTrained is > 0 and < 32768) edited.Context = info.ContextTrained;
                 if (info != null && Budget > 0) Fit(edited, info, MmprojSize(edited));
@@ -1231,14 +1231,7 @@ internal sealed partial class LlamaManagerWindow : Window
         return files.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    private static IEnumerable<string> FileParts(string f)
-    {
-        Match part = Regex.Match(f, @"^(.*)-\d{5}-of-(\d{5})\.gguf$", RegexOptions.IgnoreCase);
-        IEnumerable<string> hits = part.Success
-            ? Directory.Exists(LlamaModels.ModelFolder) ? Directory.GetFiles(LlamaModels.ModelFolder, $"{part.Groups[1].Value}-*-of-{part.Groups[2].Value}.gguf") : Array.Empty<string>()
-            : new[] { Path.Combine(LlamaModels.ModelFolder, f) };
-        return hits.Where(File.Exists);
-    }
+    private static IEnumerable<string> FileParts(string f) => LlamaModels.FileParts(f);
 
     private async Task RemoveAsync()
     {
@@ -1320,15 +1313,18 @@ internal sealed partial class LlamaManagerWindow : Window
             FileTypeFilter = new[] { new FilePickerFileType("GGUF-Modell (*.gguf)") { Patterns = new[] { "*.gguf" } } },
         });
         if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string path) return;
-        string f = Path.GetFileName(path);
-        if (!string.Equals(Path.GetDirectoryName(path), LlamaModels.ModelFolder, StringComparison.Ordinal))
+        // Liegt die Datei schon im Modellordner (auch in einem Unterordner), bleibt sie dort; sonst in einen eigenen Ordner
+        string full = Path.GetFullPath(path);
+        bool inside = full.StartsWith(LlamaModels.ModelFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        string f = inside ? LlamaModels.Rel(full) : LlamaModels.RelPath(Path.GetFileName(full));
+        if (!inside)
         {
-            string target = Path.Combine(LlamaModels.ModelFolder, f);
-            if (File.Exists(target)) { await Dialog($"In Data/Models liegt schon eine Datei {f}.", HintKind.Warning, 0, "OK"); return; }
-            if (!await OkCancel($"{f} nach Data/Models verschieben (dort sucht llama.cpp die Modelle)?")) return;
-            Directory.CreateDirectory(LlamaModels.ModelFolder);
-            Status("verschiebe nach Data/Models … (über Laufwerke hinweg dauert das)", K.Yellow);
-            try { await Task.Run(() => File.Move(path, target, false)); }
+            string target = LlamaModels.Full(f);
+            if (File.Exists(target)) { await Dialog($"In Data/Models/llama.cpp liegt schon {f}.", HintKind.Warning, 0, "OK"); return; }
+            if (!await OkCancel($"{Path.GetFileName(full)} nach Data/Models/llama.cpp/{LlamaModels.FolderOf(full)} verschieben (dort sucht llama.cpp die Modelle)?")) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Status("verschiebe nach Data/Models/llama.cpp … (über Laufwerke hinweg dauert das)", K.Yellow);
+            try { await Task.Run(() => File.Move(full, target, false)); }
             catch (Exception ex) { Status(ex.Message, K.Red); return; }
         }
         if (f.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
@@ -1352,7 +1348,11 @@ internal sealed partial class LlamaManagerWindow : Window
             (_, List<GgufVariant> proj) = await LlamaModels.FilesAsync(repo, download.Token);
             if (proj.Count == 0) { Status("Das Repo hat keine mmproj-Datei. Manche Modelle bekommen sie aus einem anderen Repo (z. B. vom Basismodell).", K.Red); return; }
             GgufVariant p = proj.FirstOrDefault(m => m.Label.Contains("F16", StringComparison.OrdinalIgnoreCase)) ?? proj[0];
-            string target = LlamaModels.SuggestId(Path.GetFileName(mp.E.ModelFile)) + "-" + p.FirstFile;
+            // in den Ordner des Modells (alte Ablage ohne Ordner: wie bisher mit Modellnamen davor)
+            string modelRel = LlamaModels.RelOfCmd(mp.E.ModelPath);
+            string modelDir = Path.GetDirectoryName(Paths.Native(modelRel))?.Replace('\\', '/') ?? "";
+            string target = modelDir.Length > 0 ? modelDir + "/" + Path.GetFileName(p.FirstFile)
+                                                : LlamaModels.SuggestId(modelRel) + "-" + p.FirstFile;
             await LlamaModels.LoadAsync(repo, p.FilePaths, _ => target, new Progress<(string Text, double Share)>(x => Status(x.Text, K.Yellow)), download.Token);
             filling = true;
             try
@@ -1395,7 +1395,7 @@ internal sealed partial class LlamaManagerWindow : Window
     {
         string t = (hfSearch.Text ?? "").Trim();
         if (hfFlm) { FillFlmFamilies(t); return; }
-        if (t.Length == 0) return;
+        // leer: alle Repos, sortiert wie in der Auswahl (Downloads, Likes, Neueste, Trends)
         hfCts?.Cancel();
         hfCts = new CancellationTokenSource();
         CancellationToken ct = hfCts.Token;
@@ -1563,7 +1563,7 @@ internal sealed partial class LlamaManagerWindow : Window
 
     private void DrawHfVariant(DrawingContext g, Rect r, GgufVariant v)
     {
-        bool exists = File.Exists(Path.Combine(LlamaModels.ModelFolder, v.FirstFile));
+        bool exists = File.Exists(LlamaModels.Full(LlamaModels.RelPath(v.FirstFile))) || File.Exists(LlamaModels.Full(Path.GetFileName(v.FirstFile)));
         // Nur CPU: eine Spalte (RAM); sonst zwei Spalten – nur VRAM und RAM + VRAM (wie bei exllamav3)
         bool cpu = hfPlacement.SelectedIndex == 2;
         double cols = cpu ? 260 : 460;
@@ -1636,7 +1636,7 @@ internal sealed partial class LlamaManagerWindow : Window
         GgufVariant? proj = hfMmproj.SelectedItem as GgufVariant;
         int mode = Math.Clamp(hfPlacement.SelectedIndex, 0, 2);   // 0 = nur VRAM, 1 = RAM + VRAM, 2 = nur CPU
         int ctx = Math.Min(HfContextValue, hfHeader?.ContextTrained > 0 ? hfHeader.ContextTrained : int.MaxValue);
-        if (LlamaModels.Used().Contains(v.FirstFile)
+        if (LlamaModels.Used().Contains(LlamaModels.RelPath(v.FirstFile))
             && !await YesNo($"{v.FirstFile} ist schon als Modell eingetragen. Trotzdem ein weiteres Modell damit anlegen (z. B. mit anderem Kontext)?"))
             return;
 
@@ -1652,18 +1652,19 @@ internal sealed partial class LlamaManagerWindow : Window
         });
         try
         {
-            await LlamaModels.LoadAsync(repo, v.FilePaths, Path.GetFileName, progress, download.Token);
-            string file = v.FirstFile;
+            // je Modell ein Ordner: Data/Models/llama.cpp/<Modell>/ mit allen Teilen und der mmproj
+            await LlamaModels.LoadAsync(repo, v.FilePaths, p => LlamaModels.RelPath(v.FirstFile, p), progress, download.Token);
+            string file = LlamaModels.RelPath(v.FirstFile);
             string? projName = null;
             if (proj != null)
             {
-                projName = LlamaModels.SuggestId(file) + "-" + proj.FirstFile;
+                projName = LlamaModels.RelPath(v.FirstFile, proj.FirstFile);
                 string target = projName;
                 hfProgress.Value = 0;
                 await LlamaModels.LoadAsync(repo, proj.FilePaths, _ => target, progress, download.Token);
             }
             LlamaSettings e = LlamaModels.Defaults(file, projName, mode != 2, ctx);
-            GgufInfo? info = Gguf.Read(Path.Combine(LlamaModels.ModelFolder, file));
+            GgufInfo? info = Gguf.Read(LlamaModels.Full(file));
             bool hybrid = false;
             if (info != null && mode == 1
                 && LlamaModels.Check(e, info, MmprojSize(e), Budget, LlamaModels.RamBudget(SystemInfo.Ram().Total))[1] is { Fit: not (Fitness.Bad or Fitness.Unknown) } h)
@@ -1686,7 +1687,7 @@ internal sealed partial class LlamaManagerWindow : Window
                 : ".";
             Status($"„{id}“ ist eingetragen" + how + " Einstellungen hier anpassen, dann „Testen“.", K.Green);
         }
-        catch (OperationCanceledException) { HfReport("Abgebrochen. Halb geladene Dateien (.part) liegen in Data/Models und können gelöscht werden.", K.Red); }
+        catch (OperationCanceledException) { HfReport("Abgebrochen. Halb geladene Dateien (.part) liegen in Data/Models/llama.cpp und können gelöscht werden.", K.Red); }
         catch (Exception ex) { HfReport(ex.Message, K.Red); }
         finally
         {

@@ -33,7 +33,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 <td width="50%"><img src="docs/images/manager-status.png" alt="Status window" width="460"></td>
 <td>
 
-- **Statusfenster (status window):** loaded models, RAM, VRAM, GPU, tokens/s, image progress
+- **Statusfenster (status window):** loaded models, CPU (with power), NPU, RAM, GPU and VRAM – NVIDIA and AMD (e.g. Radeon 860M) –, tokens/s, image progress
 - **Install and update:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM – go back to the old version if there are problems
 - **Detects the hardware:** llama.cpp with CUDA (NVIDIA), Vulkan (AMD, Intel) or for the CPU; FastFlowLM only with a Ryzen AI NPU
 - **One address** for all models (`http://127.0.0.1:9292/v1`) – works with VS Code, Copilot and any OpenAI client
@@ -56,9 +56,9 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 | **exllamav3** | EXL3 | very compact, NVIDIA only |
 | **FastFlowLM** | small models on the NPU | AMD Ryzen AI 300/400; runs next to a model on the graphics, models in the "FastFlowLM" tab of the models window, through llama-swap like all models |
 
-- Search **Hugging Face** – with "fits into the graphics card?" before the download
+- Search **Hugging Face** – with "fits into the graphics card?" before the download; an empty search shows the top list (trending, downloads, likes, newest)
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
-- **"Testen" (Test)** measures VRAM, RAM and speed (8k prompt) for every mode
+- **"Testen" (Test)** measures VRAM, RAM and speed (8k prompt; fast models also 12k + 1k answer) for every mode
 - **Request parameters** (temperature, thinking …) and **aliases** (the same model with other settings)
 
 ### ComfyUI

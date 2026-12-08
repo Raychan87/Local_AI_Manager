@@ -95,6 +95,84 @@ internal static partial class Flm
         }
     }
 
+    // ------------------------------------------------------------------ Modellordner unter Data\
+
+    /// <summary>Gewünschter Modellordner: Data/Models/flm im LokalKI-Ordner, wie bei den übrigen Werkzeugen.</summary>
+    public static string WantedModelFolder => Path.Combine(Paths.Root, "Data", "Models", "flm");
+
+    /// <summary>Läuft gerade ein flm (z. B. „flm serve“ unter llama-swap)? Dann wird nichts verschoben.</summary>
+    public static bool Running => System.Diagnostics.Process.GetProcessesByName("flm").Length > 0;
+
+    public static bool SamePath(string? a, string? b) =>
+        a != null && b != null && string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'),
+                                                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>
+    /// FLM_MODEL_PATH auf <see cref="WantedModelFolder"/> setzen: Windows dauerhaft als Benutzervariable (gilt auch für ein
+    /// selbst gestartetes flm), immer auch für diesen Prozess – llama-swap und flm erben sie beim nächsten Start.
+    /// Laut FastFlowLM-Doku (fastflowlm.com/docs/instructions/cli) wird die Variable beim Start von flm gelesen.
+    /// </summary>
+    public static void UseWantedModelFolder()
+    {
+        string folder = WantedModelFolder;
+        Directory.CreateDirectory(folder);
+        if (OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable("FLM_MODEL_PATH", folder, EnvironmentVariableTarget.User);
+        Environment.SetEnvironmentVariable("FLM_MODEL_PATH", folder);
+    }
+
+    /// <summary>Belegter Platz im Ordner in Bytes (0, wenn er fehlt).</summary>
+    public static long FolderSize(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder)
+                ? new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : 0;
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>
+    /// Inhalt des alten Modellordners in den neuen verschieben: auf demselben Laufwerk sofort, sonst kopieren und danach
+    /// löschen. Schon vorhandene Einträge im Ziel bleiben unberührt (die alten bleiben dann liegen). Gibt die Zahl der
+    /// übersprungenen Einträge zurück.
+    /// </summary>
+    public static Task<int> MoveModelsAsync(string from, string to, IProgress<string> progress) => Task.Run(() =>
+    {
+        Directory.CreateDirectory(to);
+        bool sameDrive = string.Equals(Path.GetPathRoot(Path.GetFullPath(from)), Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase);
+        int skipped = 0;
+        foreach (string entry in Directory.EnumerateFileSystemEntries(from).ToList())
+        {
+            string target = Path.Combine(to, Path.GetFileName(entry));
+            if (Path.Exists(target)) { skipped++; continue; }
+            progress.Report("FastFlowLM-Modelle: verschiebe " + Path.GetFileName(entry) + " …");
+            bool isDir = Directory.Exists(entry);
+            if (sameDrive)
+            {
+                if (isDir) Directory.Move(entry, target); else File.Move(entry, target);
+                continue;
+            }
+            if (isDir)
+            {
+                CopyFolder(entry, target);
+                Directory.Delete(entry, true);
+            }
+            else
+            {
+                File.Copy(entry, target);
+                File.Delete(entry);
+            }
+        }
+        return skipped;
+    });
+
+    private static void CopyFolder(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+        foreach (string d in Directory.GetDirectories(from)) CopyFolder(d, Path.Combine(to, Path.GetFileName(d)));
+    }
+
     /// <summary>Windows: Eintrag „Programme und Features“ von FastFlowLM (Produktcode für msiexec /x, Installationsordner).</summary>
     [SupportedOSPlatform("windows")]
     public static (string Code, string? Location, string Name)? WindowsUninstallEntry()

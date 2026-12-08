@@ -300,7 +300,7 @@ public partial class MainWindow : Window
             else if (LinuxImages.FromFile(path) is byte[] png) TranslateImage(png);
             else SetStatus("Die Datei lässt sich nicht lesen (unterstützt: PDF, DOCX, DOC, ODT, TXT, MD, ADOC, PNG, JPG, WebP, BMP, GIF).", "yellow");
         }
-        catch (Exception ex) { SetStatus("Öffnen hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Öffnen hat nicht geklappt: " + ex.Message, "red"); }
     }
 
     // ================================================================ öffentlich (Tray)
@@ -378,6 +378,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (!ReferenceEquals(run, cts)) return;
             RunFinished();
             outputBox.Text = TextRecognizer.Describe(ex);
@@ -426,6 +427,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
         }
         finally
@@ -498,7 +500,7 @@ public partial class MainWindow : Window
             await using (Stream stream = await file.OpenWriteAsync()) image.Save(stream, PngBitmapEncoderOptions.Default);
             SetStatus("Bild gespeichert.", "green");
         }
-        catch (Exception ex) { SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
     }
 
     // ================================================================ Dokumente (PDF)
@@ -642,6 +644,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
         }
         finally
@@ -665,6 +668,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „PDF speichern unter …“ wählt einen anderen Ort.", "red");
             return null;
         }
@@ -692,7 +696,7 @@ public partial class MainWindow : Window
                 SetStatus("Gespeichert: " + Path.GetFileName(saved) + (job.Pages.All(p => p.Translated != null) ? "" : " (nicht übersetzte Seiten wie im Original)"),
                     "green");
         }
-        catch (Exception ex) { SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
     }
 
     // ================================================================ Textdokumente (DOCX, ODT, TXT, Markdown …)
@@ -783,6 +787,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
         }
         finally
@@ -802,6 +807,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „Speichern unter …“ wählt einen anderen Ort.", "red");
             return null;
         }
@@ -828,7 +834,7 @@ public partial class MainWindow : Window
             if (await SaveTextDocumentAsync(doc, path) is string saved)
                 SetStatus("Gespeichert: " + Path.GetFileName(saved) + (doc.AllDone ? "" : " (nicht übersetzte Absätze wie im Original)"), "green");
         }
-        catch (Exception ex) { SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
     }
 
     /// <summary>Textansicht im Dokumentmodus: erkannter Text und Übersetzung aller bisher übersetzten Seiten.</summary>
@@ -989,6 +995,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + TextRecognizer.Describe(ex), "red");
         }
         finally
@@ -1064,6 +1071,7 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
+                AppLog.Error(ex);
                 if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
                 return;
             }
@@ -1108,7 +1116,7 @@ public partial class MainWindow : Window
             originalPages.InvalidatePage(pageIndex);
             translatedPages.InvalidatePage(pageIndex);
         }
-        catch (Exception ex) { SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), "red"); }
     }
 
     /// <summary>Sichtbarkeit nach Modus: Textfelder, Bilder oder Seiten; Knöpfe des Modus.</summary>
@@ -1226,6 +1234,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
         }
         finally

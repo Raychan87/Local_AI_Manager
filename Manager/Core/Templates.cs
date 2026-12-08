@@ -36,7 +36,7 @@ internal static class Templates
                 if (!OperatingSystem.IsWindows() && target.EndsWith(".sh", StringComparison.Ordinal))
                     File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                                                  | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-                ManagerLog.Write("Vorlage angelegt bzw. erneuert: " + rel);
+                ManagerLog.Info("Vorlage angelegt bzw. erneuert: " + rel);
             }
             catch (Exception ex) { ManagerLog.Write($"Vorlage {rel} nicht geschrieben: {ex.Message}"); }
         }

@@ -65,6 +65,7 @@ internal static class FilePreview
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             result["kind"] = "other";
             result["note"] = "Vorschau nicht möglich: " + ex.Message;
         }

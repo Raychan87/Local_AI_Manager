@@ -81,7 +81,7 @@ internal sealed partial class LlamaManagerWindow
         });
         leftTips.SetToolTip(leftB, engine switch
         {
-            Engine.Llama => "Eine GGUF-Datei von der Platte wählen (wird nach Data\\Models verschoben)",
+            Engine.Llama => "Eine GGUF-Datei von der Platte wählen (wird nach Data\\Models\\llama.cpp verschoben)",
             Engine.Strata => "Die Strata-Presets neu lesen",
             Engine.Flm => "Die Modelle von FastFlowLM neu lesen (z. B. nach „flm pull“ in der Konsole)",
             _ => "Einen Ordner mit einem EXL3-Modell wählen (wird nach Data\\Models\\exl3 verschoben)",
@@ -680,8 +680,8 @@ internal sealed partial class LlamaManagerWindow
             ? "Nur Repos mit EXL3-Modellen (exllamav3, nur NVIDIA). Ohne Download: Varianten (bpw), Größe und ob sie in die Grafikkarte passen."
             : "Nur Repos mit GGUF-Dateien. Ohne Download: Fähigkeiten, Größe und ob es in die Grafikkarte passt.";
         hfSearch.PlaceholderText = exl
-            ? "Suchbegriff (z. B. qwen3) oder Repo/Adresse (turboderp/Qwen3-8B-exl3)"
-            : "Suchbegriff (z. B. qwen3 vl) oder Repo/Adresse (unsloth/Qwen3-8B-GGUF)";
+            ? "Suchbegriff (z. B. qwen3), Repo/Adresse (turboderp/Qwen3-8B-exl3) oder leer für alle"
+            : "Suchbegriff (z. B. qwen3 vl), Repo/Adresse (unsloth/Qwen3-8B-GGUF) oder leer für alle";
         hfVariantsHint.Text = exl
             ? "mehr bpw = genauer, aber größer · 4 bpw ist meist ein guter Kompromiss"
             : "kleiner = weniger Speicher, etwas ungenauer · Q4_K_M ist meist ein guter Kompromiss";

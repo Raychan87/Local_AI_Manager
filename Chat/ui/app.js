@@ -25,6 +25,14 @@ const bridge = (() => {
 })();
 const post = (o) => bridge.post(o);
 
+// Fehler der Oberfläche an C# melden (landen in chat.log). Nur Fehlertext und Stelle – nie Inhalte des Chats.
+const reportError = (text, where) => { try { post({ type: "clientError", text: String(text).slice(0, 500), where: String(where || "").slice(0, 300) }); } catch { } };
+window.addEventListener("error", (e) => reportError(e.message || "Fehler", (e.filename || "").split("/").pop() + ":" + e.lineno + ":" + e.colno));
+window.addEventListener("unhandledrejection", (e) => {
+  const r = e.reason;
+  reportError(r && r.message ? r.message : r, r && r.stack ? r.stack.split("\n").slice(0, 3).map((s) => s.trim().replace(/[^\s(]*\//g, "")).join(" | ") : "Promise");   // Pfade → nur Dateiname
+});
+
 const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],

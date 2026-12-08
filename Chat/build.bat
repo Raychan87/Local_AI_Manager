@@ -3,7 +3,7 @@ chcp 65001 >nul
 rem Baut Local_KI_Chat.exe (Windows-Fassung aus Windows\, eigenstaendig, ohne installierte .NET-Laufzeit lauffaehig)
 rem und legt sie direkt in den LokalKI-Ordner. Braucht einmalig das .NET 10 SDK und Internet (NuGet).
 rem Die exe laeuft auch allein (z. B. auf dem Notebook): Einstellungen und Verlaeufe liegen in %APPDATA%\Local_KI_Chat.
-rem Die Linux-Fassung baut build.sh (auf Linux). Mit dem Parameter "all" (von ..\build-all.bat): ohne Pause, ohne Start.
+rem Die Linux-Fassung baut build.sh (auf Linux). Mit dem Parameter "all" (von ..\build-all.bat): ohne Pause. Gestartet wird das Programm nicht.
 setlocal
 cd /d "%~dp0"
 where dotnet >nul 2>nul || (
@@ -28,5 +28,4 @@ copy /y "%~dp0Windows\bin\publish\Local_KI_Chat.exe" "%~dp0..\Local_KI_Chat.exe"
 echo.
 echo Fertig: %~dp0..\Local_KI_Chat.exe
 if /i "%~1"=="all" exit /b 0
-start "" "%~dp0..\Local_KI_Chat.exe"
 pause

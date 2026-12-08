@@ -272,7 +272,8 @@ internal static partial class Flm
         try { await p.WaitForExitAsync(cts.Token); }
         catch (OperationCanceledException) { try { p.Kill(true); } catch { } }
         string text = (await o + "\n" + await e).Trim();
-        ManagerLog.Write($"flm remove {tag}: Code {(p.HasExited ? p.ExitCode : -1)} {Regex.Replace(text, @"\s+", " ")}");
+        int removeCode = p.HasExited ? p.ExitCode : -1;
+        (removeCode == 0 ? (Action<string>)ManagerLog.Info : ManagerLog.Write)($"flm remove {tag}: Code {removeCode} {Regex.Replace(text, @"\s+", " ")}");
         await ReadAsync();
         if (Installed?.Contains(tag, StringComparer.OrdinalIgnoreCase) == true)
             throw new Exception($"FastFlowLM hat {tag} nicht gelöscht: {(text.Length > 0 ? text.Split('\n')[^1] : "ohne Meldung")}");

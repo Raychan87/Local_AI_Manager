@@ -178,7 +178,7 @@ internal static class ConfigFile
                        : b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase) ? "llama.cpp"
                        : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : "anderes";
             string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;
-            var gguf = Regex.Matches(b, @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)").Select(m => Path.GetFileName(Paths.Native(m.Groups[1].Value))).ToList();
+            var gguf = Regex.Matches(b, @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)").Select(m => LlamaModels.RelOfCmd(m.Groups[1].Value)).ToList();   // relativ zum Modellordner
             list.Add(new Model(header.Groups[1].Value.Trim().Trim('"'), name, kind, preset.Success ? Strata.PresetName(preset) : null, gguf));
             i = j - 1;
         }
@@ -314,6 +314,14 @@ internal static class ConfigFile
 
     /// <summary>Sicherungen von config.yaml – in Data\Backup\config (nie im Repo: config.yaml kann den API-Key enthalten).</summary>
     public static string BackupFolder => Path.Combine(Paths.Root, "Data", "Backup", "config");
+
+    /// <summary>Ganzen Text schreiben (mit Sicherung wie <see cref="Save"/>).</summary>
+    public static void SaveText(string text)
+    {
+        List<string> lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);   // letzter Zeilenumbruch
+        Save(lines);
+    }
 
     /// <summary>Sicherung anlegen, schreiben, nur die letzten 10 Sicherungen behalten.</summary>
     private static void Save(List<string> lines)

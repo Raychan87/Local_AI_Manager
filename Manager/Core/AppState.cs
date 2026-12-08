@@ -14,6 +14,7 @@ internal sealed class AppState
     public double RamUsedGb, RamTotalGb;
     public double? CpuPercent;
     public GpuInfo? Gpu;
+    public SensorReading Sensors = SensorReading.Empty;   // Prozessor, NPU, Grafik anderer Hersteller (z. B. Radeon 860M)
     public bool GpuMissing;
 
     public bool ComfyLoaded;

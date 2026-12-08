@@ -46,6 +46,7 @@ Platzhalter in workflow.json (Werte als String):
   seed / noise_seed                    bekommen alle denselben (zufaelligen oder angegebenen) Seed
 """
 import base64
+import collections
 import json
 import math
 import os
@@ -65,8 +66,58 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER_INFO = {"name": "comfyui-recipes", "version": "2.1.0"}
 
 
+# Protokoll (stderr; im Dienst schreibt der Manager es nach Data/Logs/comfy-mcp.log): nur Warnungen und Fehler.
+# log() merkt sich normale Infos nur im Speicher (die letzten 50); erst warn()/error() schreibt sie als Vorgeschichte
+# vor die Meldung. Ohne Probleme bleibt das Protokoll leer.
+_log_buffer = collections.deque(maxlen=50)
+_log_lock = threading.Lock()
+
+
+def _log_text(args):
+    return " ".join(str(a) for a in args)
+
+
+def _log_flush():
+    """Vorgeschichte schreiben (Aufruf mit _log_lock)."""
+    for line in _log_buffer:
+        print("[comfy-mcp]", line, file=sys.stderr)
+    _log_buffer.clear()
+
+
 def log(*args):
-    print("[comfy-mcp]", *args, file=sys.stderr, flush=True)
+    """Info: nur im Speicher, bis eine Warnung oder ein Fehler kommt."""
+    with _log_lock:
+        _log_buffer.append(f"{time.strftime('%H:%M:%S')} {_log_text(args)}")
+
+
+def _log_emit(kind, args):
+    with _log_lock:
+        _log_flush()
+        print("[comfy-mcp]", time.strftime('%H:%M:%S'), kind, _log_text(args), file=sys.stderr, flush=True)
+
+
+def warn(*args):
+    _log_emit("WARNUNG:", args)
+
+
+def error(*args):
+    _log_emit("FEHLER:", args)
+
+
+def _excepthook(kind, value, tb):   # Absturz: Vorgeschichte vor den Traceback
+    with _log_lock:
+        _log_flush()
+    sys.__excepthook__(kind, value, tb)
+
+
+def _thread_excepthook(a):
+    with _log_lock:
+        _log_flush()
+    threading.__excepthook__(a)
+
+
+sys.excepthook = _excepthook
+threading.excepthook = _thread_excepthook
 
 
 STATUS_FILE = os.path.join(HERE, "status.json")  # liest das Tray-Programm (Rezept, Zustand, Dauer)
@@ -84,7 +135,7 @@ def write_status(**values):
             return
         except OSError as e:  # Datei kurz vom Tray gesperrt
             if attempt == 2:
-                log("status.json nicht geschrieben:", e)
+                warn("status.json nicht geschrieben:", e)
             time.sleep(0.1)
 
 
@@ -223,7 +274,7 @@ def load_recipes():
         try:
             rec = _load_json(rec_path)
         except RuntimeError as e:
-            log(e)
+            warn(e)
             continue
         rec.setdefault("name", d)
         rec["_folder"] = os.path.join(RECIPE_DIR, d)
@@ -308,7 +359,7 @@ def load_characters():
             try:
                 f = _load_json(p)
             except RuntimeError as e:
-                log(e)
+                warn(e)
                 continue
             f.setdefault("name", d)
             f["_folder"] = os.path.join(CHARACTER_DIR, d)
@@ -345,7 +396,7 @@ def load_extras():
             try:
                 x = _load_json(p)
             except RuntimeError as e:
-                log(e)
+                warn(e)
                 continue
             x.setdefault("name", d)
             x["_folder"] = os.path.join(EXTRA_DIR, d)
@@ -538,6 +589,7 @@ def apply_character(wf, r, args):
 CHARACTER_IMAGES = ("reference.png", "reference.jpg", "reference.webp")
 PREVIEW_IMAGES = ("preview.jpg", "preview.png", "preview.webp")
 _preview_failed = {}   # Ordner -> Zeitpunkt des letzten Fehlschlags (nicht bei jedem Aufruf erneut bei Civitai fragen)
+_preview_warned = set()   # Ordner, deren Fehlschlag schon als Warnung im Protokoll steht
 
 
 def card_sources(x):
@@ -600,7 +652,11 @@ def civitai_preview(folder, sources):
                 json.dump({"nsfwLevel": level(pick), "source": src, "image": pick["url"]}, fh, indent=1)
             return path, level(pick)
         except Exception as e:  # Netz, Civitai, kaputte Antwort: spaeter noch einmal
-            log(f"Civitai-Vorschau fuer {os.path.basename(folder)} nicht geladen: {e}")
+            if folder in _preview_warned:   # je Figur nur einmal melden (Neuversuch stuendlich, siehe oben)
+                log(f"Civitai-Vorschau fuer {os.path.basename(folder)} wieder nicht geladen: {e}")
+            else:
+                _preview_warned.add(folder)
+                warn(f"Civitai-Vorschau fuer {os.path.basename(folder)} nicht geladen: {e}")
     _preview_failed[folder] = time.time()
     return None, 0
 
@@ -636,7 +692,7 @@ def local_cards():
     try:
         data = _load_json(os.path.join(HERE, "cards.local.json"), {}) or {}
     except RuntimeError as e:   # kaputtes JSON: Chat zeigt dann nur die Karten aus dem Repo
-        print(e, file=sys.stderr)
+        warn(e)
         return []
     cats = data.get("categories") if isinstance(data, dict) else None
     return cats if isinstance(cats, list) else []
@@ -1769,7 +1825,7 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
             try:
                 data = http("GET", "/view?" + q, timeout=120, raw=True)
             except RuntimeError as e:
-                log("Datei nicht geladen:", f["filename"], e)
+                warn("Datei nicht geladen:", f["filename"], e)
                 continue
             target = os.path.join(out_dir, f["filename"])
             with open(target, "wb") as fh:
@@ -2363,7 +2419,7 @@ def handle(msg):
                 return {"content": run_animation(key, args), "isError": False}
             return {"content": run_recipe(key, args), "isError": False}
         except Exception as e:
-            log("Fehler:", e)
+            error(e)
             return {"content": [{"type": "text", "text": f"Fehler: {e}"}], "isError": True}
     raise KeyError(method)
 
@@ -2378,7 +2434,7 @@ def respond(msg):
         return {"jsonrpc": "2.0", "id": msg["id"],
                 "error": {"code": -32601, "message": f"Method not found: {msg.get('method')}"}}
     except Exception as e:
-        log("Fehler:", e)
+        error(e)
         return {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32603, "message": str(e)[:500]}}
 
 
@@ -2659,7 +2715,7 @@ def http_service(host, port):
     mimetypes.add_type("image/webp", ".webp")
     mimetypes.add_type("video/webm", ".webm")
     if not MCP_KEY and host not in ("127.0.0.1", "localhost"):
-        log("Kein API-Key (LLAMA_SWAP_KEY) gefunden - ohne Key nur auf diesem PC erreichbar (127.0.0.1).")
+        warn("Kein API-Key (LLAMA_SWAP_KEY) gefunden - ohne Key nur auf diesem PC erreichbar (127.0.0.1).")
         host = "127.0.0.1"
 
     def key_ok(headers):
@@ -2680,9 +2736,19 @@ def http_service(host, port):
     class Handler(BaseHTTPRequestHandler):
         server_version = "comfy-mcp/" + SERVER_INFO["version"]
 
-        def log_message(self, fmt, *a):
-            if not self.path.startswith("/health"):
-                log(self.address_string(), fmt % a)
+        def log_request(self, code="-", size="-"):
+            # Jede Anfrage nur als Info (Puffer). Sofort geschrieben: Serverfehler (5xx) und abgelehnter Key (401/403).
+            # 404 bleibt Info: z. B. Figuren ohne Bild fragt der Chat bei jedem Öffnen ab.
+            if self.path.startswith("/health"):
+                return
+            try:
+                c = int(code)
+            except (TypeError, ValueError):
+                c = 0
+            (warn if c >= 500 or c in (401, 403) else log)(self.address_string(), f'"{self.requestline}" {code}')
+
+        def log_message(self, fmt, *a):   # nur noch von log_error (send_error, Zeitüberschreitung …)
+            warn(self.address_string(), fmt % a)
 
         def _send(self, code, data=b"", content_type="application/json; charset=utf-8", extra=None):
             self.send_response(code)
@@ -2848,7 +2914,7 @@ def http_service(host, port):
                 try:
                     download_links(a["result"], self._base_url())
                 except Exception as e:
-                    log("Download-Links:", e)
+                    warn("Download-Links:", e)
             return a
 
         def _sse(self, obj):
@@ -2888,7 +2954,7 @@ def http_service(host, port):
                         self.wfile.flush()
                         sent = time.time()
                 except OSError:
-                    log("Verbindung abgebrochen - der Auftrag laeuft trotzdem zu Ende")
+                    warn("Verbindung abgebrochen - der Auftrag laeuft trotzdem zu Ende")
                     t.join()
                     return
             a = result.get("a") or {"jsonrpc": "2.0", "id": msg["id"],
@@ -2896,7 +2962,7 @@ def http_service(host, port):
             try:
                 self._sse(a)
             except OSError:
-                log("Ergebnis nicht zugestellt (Verbindung weg)")
+                warn("Ergebnis nicht zugestellt (Verbindung weg)")
 
         def _upload(self, body, query):
             content_type = self.headers.get("Content-Type") or ""
@@ -2927,10 +2993,16 @@ def http_service(host, port):
         daemon_threads = True
         allow_reuse_address = False   # Windows: sonst koennten zwei Dienste denselben Port belegen
 
+        def handle_error(self, request, client_address):   # unerwarteter Fehler in einer Anfrage: Vorgeschichte + Traceback
+            with _log_lock:
+                _log_flush()
+            print("[comfy-mcp]", time.strftime('%H:%M:%S'), "FEHLER bei der Anfrage von", client_address[0], file=sys.stderr)
+            super().handle_error(request, client_address)
+
     try:
         srv = Server((host, port), Handler)
     except OSError as e:
-        log(f"Port {port} nicht verfuegbar ({e}). Laeuft der Dienst schon?")
+        error(f"Port {port} nicht verfuegbar ({e}). Laeuft der Dienst schon?")
         sys.exit(2)
     log(f"HTTP bereit: http://{host}:{port}/mcp  key={'ja' if MCP_KEY else 'nein'} route={ROUTE} comfy={COMFY} "
         f"recipes={RECIPE_DIR}")

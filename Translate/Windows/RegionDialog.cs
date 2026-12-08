@@ -171,6 +171,7 @@ internal sealed class RegionDialog : Form
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (IsDisposed) return false;
             status.ForeColor = Palette.Red;
             status.Text = "Fehler: " + Errors.Describe(ex);

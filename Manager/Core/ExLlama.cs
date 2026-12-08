@@ -442,7 +442,7 @@ internal static class ExLlama
         {
             cts.CancelAfter(TimeSpan.FromSeconds(30));
             using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/api/models/{repo}/refs", cts.Token);
-            if ((int)r.StatusCode is 401 or 403) throw new Exception("Das Repo verlangt eine Anmeldung bei Hugging Face (Lizenz bestätigen, Token als HF_TOKEN setzen).");
+            if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
             if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
             r.EnsureSuccessStatusCode();
             using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));

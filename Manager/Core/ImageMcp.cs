@@ -21,6 +21,7 @@ internal sealed class ImageMcp : IDisposable
     private readonly object logLock = new();
     private Process? process;
     private StreamWriter? log;
+    private string? pendingHeader;   // Kopfzeile des laufenden Starts, bis die erste Zeile kommt
     private DateTime nextAttempt = DateTime.MinValue;
     private DateTime startedAt;
     private int failedStarts;
@@ -100,7 +101,9 @@ internal sealed class ImageMcp : IDisposable
                 var info = new FileInfo(LogFile);
                 bool append = info.Exists && info.Length < 1_000_000;   // Absturzgrund bleibt beim Neustart erhalten
                 log = new StreamWriter(LogFile, append, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
-                log.WriteLine($"===== Start {DateTime.Now:dd.MM.yyyy HH:mm:ss} (Port {Port}) =====");
+                // Kopfzeile erst vor der ersten Ausgabe: der Dienst schreibt nur Warnungen und Fehler, ein
+                // fehlerfreier Start hinterlässt so nichts im Protokoll.
+                pendingHeader = $"===== Start {DateTime.Now:dd.MM.yyyy HH:mm:ss} (Port {Port}) =====";
             }
             var psi = new ProcessStartInfo(Python)
             {
@@ -122,7 +125,15 @@ internal sealed class ImageMcp : IDisposable
             DataReceivedEventHandler write = (_, e) =>
             {
                 if (e.Data == null) return;
-                lock (logLock) { try { log?.WriteLine(e.Data); } catch { } }
+                lock (logLock)
+                {
+                    try
+                    {
+                        if (pendingHeader != null) { log?.WriteLine(pendingHeader); pendingHeader = null; }
+                        log?.WriteLine(e.Data);
+                    }
+                    catch { }
+                }
             };
             p.OutputDataReceived += write;
             p.ErrorDataReceived += write;
@@ -150,7 +161,9 @@ internal sealed class ImageMcp : IDisposable
         p.Dispose();
         lock (logLock)
         {
-            try { log?.WriteLine($"===== Ende {DateTime.Now:dd.MM.yyyy HH:mm:ss} ====="); } catch { }
+            if (pendingHeader == null)   // nur, wenn dieser Lauf etwas geschrieben hat
+                try { log?.WriteLine($"===== Ende {DateTime.Now:dd.MM.yyyy HH:mm:ss} ====="); } catch { }
+            pendingHeader = null;
             log?.Dispose();
             log = null;
         }

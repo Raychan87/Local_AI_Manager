@@ -23,6 +23,7 @@ internal static class Program
         using var instance = new SingleInstance();
         instance.Listen(() => (Application.Current as App)?.ShowFromOutside(),
             files => (Application.Current as App)?.TranslateInBackground(files));
+        AppLog.Start();   // Startzeile und Fänger für Abstürze
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

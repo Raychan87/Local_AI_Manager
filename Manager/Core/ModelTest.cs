@@ -9,22 +9,38 @@ using System.Text.RegularExpressions;
 
 namespace Local_KI_Manager;
 
-/// <summary>Ergebnis eines Tests: Speicher nach dem Laden, Ladezeit, Prompt- und Ausgabe-Tempo.</summary>
+/// <summary>Ergebnis eines Tests: Speicher nach dem Laden, Ladezeit, Prompt- und Ausgabe-Tempo (kurzer Lauf, 8k + 256).</summary>
 internal sealed record TestResult(string Mode, double VramGb, double RamGb, double LoadSeconds,
-                                  int PromptTokens, double PromptTps, int GenTokens, double GenTps, string Cmd, DateTime Time);
+                                  int PromptTokens, double PromptTps, int GenTokens, double GenTps, string Cmd, DateTime Time)
+{
+    /// <summary>Langer Lauf (12k + 1k) auf demselben Server – nur bei schnellen Modellen; null = nicht gelaufen.</summary>
+    public TestSpeed? Long { get; init; }
+}
 
-/// <summary>Was getestet wird: Engine, Startbefehl (mit Makros wie in config.yaml), Prüfadresse und Betriebsart.</summary>
-internal sealed record TestRequest(string Kind, string Cmd, string HealthPath, string Mode, string? CmdStop, string Id = "test", string Name = "", string? Model = null);
+/// <summary>Gemessenes Tempo eines Laufs: Prompt- und Antwort-Token mit Token pro Sekunde.</summary>
+internal sealed record TestSpeed(int PromptTokens, double PromptTps, int GenTokens, double GenTps);
+
+/// <summary>
+/// Was getestet wird: Engine, Startbefehl (mit Makros wie in config.yaml), Prüfadresse und Betriebsart.
+/// LongAllowed = der Kontext reicht für den langen Lauf (12k + 1k).
+/// </summary>
+internal sealed record TestRequest(string Kind, string Cmd, string HealthPath, string Mode, string? CmdStop, string Id = "test", string Name = "",
+                                   string? Model = null, bool LongAllowed = true);
 
 /// <summary>
 /// „Testen“ im Modellfenster: startet den Server eines Modells selbst – außerhalb von llama-swap, auf einem freien Port, auch mit
 /// ungespeicherten Einstellungen –, misst VRAM und RAM nach dem Laden (Unterschied zu vorher, für das ganze System), schickt
-/// einen festen Prompt (~8k Token) und liest Prompt- und Ausgabe-Tempo (256 Token). Danach wird der Server beendet.
+/// einen festen Prompt (~8k Token) und liest Prompt- und Ausgabe-Tempo (256 Token). Ist das Modell schnell (der lange Lauf
+/// dauerte voraussichtlich höchstens LongMaxSeconds), folgt auf demselben Server ein zweiter Lauf mit ~12k Token Prompt und
+/// 1024 Token Antwort – bei schnellen Modellen ist der kurze Lauf zu knapp für genaue Werte. Danach wird der Server beendet.
 /// Vorher entlädt der Aufrufer alle Modelle in llama-swap. Ausgaben des Servers: Data\Logs\model-test.log.
 /// </summary>
 internal static class ModelTest
 {
     public const int PromptTarget = 8192, GenTokens = 256;
+    public const int LongPromptTarget = 12288, LongGenTokens = 1024;
+    /// <summary>Höchste geschätzte Dauer des langen Laufs (aus dem Tempo des kurzen); länger = langsames Modell, kein langer Lauf.</summary>
+    public const int LongMaxSeconds = 60;
     private static readonly HttpClient http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public static string LogFile => Path.Combine(Paths.Root, "Data", "Logs", "model-test.log");
@@ -111,6 +127,7 @@ internal static class ModelTest
             string shown = "Test: " + (req.Name.Length > 0 ? req.Name : req.Id);
             Current = new RunningModel(req.Id, "starting", baseUrl, cmd, shown);
             var load = Stopwatch.StartNew();
+            string? lastAnswer = null;   // Antwort der Prüfadresse – ins Protokoll, sobald sie sich ändert
             for (bool ready = false; !ready;)
             {
                 ct.ThrowIfCancellationRequested();
@@ -118,13 +135,22 @@ internal static class ModelTest
                     throw new Exception($"Der Server hat sich beendet (Code {proc.ExitCode}) – Details in Data\\Logs\\model-test.log.");
                 if (proc.HasExited) throw new Exception("Strata ließ sich nicht starten – Details in Data\\Logs\\model-test.log.");
                 if (load.Elapsed > TimeSpan.FromMinutes(15)) throw new Exception("Das Modell war nach 15 Minuten nicht geladen.");
-                progress.Report($"lade das Modell … {load.Elapsed.TotalSeconds:0} s");
+                // Strata nach Updates: Teile nachladen bzw. Tuning (dauert Minuten) statt nur „lade“
+                progress.Report(StrataPhase.Of(cmd) is string phase
+                    ? $"Strata {phase.TrimEnd(' ', '…')} … {load.Elapsed.TotalSeconds:0} s"
+                    : $"lade das Modell … {load.Elapsed.TotalSeconds:0} s");
                 try
                 {
                     using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     cts.CancelAfter(5000);
                     using HttpResponseMessage r = await http.GetAsync(baseUrl + req.HealthPath, cts.Token);
                     ready = r.IsSuccessStatusCode;
+                    string answer = $"{(int)r.StatusCode} {r.ReasonPhrase}";
+                    if (answer != lastAnswer)
+                    {
+                        lastAnswer = answer;
+                        Log($"{DateTime.Now:HH:mm:ss}  Prüfung {req.HealthPath}: {answer} – {Shorten(await r.Content.ReadAsStringAsync(ct))}");
+                    }
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                 if (!ready) await Task.Delay(1000, ct);
@@ -145,12 +171,25 @@ internal static class ModelTest
             progress.Report("wärme auf …");
             await ChatAsync(baseUrl, model, req.Kind, "Sag kurz Hallo.", 8, ct);
             progress.Report($"Test läuft: {PromptTarget / 1024}k Prompt + {GenTokens} Token Antwort …");
-            Speed s = await ChatAsync(baseUrl, model, req.Kind, Prompt(), GenTokens, ct);
-            Log($"Tempo: Prompt {s.PromptTokens} Token mit {s.PromptTps:0.0} t/s, Antwort {s.GenTokens} Token mit {s.GenTps:0.0} t/s");
-            LastRequest = new TextLast(shown, s.PromptTokens, s.PromptTokens, 0, s.PromptTps, s.PromptTps > 0 ? s.PromptTokens / s.PromptTps : null,
-                                       s.GenTokens, s.GenTps, s.GenTps > 0 ? s.GenTokens / s.GenTps : null, DateTime.Now);
+            TestSpeed s = await ChatAsync(baseUrl, model, req.Kind, Prompt(PromptTarget, 0), GenTokens, ct);
+            Log($"Tempo {PromptTarget / 1024}k: Prompt {s.PromptTokens} Token mit {s.PromptTps:0.0} t/s, Antwort {s.GenTokens} Token mit {s.GenTps:0.0} t/s");
+            Remember(shown, s);
+
+            // ---- Langer Lauf nur bei schnellen Modellen: geschätzte Dauer aus dem Tempo des kurzen Laufs
+            TestSpeed? longRun = null;
+            double estimate = s.PromptTps > 0 && s.GenTps > 0 ? LongPromptTarget / s.PromptTps + LongGenTokens / s.GenTps : double.MaxValue;
+            if (!req.LongAllowed) Log("Langer Lauf: übersprungen – der Kontext ist zu klein.");
+            else if (estimate > LongMaxSeconds) Log($"Langer Lauf: übersprungen – würde etwa {Math.Min(estimate, 99999):0} s dauern.");
+            else
+            {
+                progress.Report($"Test läuft: {LongPromptTarget / 1024}k Prompt + {LongGenTokens / 1024}k Antwort …");
+                longRun = await ChatAsync(baseUrl, model, req.Kind, Prompt(LongPromptTarget, 1), LongGenTokens, ct);
+                Log($"Tempo {LongPromptTarget / 1024}k: Prompt {longRun.PromptTokens} Token mit {longRun.PromptTps:0.0} t/s, " +
+                    $"Antwort {longRun.GenTokens} Token mit {longRun.GenTps:0.0} t/s");
+                Remember(shown, longRun);
+            }
             return new TestResult(req.Mode, vram, ram, load.Elapsed.TotalSeconds, s.PromptTokens, s.PromptTps, s.GenTokens, s.GenTps,
-                                  req.Cmd, DateTime.Now);
+                                  req.Cmd, DateTime.Now) { Long = longRun };
         }
         finally
         {
@@ -200,26 +239,33 @@ internal static class ModelTest
         catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
     }
 
-    /// <summary>Fester Text mit rund 8k Token: nummerierte, verschiedene Sätze (kein Wiederholungs-Cache), danach die Aufgabe.</summary>
-    private static string Prompt()
+    /// <summary>Lauf als „letzte Anfrage“ für das Statusfenster merken.</summary>
+    private static void Remember(string shown, TestSpeed s) =>
+        LastRequest = new TextLast(shown, s.PromptTokens, s.PromptTokens, 0, s.PromptTps, s.PromptTps > 0 ? s.PromptTokens / s.PromptTps : null,
+                                   s.GenTokens, s.GenTps, s.GenTps > 0 ? s.GenTokens / s.GenTps : null, DateTime.Now);
+
+    /// <summary>
+    /// Fester Text mit rund target Token (eine Zeile ≈ 32 Token): nummerierte, verschiedene Sätze, danach die Aufgabe.
+    /// variant ändert schon den Anfang, damit der zweite Lauf nichts aus dem Präfix-Cache des ersten übernimmt.
+    /// </summary>
+    private static string Prompt(int target, int variant)
     {
         string[] things = { "Brücken", "Brot", "Lieder", "Uhren", "Boote", "Gärten", "Bücher", "Lampen", "Körbe", "Teppiche" };
         string[] places = { "an einem Fluss", "in den Bergen", "am Meer", "im Wald", "auf einer Insel", "in der Ebene", "an einem See" };
-        var sb = new StringBuilder("Hier ist eine Liste erfundener Orte:\n");
-        for (int i = 1; i <= 256; i++)
-            sb.Append($"{i}. Der Ort Nummer {i} liegt {places[i % places.Length]}; dort leben {i * 37 % 900 + 100} Menschen, die vor allem " +
-                      $"{things[i % things.Length]} und {things[(i * 3 + 1) % things.Length]} herstellen und jedes Jahr im Monat {i % 12 + 1} ein Fest feiern.\n");
+        var sb = new StringBuilder(variant == 0 ? "Hier ist eine Liste erfundener Orte:\n" : "Dies ist ein Verzeichnis ausgedachter Dörfer:\n");
+        int lines = target / 32, shift = variant * 5;
+        for (int i = 1; i <= lines; i++)
+            sb.Append($"{i}. Der Ort Nummer {i} liegt {places[(i + shift) % places.Length]}; dort leben {(i + shift) * 37 % 900 + 100} Menschen, die vor allem " +
+                      $"{things[(i + shift) % things.Length]} und {things[(i * 3 + 1 + shift) % things.Length]} herstellen und jedes Jahr im Monat {(i + shift) % 12 + 1} ein Fest feiern.\n");
         sb.Append("\nSchreibe nun eine lange, ausführliche Geschichte über eine Reise durch diese Orte. Höre nicht vorzeitig auf.");
         return sb.ToString();
     }
-
-    private sealed record Speed(int PromptTokens, double PromptTps, int GenTokens, double GenTps);
 
     /// <summary>
     /// Anfrage mit Streaming. Bevorzugt die genauen Zeiten von llama.cpp („timings“); sonst: Prompt-Tempo = Prompt-Token bis
     /// zum ersten Token, Ausgabe-Tempo = weitere Token ab dem ersten. Denk-Token (reasoning) zählen mit.
     /// </summary>
-    private static async Task<Speed> ChatAsync(string baseUrl, string model, string kind, string prompt, int maxTokens, CancellationToken ct)
+    private static async Task<TestSpeed> ChatAsync(string baseUrl, string model, string kind, string prompt, int maxTokens, CancellationToken ct)
     {
         var body = new JsonObject
         {
@@ -275,7 +321,7 @@ internal static class ModelTest
         double f = first ?? end;
         ppTps ??= f > 0 ? promptTokens / f : 0;
         genTps ??= genTokens > 1 && end > f ? (genTokens - 1) / (end - f) : 0;
-        return new Speed(promptTokens, ppTps.Value, genTokens, genTps.Value);
+        return new TestSpeed(promptTokens, ppTps.Value, genTokens, genTps.Value);
     }
 
     /// <summary>Erster Eintrag einer Liste oder null – JsonArray[0] wirft bei leerer Liste.</summary>

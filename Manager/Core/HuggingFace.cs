@@ -40,10 +40,12 @@ internal static class HuggingFace
 
     private static HttpClient Http => LlamaModels.Http;
 
-    /// <summary>Repos suchen (filter: gguf oder exl3); sortierung: downloads, likes, lastModified, trendingScore.</summary>
+    /// <summary>Repos suchen (filter: gguf oder exl3); sortierung: downloads, likes, lastModified, trendingScore.
+    /// Ohne Suchtext: alle Repos des Filters, nur nach der Sortierung (z. B. die meisten Trends).</summary>
     public static async Task<List<HfModel>> SearchAsync(string text, string sorting, CancellationToken ct, string filter = "gguf")
     {
-        string url = $"https://huggingface.co/api/models?search={Uri.EscapeDataString(text.Trim())}&filter={filter}&sort={sorting}&direction=-1&limit=40{Fields}";
+        string search = text.Trim().Length > 0 ? $"search={Uri.EscapeDataString(text.Trim())}&" : "";
+        string url = $"https://huggingface.co/api/models?{search}filter={filter}&sort={sorting}&direction=-1&limit=40{Fields}";
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await Http.GetAsync(url, cts.Token);
@@ -58,7 +60,7 @@ internal static class HuggingFace
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await Http.GetAsync($"https://huggingface.co/api/models/{repo}?{Fields[1..]}&expand[]=cardData&expand[]=gated&expand[]=baseModels", cts.Token);
-        if ((int)r.StatusCode is 401 or 403) throw new Exception("Das Repo verlangt eine Anmeldung bei Hugging Face (Lizenz bestätigen, Token als HF_TOKEN setzen).");
+        if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
         if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
@@ -116,6 +118,23 @@ internal static class HuggingFace
         return m;
     }
 
+    /// <summary>
+    /// Meldung bei 401/403 von Hugging Face. Die Fälle unterscheiden sich: ohne Token fehlt die Anmeldung; 401 mit Token =
+    /// Token ungültig; 403 mit Token = Token gilt, aber das Konto ist für dieses geschützte Repo nicht freigeschaltet
+    /// (Hugging Face: „you are not in the authorized list“) – dann hilft kein neuer Token, nur „Zugang anfordern“ auf der Seite.
+    /// </summary>
+    public static Exception AccessDenied(HttpResponseMessage r, string repo)
+    {
+        // kurz halten: steht in einer Zeile unten im Modelle-Fenster
+        if (AccessKeys.Read("HF_TOKEN") == null)
+            return new Exception("Geschütztes Repo: Hugging-Face-Token unter Einstellungen → Zugangsschlüssel eintragen und auf der Seite Zugang anfordern.");
+        if ((int)r.StatusCode == 401)
+            return new Exception("Hugging Face nimmt den Token nicht an (ungültig oder abgelaufen) – Einstellungen → Zugangsschlüssel prüfen.");
+        // Bei einem fine-grained Token führt auch das fehlende Recht „Read access to contents of all public gated repos
+        // you can access“ zu 403 – steht nicht in der Meldung (zu lang), aber in der Anleitung.
+        return new Exception("Kein Zugang: Der Token gilt, aber dein Konto ist für dieses Repo nicht freigeschaltet – auf Hugging Face Zugang anfordern.");
+    }
+
     /// <summary>GGUF-Kopf einer Datei im Repo lesen, ohne sie ganz zu laden (bricht nach dem Kopf ab).</summary>
     public static async Task<GgufInfo> HeaderAsync(string repo, string path, long partSize, long total, CancellationToken ct)
     {
@@ -125,7 +144,7 @@ internal static class HuggingFace
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, Math.Min(partSize, 64L << 20) - 1);
         using HttpResponseMessage r = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        if ((int)r.StatusCode is 401 or 403) throw new Exception("Zugriff verweigert (HF_TOKEN nötig).");
+        if ((int)r.StatusCode is 401 or 403) throw AccessDenied(r, repo);
         r.EnsureSuccessStatusCode();
         await using Stream s = await r.Content.ReadAsStreamAsync(cts.Token);
         using var buffered = new BufferedStream(s, 1 << 20);

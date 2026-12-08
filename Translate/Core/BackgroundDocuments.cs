@@ -226,7 +226,7 @@ internal sealed class BackgroundDocuments
             }
             catch (OperationCanceledException) { Finish($"Übersetzung von {name} abgebrochen.", null); }
             catch (DocumentException ex) { Finish($"{name}: {ex.Message}", null); }
-            catch (Exception ex) { Finish($"{name}: {Errors.Describe(ex)}", null); }
+            catch (Exception ex) { AppLog.Error(ex); Finish($"{name}: {Errors.Describe(ex)}", null); }
             finally
             {
                 cts = null;

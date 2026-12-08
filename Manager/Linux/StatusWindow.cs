@@ -267,26 +267,34 @@ internal sealed class StatusView : Control
 
     private void Utilization()
     {
+        // Aufbau: Prozessor-Kopfzeile (Name · °C · W), CPU, NPU, RAM; dann je Grafik Kopfzeile, GPU, VRAM.
+        // NVIDIA aus nvidia-smi, andere Hersteller (z. B. Radeon 860M: VRAM = zugewiesener Speicher) aus Sensors.
         Section("Auslastung");
+        SensorReading s = z.Sensors;
+        if (s.CpuName != null) TextLine(DeviceHeader(s.CpuName, s.CpuTemperature, s.CpuWatt), null, Dimmed, FSmall);
+        Bar("CPU", (z.CpuPercent ?? 0) / 100.0, z.CpuPercent is double cpu ? $"{cpu:0} %" : "…");
+        if (s.NpuLoad is int npu) Bar("NPU", npu / 100.0, $"{npu} %");
         double ram = z.RamTotalGb > 0 ? z.RamUsedGb / z.RamTotalGb : 0;
         Bar("RAM", ram, $"{z.RamUsedGb:0.0} / {z.RamTotalGb:0} GB");
-        if (z.Gpu is GpuInfo gpu)
+        var gpus = new List<GpuInfo>();
+        if (z.Gpu is GpuInfo nvidia) gpus.Add(nvidia);
+        gpus.AddRange(s.Gpus);
+        foreach (GpuInfo gpu in gpus)
         {
-            double vram = gpu.VramTotalMb > 0 ? (double)gpu.VramUsedMb / gpu.VramTotalMb : 0;
-            Bar("VRAM", vram, $"{gpu.VramUsedMb / 1024.0:0.0} / {gpu.VramTotalMb / 1024.0:0} GB");
+            y += 4;
+            TextLine(DeviceHeader(gpu.Name.Replace("NVIDIA ", ""), gpu.Temperature, gpu.Watt), null, Dimmed, FSmall);
             Bar("GPU", gpu.Last / 100.0, $"{gpu.Last} %");
+            if (gpu.VramTotalMb > 0)
+                Bar("VRAM", (double)gpu.VramUsedMb / gpu.VramTotalMb, $"{gpu.VramUsedMb / 1024.0:0.0} / {gpu.VramTotalMb / 1024.0:0.#} GB");
         }
-        Bar("CPU", (z.CpuPercent ?? 0) / 100.0, z.CpuPercent is double cpu ? $"{cpu:0} %" : "…");
-        if (z.Gpu is GpuInfo g2)
-        {
-            string temp = g2.Temperature is int t ? $"{t} °C" : "– °C";
-            string watt = g2.Watt is double w ? $"{w:0} W" : "– W";
-            TextLine($"{g2.Name.Replace("NVIDIA ", "")}   ·   {temp}   ·   {watt}", null, Dimmed, FSmall);
-        }
-        else if (z.GpuMissing)
+        if (z.Gpu == null && z.GpuMissing)
             TextLine(Hardware.HasNvidia ? "Grafikkarte: nvidia-smi nicht gefunden"
-                     : $"{Hardware.Summary()}   ·   llama.cpp: {Hardware.BackendName(Hardware.WantedBackend)}", null, Dimmed, FSmall);
+                     : (gpus.Count == 0 ? $"{Hardware.Summary()}   ·   " : "") + $"llama.cpp: {Hardware.BackendName(Hardware.WantedBackend)}", null, Dimmed, FSmall);
     }
+
+    /// <summary>Kopfzeile eines Geräts: Name, dahinter Temperatur und Leistung, soweit bekannt.</summary>
+    private static string DeviceHeader(string name, int? temperature, double? watt) =>
+        name + (temperature is int t ? $"   ·   {t} °C" : "") + (watt is double w ? $"   ·   {w:0} W" : "");
 
     private void Images()
     {
@@ -511,7 +519,8 @@ internal sealed class StatusView : Control
                 g.DrawLine(new Pen(TextBrush, 1), new Point(nameField.Left, nameField.Bottom - 2), new Point(nameField.Right, nameField.Bottom - 2));
             if (v.Tool == Tool.LlamaSwap) SwapStatus(16 + fn.Width, y, h);
             y += h;
-            if (v.Error != null && v.Installed == null && !missing)
+            // Fehler auch bei installierten Werkzeugen zeigen – sonst sieht ein fehlgeschlagener GitHub-Abgleich aus wie „aktuell“
+            if (v.Error != null && !missing)
                 TextLine(v.Error, null, Dimmed, FSmall);
         }
     }

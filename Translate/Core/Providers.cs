@@ -285,7 +285,7 @@ internal static class Providers
                 });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception ex) { return Failed("Nicht erreichbar: " + ex.Message); }
+        catch (Exception ex) { AppLog.Error(ex); return Failed("Nicht erreichbar: " + ex.Message); }
         p.Url = url;
 
         var found = new List<Found>();

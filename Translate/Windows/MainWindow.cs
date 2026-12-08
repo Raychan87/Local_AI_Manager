@@ -443,6 +443,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (!ReferenceEquals(run, cts)) return;
             RunFinished();
             Output.Text = TextRecognizer.Describe(ex);
@@ -499,6 +500,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
         }
         finally
@@ -679,6 +681,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
         }
         finally
@@ -702,6 +705,7 @@ internal sealed class MainWindow : Form
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „PDF speichern unter …“ wählt einen anderen Ort.", Palette.Red);
             return null;
         }
@@ -813,6 +817,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
         }
         finally
@@ -832,6 +837,7 @@ internal sealed class MainWindow : Form
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „Speichern unter …“ wählt einen anderen Ort.", Palette.Red);
             return null;
         }
@@ -1032,6 +1038,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + TextRecognizer.Describe(ex), Palette.Red);
         }
         finally
@@ -1107,6 +1114,7 @@ internal sealed class MainWindow : Form
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
+                AppLog.Error(ex);
                 if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
                 return;
             }
@@ -1151,7 +1159,7 @@ internal sealed class MainWindow : Form
             originalPages.InvalidatePage(pageIndex);
             translatedPages.InvalidatePage(pageIndex);
         }
-        catch (Exception ex) { SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), Palette.Red); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), Palette.Red); }
     }
 
     /// <summary>Bildmodus: Übersetzung neu ins Bild schreiben (nach dem Übersetzen und nach jeder Änderung).</summary>
@@ -1202,7 +1210,7 @@ internal sealed class MainWindow : Form
             image.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
             SetStatus("Bild gespeichert.", Palette.Green);
         }
-        catch (Exception ex) { SetStatus("Speichern hat nicht geklappt: " + ex.Message, Palette.Red); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, Palette.Red); }
     }
 
     /// <summary>Bild aus der Zwischenablage, wenn sie keinen Text enthält (Text hat Vorrang, z. B. bei Excel-Zellen).</summary>
@@ -1305,6 +1313,7 @@ internal sealed class MainWindow : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
         }
         finally

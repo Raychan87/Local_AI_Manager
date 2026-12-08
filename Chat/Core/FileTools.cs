@@ -211,7 +211,7 @@ internal sealed class FileTools
         }
         catch (OperationCanceledException) { throw; }
         catch (ToolException ex) { return "Fehler: " + ex.Message; }
-        catch (Exception ex) { return "Fehler: " + ex.Message; }
+        catch (Exception ex) { AppLog.Error(ex); return "Fehler: " + ex.Message; }
     }
 
     private sealed class ToolException(string message) : Exception(message);

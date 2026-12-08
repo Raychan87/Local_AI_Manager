@@ -78,6 +78,31 @@ internal sealed class LlmClient : IDisposable
     /// </summary>
     public async Task<double?> StreamAsync(JsonObject request, Action<string> onText, CancellationToken ct, bool raw = false)
     {
+        // Eckdaten (Modell, Dauer, Länge der Antwort, Ergebnis) ins Protokoll – der Text nie
+        string modelId = request["model"]?.GetValue<string>() ?? "?";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int chars = 0;
+        try
+        {
+            double? tokS = await StreamCoreAsync(request, t => { chars += t.Length; onText(t); }, ct, raw);
+            AppLog.Info($"Anfrage {modelId}: ok, {clock.Elapsed.TotalSeconds:0.0} s, {chars} Zeichen" + (tokS is double v ? $", {v:0.0} t/s" : ""));
+            return tokS;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            AppLog.Info($"Anfrage {modelId}: abgebrochen nach {clock.Elapsed.TotalSeconds:0.0} s");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Anfrage {modelId}: nach {clock.Elapsed.TotalSeconds:0.0} s – " +
+                        (ex is LlmException le ? $"Status {le.Status}: " : ex.GetType().Name + ": ") + ex.Message.ReplaceLineEndings(" "));
+            throw;
+        }
+    }
+
+    private async Task<double?> StreamCoreAsync(JsonObject request, Action<string> onText, CancellationToken ct, bool raw)
+    {
         request["stream"] = true;
         string path = raw ? "/completions" : "/chat/completions";
         var external = Providers.Resolve(request["model"]?.GetValue<string>() ?? "");

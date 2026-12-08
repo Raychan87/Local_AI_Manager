@@ -30,6 +30,7 @@ internal static class ModelList
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             Error = ex is HttpRequestException or TaskCanceledException
                 ? "llama-swap nicht erreichbar – läuft der Local KI Manager? Adresse prüfen."
                 : ex.Message;

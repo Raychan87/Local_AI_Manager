@@ -75,7 +75,7 @@ anlegen. **+ LoRA-Datei …** richtet eine Figur aus einer eigenen LoRA ein; das
 
 | Was | Wohin | So |
 |---|---|---|
-| GGUF-Modelle | `~/LocalKI/Data/Models/` | Fenster **Modelle** → llama.cpp |
+| GGUF-Modelle | `~/LocalKI/Data/Models/llama.cpp/<Modell>/` | Fenster **Modelle** → llama.cpp |
 | EXL3-Modelle | `~/LocalKI/Data/Models/exl3/` | Fenster **Modelle** → exllamav3 |
 | Strata-Modelle | Strata-Launcher | Preset speichern, der Manager trägt es ein |
 | NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Menü → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[NPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. |
@@ -128,3 +128,5 @@ Port belegt? Manager → **Einstellungen** → **Ports** (ungetestet). Chat und 
 | Chat startet nicht | `libwebkit2gtk-4.1-0` und `libgtk-3-0` installieren |
 | Translate liest kein Bild | `tesseract-ocr` und die Sprachpakete installieren |
 | Programme bekommen den Key nicht | im Manager **Einstellungen …** → *Zugangsschlüssel* bzw. **API-Key kopieren** |
+| Kein Zugang zu einem Hugging-Face-Repo, obwohl der Token gesetzt ist | Repo ist geschützt: auf seiner Seite Zugang anfordern bzw. Lizenz bestätigen. Bei einem *fine-grained*-Token zusätzlich das Recht „Read access to contents of all public gated repos you can access“ setzen |
+| Fehler suchen | Protokolle im Datenordner unter `Data/Logs` (Standard `~/LocalKI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (nur bei Warnungen und Fehlern, mit den Abläufen davor) |

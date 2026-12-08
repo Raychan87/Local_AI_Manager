@@ -154,7 +154,7 @@ internal sealed partial class Updater : IDisposable
             foreach (var (w, name, repo) in Items)
             {
                 if (!Shown(w)) continue;
-                string? inst = null, updated = null, error = null;
+                string? inst = null, updated = null, error = null, latest = null;
                 try { inst = await InstalledAsync(w); } catch (Exception ex) { error = ex.Message; }
                 if (!Installable(w)) { state[w] = new VersionRow(w, name, inst, null, error); continue; }   // Systempaket
                 string? previous = RollbackSource(w) is string source ? await PreviousVersionAsync(w, source) : null;
@@ -163,6 +163,7 @@ internal sealed partial class Updater : IDisposable
                     // "latest" = stabiler Release (bei llama.cpp v1.x, nicht die taeglichen bNNNNN-Builds);
                     // exllamav3: die Version, die TabbyAPI gerade vorgibt (TabbyAPI selbst hat keine Releases)
                     string? tag = w == Tool.ExLlama ? await ExLlama.LatestAsync(gh) : (await ReleaseAsync(repo))?.Tag;
+                    latest = tag;
                     bool oldBuild = w == Tool.LlamaCpp && inst != null && inst.StartsWith('b');
                     if (tag != null && (inst == null || oldBuild || Compare(tag, inst) > 0)) updated = tag;
                     // andere Variante nötig (z. B. CUDA installiert, aber nur AMD-Grafik da): als Update anbieten
@@ -170,6 +171,9 @@ internal sealed partial class Updater : IDisposable
                 }
                 catch (Exception ex) { error ??= "GitHub: " + ex.Message; }
                 state[w] = new VersionRow(w, name, inst, updated, error, previous);
+                // Ergebnis ins Protokoll: mit Fehler sofort (z. B. GitHub antwortet nicht), sonst nur als Vorgeschichte im Speicher
+                (error != null ? (Action<string>)ManagerLog.Write : ManagerLog.Info)($"Versionen: {name} installiert {inst ?? "–"}, GitHub {latest ?? "–"}" +
+                                 (updated != null ? $" → Update {updated}" : "") + (error != null ? $" – Fehler: {error}" : ""));
             }
             CheckedAt = DateTime.Now;
         }

@@ -57,7 +57,7 @@ The setup dialog offers:
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
 
-The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU.
+The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm` (user variable `FLM_MODEL_PATH`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
 Add them later: status window → **Versionen** (Versions) → "fehlt → installieren" (missing → install).
 
 <img src="images/manager-status.png" alt="Status window" width="480">
@@ -153,4 +153,6 @@ On the laptop the matching `.exe` is enough: server = IP of the PC, key = the sa
 | ComfyUI does not start (`c10.dll`) | install the Visual C++ Redistributable (link above) |
 | Chat says "nicht verbunden" (not connected) | is the manager running? Check server and key in the chat settings |
 | Image functions greyed out | ComfyUI is not installed → setup dialog or **Versionen** |
+| No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
+| Finding errors | logs in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; no chat content) |
 | Moving the folder | works, all paths are relative; Strata remembers the old data folder – create the preset again with the new path (`--data-dir`) |

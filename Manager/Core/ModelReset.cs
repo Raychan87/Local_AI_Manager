@@ -28,8 +28,8 @@ internal static class ModelReset
                 case "llama.cpp":
                 {
                     LlamaSettings cur = LlamaSettings.FromBlock(old);
-                    string file = Path.GetFileName(cur.ModelFile);
-                    string? mm = cur.MmprojFile is string f ? Path.GetFileName(f) : null;
+                    string file = LlamaModels.RelOfCmd(cur.ModelPath);
+                    string? mm = cur.MmprojPath is string f ? LlamaModels.RelOfCmd(f) : null;
                     bool gpu = cur.Placement != Placement.Cpu;
                     GgufInfo? info = File.Exists(cur.ModelFile) ? Gguf.Read(cur.ModelFile) : null;
                     int ctx = info?.ContextTrained is > 0 and < 32768 ? info.ContextTrained : 32768;

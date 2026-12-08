@@ -55,7 +55,7 @@ Der Einrichtungsdialog bietet an:
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA (ca. 6 GB) |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |
 
-ComfyUI und exllamav3 bietet der Manager nur mit NVIDIA-Karte an, FastFlowLM nur mit passender NPU.
+ComfyUI und exllamav3 bietet der Manager nur mit NVIDIA-Karte an, FastFlowLM nur mit passender NPU. GGUF-Modelle liegen je Modell in einem Ordner unter `Data\Models\llama.cpp` (ältere lose Dateien in `Data\Models` verschiebt der Manager beim Start dorthin), FastFlowLM-Modelle unter `Data\Models\flm` (Benutzervariable `FLM_MODEL_PATH`); vorhandene Modelle aus `%USERPROFILE%\.flm\models` verschiebt der Manager nach Rückfrage.
 Später nachholen: Statusfenster → **Versionen** → „fehlt → installieren“.
 
 <img src="images/manager-status.png" alt="Statusfenster" width="480">
@@ -151,4 +151,6 @@ Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselb
 | ComfyUI startet nicht (`c10.dll`) | Visual C++ Redistributable installieren (Link oben) |
 | Chat zeigt „nicht verbunden“ | Manager läuft? Server und Key in den Chat-Einstellungen prüfen |
 | Bild-Funktionen ausgegraut | ComfyUI ist nicht installiert → Einrichtungsdialog bzw. **Versionen** |
+| Kein Zugang zu einem Hugging-Face-Repo, obwohl der Token gesetzt ist | Repo ist geschützt: auf seiner Seite Zugang anfordern bzw. Lizenz bestätigen. Bei einem *fine-grained*-Token zusätzlich das Recht „Read access to contents of all public gated repos you can access“ setzen |
+| Fehler suchen | Protokolle in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (nur bei Warnungen und Fehlern, mit den Abläufen davor; keine Chat-Inhalte) |
 | Ordner verschieben | geht, alle Pfade sind relativ; Strata merkt sich den alten Datenordner – das Preset mit dem neuen Pfad (`--data-dir`) neu anlegen |

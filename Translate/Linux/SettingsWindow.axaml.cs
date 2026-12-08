@@ -212,7 +212,7 @@ public partial class SettingsWindow : Window
 
         var problems = new List<string>();
         try { if ((fileManagerBox.IsChecked == true) != FileManagerMenu.IsEnabled) FileManagerMenu.Set(fileManagerBox.IsChecked == true); }
-        catch (Exception ex) { problems.Add("Dateimanager-Eintrag: " + ex.Message); }
+        catch (Exception ex) { AppLog.Error(ex); problems.Add("Dateimanager-Eintrag: " + ex.Message); }
         if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add("Haupt- und Zweitsprache sind gleich.");
         if (settings.ImageOcr != OcrMethod.System && TextRecognizer.VisionModel(settings) == null) problems.Add("Kein bildfähiges Modell gefunden.");
         SetLabel(statusLabel, problems.Count == 0 ? "Gespeichert." : "Gespeichert. " + string.Join(" ", problems), problems.Count == 0 ? "green" : "yellow");
@@ -252,7 +252,7 @@ public partial class SettingsWindow : Window
         if (index >= 0) store.Providers[index] = dialog.Result;
         else store.Providers.Add(dialog.Result);
         try { store.Save(); }
-        catch (Exception ex) { SetLabel(statusLabel, "Anbieter nicht gespeichert: " + ex.Message, "red"); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, "Anbieter nicht gespeichert: " + ex.Message, "red"); return; }
         SetLabel(statusLabel, $"Anbieter „{dialog.Result.Name}“ gespeichert.", "green");
         await TestConnectionAsync(Providers.RecentAge);
     }
@@ -270,7 +270,7 @@ public partial class SettingsWindow : Window
         ProviderStore store = ProviderStore.Load();
         store.Providers.RemoveAll(p => p.Id == item.Provider.Id);
         try { store.Save(); }
-        catch (Exception ex) { SetLabel(statusLabel, "Nicht gespeichert: " + ex.Message, "red"); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, "Nicht gespeichert: " + ex.Message, "red"); return; }
         SetLabel(statusLabel, $"Anbieter „{item.Provider.Name}“ entfernt.", "green");
         await TestConnectionAsync(Providers.RecentAge);
     }

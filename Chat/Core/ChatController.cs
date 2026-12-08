@@ -193,7 +193,7 @@ internal sealed class ChatController : IDisposable
         string? llmError = null;
         List<ModelInfo> local;
         try { local = await llm.GetModelsAsync(); }
-        catch (Exception ex) { local = new(); llmError = ErrorText(ex); }
+        catch (Exception ex) { AppLog.Error(ex); local = new(); llmError = ErrorText(ex); }
         if (external != null)
         {
             providerResults = await external;
@@ -291,6 +291,10 @@ internal sealed class ChatController : IDisposable
         {
             switch (type)
             {
+                case "clientError":   // Fehler im JavaScript der Oberfläche (window.onerror, unhandledrejection)
+                    AppLog.Error("Oberfläche: " + (m!["text"]?.GetValue<string>() ?? "?") +
+                                 (m["where"]?.GetValue<string>() is { Length: > 0 } where ? " – " + where : ""));
+                    break;
                 case "ready":
                     ready = true;
                     Post(new JsonObject
@@ -576,6 +580,7 @@ internal sealed class ChatController : IDisposable
         }
         catch (Exception ex)
         {
+            AppLog.Crash($"Fehler bei der Nachricht „{type}“ der Oberfläche", ex);   // Programmfehler: mit Stack-Trace
             Post(new JsonObject { ["type"] = "error", ["text"] = ex.Message });
         }
     }
@@ -749,7 +754,7 @@ internal sealed class ChatController : IDisposable
             foreach (FileTools.Entry e in BrowseTools(m).Browse(path))
                 list.Add(new JsonObject { ["name"] = e.Name, ["path"] = e.Path, ["folder"] = e.Folder, ["size"] = e.Size, ["link"] = e.Link });
         }
-        catch (Exception ex) { error = ex.Message; }
+        catch (Exception ex) { AppLog.Error(ex); error = ex.Message; }
         Post(new JsonObject { ["type"] = "folder", ["path"] = path, ["entries"] = list, ["error"] = error });
     }
 
@@ -768,7 +773,7 @@ internal sealed class ChatController : IDisposable
                 ["preview"] = text == null ? FilePreview.Build(tools.FullPath(path)) : null,
             });
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Datei nicht lesbar: " + ex.Message)); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Datei nicht lesbar: " + ex.Message)); }
     }
 
     private async Task SaveFileAsync(JsonNode m)
@@ -779,7 +784,7 @@ internal sealed class ChatController : IDisposable
             await BrowseTools(m).SaveAsync(path, m["text"]?.GetValue<string>() ?? "");
             Post(new JsonObject { ["type"] = "fileSaved", ["path"] = path });
         }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "fileSaved", ["path"] = path, ["error"] = ex.Message }); }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "fileSaved", ["path"] = path, ["error"] = ex.Message }); }
     }
 
     /// <summary>Endungen, die beim Öffnen etwas ausführen würden: werden nicht mit dem Standardprogramm geöffnet.</summary>
@@ -811,7 +816,7 @@ internal sealed class ChatController : IDisposable
             else full = BrowseTools(m).FullPath(path);
             StartWithDefaultProgram(full);
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Lässt sich nicht öffnen: " + ex.Message)); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Lässt sich nicht öffnen: " + ex.Message)); }
     }
 
     // ---------------- Kontextmenü im Ordner-Baum (der Nutzer, nicht die KI: auch bei „Nur lesen“, nicht unter „Geändert“)
@@ -827,6 +832,7 @@ internal sealed class ChatController : IDisposable
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             Post(new JsonObject { ["type"] = "fileAction", ["action"] = action, ["path"] = path, ["error"] = ex.Message });
             Post(ChatRunner.Notice((action == "rename" ? "Nicht umbenannt: " : "Nicht dupliziert: ") + ex.Message));
         }
@@ -840,7 +846,7 @@ internal sealed class ChatController : IDisposable
             await BrowseTools(m).UserDeleteAsync(path);
             Post(new JsonObject { ["type"] = "fileAction", ["action"] = "delete", ["path"] = path });
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Nicht gelöscht: " + ex.Message)); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gelöscht: " + ex.Message)); }
     }
 
     /// <summary>Datei als Anhang an die nächste Chat-Nachricht (wie „Im Chat anhängen“ bei Bildern).</summary>
@@ -857,7 +863,7 @@ internal sealed class ChatController : IDisposable
                 ["data"] = Convert.ToBase64String(File.ReadAllBytes(full)),
             });
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Nicht angehängt: " + ex.Message)); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht angehängt: " + ex.Message)); }
     }
 
     private async Task SaveFileAsAsync(JsonNode m)
@@ -872,7 +878,7 @@ internal sealed class ChatController : IDisposable
             File.Copy(full, target, true);
             Post(ChatRunner.Notice("Gespeichert: " + target));
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Nicht gespeichert: " + ex.Message)); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gespeichert: " + ex.Message)); }
     }
 
     /// <summary>Bild für die fertige Ansicht von Markdown/AsciiDoc (relativer Pfad, schon zu „Ort/relativ“ aufgelöst).</summary>
@@ -945,6 +951,7 @@ internal sealed class ChatController : IDisposable
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             cardArtLoading = false;
             Post(new JsonObject { ["type"] = "cardArt", ["state"] = "missing", ["error"] = "Kartenbilder nicht geladen: " + ex.Message });
         }
@@ -956,7 +963,7 @@ internal sealed class ChatController : IDisposable
     {
         JsonArray list;
         try { list = await mcp.CharactersAsync(CancellationToken.None); }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "cardCharacters", ["characters"] = new JsonArray(), ["error"] = McpError(ex) }); return; }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "cardCharacters", ["characters"] = new JsonArray(), ["error"] = McpError(ex) }); return; }
         JsonObject families;
         try { families = await mcp.RecipeFamiliesAsync(CancellationToken.None); } catch { families = new JsonObject(); }
         Post(new JsonObject { ["type"] = "cardCharacters", ["characters"] = list.DeepClone(), ["recipeFamilies"] = families });
@@ -968,7 +975,7 @@ internal sealed class ChatController : IDisposable
     {
         JsonArray list;
         try { list = await mcp.ExtrasAsync(CancellationToken.None); }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "cardExtras", ["extras"] = new JsonArray(), ["error"] = McpError(ex) }); return; }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "cardExtras", ["extras"] = new JsonArray(), ["error"] = McpError(ex) }); return; }
         Post(new JsonObject { ["type"] = "cardExtras", ["extras"] = list.DeepClone() });
         await PostCardImagesAsync("extras", list);
     }
@@ -995,13 +1002,13 @@ internal sealed class ChatController : IDisposable
     private async Task PostLocalCardsAsync()
     {
         try { Post(new JsonObject { ["type"] = "cardLocal", ["categories"] = await mcp.LocalCardsAsync(CancellationToken.None) }); }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "cardLocal", ["categories"] = new JsonArray(), ["error"] = McpError(ex) }); }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "cardLocal", ["categories"] = new JsonArray(), ["error"] = McpError(ex) }); }
     }
 
     private async Task PostPcImagesAsync()
     {
         try { Post(new JsonObject { ["type"] = "pcImages", ["images"] = await mcp.ListImagesAsync(CancellationToken.None) }); }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "pcImages", ["images"] = new JsonArray(), ["error"] = McpError(ex) }); }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "pcImages", ["images"] = new JsonArray(), ["error"] = McpError(ex) }); }
     }
 
     private static string McpError(Exception ex) => ex is HttpRequestException or TaskCanceledException
@@ -1035,7 +1042,7 @@ internal sealed class ChatController : IDisposable
                 },
             });
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Bild nicht geladen: " + McpError(ex))); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Bild nicht geladen: " + McpError(ex))); }
     }
 
     /// <summary>Rechtsklick auf ein Bild: attach (Chat), input (Eingabebild „Bilder“), copy, save, delete.</summary>
@@ -1093,7 +1100,7 @@ internal sealed class ChatController : IDisposable
                 }
             }
         }
-        catch (Exception ex) { Post(ChatRunner.Notice("Bild: " + McpError(ex))); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Bild: " + McpError(ex))); }
     }
 
     /// <summary>Aktion für mehrere Bilder des PCs (Dateibereich → ComfyUI Bilder): anhängen, in einen Ordner speichern, löschen.</summary>
@@ -1136,7 +1143,7 @@ internal sealed class ChatController : IDisposable
                 }
                 done++;
             }
-            catch (Exception ex) { errors.Add(name + ": " + McpError(ex)); }
+            catch (Exception ex) { AppLog.Error(ex); errors.Add(name + ": " + McpError(ex)); }
         }
         string summary = action switch
         {
@@ -1183,7 +1190,7 @@ internal sealed class ChatController : IDisposable
             });
         else
             try { StartWithDefaultProgram(full); }
-            catch (Exception ex) { Post(ChatRunner.Notice("Anhang lässt sich nicht öffnen: " + ex.Message)); }
+            catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Anhang lässt sich nicht öffnen: " + ex.Message)); }
     }
 
     // ------------------------------------------------------------------ Agenten, Ordner, Projekte, Gedächtnis
@@ -1365,7 +1372,7 @@ internal sealed class ChatController : IDisposable
             finally { curateGate.Release(); }
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Post(ChatRunner.Notice("Gedächtnis-Pflege fehlgeschlagen: " + ErrorText(ex))); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Gedächtnis-Pflege fehlgeschlagen: " + ErrorText(ex))); }
     }
 
     // ------------------------------------------------------------------ Chats
@@ -1485,6 +1492,7 @@ internal sealed class ChatController : IDisposable
         catch (OperationCanceledException) { Post(ChatRunner.Notice("Abgebrochen.")); }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             chat.Messages.Add(new Message { Role = "assistant", Text = "**Fehler:** " + ErrorText(ex), Error = true });
             Post(new JsonObject { ["type"] = "responseEnd", ["message"] = ChatRunner.ToJson(chat.Messages[^1], chat.Messages.Count - 1) });
         }
@@ -1557,7 +1565,7 @@ internal sealed class ChatController : IDisposable
                 await File.WriteAllBytesAsync(target, await mcp.DownloadAsync(original, CancellationToken.None));
                 return;
             }
-            catch (Exception ex) { Post(ChatRunner.Notice("Original nicht geladen (" + ex.Message + ") – gespeichert wird die Vorschau.")); }
+            catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Original nicht geladen (" + ex.Message + ") – gespeichert wird die Vorschau.")); }
         }
         File.Copy(path, target, true);
     }
@@ -1618,7 +1626,7 @@ internal sealed class ChatController : IDisposable
             PostGallery();
         }
         catch (OperationCanceledException) { Post(new JsonObject { ["type"] = "imageResult", ["text"] = "Abgebrochen.", ["error"] = true }); }
-        catch (Exception ex) { Post(new JsonObject { ["type"] = "imageResult", ["text"] = "Fehler: " + ErrorText(ex), ["error"] = true }); }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "imageResult", ["text"] = "Fehler: " + ErrorText(ex), ["error"] = true }); }
         finally
         {
             imageRunning.Dispose();
@@ -1690,7 +1698,7 @@ internal sealed class ChatController : IDisposable
                 await File.WriteAllBytesAsync(FreeFileName(Path.Combine(folder, name)), data);
                 done++;
             }
-            catch (Exception ex) { errors.Add(name + ": " + McpError(ex)); }
+            catch (Exception ex) { AppLog.Error(ex); errors.Add(name + ": " + McpError(ex)); }
         }
         string summary = $"{done} Bilder gespeichert in: {folder}";
         if (previews > 0) summary += $" ({previews} nur als Vorschau, Original nicht geladen)";
@@ -1718,7 +1726,7 @@ internal sealed class ChatController : IDisposable
         {
             if (OriginalRel(o) is not string rel) continue;
             try { await mcp.DeleteImageAsync(rel, CancellationToken.None, siblings: true); }
-            catch (Exception ex) { Post(ChatRunner.Notice("Original auf dem PC nicht gelöscht: " + McpError(ex))); }
+            catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Original auf dem PC nicht gelöscht: " + McpError(ex))); }
         }
     }
 
@@ -1741,7 +1749,7 @@ internal sealed class ChatController : IDisposable
         if (rel != null)
         {
             try { info = await mcp.ImageInfoAsync(rel, CancellationToken.None); }
-            catch (Exception ex) { error = "Bild-MCP nicht erreichbar: " + McpError(ex); }
+            catch (Exception ex) { AppLog.Error(ex); error = "Bild-MCP nicht erreichbar: " + McpError(ex); }
         }
         if (info == null || info["source"]?.GetValue<string>() == "none")
         {

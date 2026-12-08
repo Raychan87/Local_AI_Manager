@@ -198,6 +198,7 @@ internal sealed class Popup : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (!ReferenceEquals(run, cts)) return;
             output.Box.Text = TextRecognizer.Describe(ex);
             SetStatus("Texterkennung fehlgeschlagen.", Palette.Red);
@@ -384,6 +385,7 @@ internal sealed class Popup : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             if (ReferenceEquals(run, cts)) SetStatus(Errors.Describe(ex), Palette.Red);
         }
     }

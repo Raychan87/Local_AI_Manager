@@ -77,7 +77,7 @@ or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoR
 
 | What | Where | How |
 |---|---|---|
-| GGUF models | `~/LocalKI/Data/Models/` | **Modelle** window → llama.cpp |
+| GGUF models | `~/LocalKI/Data/Models/llama.cpp/<model>/` | **Modelle** window → llama.cpp |
 | EXL3 models | `~/LocalKI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
 | NPU models | **Modelle …** (models) → tab **FastFlowLM** (or menu → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. |
@@ -130,3 +130,5 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (untested). 
 | Chat does not start | install `libwebkit2gtk-4.1-0` and `libgtk-3-0` |
 | Translate cannot read an image | install `tesseract-ocr` and the language packs |
 | Programs do not get the key | in the manager: **Einstellungen …** (Settings) → *Zugangsschlüssel* or **API-Key kopieren** |
+| No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
+| Finding errors | logs in the data folder under `Data/Logs` (default `~/LocalKI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them) |

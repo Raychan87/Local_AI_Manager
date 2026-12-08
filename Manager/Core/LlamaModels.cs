@@ -14,13 +14,77 @@ internal sealed record GgufVariant(string Label, List<string> FilePaths, long Si
 }
 
 /// <summary>
-/// llama.cpp-Modelle hinzufügen: GGUF von Hugging Face laden oder vorhandene Datei aus Data\Models nehmen,
+/// llama.cpp-Modelle hinzufügen: GGUF von Hugging Face laden oder vorhandene Datei aus Data\Models\llama.cpp nehmen,
 /// dann als Modell in config.yaml eintragen (markierter Abschnitt, Gruppe gpu bzw. cpu).
+/// Ablage (Entscheidung des Nutzers 08.12.2026): je Modell ein Ordner, darin Modell (auch alle Teile) und mmproj:
+/// Data\Models\llama.cpp\&lt;Modell&gt;\&lt;Datei&gt;.gguf. In config.yaml: ${modelle}/&lt;Modell&gt;/&lt;Datei&gt;.gguf.
+/// „Datei“ heißt in dieser Klasse immer der Pfad relativ zum Modellordner, mit / getrennt (z. B. „x.Q4_K_M/x.Q4_K_M.gguf“).
 /// </summary>
 internal static class LlamaModels
 {
     public const string Marker = "  # --- vom Local KI Manager hinzugefügt (llama.cpp-Modelle) – darf angepasst werden ---";
-    public static string ModelFolder => Path.Combine(Paths.Root, "Data", "Models");
+
+    /// <summary>Wert des Makros „modelle“ für neue Installationen und nach dem Umzug.</summary>
+    public const string MacroValue = "Data/Models/llama.cpp";
+
+    private static (DateTime Stamp, string Folder) folderCache = (DateTime.MinValue, "");
+
+    /// <summary>
+    /// Ordner der GGUF-Modelle: Makro „modelle“ aus config.yaml (so findet auch llama-swap die Dateien), sonst
+    /// Data\Models\llama.cpp. Wird gemerkt, bis sich config.yaml ändert.
+    /// </summary>
+    public static string ModelFolder
+    {
+        get
+        {
+            DateTime stamp = File.Exists(Paths.SwapConfig) ? File.GetLastWriteTimeUtc(Paths.SwapConfig) : DateTime.MinValue;
+            if (stamp == folderCache.Stamp && folderCache.Folder.Length > 0) return folderCache.Folder;
+            string value = MacroInConfig() ?? MacroValue;
+            string folder = Path.IsPathRooted(Paths.Native(value)) ? Paths.Native(value) : Path.GetFullPath(Path.Combine(Paths.Root, Paths.Native(value)));
+            folderCache = (stamp, folder);
+            return folder;
+        }
+    }
+
+    /// <summary>Wert des Makros „modelle“ in config.yaml, null = nicht vorhanden.</summary>
+    public static string? MacroInConfig()
+    {
+        try
+        {
+            if (!File.Exists(Paths.SwapConfig)) return null;
+            return File.ReadLines(Paths.SwapConfig).Select(z => Regex.Match(z, "^\\s+\"?modelle\"?\\s*:\\s*(.+?)\\s*$"))
+                       .FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim('"');
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Ordnername für ein Modell: Dateiname ohne .gguf und ohne Teilnummer („-00001-of-00003“).</summary>
+    public static string FolderOf(string file) => SuggestId(Path.GetFileName(file));
+
+    /// <summary>Ablagepfad einer frisch geladenen Datei: „&lt;Modell&gt;/&lt;Dateiname&gt;“ (Modell = Ordner der Hauptdatei).</summary>
+    public static string RelPath(string mainFile, string? file = null) => FolderOf(mainFile) + "/" + Path.GetFileName(file ?? mainFile);
+
+    /// <summary>Datei auf der Platte zu einem Pfad relativ zum Modellordner.</summary>
+    public static string Full(string rel) => Path.Combine(ModelFolder, Paths.Native(rel));
+
+    /// <summary>Pfad relativ zum Modellordner (mit /) zu einer Datei darin.</summary>
+    public static string Rel(string fullPath) => Path.GetRelativePath(ModelFolder, fullPath).Replace('\\', '/');
+
+    /// <summary>Pfad aus cmd (${modelle}/a/b.gguf) als Pfad relativ zum Modellordner; andere Pfade: nur der Dateiname.</summary>
+    public static string RelOfCmd(string cmdPath)
+    {
+        string p = cmdPath.Trim('"').Replace('\\', '/');
+        return p.StartsWith("${modelle}/", StringComparison.Ordinal) ? p["${modelle}/".Length..] : Path.GetFileName(Paths.Native(p));
+    }
+
+    /// <summary>Passende mmproj zu einem Modell: im selben Ordner, sonst mit gleichem Namensanfang (alte Ablage).</summary>
+    public static string? MatchingMmproj(string file)
+    {
+        string dir = Path.GetDirectoryName(Paths.Native(file))?.Replace('\\', '/') ?? "";
+        List<string> all = MmprojFiles();
+        return all.FirstOrDefault(f => dir.Length > 0 && f.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase))
+               ?? all.FirstOrDefault(f => Path.GetFileName(f).StartsWith(SuggestId(file), StringComparison.OrdinalIgnoreCase));
+    }
 
     private static readonly HttpClient http = Create();
     public static HttpClient Http => http;
@@ -63,7 +127,7 @@ internal static class LlamaModels
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true", cts.Token);
-        if ((int)r.StatusCode is 401 or 403) throw new Exception("Das Repo verlangt eine Anmeldung bei Hugging Face (Lizenz bestätigen, Token als HF_TOKEN setzen).");
+        if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
         if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
@@ -106,7 +170,7 @@ internal static class LlamaModels
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             string url = $"https://huggingface.co/{repo}/resolve/{Uri.EscapeDataString(revision)}/{string.Join('/', paths[i].Split('/').Select(Uri.EscapeDataString))}";
             using HttpResponseMessage r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-            if ((int)r.StatusCode is 401 or 403) throw new Exception("Download verweigert – das Modell verlangt eine Anmeldung bei Hugging Face (HF_TOKEN).");
+            if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
             r.EnsureSuccessStatusCode();
             long total = r.Content.Headers.ContentLength ?? 0;
             if (total > 0 && File.Exists(target) && new FileInfo(target).Length == total) continue;
@@ -139,29 +203,33 @@ internal static class LlamaModels
         }
     }
 
-    /// <summary>GGUF-Dateinamen, die config.yaml schon nutzt (-m / --mmproj).</summary>
+    /// <summary>GGUF-Dateien, die config.yaml schon nutzt (-m / --mmproj), relativ zum Modellordner.</summary>
     public static HashSet<string> Used()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (Match m in Regex.Matches(File.ReadAllText(Paths.SwapConfig), @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)"))
-                names.Add(Path.GetFileName(Paths.Native(m.Groups[1].Value)));
+                names.Add(RelOfCmd(m.Groups[1].Value));
         }
         catch { }
         return names;
     }
 
-    /// <summary>GGUF-Dateien in Data\Models, die noch kein Modell nutzt (Zusatzteile und mmproj nicht einzeln).</summary>
+    /// <summary>GGUF-Dateien im Modellordner (auch in Unterordnern), relativ und mit / getrennt.</summary>
+    public static List<string> AllFiles() =>
+        Directory.Exists(ModelFolder)
+            ? Directory.GetFiles(ModelFolder, "*.gguf", SearchOption.AllDirectories).Select(Rel).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            : new();
+
+    /// <summary>GGUF-Dateien im Modellordner, die noch kein Modell nutzt (Zusatzteile und mmproj nicht einzeln).</summary>
     public static List<string> Unused()
     {
-        if (!Directory.Exists(ModelFolder)) return new();
         HashSet<string> used = Used();
-        return Directory.GetFiles(ModelFolder, "*.gguf")
-            .Select(Path.GetFileName).OfType<string>()
-            .Where(f => !used.Contains(f) && !f.Contains("mmproj", StringComparison.OrdinalIgnoreCase)
+        return AllFiles()
+            .Where(f => !used.Contains(f) && !Path.GetFileName(f).Contains("mmproj", StringComparison.OrdinalIgnoreCase)
                         && !Regex.IsMatch(f, @"-(?!00001)\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase))
-            .OrderBy(f => f).ToList();
+            .ToList();
     }
 
     /// <summary>Vorschlag für die Modell-ID aus dem Dateinamen.</summary>
@@ -274,12 +342,21 @@ internal static class LlamaModels
         e.CpuMoe = 0;
     }
 
-    /// <summary>mmproj-Dateien in Data\Models (für die Auswahl „Bildverständnis“).</summary>
+    /// <summary>mmproj-Dateien im Modellordner (für die Auswahl „Bildverständnis“), relativ.</summary>
     public static List<string> MmprojFiles() =>
-        Directory.Exists(ModelFolder)
-            ? Directory.GetFiles(ModelFolder, "*.gguf").Select(Path.GetFileName).OfType<string>()
-                       .Where(f => f.Contains("mmproj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f).ToList()
-            : new();
+        AllFiles().Where(f => Path.GetFileName(f).Contains("mmproj", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>Alle Teile einer Datei („-00001-of-00003“ → alle Teile im selben Ordner), als volle Pfade, nur vorhandene.</summary>
+    public static IEnumerable<string> FileParts(string rel)
+    {
+        string full = Full(rel);
+        Match part = Regex.Match(Path.GetFileName(full), @"^(.*)-\d{5}-of-(\d{5})\.gguf$", RegexOptions.IgnoreCase);
+        string dir = Path.GetDirectoryName(full)!;
+        IEnumerable<string> hits = part.Success
+            ? Directory.Exists(dir) ? Directory.GetFiles(dir, $"{part.Groups[1].Value}-*-of-{part.Groups[2].Value}.gguf") : Array.Empty<string>()
+            : new[] { full };
+        return hits.Where(File.Exists);
+    }
 }
 
 /// <summary>Eignung einer Betriebsart: Unknown = keine Grafikkarte, NotNeeded = geht, aber nicht nötig.</summary>

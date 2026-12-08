@@ -158,6 +158,7 @@ internal sealed class RegionDialog : Window
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             SetStatus("Fehler: " + Errors.Describe(ex), "red");
             return false;
         }

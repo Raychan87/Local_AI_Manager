@@ -370,6 +370,7 @@ internal sealed class DocumentTranslator(TextRecognizer recognizer, BlockTransla
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             page.State = PageState.Failed;
             page.Error = ex is OcrException or DocumentException ? ex.Message : Errors.Describe(ex);
         }

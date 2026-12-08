@@ -149,7 +149,8 @@ internal sealed partial class LlamaManagerWindow
         discard = MakeButton("Verwerfen");
         measure = MakeButton("Testen");
         Tip(measure, "Startet das Modell mit den angezeigten Einstellungen (auch ungespeichert), misst VRAM und RAM und das Tempo " +
-                     $"bei {ModelTest.PromptTarget / 1024}k Prompt + {ModelTest.GenTokens} Token Antwort. Vorher werden alle Modelle entladen.");
+                     $"bei {ModelTest.PromptTarget / 1024}k Prompt + {ModelTest.GenTokens} Token Antwort, bei schnellen Modellen auch {LongRunLabel}. " +
+                     "Vorher werden alle Modelle entladen.");
         alias = MakeButton("Alias anlegen …");
         Tip(alias, "Kopie dieses Modells mit eigenem Namen, eigener ID und eigenen Einstellungen (z. B. andere Temperatur) – erscheint im Chat und in VS Code als eigenes Modell");
         tune = MakeButton("Optimieren …");

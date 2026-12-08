@@ -221,3 +221,66 @@ internal static class Strata
         return updated;
     }
 }
+
+/// <summary>
+/// Phase eines ladenden Strata-Modells aus seinem Protokoll Data/Logs/strata-serve-&lt;Preset&gt;.log (schreiben
+/// strata-serve.ps1/.sh). Nach Updates lädt Strata erst Teile nach und misst die schnellste Einstellung („Tuning“,
+/// GPU voll ausgelastet) – das dauert Minuten; ohne diese Anzeige stünde dort nur „lädt …“.
+/// </summary>
+internal static class StrataPhase
+{
+    private static readonly object gate = new();
+    private static readonly Dictionary<string, (DateTime Read, string? Phase)> cache = new();
+
+    /// <summary>Text wie „tunt (Runde 1 von 2) …“ oder „lädt Update 41 % …“; null = keine besondere Phase erkannt.</summary>
+    public static string? Of(string? cmd)
+    {
+        if (cmd == null || !cmd.Contains("strata-serve", StringComparison.OrdinalIgnoreCase)) return null;
+        Match m = Regex.Match(cmd, Strata.PresetPattern);
+        if (!m.Success) return null;
+        string file = Paths.Log($"strata-serve-{(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)}.log");
+        lock (gate)
+        {
+            // höchstens einmal je Sekunde lesen (die Anzeige fragt bei jedem Neuzeichnen)
+            if (cache.TryGetValue(file, out var c) && DateTime.Now - c.Read < TimeSpan.FromSeconds(1)) return c.Phase;
+            string? phase = Read(file);
+            cache[file] = (DateTime.Now, phase);
+            return phase;
+        }
+    }
+
+    private static string? Read(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            // nur das Ende der Datei (die Protokolle werden fortgeschrieben)
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            fs.Seek(Math.Max(0, fs.Length - 16384), SeekOrigin.Begin);
+            string text = new StreamReader(fs).ReadToEnd();
+            int start = text.LastIndexOf("===== Start:", StringComparison.Ordinal);
+            if (start >= 0) text = text[start..];
+            string[] lines = text.Split('\n');
+            // von hinten: die letzte aussagekräftige Zeile entscheidet
+            for (int i = lines.Length - 1; i >= 0; i--)
+            {
+                string l = lines[i].Trim();
+                if (l.Length == 0) continue;
+                if (l.Contains("laeuft auf Port") || Regex.IsMatch(l, @"\b(loading|starting|serving|listening|ready)\b", RegexOptions.IgnoreCase))
+                    return null;   // Tuning/Update vorbei: normales Laden
+                Match r = Regex.Match(l, @"^Trying:.*\(round (\d+) of (\d+)\)");
+                if (r.Success) return $"tunt (Runde {r.Groups[1].Value} von {r.Groups[2].Value}) …";
+                if (l.StartsWith("Tuning for the best speed") || l.StartsWith("Measuring your current settings") || l.StartsWith("Trying"))
+                    return "tunt …";
+                Match d = Regex.Match(l, @"^MTP draft layer:.*\((\d+)%\)");
+                if (d.Success) return $"lädt Update {d.Groups[1].Value} % …";
+                if (l.StartsWith("Updating the draft layer") || l.StartsWith("fetching") || l.StartsWith("Download source"))
+                    return "lädt Update …";
+                if (l.StartsWith("packing the draft layer") || l.StartsWith("making the draft layer") || l.StartsWith("wrote "))
+                    return "richtet Update ein …";
+            }
+        }
+        catch { }
+        return null;
+    }
+}

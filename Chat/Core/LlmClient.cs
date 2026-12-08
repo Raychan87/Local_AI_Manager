@@ -88,8 +88,37 @@ internal sealed class LlmClient : IDisposable
                                           m?["name"]?.GetValue<string>() is string n && n.Length > 0 ? n : null)).ToList();
     }
 
-    /// <summary>Gestreamte Antwort. onText/onThinking: Teilstücke für die Anzeige.</summary>
+    /// <summary>
+    /// Gestreamte Antwort. onText/onThinking: Teilstücke für die Anzeige. Eckdaten (Modell, Dauer, Token, Ergebnis) kommen
+    /// ins Protokoll – der Inhalt nie.
+    /// </summary>
     public async Task<ResponseResult> StreamAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct)
+    {
+        string modelId = request["model"]?.GetValue<string>() ?? "?";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            ResponseResult result = await StreamCoreAsync(request, onText, onThinking, ct);
+            AppLog.Info($"Anfrage {modelId}: ok, {clock.Elapsed.TotalSeconds:0.0} s, Token ein {result.Stats.TokensIn?.ToString() ?? "?"} / " +
+                        $"aus {result.Stats.TokensOut?.ToString() ?? "?"}" + (result.Stats.TokPerSec is double tps ? $", {tps:0.0} t/s" : "") +
+                        (result.ToolCalls.Count > 0 ? $", {result.ToolCalls.Count} Werkzeug-Aufruf(e)" : "") +
+                        (result.FinishReason is string fr && fr != "stop" && fr != "tool_calls" ? $", Ende: {fr}" : ""));
+            return result;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            AppLog.Info($"Anfrage {modelId}: abgebrochen nach {clock.Elapsed.TotalSeconds:0.0} s");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Anfrage {modelId}: nach {clock.Elapsed.TotalSeconds:0.0} s – " +
+                        (ex is LlmException le ? $"Status {le.Status}: " : ex.GetType().Name + ": ") + ex.Message.ReplaceLineEndings(" "));
+            throw;
+        }
+    }
+
+    private async Task<ResponseResult> StreamCoreAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct)
     {
         request["stream"] = true;
         request["stream_options"] = new JsonObject { ["include_usage"] = true };

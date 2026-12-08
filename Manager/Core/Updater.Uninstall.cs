@@ -72,10 +72,13 @@ internal sealed partial class Updater
                 kind = "llama.cpp";
                 if (Directory.Exists(LlamaModels.ModelFolder))
                 {
+                    // je Modell ein Ordner; dazu lose Dateien der alten Ablage
+                    models.AddRange(Directory.GetDirectories(LlamaModels.ModelFolder)
+                                             .Where(d => Directory.EnumerateFiles(d, "*.gguf", SearchOption.AllDirectories).Any()));
                     models.AddRange(Directory.GetFiles(LlamaModels.ModelFolder, "*.gguf"));
                     modelCount = models.Count(f => !Path.GetFileName(f).Contains("mmproj", StringComparison.OrdinalIgnoreCase));
                 }
-                modelLabel = $"{Rel(LlamaModels.ModelFolder)}\\*.gguf – {modelCount} Modelle";
+                modelLabel = $"{Rel(LlamaModels.ModelFolder)} – {modelCount} Modelle";
                 break;
 
             case Tool.ComfyUI:

@@ -8,7 +8,8 @@ namespace Local_KI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 4: „Testen“ – Server der gewählten Betriebsart selbst starten (auch ungespeichert), VRAM und RAM messen,
-/// Prompt- und Ausgabe-Tempo bei 8k Prompt + 256 Token Antwort. Ergebnisse je Betriebsart, nebeneinander zum Vergleich.
+/// Prompt- und Ausgabe-Tempo bei 8k Prompt + 256 Token Antwort, bei schnellen Modellen zusätzlich 12k + 1k.
+/// Ergebnisse je Betriebsart (zwei Zeilen: 8k und 12k), untereinander zum Vergleich.
 /// </summary>
 internal sealed partial class LlamaManagerWindow
 {
@@ -16,8 +17,10 @@ internal sealed partial class LlamaManagerWindow
 
     private Dictionary<string, Dictionary<string, TestResult>> tests = new();
     private CancellationTokenSource? testCts;
-    /// <summary>Feste Zellen der Testtabelle: Kopf + drei Betriebsarten × fünf Spalten (werden nur neu beschriftet).</summary>
-    private readonly TextBlock[,] testCells = new TextBlock[4, 5];
+    /// <summary>Zeilen der Testtabelle: Kopf + drei Betriebsarten × zwei Läufe (8k, 12k).</summary>
+    private const int TestRows = 7;
+    /// <summary>Feste Zellen der Testtabelle: Zeilen × fünf Spalten (werden nur neu beschriftet).</summary>
+    private readonly TextBlock[,] testCells = new TextBlock[TestRows, 5];
     private TextBlock testNote = null!;
 
     // Spalten der Testtabelle (x, Breite) – Zahlen rechtsbündig
@@ -26,9 +29,8 @@ internal sealed partial class LlamaManagerWindow
     private void BuildTestArea(Card card)
     {
         CardTitle(card, "Test");
-        TextBlock sub = At(card, Label($"{ModelTest.PromptTarget / 1024}k Prompt + {ModelTest.GenTokens} Token Antwort", K.Dimmed), 74, 14);
-        Tip(sub, $"„Testen“ startet das Modell selbst, schickt einen Prompt mit etwa {ModelTest.PromptTarget:N0} Token und lässt {ModelTest.GenTokens} Token antworten. " +
-                 "Gemessen werden VRAM, RAM und das Tempo beim Lesen (Prompt) und Schreiben (Antwort).");
+        TextBlock sub = At(card, Label(TestSubtitle, K.Dimmed), 74, 14);
+        Tip(sub, TestSubtitleTip);
         string[] head = { "Betriebsart", "VRAM", "RAM", "Prompt", "Antwort" };
         string[] headTips =
         {
@@ -38,7 +40,7 @@ internal sealed partial class LlamaManagerWindow
             "Tempo beim Lesen des Prompts (Token pro Sekunde)",
             "Tempo beim Schreiben der Antwort (Token pro Sekunde) – das spürt man im Chat",
         };
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < TestRows; r++)
             for (int c = 0; c < 5; c++)
             {
                 TextBlock l = Label("", K.Dimmed, trim: true);
@@ -49,8 +51,19 @@ internal sealed partial class LlamaManagerWindow
                 testCells[r, c] = l;
             }
         At(card, new Border { Height = 1 }.Bg(K.Border), 14, 72, GRW - 28, 1);
-        testNote = At(card, Label("", K.Dimmed), 14, 46 + 4 * 28 + 10, GRW - 28, 140);
+        testNote = At(card, Label("", K.Dimmed), 14, 46 + TestRows * 28 + 6, GRW - 28, 64);
     }
+
+    private static string TestSubtitle => $"{ModelTest.PromptTarget / 1024}k + {ModelTest.GenTokens}, schnelle Modelle auch {LongRunLabel}";
+
+    private static string TestSubtitleTip =>
+        $"„Testen“ startet das Modell selbst, schickt einen Prompt mit etwa {ModelTest.PromptTarget:N0} Token und lässt {ModelTest.GenTokens} Token antworten. " +
+        $"Bei schnellen Modellen folgt gleich ein zweiter Lauf mit etwa {ModelTest.LongPromptTarget:N0} Token Prompt und {ModelTest.LongGenTokens:N0} Token Antwort " +
+        $"(wenn er voraussichtlich höchstens {ModelTest.LongMaxSeconds} Sekunden dauert) – das gibt genauere Werte. " +
+        "Gemessen werden VRAM, RAM und das Tempo beim Lesen (Prompt) und Schreiben (Antwort).";
+
+    /// <summary>Beschriftung des langen Laufs, z. B. „12k + 1k“.</summary>
+    private static string LongRunLabel => $"{ModelTest.LongPromptTarget / 1024}k + {ModelTest.LongGenTokens / 1024}k";
 
     // ================================================================== Schlüssel: Betriebsart und Startbefehl
 
@@ -71,10 +84,13 @@ internal sealed partial class LlamaManagerWindow
 
     // ================================================================== Anzeige
 
-    /// <summary>Tabelle der Tests des gewählten Modells: je Betriebsart eine Zeile, die aktuelle hervorgehoben. Die Zellen bleiben, nur der Text wechselt.</summary>
+    /// <summary>
+    /// Tabelle der Tests des gewählten Modells: je Betriebsart zwei Zeilen (8k, darunter 12k), die aktuelle hervorgehoben.
+    /// Die Zellen bleiben, nur der Text wechselt.
+    /// </summary>
     private void ShowTests()
     {
-        for (int r = 1; r < 4; r++)
+        for (int r = 1; r < TestRows; r++)
             for (int c = 0; c < 5; c++)
             {
                 TextBlock l = testCells[r, c];
@@ -95,22 +111,39 @@ internal sealed partial class LlamaManagerWindow
         for (int i = 0; i < modes.Length; i++)
         {
             string m = modes[i];
-            int r = i + 1;
+            int r = 1 + i * 2;   // r = 8k-Lauf, r + 1 = 12k-Lauf
             bool now = m == mode;
             TestResult? t = mine.GetValueOrDefault(m);
             bool fits = t != null && (!now || t.Cmd == cmd);   // andere Betriebsarten: letzter Test, egal mit welchen Einstellungen
             if (now && t != null && t.Cmd != cmd) outdated = true;
             string color = now ? K.Text : K.Dimmed;
             string val = fits ? color : K.Dimmed;
-            void Set(int c, string text, string col) { testCells[r, c].Text = text; testCells[r, c].Fg(col); }
-            Set(0, m + (now && t != null && !fits ? " *" : ""), color);
-            if (t == null) { Set(1, "–", K.Dimmed); Set(2, "–", K.Dimmed); Set(3, "–", K.Dimmed); Set(4, "–", K.Dimmed); continue; }
-            Set(1, t.VramGb > 0.05 ? $"{t.VramGb:0.0} GB" : "–", val);
-            Set(2, t.RamGb > 0.05 ? $"{t.RamGb:0.0} GB" : "–", val);
-            Set(3, $"{t.PromptTps:0} t/s", val);
-            Set(4, $"{t.GenTps:0.0} t/s", now && fits ? K.Green : val);
-            string tip = $"getestet am {t.Time:dd.MM.yyyy HH:mm}, geladen in {t.LoadSeconds:0} s" + (fits ? "" : " – mit anderen Einstellungen");
+            void Set(int row, int c, string text, string col) { testCells[row, c].Text = text; testCells[row, c].Fg(col); }
+            Set(r, 0, m + (now && t != null && !fits ? " *" : ""), color);
+            Set(r + 1, 0, "    " + LongRunLabel, K.Dimmed);
+            if (t == null)
+            {
+                for (int c = 1; c < 5; c++) Set(r, c, "–", K.Dimmed);
+                Set(r + 1, 3, "–", K.Dimmed); Set(r + 1, 4, "–", K.Dimmed);
+                continue;
+            }
+            Set(r, 1, t.VramGb > 0.05 ? $"{t.VramGb:0.0} GB" : "–", val);
+            Set(r, 2, t.RamGb > 0.05 ? $"{t.RamGb:0.0} GB" : "–", val);
+            Set(r, 3, $"{t.PromptTps:0} t/s", val);
+            Set(r, 4, $"{t.GenTps:0.0} t/s", now && fits ? K.Green : val);
+            string tip = $"{ModelTest.PromptTarget / 1024}k + {ModelTest.GenTokens}: getestet am {t.Time:dd.MM.yyyy HH:mm}, geladen in {t.LoadSeconds:0} s" +
+                         (fits ? "" : " – mit anderen Einstellungen");
             for (int c = 0; c < 5; c++) Tip(testCells[r, c], tip);
+            // 12k-Lauf: gleicher Server, also gleicher Speicher – nur das Tempo
+            TestSpeed? lr = t.Long;
+            Set(r + 1, 3, lr != null ? $"{lr.PromptTps:0} t/s" : "–", lr != null ? val : K.Dimmed);
+            Set(r + 1, 4, lr != null ? $"{lr.GenTps:0.0} t/s" : "–", lr == null ? K.Dimmed : now && fits ? K.Green : val);
+            string longTip = lr != null
+                ? $"{LongRunLabel}: Prompt {lr.PromptTokens:N0} Token, Antwort {lr.GenTokens:N0} Token – gleicher Lauf, Speicher wie in der Zeile darüber" +
+                  (fits ? "" : " – mit anderen Einstellungen")
+                : $"{LongRunLabel} läuft nur bei schnellen Modellen (wenn er voraussichtlich höchstens {ModelTest.LongMaxSeconds} s dauert) " +
+                  $"und wenn der Kontext mindestens {LongTestContext / 1024}k beträgt.";
+            for (int c = 0; c < 5; c++) Tip(testCells[r + 1, c], longTip);
         }
         testNote.Text = testCts != null ? "Test läuft – Fortschritt unten in der Statuszeile."
             : outdated ? "* mit anderen Einstellungen getestet – „Testen“ misst den aktuellen Stand."
@@ -138,20 +171,26 @@ internal sealed partial class LlamaManagerWindow
             if (ReadContext(context.Text ?? "") is not int k) { problem = "Kontext bitte als Zahl angeben, z. B. 32k oder 32768."; return null; }
             if (k < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {k / 1024}k)."; return null; }
             if (!Setup.LlamaCppPresent()) { problem = "llama.cpp ist nicht installiert."; return null; }
-            return new TestRequest("llama.cpp", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)));
+            return new TestRequest("llama.cpp", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)),
+                                   LongAllowed: k >= LongTestContext);
         }
         if (IsExlCurrent)
         {
             if (!Setup.TabbyPresent()) { problem = "exllamav3 ist nicht installiert."; return null; }
             if (xEdited != null && xEdited.Context < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {xEdited.Context / 1024}k)."; return null; }
-            return new TestRequest("exllamav3", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)));
+            return new TestRequest("exllamav3", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)),
+                                   LongAllowed: xEdited == null || xEdited.Context >= LongTestContext);
         }
         if (mp.IsFlm)
         {
             if (!Flm.Present()) { problem = "FastFlowLM ist nicht installiert."; return null; }
             if (mp.FlmTag == null) { problem = "Im Eintrag fehlt „flm serve <Modell>“."; return null; }
-            if (Flm.ReadContext(FlmBlockNow()!) is int fk && fk < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {fk / 1024}k)."; return null; }
-            return new TestRequest("FastFlowLM", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix("FastFlowLM", ShownName(mp)), mp.FlmTag);
+            int? flmContext = Flm.ReadContext(FlmBlockNow()!);
+            if (flmContext is int fk && fk < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {fk / 1024}k)."; return null; }
+            // /v1/models statt /health: FLM antwortete im Test auf /health dauerhaft mit einem Fehler, obwohl das Modell geladen war;
+            // der Port ist ohnehin erst nach dem Laden offen
+            return new TestRequest("FastFlowLM", cmd, "/v1/models", mode, null, mp.Model.Id, ModelBlock.WithPrefix("FastFlowLM", ShownName(mp)), mp.FlmTag,
+                                   LongAllowed: flmContext is not int fl || fl >= LongTestContext);
         }
         if (!Setup.StrataPresent()) { problem = "Strata ist nicht installiert."; return null; }
         string? stop = mp.Block is { } b && Regex.Match(string.Join("\n", b), @"(?m)^    cmdStop:\s*(.+?)\s*$") is { Success: true } s ? s.Groups[1].Value : null;
@@ -161,8 +200,17 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Kleinster Kontext für den Test: Prompt + Antwort + Reserve für Chat-Vorlage und Zählfehler, auf 1k aufgerundet.</summary>
     private static int TestContext => (ModelTest.PromptTarget + ModelTest.GenTokens + 1024 + 1023) / 1024 * 1024;
 
+    /// <summary>Kleinster Kontext für den langen Lauf (12k + 1k), gleiche Rechnung; darunter läuft nur der kurze.</summary>
+    private static int LongTestContext => (ModelTest.LongPromptTarget + ModelTest.LongGenTokens + 1024 + 1023) / 1024 * 1024;
+
     /// <summary>Angezeigter Name (Formularstand) ohne Präfix, sonst der gespeicherte bzw. die ID.</summary>
     private static string ShownName(ModelItem mp) => ModelBlock.WithoutPrefix(mp.Model.Name ?? mp.Model.Id);
+
+    /// <summary>Meldung nach dem Test: Tempo beider Läufe (der lange nur, wenn er lief), Speicher, Ladezeit.</summary>
+    private static string TestDoneText(TestResult r) =>
+        $"Test fertig ({r.Mode}): {ModelTest.PromptTarget / 1024}k: Prompt {r.PromptTps:0} t/s, Antwort {r.GenTps:0.0} t/s" +
+        (r.Long is TestSpeed l ? $" · {LongRunLabel}: Prompt {l.PromptTps:0} t/s, Antwort {l.GenTps:0.0} t/s" : "") +
+        $" · VRAM {r.VramGb:0.0} GB, RAM {r.RamGb:0.0} GB, geladen in {r.LoadSeconds:0} s. Der Testserver ist beendet.";
 
     /// <summary>Knopf „Testen“ bzw. – während ein Test läuft – „Test abbrechen“.</summary>
     private async Task TestAsync()
@@ -191,8 +239,7 @@ internal sealed partial class LlamaManagerWindow
             ModelTests.Remember(mp.Model.Id, r);
             if (closed) return;
             tests = ModelTests.All();
-            Status($"Test fertig ({r.Mode}): Prompt {r.PromptTps:0} t/s, Antwort {r.GenTps:0.0} t/s, VRAM {r.VramGb:0.0} GB, RAM {r.RamGb:0.0} GB, " +
-                   $"geladen in {r.LoadSeconds:0} s. Der Testserver ist beendet; llama-swap lädt Modelle wieder bei Bedarf.", K.Green);
+            Status(TestDoneText(r), K.Green);
         }
         catch (OperationCanceledException) { if (!closed) Status("Test abgebrochen – der Testserver ist beendet.", K.Yellow); }
         catch (Exception ex) { if (!closed) Status("Test: " + ex.Message, K.Red); }

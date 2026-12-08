@@ -95,6 +95,7 @@ public partial class MainWindow : Window, IChatHost
         }
         catch (Exception ex)
         {
+            AppLog.Error(ex);
             ShowError("Der Chat konnte nicht starten: " + ex.Message);
             return;
         }
