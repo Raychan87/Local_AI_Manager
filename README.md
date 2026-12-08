@@ -102,8 +102,8 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/image-gallery.png" alt="Gallery"></td>
-<td width="50%"><img src="docs/images/examples.jpg" alt="Example images"></td>
+<td width="50%"><img src="docs/images/image-gallery.png" alt="Gallery" width="440"></td>
+<td width="50%"><img src="docs/images/examples.jpg" alt="Example images" width="440"></td>
 </tr>
 </table>
 
@@ -126,7 +126,7 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 
 <table>
 <tr>
-<td width="55%"><img src="docs/images/translate.png" alt="Main window"></td>
+<td width="55%"><img src="docs/images/translate.png" alt="Main window" width="480"></td>
 <td>
 
 - The source language is detected, the target language is remembered

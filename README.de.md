@@ -100,8 +100,8 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/image-gallery.png" alt="Galerie"></td>
-<td width="50%"><img src="docs/images/examples.jpg" alt="Beispielbilder"></td>
+<td width="50%"><img src="docs/images/image-gallery.png" alt="Galerie" width="440"></td>
+<td width="50%"><img src="docs/images/examples.jpg" alt="Beispielbilder" width="440"></td>
 </tr>
 </table>
 
@@ -124,7 +124,7 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 <table>
 <tr>
-<td width="55%"><img src="docs/images/translate.png" alt="Hauptfenster"></td>
+<td width="55%"><img src="docs/images/translate.png" alt="Hauptfenster" width="480"></td>
 <td>
 
 - Eingangssprache wird erkannt, die Zielsprache bleibt gespeichert
