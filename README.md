@@ -28,10 +28,7 @@ Every program has its own version number, shown in the window title (e.g. "Local
 
 Sets everything up and keeps it current. One click on the tray icon shows what the AI is doing.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/manager-status.png" alt="Status window" width="460"></td>
-<td>
+<img src="docs/images/manager-status.png" alt="Status window" width="460">
 
 ### Models
 
@@ -131,6 +128,10 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 
 - The source language is detected, the target language is remembered
 - Japanese also as rōmaji; text recognition with Windows OCR or an image model
+
+</td>
+</tr>
+</table>
 
 ## Requirements
 

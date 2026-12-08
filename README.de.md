@@ -26,10 +26,7 @@ Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. 
 
 Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was die KI gerade tut.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/manager-status.png" alt="Statusfenster" width="460"></td>
-<td>
+<img src="docs/images/manager-status.png" alt="Statusfenster" width="460">
 
 ### Modelle
 
@@ -129,6 +126,10 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 - Eingangssprache wird erkannt, die Zielsprache bleibt gespeichert
 - Japanisch auch als Rōmaji; Texterkennung per Windows-OCR oder Bildmodell
+
+</td>
+</tr>
+</table>
 
 ## Voraussetzungen
 
