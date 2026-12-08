@@ -13,12 +13,12 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 
 ## The package
 
-| Program | Purpose | Windows | Linux |
-|---|---|:-:|:-:|
-| **Local AI Manager** | Tray hub: installs, starts and monitors everything | ✅ | 🧪 |
-| **Local AI Chat** | Chat with web search, files, images and agents | ✅ | 🧪 |
-| **Local AI Translate** | Translator for selected text, images and documents | ✅ | 🧪 |
-| **ComfyUI-MCP** | Image tools for the chat and VS Code (58 recipes) | ✅ | 🧪 |
+| Program                      | Purpose                                            | Windows | Linux |
+| ---------------------------- | -------------------------------------------------- | :-----: | :---: |
+| **Local AI Manager**   | Tray hub: installs, starts and monitors everything |   ✅   |  ✅   |
+| **Local AI Chat**      | Chat with web search, files, images and agents     |   ✅   |  🧪  |
+| **Local AI Translate** | Translator for selected text, images and documents |   ✅   |  🧪  |
+| **ComfyUI-MCP**        | Image tools for the chat and VS Code (58 recipes)  |   ✅   |  🧪  |
 
 ✅ works · 🧪 built, not tested yet
 
@@ -33,27 +33,17 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 <td width="50%"><img src="docs/images/manager-status.png" alt="Status window" width="460"></td>
 <td>
 
-- **Statusfenster (status window):** loaded models, CPU (with power), NPU, RAM, GPU and VRAM – NVIDIA and AMD (e.g. Radeon 860M) –, tokens/s, image progress
-- **Install and update:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM – go back to the old version if there are problems
-- **Detects the hardware:** llama.cpp with CUDA (NVIDIA), Vulkan (AMD, Intel) or for the CPU; FastFlowLM only with a Ryzen AI NPU
-- **One address** for all models (`http://127.0.0.1:9292/v1`) – works with VS Code, Copilot and any OpenAI client
-- Autostart, look (light/dark, round/square, accent color) shared by all programs
-
-</td>
-</tr>
-</table>
-
 ### Models
 
 <img src="docs/images/manager-models.png" alt="Models window" width="900">
 
 **Load all models in one place:** language, code and image models – search, download, configure, test.
 
-| Engine | Models | Note |
-|---|---|---|
-| **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) or CPU only; also RAM + VRAM mixed |
-| **Strata** | code and agents | fast with long context, tunable with one button |
-| **exllamav3** | EXL3 | very compact, NVIDIA only |
+| Engine               | Models                                               | Note                                                                                                                                                             |
+| -------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **llama.cpp**  | GGUF                                                 | NVIDIA (CUDA), AMD/Intel (Vulkan) or CPU only; also RAM + VRAM mixed                                                                                             |
+| **Strata**     | code and agents                                      | fast with long context, tunable with one button                                                                                                                  |
+| **exllamav3**  | EXL3                                                 | very compact, NVIDIA only                                                                                                                                        |
 | **FastFlowLM** | models on the NPU, on Windows also on the Radeon GPU | AMD Ryzen AI 300/400; an NPU model runs next to a model on the graphics, models in the "FastFlowLM" tab of the models window, through llama-swap like all models |
 
 - Search **Hugging Face** – with "fits into the graphics card?" before the download; an empty search shows the top list (trending, downloads, likes, newest)
@@ -86,16 +76,16 @@ Per chat you choose which folders the AI may access:
 
 ### Features
 
-| Feature | In short |
-|---|---|
-| Display | Markdown, tables, highlighted code, Mermaid diagrams, light/dark |
-| Tools | web search, read web pages, create images |
-| Files | share folders, read/write with confirmation and diff, terminal commands |
-| Agents | main and sub-agents with their own instructions, skills; sub-agents work in the background, e.g. on the NPU while the main model keeps working on the GPU |
-| Memory | remembers preferences, global or per project |
-| Projects | bundle chats, knowledge and settings |
-| External providers | also OpenRouter, Ollama, LM Studio and others |
-| Network | also runs alone on a laptop (just the one exe) |
+| Feature            | In short                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark                                                                                          |
+| Tools              | web search, read web pages, create images                                                                                                                 |
+| Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
+| Agents             | main and sub-agents with their own instructions, skills; sub-agents work in the background, e.g. on the NPU while the main model keeps working on the GPU |
+| Memory             | remembers preferences, global or per project                                                                                                              |
+| Projects           | bundle chats, knowledge and settings                                                                                                                      |
+| External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
+| Network            | also runs alone on a laptop (just the one exe)                                                                                                            |
 
 ## Image generator
 
@@ -103,12 +93,12 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 
 <img src="docs/images/image-generator.png" alt="Image generator with prompt cards" width="900">
 
-| Step | How |
-|---|---|
-| 1. Tap cards | about 8,000 cards with preview pictures, searchable in German and English (hair, clothes, pose, place, light, style, animals …) |
-| 2. Colors and patterns | put them on a piece of clothing: kimono + red = red kimono |
-| 3. Characters and styles | your own characters (LoRA) with their own cards per character |
-| 4. "Erzeugen" (Generate) | the result lands in the gallery |
+| Step                     | How                                                                                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Tap cards             | about 8,000 cards with preview pictures, searchable in German and English (hair, clothes, pose, place, light, style, animals …) |
+| 2. Colors and patterns   | put them on a piece of clothing: kimono + red = red kimono                                                                       |
+| 3. Characters and styles | your own characters (LoRA) with their own cards per character                                                                    |
+| 4. "Erzeugen" (Generate) | the result lands in the gallery                                                                                                  |
 
 <table>
 <tr>
@@ -139,44 +129,33 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 <td width="55%"><img src="docs/images/translate.png" alt="Main window"></td>
 <td>
 
-| Action | How |
-|---|---|
-| Selected text | **Ctrl+C+C** → popup |
-| Screen region | **Ctrl+Alt+O** → recognize and translate text |
-| Image / manga | **Ctrl+V** → translation right in the image |
-| Document | PDF, DOCX, ODT, TXT, Markdown |
-
-</td>
-</tr>
-</table>
-
 - The source language is detected, the target language is remembered
 - Japanese also as rōmaji; text recognition with Windows OCR or an image model
 
 ## Requirements
 
-| | Windows | Linux |
-|---|---|---|
-| System | Windows 10/11 x64 | Ubuntu / Debian, amd64 |
-| Graphics | NVIDIA (CUDA 13) or AMD/Intel (Vulkan), current driver | NVIDIA (CUDA 13/12) or AMD/Intel (Vulkan) |
-| NPU (optional) | AMD Ryzen AI 300/400, driver 32.0.203.311 or newer | AMD Ryzen AI 300/400, Ubuntu 24.04 or newer |
-| Disk space | about 300 GB, depending on models | same |
+|                | Windows                                                | Linux                                       |
+| -------------- | ------------------------------------------------------ | ------------------------------------------- |
+| System         | Windows 10/11 x64                                      | Ubuntu / Debian, amd64                      |
+| Graphics       | NVIDIA (CUDA 13) or AMD/Intel (Vulkan), current driver | NVIDIA (CUDA 13/12) or AMD/Intel (Vulkan)   |
+| NPU (optional) | AMD Ryzen AI 300/400, driver 32.0.203.311 or newer     | AMD Ryzen AI 300/400, Ubuntu 24.04 or newer |
+| Disk space     | about 300 GB, depending on models                      | same                                        |
 
 **What runs on which hardware:**
 
-| Hardware | What runs |
-|---|---|
-| NVIDIA graphics card | everything: llama.cpp (CUDA), Strata, exllamav3, ComfyUI |
-| AMD or Intel graphics, also integrated (e.g. Radeon 860M) | llama.cpp with Vulkan; Strata with Radeon RX 7000/9000 |
-| AMD Ryzen AI 300/400 | additionally small models on the NPU (FastFlowLM) |
-| no suitable graphics | llama.cpp on the CPU |
+| Hardware                                                  | What runs                                                |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| NVIDIA graphics card                                      | everything: llama.cpp (CUDA), Strata, exllamav3, ComfyUI |
+| AMD or Intel graphics, also integrated (e.g. Radeon 860M) | llama.cpp with Vulkan; Strata with Radeon RX 7000/9000   |
+| AMD Ryzen AI 300/400                                      | additionally small models on the NPU (FastFlowLM)        |
+| no suitable graphics                                      | llama.cpp on the CPU                                     |
 
 ## Installation
 
-| | Guide |
-|---|---|
+|         | Guide                                             |
+| ------- | ------------------------------------------------- |
 | Windows | [docs/install-windows.md](docs/install-windows.md) |
-| Linux | [docs/install-linux.md](docs/install-linux.md) |
+| Linux   | [docs/install-linux.md](docs/install-linux.md)     |
 
 ## Notes
 

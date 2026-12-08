@@ -11,12 +11,12 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 
 ## Das Paket
 
-| Programm | Wofür | Windows | Linux |
-|---|---|:-:|:-:|
-| **Local AI Manager** | Zentrale im Tray: installiert, startet und überwacht alles | ✅ | 🧪 |
-| **Local AI Chat** | Chat mit Web-Suche, Dateien, Bildern und Agenten | ✅ | 🧪 |
-| **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente | ✅ | 🧪 |
-| **ComfyUI-MCP** | Bild-Werkzeuge für Chat und VS Code (58 Rezepte) | ✅ | 🧪 |
+| Programm                     | Wofür                                                      | Windows | Linux |
+| ---------------------------- | ----------------------------------------------------------- | :-----: | :---: |
+| **Local AI Manager**   | Zentrale im Tray: installiert, startet und überwacht alles |   ✅   |  ✅   |
+| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Agenten            |   ✅   |  🧪  |
+| **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente      |   ✅   |  🧪  |
+| **ComfyUI-MCP**        | Bild-Werkzeuge für Chat und VS Code (58 Rezepte)           |   ✅   |  🧪  |
 
 ✅ läuft · 🧪 gebaut, noch ungetestet
 
@@ -31,27 +31,17 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 <td width="50%"><img src="docs/images/manager-status.png" alt="Statusfenster" width="460"></td>
 <td>
 
-- **Statusfenster:** geladene Modelle, CPU (mit Leistung), NPU, RAM, GPU und VRAM – NVIDIA und AMD (z. B. Radeon 860M) –, Token/s, Bildfortschritt
-- **Installieren und aktualisieren:** llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3, FastFlowLM – bei Problemen zurück zur alten Version
-- **Erkennt die Hardware:** llama.cpp mit CUDA (NVIDIA), Vulkan (AMD, Intel) oder für die CPU; FastFlowLM nur mit Ryzen-AI-NPU
-- **Eine Adresse** für alle Modelle (`http://127.0.0.1:9292/v1`) – passt für VS Code, Copilot und jeden OpenAI-Client
-- Autostart, Aussehen (Hell/Dunkel, Rund/Eckig, Akzentfarbe) für alle Programme
-
-</td>
-</tr>
-</table>
-
 ### Modelle
 
 <img src="docs/images/manager-models.png" alt="Fenster Modelle" width="900">
 
 **Alle Modelle an einem Ort laden:** Sprachmodelle, Code-Modelle und Bildmodelle – suchen, herunterladen, einstellen, testen.
 
-| Engine | Modelle | Besonderheit |
-|---|---|---|
-| **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) oder nur CPU; auch RAM + VRAM gemischt |
-| **Strata** | Code und Agenten | schnell bei langem Kontext, per Knopf optimierbar |
-| **exllamav3** | EXL3 | sehr kompakt, nur NVIDIA |
+| Engine               | Modelle                                                    | Besonderheit                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **llama.cpp**  | GGUF                                                       | NVIDIA (CUDA), AMD/Intel (Vulkan) oder nur CPU; auch RAM + VRAM gemischt                                                                                              |
+| **Strata**     | Code und Agenten                                           | schnell bei langem Kontext, per Knopf optimierbar                                                                                                                     |
+| **exllamav3**  | EXL3                                                       | sehr kompakt, nur NVIDIA                                                                                                                                              |
 | **FastFlowLM** | Modelle auf der NPU, unter Windows auch auf der Radeon-GPU | AMD Ryzen AI 300/400; ein NPU-Modell läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
 
 - Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste)
@@ -84,16 +74,16 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 
 ### Funktionen
 
-| Funktion | Kurz |
-|---|---|
-| Darstellung | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel |
-| Werkzeuge | Web-Suche, Webseiten lesen, Bilder erzeugen |
-| Dateien | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle |
-| Agenten | Haupt- und Sub-Agenten mit eigener Anweisung, Skills; Sub-Agenten arbeiten im Hintergrund, z. B. auf der NPU, während das Hauptmodell auf der GPU weiterarbeitet |
-| Gedächtnis | merkt sich Vorlieben, global oder je Projekt |
-| Projekte | Chats, Wissen und Einstellungen bündeln |
-| Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a. |
-| Netz | läuft auch allein auf dem Notebook (nur die eine exe) |
+| Funktion         | Kurz                                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Darstellung      | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel                                                                                               |
+| Werkzeuge        | Web-Suche, Webseiten lesen, Bilder erzeugen                                                                                                                       |
+| Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
+| Agenten          | Haupt- und Sub-Agenten mit eigener Anweisung, Skills; Sub-Agenten arbeiten im Hintergrund, z. B. auf der NPU, während das Hauptmodell auf der GPU weiterarbeitet |
+| Gedächtnis      | merkt sich Vorlieben, global oder je Projekt                                                                                                                      |
+| Projekte         | Chats, Wissen und Einstellungen bündeln                                                                                                                          |
+| Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |
+| Netz             | läuft auch allein auf dem Notebook (nur die eine exe)                                                                                                            |
 
 ## Bilder-Generator
 
@@ -101,12 +91,12 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 <img src="docs/images/image-generator.png" alt="Bilder-Generator mit Prompt-Karten" width="900">
 
-| Schritt | So |
-|---|---|
-| 1. Karten antippen | rund 8 000 Karten mit Vorschaubild, deutsch und englisch durchsuchbar (Haare, Kleidung, Pose, Ort, Licht, Stil, Tiere …) |
-| 2. Farben und Muster | auf ein Kleidungsstück legen: Kimono + Rot = roter Kimono |
-| 3. Figuren und Stile | eigene Figuren (LoRA) mit eigenen Karten je Figur |
-| 4. „Erzeugen“ | Ergebnis landet in der Galerie |
+| Schritt              | So                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1. Karten antippen   | rund 8 000 Karten mit Vorschaubild, deutsch und englisch durchsuchbar (Haare, Kleidung, Pose, Ort, Licht, Stil, Tiere …) |
+| 2. Farben und Muster | auf ein Kleidungsstück legen: Kimono + Rot = roter Kimono                                                                |
+| 3. Figuren und Stile | eigene Figuren (LoRA) mit eigenen Karten je Figur                                                                         |
+| 4. „Erzeugen“      | Ergebnis landet in der Galerie                                                                                            |
 
 <table>
 <tr>
@@ -137,44 +127,33 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 <td width="55%"><img src="docs/images/translate.png" alt="Hauptfenster"></td>
 <td>
 
-| Aktion | So |
-|---|---|
-| Markierter Text | **Strg+C+C** → Popup |
-| Bildschirmausschnitt | **Strg+Alt+O** → Text erkennen und übersetzen |
-| Bild / Manga | **Strg+V** → Übersetzung direkt im Bild |
-| Dokument | PDF, DOCX, ODT, TXT, Markdown |
-
-</td>
-</tr>
-</table>
-
 - Eingangssprache wird erkannt, die Zielsprache bleibt gespeichert
 - Japanisch auch als Rōmaji; Texterkennung per Windows-OCR oder Bildmodell
 
 ## Voraussetzungen
 
-| | Windows | Linux |
-|---|---|---|
-| System | Windows 10/11 x64 | Ubuntu / Debian, amd64 |
-| Grafik | NVIDIA (CUDA 13) oder AMD/Intel (Vulkan), jeweils aktueller Treiber | NVIDIA (CUDA 13/12) oder AMD/Intel (Vulkan) |
-| NPU (optional) | AMD Ryzen AI 300/400, Treiber ab 32.0.203.311 | AMD Ryzen AI 300/400, Ubuntu 24.04 oder neuer |
-| Platz | ca. 300 GB, je nach Modellen | wie Windows |
+|                | Windows                                                             | Linux                                         |
+| -------------- | ------------------------------------------------------------------- | --------------------------------------------- |
+| System         | Windows 10/11 x64                                                   | Ubuntu / Debian, amd64                        |
+| Grafik         | NVIDIA (CUDA 13) oder AMD/Intel (Vulkan), jeweils aktueller Treiber | NVIDIA (CUDA 13/12) oder AMD/Intel (Vulkan)   |
+| NPU (optional) | AMD Ryzen AI 300/400, Treiber ab 32.0.203.311                       | AMD Ryzen AI 300/400, Ubuntu 24.04 oder neuer |
+| Platz          | ca. 300 GB, je nach Modellen                                        | wie Windows                                   |
 
 **Was mit welcher Hardware läuft:**
 
-| Hardware | Was läuft |
-|---|---|
-| NVIDIA-Grafikkarte | alles: llama.cpp (CUDA), Strata, exllamav3, ComfyUI |
+| Hardware                                                      | Was läuft                                           |
+| ------------------------------------------------------------- | ---------------------------------------------------- |
+| NVIDIA-Grafikkarte                                            | alles: llama.cpp (CUDA), Strata, exllamav3, ComfyUI  |
 | AMD- oder Intel-Grafik, auch im Prozessor (z. B. Radeon 860M) | llama.cpp mit Vulkan; Strata mit Radeon RX 7000/9000 |
-| AMD Ryzen AI 300/400 | zusätzlich kleine Modelle auf der NPU (FastFlowLM) |
-| keine passende Grafik | llama.cpp auf der CPU |
+| AMD Ryzen AI 300/400                                          | zusätzlich kleine Modelle auf der NPU (FastFlowLM)  |
+| keine passende Grafik                                         | llama.cpp auf der CPU                                |
 
 ## Installation
 
-| | Anleitung |
-|---|---|
+|         | Anleitung                                               |
+| ------- | ------------------------------------------------------- |
 | Windows | [docs/install-windows.de.md](docs/install-windows.de.md) |
-| Linux | [docs/install-linux.de.md](docs/install-linux.de.md) |
+| Linux   | [docs/install-linux.de.md](docs/install-linux.de.md)     |
 
 ## Hinweise
 
