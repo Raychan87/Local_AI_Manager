@@ -1,6 +1,6 @@
 using System.Drawing.Drawing2D;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Ansicht, in der sich Textstellen bearbeiten lassen (Bild oder Seitenleiste): Umrechnung Bildschirm ↔ Bildpunkte.</summary>
 internal interface IRegionView

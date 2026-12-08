@@ -1,9 +1,9 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Alle Pfade relativ zum LokalKI-Ordner. Windows: Local_KI_Manager.exe liegt direkt darin; der Ordner darf überall liegen
-/// und kopiert werden – nur Strata ist fest installiert. Linux: das Programm liegt in /opt/local-ki-manager, der
-/// Datenordner (Standard ~/LocalKI) wird beim Start gesetzt (Root).
+/// Alle Pfade relativ zum Local_AI-Ordner. Windows: Local_AI_Manager.exe liegt direkt darin; der Ordner darf überall liegen
+/// und kopiert werden – nur Strata ist fest installiert. Linux: das Programm liegt in /opt/local-ai-manager, der
+/// Datenordner (Standard ~/Local_AI) wird beim Start gesetzt (Root).
 ///   Manager\      Quellcode des Managers, Icon            (Projekt)
 ///   ComfyUI-MCP\  Bild-MCP, Rezepte, Figuren, Knoten       (Projekt)
 ///   Config\       llama-swap, Strata, VSCode               (Projekt; config.yaml mit Key nicht im Repo)
@@ -14,7 +14,7 @@ internal static class Paths
 {
     public static readonly string ExeFolder = AppContext.BaseDirectory.TrimEnd('\\', '/');
     public static string Root { get; set; } = FindRoot();
-    public static string ExePath => Environment.ProcessPath ?? Path.Combine(ExeFolder, Platform.Exe("Local_KI_Manager"));
+    public static string ExePath => Environment.ProcessPath ?? Path.Combine(ExeFolder, Platform.Exe("Local_AI_Manager"));
 
     public static string Manager => Path.Combine(Root, "Manager");
     public static string Mcp => Path.Combine(Root, "ComfyUI-MCP");

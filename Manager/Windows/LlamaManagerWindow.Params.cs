@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 3: Anfrage-Parameter (filters.setParams) für alle Engines, Strata-Einträge bearbeiten (Name, Entladen nach,
@@ -40,6 +40,8 @@ internal sealed partial class LlamaManagerWindow
     private readonly List<Control> pRowControls = new();
     private List<ThinkChoice> thinkChoices = new();
     private ThinkingInfo thinking = ThinkingInfo.Unknown;
+    /// <summary>Denkmodus eines FastFlowLM-Modells nur aus dem Katalog (Vorlage nicht gefunden).</summary>
+    private bool thinkingFromCatalog;
     /// <summary>Hat das angezeigte Modell Anfrage-Parameter (llama.cpp, exllamav3, Strata)?</summary>
     private bool paramsAvailable;
     /// <summary>Reiter „Anfrage-Parameter“ gewählt (bleibt beim Wechsel des Modells).</summary>
@@ -175,7 +177,7 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Strata (und andere Modelle): Bild und Entladen nach, darunter die Angaben des Presets; bei anderen nur ein Hinweis.</summary>
     private void BuildStrataForm(Panel f, ToolTip tips)
     {
-        const string visTip = "Für den Local KI Chat als bildfähig markieren (metadata.vision) – nur, wenn das Preset Bilder versteht.";
+        const string visTip = "Für den Local AI Chat als bildfähig markieren (metadata.vision) – nur, wenn das Preset Bilder versteht.";
         const string ttlTip = "Nach so vielen Minuten ohne Anfrage entlädt llama-swap das Modell. 0 = nie entladen.";
         strataRows.Add(Caption(f, "Bildverständnis", 14, 14, visTip));
         sVision = At(f, Dropdown(0, "aus", "an"), GField, 14);
@@ -223,16 +225,25 @@ internal sealed partial class LlamaManagerWindow
 
     // ================================================================== Parameter ↔ Formular
 
-    /// <summary>Chat-Vorlage des angezeigten Modells auswerten (GGUF-Kopf, EXL3-Ordner, Strata-Pack).</summary>
-    private ThinkingInfo ThinkingNow() => current switch
+    /// <summary>Chat-Vorlage des angezeigten Modells auswerten (GGUF-Kopf, EXL3-Ordner, Strata-Pack, FastFlowLM-Modellordner).</summary>
+    private ThinkingInfo ThinkingNow()
     {
-        ModelItem { IsLlama: true, Info: GgufInfo g } => ChatTemplate.Analyze(g.Template),
-        FileItem { Info: GgufInfo g } => ChatTemplate.Analyze(g.Template),
-        ModelItem { X: ExlSettings x } => ChatTemplate.Analyze(ChatTemplate.FromFolder(x.FolderPath)),
-        ExlFolderItem xf => ChatTemplate.Analyze(ChatTemplate.FromFolder(Path.Combine(Paths.Exl3Models, xf.Folder))),
-        ModelItem { Model.Kind: "Strata" } s => ChatTemplate.Analyze(ChatTemplate.FromStrata(Strata.Find(s.Model.StrataPreset))),
-        _ => ThinkingInfo.Unknown,
-    };
+        thinkingFromCatalog = false;
+        if (IsFlmCurrent)
+        {
+            (ThinkingInfo info, thinkingFromCatalog) = Flm.Thinking(CurrentFlmTag);
+            return info;
+        }
+        return current switch
+        {
+            ModelItem { IsLlama: true, Info: GgufInfo g } => ChatTemplate.Analyze(g.Template),
+            FileItem { Info: GgufInfo g } => ChatTemplate.Analyze(g.Template),
+            ModelItem { X: ExlSettings x } => ChatTemplate.Analyze(ChatTemplate.FromFolder(x.FolderPath)),
+            ExlFolderItem xf => ChatTemplate.Analyze(ChatTemplate.FromFolder(Path.Combine(Paths.Exl3Models, xf.Folder))),
+            ModelItem { Model.Kind: "Strata" } s => ChatTemplate.Analyze(ChatTemplate.FromStrata(Strata.Find(s.Model.StrataPreset))),
+            _ => ThinkingInfo.Unknown,
+        };
+    }
 
     private static string LevelText(string level) => level switch
     {
@@ -248,22 +259,26 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>
     /// Auswahl „Denken“ aus der Chat-Vorlage: Standard, Aus (Stufe off/none, sonst enable_thinking = false), An (nur Schalter),
     /// dann die Stufen. Gespeicherte Werte, die nicht in der Vorlage stehen, bleiben wählbar (markiert).
+    /// FastFlowLM liest enable_thinking nur bei Qwen3/Qwen3.5 – dort schalten Aus/An über reasoning_effort (none bzw. medium).
     /// </summary>
     private void FillThinking(string effort, string think)
     {
+        bool flm = IsFlmCurrent;
+        ThinkChoice Off() => flm ? new ThinkChoice("Aus", RequestParams.Effort, "none") : new ThinkChoice("Aus", RequestParams.Thinking, "false");
+        ThinkChoice On() => flm ? new ThinkChoice("An", RequestParams.Effort, "medium") : new ThinkChoice("An", RequestParams.Thinking, "true");
         var c = new List<ThinkChoice>();
         string std = thinking.Default != null ? $"Standard ({thinking.Default})" : "Standard";
         c.Add(new ThinkChoice(std, null, null));
         if (!thinking.Known)
         {
-            c.Add(new ThinkChoice("An", RequestParams.Thinking, "true"));
-            c.Add(new ThinkChoice("Aus", RequestParams.Thinking, "false"));
+            c.Add(On());
+            c.Add(Off());
         }
         else if (thinking.Thinks)
         {
             if (thinking.OffLevel is string off) c.Add(new ThinkChoice("Aus", RequestParams.Effort, off));
-            else if (thinking.Switch) c.Add(new ThinkChoice("Aus", RequestParams.Thinking, "false"));
-            if (thinking.Levels.Count == 0 && thinking.Switch) c.Add(new ThinkChoice("An", RequestParams.Thinking, "true"));
+            else if (thinking.Switch) c.Add(Off());
+            if (thinking.Levels.Count == 0 && thinking.Switch) c.Add(On());
             foreach (string l in thinking.Levels.Where(l => l != thinking.OffLevel))
                 c.Add(new ThinkChoice(LevelText(l), RequestParams.Effort, l));
         }
@@ -282,7 +297,8 @@ internal sealed partial class LlamaManagerWindow
         pThinkHint.Left = pThinking.Right + S(8);
         pThinkHint.Width = S(GInner + 14) - pThinkHint.Left;
         pThinkHint.Text = !thinking.Known ? "Chat-Vorlage nicht gefunden"
-            : !thinking.Thinks ? "kein Denkmodus"
+            : !thinking.Thinks ? (thinkingFromCatalog ? "kein Denkmodus (laut Katalog)" : "kein Denkmodus")
+            : thinkingFromCatalog ? "Schalter laut Katalog (Modell nicht geladen)"
             : thinking.Levels.Count > 0 ? "Stufen aus der Chat-Vorlage" : "Schalter aus der Chat-Vorlage";
     }
 
@@ -357,7 +373,9 @@ internal sealed partial class LlamaManagerWindow
         else if (target is ModelItem { Model.Kind: "Strata" } sm
                  && ChatTemplate.StrataFolders(Strata.Find(sm.Model.StrataPreset)).Select(SamplingDefaults.FromFolder).FirstOrDefault(v => v.Count > 0) is { } sv)
         { values = sv; source = "generation_config.json im Strata-Pack"; }
-        else if (target is ModelItem { Origin: string repo })
+        else if (IsFlmCurrent && Flm.FolderOf(CurrentFlmTag) is string ff && SamplingDefaults.FromFolder(ff) is { Count: > 0 } fv)
+        { values = fv; source = "generation_config.json im Modellordner"; }
+        else if ((IsFlmCurrent ? Flm.RepoOf(CurrentFlmTag) : (target as ModelItem)?.Origin) is string repo)
         {
             suggestCts?.Cancel();
             suggestCts = new CancellationTokenSource();
@@ -417,7 +435,7 @@ internal sealed partial class LlamaManagerWindow
     private void StrataFormChanged()
     {
         if (filling || sEdited == null) return;
-        sEdited.Name = ModelBlock.WithPrefix(IsFlmCurrent ? "FastFlowLM" : "Strata", sName.Text);
+        sEdited.Name = ModelBlock.WithPrefix(IsFlmCurrent ? Flm.PrefixKind(CurrentFlmTag) : "Strata", sName.Text);
         sEdited.Ttl = (int)sTtl.Value * 60;
         sEdited.Vision = sVision.SelectedIndex == 1;
         changed = true;

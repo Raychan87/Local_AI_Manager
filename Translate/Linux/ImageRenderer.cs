@@ -3,7 +3,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Übersetzung ins Bild schreiben (Linux, Avalonia): In Sprechblasen wird die Schrift gelöscht (der Umriss bleibt) und die
@@ -235,7 +235,7 @@ internal static class ImageRenderer
     private static OcrBox EraseArea(TextRegion b, PixelImage source) => TextFit.Area(b, source);
 
     private static readonly Typeface translationFace =
-        new(new FontFamily("avares://Local_KI_Translate.Linux/Assets/Fonts#" + TranslationFont.Family));
+        new(new FontFamily("avares://Local_AI_Translate.Linux/Assets/Fonts#" + TranslationFont.Family));
 
     /// <summary>Schrift der Übersetzung: Noto Sans Condensed (eingebettet), wenn sie alle Zeichen hat, sonst die Standardschrift.</summary>
     private static Typeface TypefaceFor(string text) =>

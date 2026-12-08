@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Wie eine Fundstelle im Satz behandelt wird.</summary>
 internal enum InlineKind

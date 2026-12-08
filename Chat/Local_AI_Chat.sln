@@ -5,15 +5,15 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Core", "Core", "{FBF56CC3-7AE6-AD2D-3F14-7F97FD322CD6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Chat.Core", "Core\Local_KI_Chat.Core.csproj", "{0AD6E81A-C105-4DAA-9CB8-5878997A2180}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Chat.Core", "Core\Local_AI_Chat.Core.csproj", "{0AD6E81A-C105-4DAA-9CB8-5878997A2180}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Windows", "Windows", "{AF50D07C-CBCD-524F-DB50-1B7C7AC32620}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Chat", "Windows\Local_KI_Chat.csproj", "{A80E2077-62FF-4C79-B82C-7127485551D3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Chat", "Windows\Local_AI_Chat.csproj", "{A80E2077-62FF-4C79-B82C-7127485551D3}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Linux", "Linux", "{8E443371-16C4-AB83-8FD5-84A79F0DB75D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Chat.Linux", "Linux\Local_KI_Chat.Linux.csproj", "{D237D8C6-AFA4-4E3B-8E74-6FA49CB56A99}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Chat.Linux", "Linux\Local_AI_Chat.Linux.csproj", "{D237D8C6-AFA4-4E3B-8E74-6FA49CB56A99}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -1,5 +1,5 @@
 "use strict";
-// Local KI Chat – Oberfläche. Netzwerk/Dateien macht C# (Windows: WebView2, Linux: Avalonia WebView), hier nur Anzeige und Bedienung.
+// Local AI Chat – Oberfläche. Netzwerk/Dateien macht C# (Windows: WebView2, Linux: Avalonia WebView), hier nur Anzeige und Bedienung.
 // Namen, die vom Bild-MCP kommen (Parameter image, recipe, style …, Werkzeuge list_recipes …), sind englisch;
 // angezeigt werden sie deutsch (TOOL_LABELS, AREA_LABELS, FIELD_LABELS). Die Textfelder seiner Antwort („Rezept:“ …) sind deutsch.
 
@@ -48,7 +48,17 @@ const files = { wanted: false, expanded: new Set(), open: null, pending: new Map
 // ------------------------------------------------------------------ Markdown
 
 marked.setOptions({ gfm: true, breaks: true });
-mermaid.initialize({ startOnLoad: false, theme: "default", securityLevel: "strict" });
+let mermaidLoading = null;
+/** Mermaid erst laden, wenn ein Diagramm im Chat steht (5,7 MB – bremste sonst jeden Start). */
+function loadMermaid() {
+  mermaidLoading ??= new Promise((ok, fail) => {
+    const s = document.createElement("script"); s.src = "lib/mermaid/mermaid.min.js";
+    s.onload = () => { try { mermaid.initialize({ startOnLoad: false, theme: "default", securityLevel: "strict" }); ok(mermaid); } catch (e) { fail(e); } };
+    s.onerror = () => fail(new Error("Mermaid nicht gefunden"));
+    document.head.append(s);
+  });
+  return mermaidLoading;
+}
 /** Fertige Ansicht von Dokumenten: relative Bilder lädt C# aus dem Ordner (data-src statt src, siehe documentView). */
 let holdRelativeImages = false;
 DOMPurify.addHook("afterSanitizeAttributes", (n) => {
@@ -84,7 +94,7 @@ function decorateCode(target, finished) {
   }
   if (finished) {
     const d = target.querySelectorAll(".mermaid");
-    if (d.length) mermaid.run({ nodes: d }).catch((e) => { for (const x of d) if (!x.querySelector("svg")) { x.className = ""; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = "Diagramm-Fehler: " + e.message; } });
+    if (d.length) loadMermaid().then((m) => m.run({ nodes: d })).catch((e) => { for (const x of d) if (!x.querySelector("svg")) { x.className = ""; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = "Diagramm-Fehler: " + e.message; } });
   }
 }
 
@@ -256,7 +266,7 @@ const TOOL_LABELS = { web_search: "🔎 Websuche", web_read: "🌐 Seite lesen",
   files_list: "📁 Ordner ansehen", files_read: "📄 Datei lesen", files_search: "🔎 Dateien suchen", files_write: "✏️ Datei schreiben",
   files_replace: "✏️ Datei ändern", files_create_folder: "📁 Ordner anlegen", files_move: "↔️ Umbenennen/Verschieben", files_delete: "🗑 Löschen",
   run_command: "⌨️ Befehl", memory_save: "🧠 Gemerkt", memory_update: "🧠 Gedächtnis geändert", memory_delete: "🧠 Vergessen",
-  delegate_task: "🤝 Sub-Agent", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
+  delegate_task: "🤝 Sub-Agent", wait_for_agents: "📬 Bericht vom Sub-Agenten", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
   list_characters: "🖼 Figuren-Liste", list_recipes: "🖼 Rezepte-Liste" };
 const AREA_LABELS = { anime: "Anime", scene: "Szene", background: "Hintergrund", manga: "Manga", sticker: "Sticker", photo: "Foto",
   gui_text: "GUI-Text", edit: "Bearbeiten", paint_by_numbers: "Malen nach Zahlen", nsfw: "NSFW" };
@@ -307,7 +317,7 @@ function showChat(c) {
   state.chatAttachments = [];
   const v = $("#messages"); v.innerHTML = "";
   if (!c.messages.length) {
-    v.innerHTML = `<div id="welcome"><h1>Local KI Chat</h1><p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p></div>`;
+    v.innerHTML = `<div id="welcome"><h1>Local AI Chat</h1><p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p></div>`;
   }
   for (const n of c.messages) {
     if (n.role === "user") showUser(n);
@@ -945,7 +955,7 @@ function showModels(list, last) {
   const grouped = [...groups.keys()].some((g) => g);
   for (const [g, models] of groups) {
     let parent = s;
-    if (grouped) { parent = el("optgroup"); parent.label = g || "Local KI Manager"; s.append(parent); }
+    if (grouped) { parent = el("optgroup"); parent.label = g || "Local AI Manager"; s.append(parent); }
     for (const m of models) {
       const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : ""));
       o.value = m.id;
@@ -1014,9 +1024,9 @@ function fillProgress(target, m) {
   } else target.append(el("div", "muted small", m.text));
 }
 
-// Bild-Funktionen ausgrauen: ohne Verbindung zum Local KI Manager oder wenn ComfyUI auf dem PC fehlt
-const NO_MANAGER = "Local KI Manager nicht verbunden.";
-const NO_COMFY = "ComfyUI ist auf dem PC nicht installiert – im Local KI Manager unter „Versionen“ installieren.";
+// Bild-Funktionen ausgrauen: ohne Verbindung zum Local AI Manager oder wenn ComfyUI auf dem PC fehlt
+const NO_MANAGER = "Local AI Manager nicht verbunden.";
+const NO_COMFY = "ComfyUI ist auf dem PC nicht installiert – im Local AI Manager unter „Versionen“ installieren.";
 
 /** reason = Hinweistext (ausgegraut) oder null (verfügbar). Die ursprünglichen Tooltips werden gemerkt und wiederhergestellt. */
 function setImagesOff(reason) {
@@ -1091,7 +1101,7 @@ function showSettingsPage(id) {
 for (const t of document.querySelectorAll("#settingsTabs .tab")) t.onclick = () => showSettingsPage(t.dataset.page);
 $("#settingsButton").onclick = openSettings;
 
-// Aussehen (gemeinsam für alle LokalKI-Programme, kommt über {type:"appearance"}): Design (Hell/Dunkel/System), Form (Rund/Eckig)
+// Aussehen (gemeinsam für alle Local-AI-Programme, kommt über {type:"appearance"}): Design (Hell/Dunkel/System), Form (Rund/Eckig)
 // und Akzentfarbe. „system“ folgt dem Hell/Dunkel des Systems (auch bei einem Wechsel); das Fenster (Titelleiste) zieht über
 // {type:"theme"} mit. Solange die Einstellungen offen sind, gilt die Vorschau (state.preview); „Abbrechen“ stellt zurück.
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
@@ -2854,7 +2864,7 @@ bridge.listen((m) => {
       state.localPorts = { swap: m.swap, mcp: m.mcp };
       if ($("#settingsSwapPort").disabled) { $("#settingsSwapPort").value = m.swap; $("#settingsMcpPort").value = m.mcp; }
       break;
-    case "appearance":   // auch, wenn ein anderes LokalKI-Programm das Aussehen ändert
+    case "appearance":   // auch, wenn ein anderes Local-AI-Programm das Aussehen ändert
       state.appearance = m; applyTheme(); if (state.preview) buildSwatches(); break;
     case "connection":
       state.models = m.models; state.tools = m.tools; state.lastModel = m.lastModel;
@@ -2970,5 +2980,16 @@ bridge.listen((m) => {
   }
 });
 
-post({ type: "ready" });
+// Diagnose langsamer Start (08.12.2026): wie lange die Seite selbst gebraucht hat – landet nur bei langsamem Start in chat.log
+function startTiming() {
+  try {
+    const n = performance.getEntriesByType("navigation")[0];
+    const ms = (v) => Math.round(v) + " ms";
+    const slow = performance.getEntriesByType("resource").sort((a, b) => b.duration - a.duration).slice(0, 4)
+      .map((x) => x.name.split("/").pop() + " " + ms(x.duration));
+    return "Seite: Anfrage " + ms(n.requestStart) + ", HTML da " + ms(n.responseEnd) + ", DOM " + ms(n.domInteractive)
+      + ", bereit " + ms(performance.now()) + "; langsamste Dateien: " + slow.join(", ");
+  } catch { return ""; }
+}
+post({ type: "ready", timing: startTiming() });
 input.focus();

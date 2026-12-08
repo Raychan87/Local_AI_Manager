@@ -4,9 +4,9 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using static Local_KI_Manager.Fixed;
+using static Local_AI_Manager.Fixed;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// LoRAs auf Civitai suchen (ohne Konto) und als Extra oder Figur anlegen. Gesucht wird nur in den Modell-Familien, für
@@ -55,7 +55,7 @@ internal sealed class CivitaiWindow : Window
     {
         this.families = families;
         this.modelsFolder = modelsFolder;
-        Title = AppInfo.Versioned("Local KI Manager – LoRA von Civitai");
+        Title = AppInfo.Versioned("Local AI Manager – LoRA von Civitai");
         Icon = Ui.AppIcon();
         Width = 1240;
         Height = 840;

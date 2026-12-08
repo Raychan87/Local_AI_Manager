@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Was das Fenster des jeweiligen Systems für den Chat bereitstellt (Windows: WebView2/WinForms, Linux: Avalonia).</summary>
 internal interface IChatHost
@@ -75,7 +75,7 @@ internal sealed class ChatController : IDisposable
         this.host = host;
         this.settings = settings;
         agents = AgentStore.Load(settings.SystemPrompt);
-        // Gemeinsames Aussehen aller LokalKI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
+        // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
         Appearance.Load(Appearance.ParseTheme(settings.Theme));
         Appearance.Watch();
         Appearance.Changed += OnAppearanceChanged;
@@ -137,10 +137,17 @@ internal sealed class ChatController : IDisposable
         mcp.Dispose();
     }
 
-    /// <summary>Eingebettete Oberfläche (ui\…) bei jedem Start frisch entpacken – so passt sie immer zum Programm.</summary>
+    /// <summary>
+    /// Eingebettete Oberfläche (ui\…) entpacken, nur wenn sie nicht zu diesem Build passt: Kennung (Version + ModuleVersionId,
+    /// ändert sich bei jedem Bauen) in ui\.build. Die Datei wird zuletzt geschrieben – ein abgebrochenes Entpacken wiederholt sich.
+    /// Spart bei jedem Start das Löschen und Neuschreiben von rund 1000 Dateien (Notebook: 5,6 s).
+    /// </summary>
     public static void ExtractUi(string target)
     {
         Assembly a = typeof(ChatController).Assembly;
+        string marker = Path.Combine(target, ".build");
+        string build = $"{AppInfo.Title} {a.ManifestModule.ModuleVersionId}";
+        try { if (File.Exists(marker) && File.ReadAllText(marker) == build) return; } catch { }
         if (Directory.Exists(target)) Directory.Delete(target, true);
         foreach (string name in a.GetManifestResourceNames().Where(n => n.StartsWith("ui/", StringComparison.Ordinal)))
         {
@@ -151,6 +158,7 @@ internal sealed class ChatController : IDisposable
             using FileStream f = File.Create(file);
             s.CopyTo(f);
         }
+        File.WriteAllText(marker, build);
     }
 
     public static void OpenInBrowser(string url)
@@ -194,11 +202,13 @@ internal sealed class ChatController : IDisposable
         List<ModelInfo> local;
         try { local = await llm.GetModelsAsync(); }
         catch (Exception ex) { AppLog.Error(ex); local = new(); llmError = ErrorText(ex); }
+        StartupTimes.Mark("Modelle von llama-swap");
         if (external != null)
         {
             providerResults = await external;
             providersLoaded = true;
             PostProviders();
+            StartupTimes.Mark("externe Anbieter (" + providerResults.Count + ")");
         }
         // zuerst llama-swap, dann je Anbieter dessen angezeigte Modelle
         models = local.Concat(providerResults.SelectMany(r => r.Models).Where(m => m.Show)
@@ -206,6 +216,7 @@ internal sealed class ChatController : IDisposable
         llmOk = llmError == null;
         nextMcpAttempt = DateTime.Now.AddSeconds(10);
         bool mcpOk = llmOk && await mcp.ConnectAsync();
+        StartupTimes.Mark("Bild-MCP");
         Post(new JsonObject
         {
             ["type"] = "connection",
@@ -235,7 +246,7 @@ internal sealed class ChatController : IDisposable
 
     public static string ErrorText(Exception ex) => ex switch
     {
-        HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => "nicht erreichbar (läuft der Local KI Manager? Firewall?)",
+        HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => "nicht erreichbar (läuft der Local AI Manager? Firewall?)",
         TaskCanceledException => "keine Antwort (Zeitüberschreitung)",
         _ => ex.Message,
     };
@@ -296,6 +307,8 @@ internal sealed class ChatController : IDisposable
                                  (m["where"]?.GetValue<string>() is { Length: > 0 } where ? " – " + where : ""));
                     break;
                 case "ready":
+                    StartupTimes.Mark("Oberfläche laden");
+                    if (m!["timing"]?.GetValue<string>() is { Length: > 0 } timing) StartupTimes.Detail(timing);
                     ready = true;
                     Post(new JsonObject
                     {
@@ -319,7 +332,9 @@ internal sealed class ChatController : IDisposable
                     PostChatList();
                     NewChat();
                     PostGallery();
+                    StartupTimes.Mark("Agenten, Chats, Galerie");
                     await ConnectAsync();
+                    StartupTimes.Finish();
                     QueueLeftoverCuration();
                     break;
                 case "saveSettings":
@@ -332,7 +347,7 @@ internal sealed class ChatController : IDisposable
                     if (m["memoryCurate"] is JsonValue mc && mc.TryGetValue(out bool curateOn)) settings.MemoryCurate = curateOn;
                     if (m["memoryModel"] is JsonValue mm && mm.TryGetValue(out string? memoryModel)) settings.MemoryModel = memoryModel ?? "";
                     settings.Save();
-                    // Design, Form und Akzent gelten für alle LokalKI-Programme
+                    // Design, Form und Akzent gelten für alle Local-AI-Programme
                     Appearance.Save(Appearance.ParseTheme(m["theme"]?.GetValue<string>()), Appearance.ParseShape(m["shape"]?.GetValue<string>()),
                                     m["accent"]?.GetValue<string>() ?? Appearance.Accent);
                     await ConnectAsync(providerMaxAge: Providers.RecentAge);
@@ -720,7 +735,8 @@ internal sealed class ChatController : IDisposable
             File.WriteAllText(Path.Combine(ChangesFolder(c.Id), change.Id + ".json"), System.Text.Json.JsonSerializer.Serialize(change));
         }
         catch { }
-        c.Changes.Add(new ChangeSummary { Id = change.Id, Kind = change.Kind, Path = change.Path, Target = change.Target, Time = change.Time });
+        // Sub-Agenten laufen im Hintergrund (eigener Thread): Liste nur unter Sperre ändern, History.Save sperrt ebenso
+        lock (c) c.Changes.Add(new ChangeSummary { Id = change.Id, Kind = change.Kind, Path = change.Path, Target = change.Target, Time = change.Time });
         if (chat == c) Post(new JsonObject { ["type"] = "fileChanged", ["change"] = ChangeJson(change, full: false) });
     }
 
@@ -913,7 +929,7 @@ internal sealed class ChatController : IDisposable
             Post(ChatRunner.Notice("Gespeichert: " + target));
             return;
         }
-        string temp = Path.Combine(Path.GetTempPath(), "local-ki-chat-capture.png");
+        string temp = Path.Combine(Path.GetTempPath(), "local-ai-chat-capture.png");
         await File.WriteAllBytesAsync(temp, png);
         await host.CopyImageAsync(temp);
         Post(ChatRunner.Notice("Bild der Ansicht kopiert."));
@@ -1084,7 +1100,7 @@ internal sealed class ChatController : IDisposable
                     break;
                 case "copy":
                 {
-                    string temp = Path.Combine(Path.GetTempPath(), "local-ki-chat-copy" + Path.GetExtension(name));
+                    string temp = Path.Combine(Path.GetTempPath(), "local-ai-chat-copy" + Path.GetExtension(name));
                     await File.WriteAllBytesAsync(temp, data);
                     await host.CopyImageAsync(temp);
                     Post(ChatRunner.Notice("Bild kopiert."));

@@ -4,13 +4,20 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
-/// <summary>Ein Modell aus dem Katalog von FastFlowLM (nur diese laufen auf der NPU; Format Q4NX, von Hugging Face).</summary>
+/// <summary>
+/// Ein Modell aus dem Katalog von FastFlowLM (von Hugging Face). Backend laut „flm list --json“: flm bzw. core = NPU,
+/// oga-hipep = GPU (Radeon über hip-ep, nur Windows); null = unbekannt (dann entscheidet der Tag, siehe <see cref="Flm.IsGpu"/>).
+/// </summary>
 internal sealed record FlmModel(
     string Tag, string Family, string Size, string? Name, long Bytes, double Footprint, int Context,
     bool Vision, bool Think, bool Tools, IReadOnlyList<string> Labels, string? Url, string? Quant, string? Parameters,
-    string? Base, bool Installed);
+    string? Base, bool Installed, string? Backend = null)
+{
+    /// <summary>Läuft auf der GPU (oga-hipep) statt auf der NPU.</summary>
+    public bool Gpu => Flm.IsGpu(Tag, Backend);
+}
 
 /// <summary>
 /// FastFlowLM, Teil 2: Katalog lesen („flm list --json“, sonst model_list.json neben flm), Modelle laden („flm pull“ mit
@@ -78,7 +85,7 @@ internal static partial class Flm
                                 Name = m.Name ?? k2.Name, Bytes = m.Bytes > 0 ? m.Bytes : k2.Bytes, Footprint = m.Footprint > 0 ? m.Footprint : k2.Footprint,
                                 Context = m.Context > 0 ? m.Context : k2.Context, Url = m.Url ?? k2.Url, Labels = m.Labels.Count > 0 ? m.Labels : k2.Labels,
                                 Vision = m.Vision || k2.Vision, Think = m.Think || k2.Think, Tools = m.Tools || k2.Tools,
-                                Quant = m.Quant ?? k2.Quant, Parameters = m.Parameters ?? k2.Parameters,
+                                Quant = m.Quant ?? k2.Quant, Parameters = m.Parameters ?? k2.Parameters, Backend = m.Backend ?? k2.Backend,
                             };
                         result[tag] = m;
                     }
@@ -163,7 +170,7 @@ internal static partial class Flm
         if (name != null && TagForm.IsMatch(name)) name = null;   // Tag statt Repo-Name
         return new FlmModel(tag, fam, size, name, (long)Num(e, "size"), Num(e, "footprint"), (int)Num(e, "default_context_length"),
                             vision, think, tools, labels, url, Str(det, "quantization_level"), Str(det, "parameter_size"),
-                            Str(e, "base_model"), installed);
+                            Str(e, "base_model"), installed, Str(e, "backend"));
     }
 
     /// <summary>model_list.json im Programmordner von FastFlowLM (bzw. in share/…), null = nicht gefunden.</summary>

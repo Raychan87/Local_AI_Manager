@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal enum Placement { Gpu, Mixed, Cpu }
 

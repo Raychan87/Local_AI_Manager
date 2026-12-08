@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Hauptfenster: links Eingabe, rechts Übersetzung (live gestreamt). Alle Elemente werden in <see cref="Arrange"/>
@@ -85,7 +85,7 @@ internal sealed class MainWindow : Form
         HandleCreated += (_, _) => Dwm.TitleBar(Handle);
         Load += (_, _) => Skin.Apply(this);   // Form (Rund/Eckig) für alle Bedienelemente
 
-        title = new Label { Text = "Local KI Translate", Font = Ui.TitleFont, AutoSize = true, ForeColor = Palette.Text, BackColor = Color.Transparent };
+        title = new Label { Text = "Local AI Translate", Font = Ui.TitleFont, AutoSize = true, ForeColor = Palette.Text, BackColor = Color.Transparent };
         settingsButton = Ui.NewButton("Einstellungen");
 
         source = Ui.NewCombo();

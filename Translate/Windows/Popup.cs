@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Kleines Übersetzungsfenster am Mauszeiger: Eingangssprache (automatisch erkannt oder von Hand gewählt, gilt bis zum

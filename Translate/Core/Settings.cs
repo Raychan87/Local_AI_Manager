@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Wie das Prompt für das gewählte Modell gebaut wird.</summary>
 internal enum PromptFormat
@@ -29,7 +29,7 @@ internal interface IKeyProtector
 }
 
 /// <summary>
-/// Einstellungen in settings.json (Windows: %APPDATA%\Local_KI_Translate, Linux: ~/.config/Local_KI_Translate).
+/// Einstellungen in settings.json (Windows: %APPDATA%\Local_AI_Translate, Linux: ~/.config/Local_AI_Translate).
 /// Der API-Key liegt dort nur über <see cref="KeyProtector"/> geschützt; ohne gespeicherten Key gilt LLAMA_SWAP_KEY.
 /// </summary>
 internal sealed class Settings
@@ -47,7 +47,7 @@ internal sealed class Settings
         return copy;
     }
 
-    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_KI_Translate");
+    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Translate");
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
     // Verbindung zu llama-swap (auf dem Notebook: IP des PCs)
@@ -99,9 +99,6 @@ internal sealed class Settings
     public string? SnipOcrModel { get; set; }
     /// <summary>Sprache der System-Texterkennung für den Ausschnitt; leer = automatisch, null = nie eingestellt (wie <see cref="OcrLanguage"/>).</summary>
     public string? SnipOcrLanguage { get; set; }
-    /// <summary>Veraltet (bis 05.12.2026: Bildmodell des Ausschnitts, leer = wie Hauptfenster) – wird beim Laden nach <see cref="SnipOcrModel"/> übernommen.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? PopupOcrModel { get; set; }
     /// <summary>Gefundene Textstellen im Original umranden (grün übersetzt, grau unverändert, rot fehlgeschlagen).</summary>
     public bool ShowRegionFrames { get; set; } = true;
 
@@ -175,11 +172,7 @@ internal sealed class Settings
         {
             if (File.Exists(FilePath))
             {
-                Settings s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new();
-                // Alte Einstellung übernehmen: eigenes Bildmodell des Ausschnitts (leer hieß „wie Hauptfenster“)
-                if (s.SnipOcrModel == null && !string.IsNullOrEmpty(s.PopupOcrModel)) s.SnipOcrModel = s.PopupOcrModel;
-                s.PopupOcrModel = null;
-                return s;
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new();
             }
         }
         catch { }

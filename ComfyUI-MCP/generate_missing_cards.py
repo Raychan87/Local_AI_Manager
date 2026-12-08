@@ -192,7 +192,7 @@ def main():
                 if not src:
                     raise RuntimeError("kein Bild erhalten")
                 target = f"{name}.webp"
-                # jugendfrei (auch "sensitive") ins Repo, nur explizite Karten in den LokalKI-Datenordner
+                # jugendfrei (auch "sensitive") ins Repo, nur explizite Karten in den Local_AI-Datenordner
                 target_dir = OUT if q.get("rating") == "explicit" else SFW_OUT
                 os.makedirs(target_dir, exist_ok=True)
                 to_card(src, os.path.join(target_dir, target))

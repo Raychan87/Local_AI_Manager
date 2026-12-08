@@ -4,9 +4,9 @@
      späteren Stufen (docs\todo\linux.md). -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="Local_KI_Translate.SettingsWindow"
-        Title="Local KI Translate – Einstellungen"
-        Icon="/Assets/local-ki-translate.png"
+        x:Class="Local_AI_Translate.SettingsWindow"
+        Title="Local AI Translate – Einstellungen"
+        Icon="/Assets/local-ai-translate.png"
         Width="760" Height="560" MinWidth="680" MinHeight="420"
         WindowStartupLocation="CenterScreen">
 
@@ -36,7 +36,7 @@
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,4"
-                       Text="Verbindung zum Local KI Manager. Auf dem eigenen Rechner 127.0.0.1, sonst die IP des Rechners mit dem Local KI Manager. Den Key kopierst du im Manager: Tray → „API-Key kopieren“." />
+                       Text="Verbindung zum Local AI Manager. Auf dem eigenen Rechner 127.0.0.1, sonst die IP des Rechners mit dem Local AI Manager. Den Key kopierst du im Manager: Tray → „API-Key kopieren“." />
             <TextBlock Grid.Row="1" Text="Server" VerticalAlignment="Center" />
             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <TextBox x:Name="serverBox" Width="220" PlaceholderText="127.0.0.1 oder IP des PCs" VerticalContentAlignment="Center" />
@@ -63,7 +63,7 @@
                 RowDefinitions="Auto,Auto,Auto,Auto,Auto, Auto,Auto,Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="section" Text="Modell" />
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Alle Modelle des Local KI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). GPU-Modelle verdrängen Strata/ComfyUI. Läuft das Modell noch nicht, lädt llama-swap es beim ersten Übersetzen." />
+                       Text="Alle Modelle des Local AI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). GPU-Modelle verdrängen Strata/ComfyUI. Läuft das Modell noch nicht, lädt llama-swap es beim ersten Übersetzen." />
             <TextBlock Grid.Row="2" Text="Modell" VerticalAlignment="Center" />
             <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <ComboBox x:Name="modelBox" Width="330" IsEditable="True" />
@@ -89,7 +89,7 @@
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,4"
-                       Text="Neben dem Local KI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio): Adresse und API-Key angeben, die Modelle werden abgerufen und erscheinen in der Modellauswahl als „Anbieter · Modell“. Bildfähigkeit und Kontextgröße werden erkannt und lassen sich je Modell ändern. Die Liste gilt auch für Local KI Chat." />
+                       Text="Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio): Adresse und API-Key angeben, die Modelle werden abgerufen und erscheinen in der Modellauswahl als „Anbieter · Modell“. Bildfähigkeit und Kontextgröße werden erkannt und lassen sich je Modell ändern. Die Liste gilt auch für Local AI Chat." />
             <TextBlock Grid.Row="1" Text="Anbieter" VerticalAlignment="Top" Margin="0,6,0,0" />
             <ListBox x:Name="providerList" Grid.Row="1" Grid.Column="1" Height="150" />
             <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -146,7 +146,7 @@
             <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Classes="hint"
                        Text="Ohne Fenster übersetzen: Tray-Menü → „Dokument übersetzen …“ oder im Dateimanager. Den Fortschritt zeigt ein Statusfenster (Tray → „Hintergrund-Übersetzung anzeigen …“), am Ende kommt eine Systemmeldung mit „Öffnen“. Zielsprache wie im Hauptfenster gewählt, die Quellsprache wird je Seite bzw. Dokument erkannt." />
             <CheckBox x:Name="fileManagerBox" Grid.Row="7" Grid.Column="1">
-              <TextBlock TextWrapping="Wrap" Text="Im Dateimanager: Rechtsklick auf eine PDF oder ein Textdokument → „Öffnen mit“ → „Mit Local KI übersetzen“" />
+              <TextBlock TextWrapping="Wrap" Text="Im Dateimanager: Rechtsklick auf eine PDF oder ein Textdokument → „Öffnen mit“ → „Mit Local AI übersetzen“" />
             </CheckBox>
           </Grid>
         </ScrollViewer>

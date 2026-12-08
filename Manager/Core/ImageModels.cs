@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record ImageFile(string Name, string Folder, string? Url, long Size, string? Sha256, string? Page, string? License, bool Exists);
 
@@ -19,7 +19,7 @@ internal static class ImageModels
     private static HttpClient Create()
     {
         var h = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_KI_Manager", "1.0"));
+        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_AI_Manager", "1.0"));
         return h;
     }
 

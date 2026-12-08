@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 internal sealed class MemoryEntry
 {

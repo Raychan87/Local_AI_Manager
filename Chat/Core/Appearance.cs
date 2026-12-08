@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 // Gleicher Inhalt in Chat/Core, Translate/Core und Manager/Core (nur der Namensraum ist anders) – alle drei Programme lesen
 // und schreiben dieselbe Datei appearance.json. Änderungen bitte in allen drei Dateien machen.
@@ -33,8 +33,8 @@ internal sealed record AccentColors(Rgb Accent, Rgb AccentDark, Rgb AccentHover,
 internal sealed record AccentPreset(string Id, string Name, Rgb Dark, Rgb Light);
 
 /// <summary>
-/// Gemeinsames Aussehen aller LokalKI-Programme: Design (Hell/Dunkel/System) und Form (Rund/Eckig) in
-/// %APPDATA%\LokalKI\appearance.json, Linux ~/.config/LokalKI/appearance.json. Ändert ein Programm die Einstellung,
+/// Gemeinsames Aussehen aller Local-AI-Programme: Design (Hell/Dunkel/System) und Form (Rund/Eckig) in
+/// %APPDATA%\Local_AI\Config\appearance.json, Linux ~/.config/Local_AI/Config/appearance.json. Ändert ein Programm die Einstellung,
 /// übernehmen die anderen laufenden Programme sie über <see cref="Changed"/> (Dateibeobachtung).
 /// </summary>
 internal static class Appearance
@@ -52,7 +52,7 @@ internal static class Appearance
     // ------------------------------------------------------------------ Einstellung
 
     public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LokalKI", "appearance.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Config", "appearance.json");
 
     public static AppTheme Theme { get; private set; } = AppTheme.System;
     public static AppShape Shape { get; private set; } = AppShape.Round;

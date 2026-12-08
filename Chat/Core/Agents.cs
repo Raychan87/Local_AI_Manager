@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Ein Sub-Agent eines Agenten: ein anderer Agent, der Teilaufgaben übernimmt.</summary>
 internal sealed class SubAgentRef

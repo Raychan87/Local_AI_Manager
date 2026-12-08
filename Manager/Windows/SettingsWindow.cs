@@ -1,8 +1,8 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Einstellungen des Managers in einem Fenster mit Reitern (Knopfleiste wie im Fenster „ComfyUI“):
-///   Allgemein        – Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle LokalKI-Programme), mit Windows starten,
+///   Allgemein        – Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle Local-AI-Programme), mit Windows starten,
 ///                      Verknüpfung auf dem Desktop
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen, LLAMA_SWAP_KEY anzeigen/kopieren
 ///   Ports            – Ports von llama-swap und Bild-MCP (ports.json, gemeinsam mit Chat und Translate)
@@ -29,7 +29,7 @@ internal sealed class SettingsWindow : WindowBase
     /// null (z. B. aus dem Civitai-Fenster): Ports nur anzeigen.</param>
     /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
     public SettingsWindow(Icon icon, string swapKey, Func<int, int, Task<string?>>? changePorts = null, int startTab = 0)
-        : base("Local KI Manager – Einstellungen", icon)
+        : base("Local AI Manager – Einstellungen", icon)
     {
         this.changePorts = changePorts;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -54,7 +54,7 @@ internal sealed class SettingsWindow : WindowBase
         accentCaption.Anchor = accent.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         accentCaption.Margin = new Padding(0, S(3), 0, 0);
         accent.Margin = new Padding(S(8) - S(3), 0, 0, 0);
-        general.Controls.Add(HintLabel("Gilt für alle LokalKI-Programme (Manager, Chat, Translate); die anderen übernehmen es sofort. " +
+        general.Controls.Add(HintLabel("Gilt für alle Local-AI-Programme (Manager, Chat, Translate); die anderen übernehmen es sofort. " +
             "„Wie System“ folgt der Windows-Einstellung „Standard-App-Modus“, „Wie Windows“ der Windows-Akzentfarbe.", width));
 
         autostart = new CheckBox { Text = "Mit Windows starten", AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
@@ -67,7 +67,7 @@ internal sealed class SettingsWindow : WindowBase
         shortcut.Click += (_, _) => CreateShortcut();
         general.Controls.Add(Section("Desktop"));
         general.Controls.Add(shortcut);
-        general.Controls.Add(HintLabel("Legt „Local KI Manager“ auf dem Desktop an (oder erneuert sie). Wirkt sofort.", width));
+        general.Controls.Add(HintLabel("Legt „Local AI Manager“ auf dem Desktop an (oder erneuert sie). Wirkt sofort.", width));
 
         // ---------------- Reiter „Zugangsschlüssel“
         var keys = NewPage();
@@ -87,7 +87,7 @@ internal sealed class SettingsWindow : WindowBase
         keyShow.CheckedChanged += (_, _) => key.UseSystemPasswordChar = !keyShow.Checked;
         var keyCopy = FieldButton("Kopieren", key);
         keyCopy.Click += (_, _) => { if (swapKey.Length > 0) Clipboard.SetText(swapKey); };
-        keys.Controls.Add(Section("Local KI (LLAMA_SWAP_KEY)"));
+        keys.Controls.Add(Section("Local AI (LLAMA_SWAP_KEY)"));
         keys.Controls.Add(HintLabel("Der Schlüssel für VS Code, den Chat auf dem Notebook und andere Programme. Wird hier nur angezeigt.", width));
         keys.Controls.Add(TextLine(key, keyCopy, keyShow));
 
@@ -243,7 +243,7 @@ internal sealed class SettingsWindow : WindowBase
         var problems = new List<string>();
         try
         {
-            // gemeinsam für alle LokalKI-Programme; der Tray färbt über Appearance.Changed um
+            // gemeinsam für alle Local-AI-Programme; der Tray färbt über Appearance.Changed um
             Appearance.Save((AppTheme)Math.Max(0, theme.SelectedIndex), (AppShape)Math.Max(0, shape.SelectedIndex), accent.Selected);
         }
         catch (Exception ex) { problems.Add("Design: " + ex.Message); }
@@ -279,7 +279,7 @@ internal sealed class SettingsWindow : WindowBase
         try
         {
             Autostart.DesktopShortcut();
-            ShowStatus("Verknüpfung „Local KI Manager“ liegt auf dem Desktop.", ThemeColors.Green);
+            ShowStatus("Verknüpfung „Local AI Manager“ liegt auf dem Desktop.", ThemeColors.Green);
         }
         catch (Exception ex) { ShowStatus("Verknüpfung nicht angelegt: " + ex.Message, ThemeColors.Red); }
     }

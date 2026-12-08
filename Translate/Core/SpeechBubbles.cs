@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Eine Sprechblase (oder ein runder Erzählkasten): helle, ringsum begrenzte, nicht rechteckige Fläche mit Schrift darin.

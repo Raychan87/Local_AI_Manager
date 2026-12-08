@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modell-Einträge für VS Code (chatLanguageModels.json → "models") aus config.yaml: alle llama.cpp-, Strata- und exllamav3-Modelle
@@ -34,7 +34,7 @@ internal static class VsCodeConfig
             bool vision = Regex.IsMatch(text, @"(?m)^      vision:\s*true");
             int? context = Context(text, m);
             // Name wie im Manager und im Chat: mit Präfix der Engine („[Strata] …“)
-            string name = ModelBlock.WithPrefix(m.Kind, m.Name ?? m.Id);
+            string name = ModelBlock.WithPrefix(m.PrefixKind, m.Name ?? m.Id);
             Entry Make(string id, string? variant) => new(id, variant == null ? name : $"{name} ({variant})",
                                                          vision, context ?? FallbackContext, context != null);
             list.Add(Make(m.Id, null));

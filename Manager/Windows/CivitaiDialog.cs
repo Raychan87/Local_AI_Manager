@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// LoRAs auf Civitai suchen (ohne Konto) und als Extra oder Figur anlegen. Gesucht wird nur in den Modell-Familien, für
@@ -28,7 +28,7 @@ internal sealed class CivitaiDialog : WindowBase
     public string? CreatedPath { get; private set; }
 
     public CivitaiDialog(Icon icon, List<string> families, string modelsFolder, string startKind, string? startSearch = null)
-        : base("Local KI Manager – LoRA von Civitai", icon)
+        : base("Local AI Manager – LoRA von Civitai", icon)
     {
         this.families = families;
         this.modelsFolder = modelsFolder;

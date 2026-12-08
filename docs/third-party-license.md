@@ -107,10 +107,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### LibNMeCab (LGPL-2.1)
 
-LibNMeCab wird unverändert als eigene Bibliothek genutzt. Der Quellcode von Local KI Translate liegt in `Translate\`; mit
+LibNMeCab wird unverändert als eigene Bibliothek genutzt. Der Quellcode von Local AI Translate liegt in `Translate\`; mit
 `Translate\build.bat` bzw. `Translate/build.sh` lässt sich das Programm mit einer eigenen Version von LibNMeCab neu bauen
-(Paketversion in `Translate\Core\Local_KI_Translate.Core.csproj`). Unter Linux liegt sie als `LibNMeCab.dll` in
-`/opt/local-ki-translate` und lässt sich dort austauschen. Quellcode: https://github.com/komutan/NMeCab
+(Paketversion in `Translate\Core\Local_AI_Translate.Core.csproj`). Unter Linux liegt sie als `LibNMeCab.dll` in
+`/opt/local-ai-translate` und lässt sich dort austauschen. Quellcode: https://github.com/komutan/NMeCab
 
 ### IPADIC
 

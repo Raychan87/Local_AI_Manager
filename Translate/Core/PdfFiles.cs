@@ -1,7 +1,7 @@
 using Docnet.Core;
 using Docnet.Core.Models;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Eine geöffnete PDF-Datei: Seiten zählen, Seitengröße, Seiten als Bild rendern (PDFium über Docnet.Core).

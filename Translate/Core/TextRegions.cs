@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Zusammenhängender Text im Bild (Absatz, Tabellenzelle, Sprechblase, Beschriftung) mit seiner Lage.

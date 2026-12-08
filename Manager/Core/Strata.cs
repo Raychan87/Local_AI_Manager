@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record StrataPreset(string Name, string? Family, string? Model, int? Context, string? Images)
 {
@@ -27,7 +27,7 @@ internal sealed record StrataPreset(string Name, string? Family, string? Model, 
 /// </summary>
 internal static class Strata
 {
-    public const string Marker = "  # --- vom Local KI Manager hinzugefügt (Strata-Presets) – darf angepasst werden ---";
+    public const string Marker = "  # --- vom Local AI Manager hinzugefügt (Strata-Presets) – darf angepasst werden ---";
 
     /// <summary>"-Preset Name" oder "-Preset \"Name mit Leerzeichen\"" im cmd eines Modells.</summary>
     public const string PresetPattern = @"-Preset\s+(?:""([^""]+)""|([^\s""]+))";
@@ -187,7 +187,7 @@ internal static class Strata
             "    checkEndpoint: " + HealthEndpoint,
             "    ttl: 0                # bleibt geladen, bis etwas anderes die GPU braucht",
         };
-        // Bildverständnis (vision on/cpu/gpu) für den Local KI Chat kenntlich machen
+        // Bildverständnis (vision on/cpu/gpu) für den Local AI Chat kenntlich machen
         if (p.Images is string v && v != "off") b.AddRange(new[] { "    metadata:", "      vision: true" });
         return b;
     }

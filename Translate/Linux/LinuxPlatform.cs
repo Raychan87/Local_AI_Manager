@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// API-Key unter Linux: steht unverändert in settings.json. Die Datei ist nur für den eigenen Benutzer lesbar
@@ -61,19 +61,19 @@ internal static class Notifications
     private static ProcessStartInfo Info(string title, string message)
     {
         var info = new ProcessStartInfo("notify-send") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string a in new[] { "--app-name=Local KI Translate", "--icon=local-ki-translate", title, message }) info.ArgumentList.Add(a);
+        foreach (string a in new[] { "--app-name=Local AI Translate", "--icon=local-ai-translate", title, message }) info.ArgumentList.Add(a);
         return info;
     }
 }
 
 /// <summary>
-/// Eintrag „Mit Local KI übersetzen“ für PDFs und Textdokumente (DOCX, DOC, ODT, TXT, Markdown, AsciiDoc) unter „Öffnen mit“ in allen Dateimanagern (Nautilus, Dolphin, Thunar, Nemo):
+/// Eintrag „Mit Local AI übersetzen“ für PDFs und Textdokumente (DOCX, DOC, ODT, TXT, Markdown, AsciiDoc) unter „Öffnen mit“ in allen Dateimanagern (Nautilus, Dolphin, Thunar, Nemo):
 /// eine .desktop-Datei im Benutzerordner (~/.local/share/applications), nicht im Startmenü sichtbar. Startet das Programm
 /// mit „--translate Datei …“; läuft es schon, übernimmt die laufende Instanz die Dateien.
 /// </summary>
 internal static class FileManagerMenu
 {
-    private const string FileName = "local-ki-translate-background.desktop";
+    private const string FileName = "local-ai-translate-background.desktop";
 
     private static string Folder => Path.Combine(
         Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data
@@ -82,16 +82,16 @@ internal static class FileManagerMenu
 
     private static string FilePath => Path.Combine(Folder, FileName);
 
-    /// <summary>Befehl des Pakets (/usr/bin/local-ki-translate), sonst die laufende Programmdatei.</summary>
-    private static string Command => File.Exists("/usr/bin/local-ki-translate") ? "/usr/bin/local-ki-translate" : Environment.ProcessPath ?? "local-ki-translate";
+    /// <summary>Befehl des Pakets (/usr/bin/local-ai-translate), sonst die laufende Programmdatei.</summary>
+    private static string Command => File.Exists("/usr/bin/local-ai-translate") ? "/usr/bin/local-ai-translate" : Environment.ProcessPath ?? "local-ai-translate";
 
     private static string Content =>
         "[Desktop Entry]\n" +
         "Type=Application\n" +
-        "Name=Mit Local KI übersetzen\n" +
-        "Comment=PDF oder Textdokument im Hintergrund übersetzen (Local KI Translate)\n" +
+        "Name=Mit Local AI übersetzen\n" +
+        "Comment=PDF oder Textdokument im Hintergrund übersetzen (Local AI Translate)\n" +
         $"Exec=\"{Command.Replace("\"", "\\\"")}\" --translate %F\n" +
-        "Icon=local-ki-translate\n" +
+        "Icon=local-ai-translate\n" +
         "MimeType=application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;" +
         "application/vnd.oasis.opendocument.text;text/plain;text/markdown;text/x-markdown;text/asciidoc;text/x-asciidoc;\n" +
         "NoDisplay=true\n" +
@@ -184,7 +184,7 @@ internal sealed class SingleInstance : IDisposable
 
     private static string SocketPath =>
         Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } dir ? dir : Path.GetTempPath(),
-            $"local-ki-translate-{Environment.UserName}.sock");
+            $"local-ai-translate-{Environment.UserName}.sock");
 
     /// <summary>true: eine Instanz läuft schon und hat die Nachricht bekommen (Fenster zeigen bzw. Dateien übersetzen).</summary>
     public static bool NotifyRunning(IReadOnlyList<string> files)

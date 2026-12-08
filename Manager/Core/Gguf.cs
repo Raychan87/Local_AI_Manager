@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Was im Kopf einer GGUF-Datei steht – genug für Fähigkeiten und eine VRAM-Schätzung. Liest nur den Kopf

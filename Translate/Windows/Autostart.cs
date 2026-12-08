@@ -1,12 +1,12 @@
 using Microsoft.Win32;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Autostart über HKCU\...\Run (keine Adminrechte nötig); startet nur im Tray (--tray).</summary>
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "Local_KI_Translate";
+    private const string Name = "Local_AI_Translate";
 
     private static string Command => $"\"{Environment.ProcessPath}\" --tray";
 

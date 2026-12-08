@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Rückgängig und Wiederherstellen beim Bearbeiten der Textstellen (Hauptfenster, „Bearbeiten“, Strg+Z / Strg+Y).

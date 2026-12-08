@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Alte Version (…_alt), die ein Update hinterlassen hat, zurückspielen. Die aktuelle Version wird dabei gelöscht.

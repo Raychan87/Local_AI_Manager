@@ -3,16 +3,16 @@
      (PageStrip) – beide legt MainWindow.axaml.cs in Zeile 3 des Rasters an. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="Local_KI_Translate.MainWindow"
-        Title="Local KI Translate"
-        Icon="/Assets/local-ki-translate.png"
+        x:Class="Local_AI_Translate.MainWindow"
+        Title="Local AI Translate"
+        Icon="/Assets/local-ai-translate.png"
         Width="1000" Height="620" MinWidth="780" MinHeight="460"
         WindowStartupLocation="CenterScreen">
 
   <Grid x:Name="layoutGrid" Margin="16,12,16,16" ColumnDefinitions="*,52,*" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="10">
 
     <!-- Kopf: Titel links, „Einstellungen“ rechts -->
-    <TextBlock Grid.ColumnSpan="3" Text="Local KI Translate" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+    <TextBlock Grid.ColumnSpan="3" Text="Local AI Translate" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
     <Button x:Name="settingsButton" Grid.Column="2" HorizontalAlignment="Right" Content="Einstellungen" />
 
     <!-- Sprachzeile: Auswahlfelder bündig mit den Textfeldern, Tausch-Knopf in der Mitte -->

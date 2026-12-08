@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Eingehender Anhang aus der Oberfläche (Datei-Auswahl, Ziehen, Strg+V).</summary>
 internal sealed record NewAttachment(string Name, string Mime, byte[] Data);
@@ -103,11 +103,26 @@ internal sealed class ChatRunner
 
     public async Task RespondAsync(Conversation chat, ModelInfo model, RunOptions o, CancellationToken ct)
     {
+        jobStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try { await RespondRoundsAsync(chat, model, o, ct); }
+        finally
+        {
+            // Antwort endet (fertig, Fehler, Stopp): Sub-Agenten, deren Bericht niemand mehr abholt, anhalten
+            jobStop.Cancel();
+            try { await Task.WhenAll(jobs.Select(j => j.Work)); } catch { }
+            jobStop.Dispose();
+        }
+    }
+
+    private async Task RespondRoundsAsync(Conversation chat, ModelInfo model, RunOptions o, CancellationToken ct)
+    {
         chat.Model = model.Id;
         JsonArray tools = Tools(o, sub: false);
         int dropped = 0;
-        for (int round = 0; round < MaxRounds; round++)
+        for (int round = 0; round < MaxRounds + jobs.Count; round++)   // jeder Bericht eines Sub-Agenten darf eine Runde mehr kosten
         {
+            // inzwischen fertige Sub-Agenten: Bericht vor der nächsten Anfrage in den Verlauf
+            await DeliverReportsAsync(chat, wait: false, ct);
             JsonArray messages = ApiMessages(chat, model, o);
             int left = FitToContext(messages, model, tools);
             if (left > dropped)
@@ -156,7 +171,13 @@ internal sealed class ChatRunner
             chat.Messages.Add(answer);
             post(new JsonObject { ["type"] = "responseEnd", ["message"] = ToJson(answer, chat.Messages.Count - 1) });
             History.Save(chat);
-            if (answer.ToolCalls.Count == 0) return;
+            if (answer.ToolCalls.Count == 0)
+            {
+                // Das Modell ist fertig, aber Sub-Agenten arbeiten noch: auf den nächsten Bericht warten, dann weiter
+                if (!Pending.Any()) return;
+                if (!await DeliverReportsAsync(chat, wait: true, ct)) return;
+                continue;
+            }
 
             foreach (ToolCall a in answer.ToolCalls)
             {
@@ -178,7 +199,7 @@ internal sealed class ChatRunner
         foreach (JsonNode? f in o.Files.Definitions()) list.Add(f!.DeepClone());
         if (o.Skills.Count > 0) foreach (JsonNode? k in Skills.Definitions(o.Skills)) list.Add(k!.DeepClone());
         if (!sub && o.Memory) foreach (JsonNode? m in Memory.Definitions()) list.Add(m!.DeepClone());
-        if (!sub && o.SubAgents.Count > 0) list.Add(DelegateDefinition(o));
+        if (!sub && o.SubAgents.Count > 0) { list.Add(DelegateDefinition(o)); list.Add(WaitDefinition()); }
         if (o.Images && mcp.Connected)
             foreach (McpTool w in mcp.Tools)
                 list.Add(new JsonObject
@@ -220,12 +241,18 @@ internal sealed class ChatRunner
                 string name = args["agent"]?.ToString() ?? "";
                 SubAgentRun? target = o.SubAgents.FirstOrDefault(x => x.Agent.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (target == null) { n.Text = $"Unbekannter Sub-Agent „{name}“. Verfügbar: {string.Join(", ", o.SubAgents.Select(x => x.Agent.Name))}."; n.Error = true; }
-                else
+                else if (jobs.Count(j => !j.Delivered) >= MaxJobs)
                 {
-                    var (text, images) = await RunSubAgentAsync(target, args["task"]?.ToString() ?? "", a.Id, imageFolder, o, ct);
-                    n.Text = text;
-                    n.Images = images;
+                    n.Text = $"Es arbeiten schon {MaxJobs} Sub-Agenten. Rufe {WaitTool} auf und warte auf einen Bericht, bevor du weitere Aufträge vergibst.";
+                    n.Error = true;
                 }
+                else n.Text = StartJob(target, args["task"]?.ToString() ?? "", a.Id, imageFolder, o);
+            }
+            else if (a.Name == WaitTool && !sub)
+            {
+                var (text, images) = await WaitForReportsAsync(ct);
+                n.Text = text;
+                n.Images = images;
             }
             else if (mcp.Tools.Any(w => w.Name == a.Name))
             {
@@ -294,7 +321,8 @@ internal sealed class ChatRunner
         if (!sub && o.SubAgents.Count > 0)
             hints.Add("Hilfsaufgaben kannst du mit delegate_task an Sub-Agenten abgeben – vor allem solche, bei denen viel gelesen " +
                       "oder gesucht wird und ein kurzes Ergebnis reicht (Ordner erkunden, im Web recherchieren, prüfen). Sie arbeiten " +
-                      "selbstständig und liefern einen Bericht; die eigentliche Arbeit und Änderungen machst du selbst. Sub-Agenten: " +
+                      "selbstständig im Hintergrund, während du weiterarbeitest, und ihr Bericht kommt von selbst (Werkzeug " + WaitTool + "); " +
+                      "brauchst du ihn sofort, rufe " + WaitTool + " auf. Die eigentliche Arbeit und Änderungen machst du selbst. Sub-Agenten: " +
                       string.Join("; ", o.SubAgents.Select(x => $"{x.Agent.Name} – {x.Agent.Description}" + (x.Write ? "" : " (nur lesen)"))) +
                       ". Beschreibe die Aufgabe vollständig mit allem Hintergrund, der Sub-Agent kennt den Chat nicht.");
         if (hints.Count > 0) text.Append("\n\n# Werkzeuge\n" + string.Join("\n", hints));
@@ -313,7 +341,115 @@ internal sealed class ChatRunner
     // ------------------------------------------------------------------ Sub-Agenten
 
     private const string DelegateTool = "delegate_task";
+    private const string WaitTool = "wait_for_agents";
     private const int MaxSubRounds = 10;
+    /// <summary>Höchstens so viele Sub-Agenten gleichzeitig (noch nicht abgeholte Berichte zählen mit).</summary>
+    private const int MaxJobs = 3;
+
+    /// <summary>
+    /// Ein Sub-Agent im Hintergrund (Entscheidung des Nutzers 08.12.2026): delegate_task startet ihn und kehrt sofort zurück,
+    /// das Hauptmodell arbeitet weiter – z. B. Hauptmodell auf der GPU, Sub-Agent auf der NPU. Der Bericht wird nachgereicht.
+    /// </summary>
+    private sealed class Job
+    {
+        public int Number;
+        public required SubAgentRun Run;
+        public required string CallId;
+        public required Task<(string Text, List<ChatImage> Images)> Work;
+        public bool Delivered;
+    }
+
+    private readonly List<Job> jobs = new();
+    /// <summary>Stoppt die Sub-Agenten dieser Antwort (mit „Stopp“ oder wenn die Antwort endet).</summary>
+    private CancellationTokenSource jobStop = new();
+
+    private string StartJob(SubAgentRun run, string task, string callId, string imageFolder, RunOptions parent)
+    {
+        var job = new Job
+        {
+            Number = jobs.Count + 1, Run = run, CallId = callId,
+            Work = Task.Run(() => RunSubAgentAsync(run, task, callId, imageFolder, parent, jobStop.Token)),
+        };
+        jobs.Add(job);
+        // Ende im Fortschritt der Karte melden (der Balken verschwindet mit dem Ende der Antwort)
+        _ = job.Work.ContinueWith(_ => post(new JsonObject
+        {
+            ["type"] = "toolProgress", ["id"] = callId, ["text"] = $"{run.Agent.Icon} {run.Agent.Name}: fertig – Bericht folgt",
+        }), TaskScheduler.Default);
+        return $"Auftrag #{job.Number} an {run.Agent.Name} ({run.Model.Name}) gestartet – der Sub-Agent arbeitet im Hintergrund. " +
+               $"Sein Bericht kommt automatisch, sobald er fertig ist; arbeite inzwischen an anderem weiter. " +
+               $"Brauchst du das Ergebnis jetzt, rufe {WaitTool} auf.";
+    }
+
+    private IEnumerable<Job> Pending => jobs.Where(j => !j.Delivered);
+
+    /// <summary>Fertige, noch nicht abgeholte Berichte als Text (und ihre Bilder); markiert sie als abgeholt.</summary>
+    private (string Text, List<ChatImage> Images) CollectReports()
+    {
+        var text = new StringBuilder();
+        var images = new List<ChatImage>();
+        foreach (Job j in Pending.Where(j => j.Work.IsCompleted).ToList())
+        {
+            j.Delivered = true;
+            string report;
+            if (j.Work.IsCompletedSuccessfully) { report = j.Work.Result.Text; images.AddRange(j.Work.Result.Images); }
+            else if (j.Work.IsCanceled) report = "(abgebrochen)";
+            else { AppLog.Error(j.Work.Exception!); report = "Fehler: " + ChatController.ErrorText(j.Work.Exception!.GetBaseException()); }
+            if (text.Length > 0) text.Append("\n\n");
+            text.Append($"## Bericht zu Auftrag #{j.Number} von {j.Run.Agent.Name}\n{report}");
+        }
+        int open = Pending.Count();
+        if (open > 0) text.Append($"\n\n({open} weitere(r) Sub-Agent(en) arbeiten noch; ihre Berichte kommen automatisch.)");
+        return (text.ToString(), images);
+    }
+
+    /// <summary>wait_for_agents: bis mindestens ein Bericht fertig ist, dann alle fertigen liefern.</summary>
+    private async Task<(string Text, List<ChatImage> Images)> WaitForReportsAsync(CancellationToken ct)
+    {
+        List<Job> open = Pending.ToList();
+        if (open.Count == 0) return ("Es arbeitet gerade kein Sub-Agent, und alle Berichte sind schon abgeholt.", new());
+        if (!open.Any(j => j.Work.IsCompleted)) await Task.WhenAny(open.Select(j => j.Work)).WaitAsync(ct);
+        return CollectReports();
+    }
+
+    /// <summary>
+    /// Fertige Berichte in den Verlauf bringen, als hätte das Modell wait_for_agents aufgerufen (Aufruf + Ergebnis):
+    /// so bleibt der Verlauf für jede Chat-Vorlage gültig, und die Oberfläche zeigt eine normale Werkzeug-Karte.
+    /// wait = true: vorher auf den nächsten Bericht warten (das Modell ist fertig, Sub-Agenten laufen noch).
+    /// </summary>
+    private async Task<bool> DeliverReportsAsync(Conversation chat, bool wait, CancellationToken ct)
+    {
+        if (!Pending.Any()) return false;
+        if (wait && !Pending.Any(j => j.Work.IsCompleted))
+        {
+            post(new JsonObject { ["type"] = "toolStart", ["id"] = "", ["name"] = WaitTool, ["arguments"] = "{}" });
+            await Task.WhenAny(Pending.Select(j => j.Work)).WaitAsync(ct);
+        }
+        if (!Pending.Any(j => j.Work.IsCompleted)) return false;
+        var call = new ToolCall { Id = "agents_" + Guid.NewGuid().ToString("N")[..12], Name = WaitTool, Arguments = "{}" };
+        var asked = new Message { Role = "assistant", ToolCalls = new List<ToolCall> { call } };
+        chat.Messages.Add(asked);
+        post(new JsonObject { ["type"] = "responseStart" });
+        post(new JsonObject { ["type"] = "responseEnd", ["message"] = ToJson(asked, chat.Messages.Count - 1) });
+        var (text, images) = CollectReports();
+        var result = new Message { Role = "tool", ToolCallId = call.Id, ToolName = WaitTool, Text = text, Images = images };
+        chat.Messages.Add(result);
+        post(new JsonObject { ["type"] = "toolEnd", ["message"] = ToJson(result, chat.Messages.Count - 1) });
+        History.Save(chat);
+        return true;
+    }
+
+    private static JsonObject WaitDefinition() => new()
+    {
+        ["type"] = "function",
+        ["function"] = new JsonObject
+        {
+            ["name"] = WaitTool,
+            ["description"] = "Wartet, bis ein mit delegate_task gestarteter Sub-Agent fertig ist, und liefert alle fertigen Berichte. " +
+                              "Nur aufrufen, wenn du ein Ergebnis jetzt brauchst – sonst kommen Berichte von selbst.",
+            ["parameters"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() },
+        },
+    };
 
     private static JsonObject DelegateDefinition(RunOptions o) => new()
     {
@@ -321,7 +457,8 @@ internal sealed class ChatRunner
         ["function"] = new JsonObject
         {
             ["name"] = DelegateTool,
-            ["description"] = "Gibt eine Teilaufgabe an einen Sub-Agenten ab und liefert sein Ergebnis. Sub-Agenten: " +
+            ["description"] = "Gibt eine Teilaufgabe an einen Sub-Agenten ab. Er arbeitet im Hintergrund; sein Bericht kommt später " +
+                              "von selbst (oder sofort mit " + WaitTool + "). Sub-Agenten: " +
                               string.Join("; ", o.SubAgents.Select(x => $"{x.Agent.Name} ({x.Agent.Description})")),
             ["parameters"] = new JsonObject
             {

@@ -4,7 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Bausteine für Fenster mit festem Raster (Modelle, ComfyUI): Steuerelemente auf festen Koordinaten, Beschriftungen, Felder,

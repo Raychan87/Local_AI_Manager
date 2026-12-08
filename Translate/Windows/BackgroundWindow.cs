@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Stand der Hintergrund-Übersetzung (Tray-Menü „Hintergrund-Übersetzung anzeigen“): laufende Datei mit Seite, Schritt,
@@ -20,7 +20,7 @@ internal sealed class BackgroundWindow : Form
     public BackgroundWindow(BackgroundDocuments background, Icon icon)
     {
         this.background = background;
-        Text = AppInfo.Versioned("Local KI Translate – Hintergrund-Übersetzung");
+        Text = AppInfo.Versioned("Local AI Translate – Hintergrund-Übersetzung");
         Icon = icon;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = true;

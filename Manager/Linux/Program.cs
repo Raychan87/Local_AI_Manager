@@ -1,6 +1,6 @@
 using Avalonia;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal static class Program
 {

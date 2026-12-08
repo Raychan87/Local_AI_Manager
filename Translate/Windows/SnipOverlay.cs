@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Bildschirmausschnitt wählen: Alle Bildschirme werden eingefroren und abgedunkelt, mit der Maus wird ein Rechteck
@@ -92,7 +92,7 @@ internal static class SnipOverlay
             Cursor = Cursors.Cross;
             KeyPreview = true;
             BackColor = Color.Black;
-            Text = "Local KI Translate – Ausschnitt";
+            Text = "Local AI Translate – Ausschnitt";
 
             KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) session.Finish(null); };
             Deactivate += (_, _) =>

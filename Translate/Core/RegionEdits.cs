@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Textstellen von Hand bearbeiten (Hauptfenster, „Bearbeiten“): Bereiche einfügen, finden, Seite neu zusammenstellen.</summary>
 internal static class RegionEdits

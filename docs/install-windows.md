@@ -21,22 +21,22 @@ The programs are standalone `.exe` files. No .NET installation is needed.
 
 ## 2. Download
 
-1. Create a folder, e.g. `D:\LokalKI` (any location, all paths are relative).
+1. Create a folder, e.g. `D:\Local_AI` (any location, all paths are relative).
 2. Put these files from the [release](https://github.com/Raychan87/LocalKI_Manager/releases) into it:
 
 | File | Program |
 |---|---|
-| `Local_KI_Manager.exe` | Manager (required) |
-| `Local_KI_Chat.exe` | Chat |
-| `Local_KI_Translate.exe` | Translator |
+| `Local_AI_Manager.exe` | Manager (required) |
+| `Local_AI_Chat.exe` | Chat |
+| `Local_AI_Translate.exe` | Translator |
 
-3. Get the helper files (templates, image MCP) with the repo: `git clone https://github.com/Raychan87/LocalKI_Manager.git D:\LokalKI` or unpack the ZIP. The `.exe` files then sit next to `Config\` and `ComfyUI-MCP\`.
+3. Get the helper files (templates, image MCP) with the repo: `git clone https://github.com/Raychan87/LocalKI_Manager.git D:\Local_AI` or unpack the ZIP. The `.exe` files then sit next to `Config\` and `ComfyUI-MCP\`.
 
 > Build it yourself: `Manager\build.bat`, `Chat\build.bat`, `Translate\build.bat` (need the .NET 10 SDK).
 
 ## 3. First start
 
-Start `Local_KI_Manager.exe`. The manager does this automatically:
+Start `Local_AI_Manager.exe`. The manager does this automatically:
 
 | Step | Result |
 |---|---|
@@ -57,7 +57,7 @@ The setup dialog offers:
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
 
-The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm` (user variable `FLM_MODEL_PATH`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
+The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm\models` (user variable `FLM_MODEL_PATH` = `Data\Models\flm`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
 Add them later: status window → **Versionen** (Versions) → "fehlt → installieren" (missing → install).
 
 <img src="images/manager-status.png" alt="Status window" width="480">
@@ -71,7 +71,7 @@ Add them later: status window → **Versionen** (Versions) → "fehlt → instal
 | Language models (GGUF) | tray → **Modelle …** (Models) → tab *llama.cpp* | **+ Hugging Face …**: search, pick a variant, download – the manager adds the model |
 | EXL3 models | tab *exllamav3* | same, one variant per bit level |
 | Code models | tab *Strata* or tray → *Strata-Modelle …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
-| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or tray → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. It stays loaded next to a GPU model. |
+| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or tray → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[FLM-NPU] …" or – families ending in "-oga-hipep", which run on the Radeon GPU – as "[FLM-GPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. An NPU model stays loaded next to a GPU model; FLM GPU models share the graphics with llama.cpp and ComfyUI. |
 | Image models | tray → **ComfyUI - Rezepte …** (ComfyUI recipes) | **Alle fehlenden laden** (load all missing) or per recipe |
 
 <img src="images/manager-models.png" alt="Models window" width="800">
@@ -83,8 +83,8 @@ For downloads that need a login: tray → **Einstellungen …** (Settings) → *
 
 | Program | Start | First setting |
 |---|---|---|
-| **Chat** | `Local_KI_Chat.exe` or tray → *Chat öffnen* | nothing needed on the PC |
-| **Translate** | `Local_KI_Translate.exe` | choose a model (Settings → *Modell & Sprachen*) |
+| **Chat** | `Local_AI_Chat.exe` or tray → *Chat öffnen* | nothing needed on the PC |
+| **Translate** | `Local_AI_Translate.exe` | choose a model (Settings → *Modell & Sprachen*) |
 
 Translate shortcuts: **Ctrl+C+C** (text), **Ctrl+Alt+O** (screen region).
 
@@ -118,8 +118,8 @@ Template: `Config\VSCode\mcp.json.vorlage`. Copilot CLI: `%USERPROFILE%\.copilot
 Once on the PC, as administrator (PowerShell):
 
 ```powershell
-netsh advfirewall firewall add rule name="LokalKI llama-swap" dir=in action=allow protocol=TCP localport=9292
-netsh advfirewall firewall add rule name="LokalKI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
+netsh advfirewall firewall add rule name="Local_AI llama-swap" dir=in action=allow protocol=TCP localport=9292
+netsh advfirewall firewall add rule name="Local AI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
 ```
 
 | Port | Service |
@@ -136,7 +136,7 @@ On the laptop the matching `.exe` is enough: server = IP of the PC, key = the sa
 
 | Test | Expected |
 |---|---|
-| Start `Local_KI_Manager.exe` | LED green, status window says "bereit" (ready) |
+| Start `Local_AI_Manager.exe` | LED green, status window says "bereit" (ready) |
 | Browser: `http://127.0.0.1:9292/ui` | llama-swap interface |
 | Browser: `http://127.0.0.1:9294/health` | `{"ok": true, …}` |
 | Chat: "Translate to German: good morning" | answer within seconds |
@@ -156,3 +156,4 @@ On the laptop the matching `.exe` is enough: server = IP of the PC, key = the sa
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
 | Finding errors | logs in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; no chat content) |
 | Moving the folder | works, all paths are relative; Strata remembers the old data folder – create the preset again with the new path (`--data-dir`) |
+| Upgrading from "Local KI" (old names `Local_KI_*.exe`) | Close the programs, run `migrate-to-local-ai.bat` in the program folder, then `build-all.bat` or put the new exe files from the release there. Moves settings, chats and keys to `%APPDATA%\Local_AI`, updates autostart, Explorer menu and desktop shortcut, deletes the old exe files |

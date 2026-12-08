@@ -5,15 +5,15 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Core", "Core", "{FBF56CC3-7AE6-AD2D-3F14-7F97FD322CD6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Manager.Core", "Core\Local_KI_Manager.Core.csproj", "{A7D60ABB-68A6-4624-A77D-DE6F6E25E579}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Manager.Core", "Core\Local_AI_Manager.Core.csproj", "{A7D60ABB-68A6-4624-A77D-DE6F6E25E579}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Windows", "Windows", "{AF50D07C-CBCD-524F-DB50-1B7C7AC32620}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Manager", "Windows\Local_KI_Manager.csproj", "{3E054BBC-400E-4E5F-8864-10060F41DFFF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Manager", "Windows\Local_AI_Manager.csproj", "{3E054BBC-400E-4E5F-8864-10060F41DFFF}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Linux", "Linux", "{8E443371-16C4-AB83-8FD5-84A79F0DB75D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Manager.Linux", "Linux\Local_KI_Manager.Linux.csproj", "{2A30EDF0-1488-4EE8-ACD5-F3FC6BD70BAB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Manager.Linux", "Linux\Local_AI_Manager.Linux.csproj", "{2A30EDF0-1488-4EE8-ACD5-F3FC6BD70BAB}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

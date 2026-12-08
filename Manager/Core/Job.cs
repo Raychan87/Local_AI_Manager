@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Windows-Job-Objekt: llama-swap (und alles, was es startet) gehoert zum Local KI Manager.
-/// Endet der Local KI Manager - auch hart per Task-Manager oder durch einen Absturz -, schliesst Windows
+/// Windows-Job-Objekt: llama-swap (und alles, was es startet) gehoert zum Local AI Manager.
+/// Endet der Local AI Manager - auch hart per Task-Manager oder durch einen Absturz -, schliesst Windows
 /// den Job und beendet dabei alle Prozesse darin (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).
 /// Linux: kein Gegenstück nötig – beim normalen Beenden stoppt der Manager llama-swap selbst (SIGTERM, siehe
 /// Platform.Terminate); nach einem Absturz übernimmt der nächste Start ein noch laufendes llama-swap.

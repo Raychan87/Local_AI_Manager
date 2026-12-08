@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Startdialog, wenn Teile fehlen: je Teil ein Haken (Pflicht = fest an), dann der Reihe nach installieren.
@@ -21,7 +21,7 @@ internal sealed class SetupDialog : Form
     {
         this.updater = updater;
         this.swap = swap;
-        Text = AppInfo.Versioned("Local KI Manager – Einrichtung");
+        Text = AppInfo.Versioned("Local AI Manager – Einrichtung");
         Icon = icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;

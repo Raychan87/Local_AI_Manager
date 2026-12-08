@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Ein Skill: Ordnername (ID), Name und Beschreibung aus dem Kopf der SKILL.md, Anleitung (Rest der Datei).</summary>
 internal sealed record Skill(string Id, string Name, string Description, string Body, string Folder);

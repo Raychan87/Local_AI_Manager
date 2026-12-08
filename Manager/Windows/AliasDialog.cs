@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Alias anlegen: Name (hinter dem festen Präfix der Engine) und ID für die API. Die ID folgt dem Namen, bis man sie selbst ändert.

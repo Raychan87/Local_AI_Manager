@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Seiten eines Dokuments untereinander, auf die Breite eingepasst, mit eigener Bildlaufleiste (Mausrad, Bild auf/ab,

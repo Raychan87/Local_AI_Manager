@@ -5,7 +5,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Texterkennung unter Linux mit Tesseract (Kommandozeilenprogramm, offline; Paket tesseract-ocr plus je Sprache
@@ -114,7 +114,7 @@ internal sealed class TesseractOcr : ISystemOcr
 
     private async Task<string> RunAsync(byte[] png, string lang, CancellationToken ct)
     {
-        string file = Path.Combine(Path.GetTempPath(), $"local-ki-translate-ocr-{Guid.NewGuid():N}.png");
+        string file = Path.Combine(Path.GetTempPath(), $"local-ai-translate-ocr-{Guid.NewGuid():N}.png");
         try
         {
             await File.WriteAllBytesAsync(file, png, ct);

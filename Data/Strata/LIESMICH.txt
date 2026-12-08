@@ -1,3 +1,3 @@
 Datenordner fuer Strata (optional). Beim Einrichten angeben:
-  strata launch --model UD-IQ4_XS --data-dir "<LokalKI>\Data\Strata" --context 128k --port 8081 --save-preset "Q4" --yes --no-tui
+  strata launch --model UD-IQ4_XS --data-dir "<Local_AI>\Data\Strata" --context 128k --port 8081 --save-preset "Q4" --yes --no-tui
 Siehe Readme-install.md, Schritt 3.

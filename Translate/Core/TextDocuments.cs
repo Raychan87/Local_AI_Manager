@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Stand eines Absatzes im Textdokument.</summary>
 internal enum SegmentState

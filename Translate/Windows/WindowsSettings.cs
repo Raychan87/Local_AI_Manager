@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>API-Key mit Windows-DPAPI schützen: lesbar nur für diesen Windows-Benutzer.</summary>
 internal sealed class DpapiKeyProtector : IKeyProtector

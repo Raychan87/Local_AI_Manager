@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Text aus PDFs und Texterkennung aufbereiten: harte Zeilenumbrüche innerhalb von Absätzen entfernen.</summary>
 internal static class TextLines

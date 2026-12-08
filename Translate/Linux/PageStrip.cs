@@ -7,7 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Seiten eines Dokuments untereinander, auf die Breite eingepasst, mit eigenen Bildlaufleisten (Mausrad, Bild auf/ab,

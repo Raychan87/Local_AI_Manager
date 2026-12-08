@@ -1,19 +1,19 @@
 using System.Reflection;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Name und Programmversion (aus Directory.Build.props, mit der exe gebaut) für Fenstertitel.</summary>
 internal static class AppInfo
 {
-    public const string Name = "Local KI Chat";
+    public const string Name = "Local AI Chat";
 
     /// <summary>Version der laufenden exe, z. B. „1.0.0“.</summary>
     public static string Version { get; } = Read();
 
-    /// <summary>„Local KI Chat 1.0.0“</summary>
+    /// <summary>„Local AI Chat 1.0.0“</summary>
     public static string Title => Name + " " + Version;
 
-    /// <summary>Titel, der mit „Local KI Chat“ beginnt, bekommt die Version dahinter („… 1.0.0 – Einstellungen“).</summary>
+    /// <summary>Titel, der mit „Local AI Chat“ beginnt, bekommt die Version dahinter („… 1.0.0 – Einstellungen“).</summary>
     public static string Versioned(string title) => title.StartsWith(Name, StringComparison.Ordinal) ? Title + title[Name.Length..] : title;
 
     private static string Read()

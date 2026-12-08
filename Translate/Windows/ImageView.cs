@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Bild im Hauptfenster: ganz sichtbar, auf die Fläche eingepasst (nie größer als 100 %), Rahmen wie die Textfelder.
@@ -192,7 +192,7 @@ internal sealed class ImageView : Control, IRegionView
         if (image == null) return;
         try
         {
-            string file = Path.Combine(Path.GetTempPath(), $"Local KI Translate {DateTime.Now:yyyy-MM-dd HH-mm-ss}.png");
+            string file = Path.Combine(Path.GetTempPath(), $"Local AI Translate {DateTime.Now:yyyy-MM-dd HH-mm-ss}.png");
             image.Save(file, System.Drawing.Imaging.ImageFormat.Png);
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
         }

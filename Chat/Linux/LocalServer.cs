@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Kleiner Webserver nur auf 127.0.0.1 für die Webansicht unter Linux: …/app/ = Oberfläche (entpacktes ui),

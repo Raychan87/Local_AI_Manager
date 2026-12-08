@@ -2,7 +2,7 @@ using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Womit llama.cpp rechnet: NVIDIA (CUDA), andere Grafik (Vulkan, z. B. AMD Radeon 860M) oder nur der Prozessor.</summary>
 internal enum LlamaBackend { Cuda, Vulkan, Cpu }

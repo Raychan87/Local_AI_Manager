@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Unterschiede zwischen Windows und Linux an einer Stelle: Programmnamen (.exe), Befehle über die Shell

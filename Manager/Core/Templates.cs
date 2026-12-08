@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Eingebaute Vorlagen (config.vorlage*.yaml) und Startskripte (strata-serve, tabby-serve.py) in den Datenordner schreiben.

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Zugangsschlüssel (LLAMA_SWAP_KEY, CIVITAI_TOKEN, HF_TOKEN).

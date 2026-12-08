@@ -1,7 +1,8 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Modellfenster, Teil 6: FastFlowLM (NPU von AMD Ryzen AI). Links die Einträge aus config.yaml (Gruppe npu) und geladene,
+/// Modellfenster, Teil 6: FastFlowLM (NPU von AMD Ryzen AI, Backend oga-hipep auf der Radeon-GPU). Links die Einträge aus
+/// config.yaml (Gruppe npu bzw. gpu) und geladene,
 /// noch nicht eingetragene Modelle; rechts Name, Bild, Entladen nach, Kontext und die Angaben aus dem Katalog. „+ Modell laden …“
 /// zeigt den Katalog von FastFlowLM (Familie → Größe), lädt per „flm pull“ und trägt das Modell ein. Läuft wie alle Modelle über
 /// llama-swap und dessen API.
@@ -14,8 +15,8 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Eine Modellfamilie im Katalog (Liste oben auf der Seite „Modell laden“).</summary>
     private sealed class FlmFamily { public string Name = ""; public List<FlmModel> Models = new(); }
 
-    /// <summary>Betriebsart der Tests von FastFlowLM-Modellen.</summary>
-    private const string FlmMode = "NPU";
+    /// <summary>Tag des gewählten FastFlowLM-Modells (Eintrag oder geladenes Modell), sonst null.</summary>
+    private string? CurrentFlmTag => current switch { ModelItem m => m.FlmTag, FlmTagItem t => t.Tag, _ => null };
     private static readonly int[] FlmContextSteps = { 2, 4, 8, 16, 32, 64, 128, 256 };
 
     private bool hfFlm;
@@ -103,7 +104,9 @@ internal sealed partial class LlamaManagerWindow
         }
 
         // Fähigkeiten aus dem Katalog
-        capabilities.Controls.Add(Chip("NPU", ThemeColors.Blue, "Läuft auf der NPU von AMD Ryzen AI (FastFlowLM) – die Grafikkarte bleibt frei"));
+        capabilities.Controls.Add(Flm.IsGpu(tag)
+            ? Chip("GPU", ThemeColors.Blue, "Läuft auf der Radeon-GPU (FastFlowLM, Backend oga-hipep) – neben einem NPU-Modell")
+            : Chip("NPU", ThemeColors.Blue, "Läuft auf der NPU von AMD Ryzen AI (FastFlowLM) – die Grafikkarte bleibt frei"));
         capabilities.Controls.Add(Chip("Text", ThemeColors.Text));
         capabilities.Controls.Add(info?.Vision == true ? Chip("Bild ✓", ThemeColors.Green, "Laut Katalog von FastFlowLM ein Bild-Modell") : Chip("kein Bild", ThemeColors.Dimmed));
         if (info?.Tools == true) capabilities.Controls.Add(Chip("Werkzeuge", ThemeColors.Blue, "Unterstützt Tool-Aufrufe"));
@@ -120,7 +123,10 @@ internal sealed partial class LlamaManagerWindow
         bool missing = p is ModelItem { FileMissing: true };
         Warn(missing
             ? $"Das Modell {tag} ist in FastFlowLM nicht geladen – „+ Modell laden …“ lädt es (oder Eintrag entfernen)."
-            : "Läuft auf der NPU – neben einem Modell auf der Grafikkarte. Entfernen löscht auch das Modell in FastFlowLM (wenn kein Alias es nutzt).",
+            : (Flm.IsGpu(tag)
+                ? "Läuft auf der GPU (Radeon, hip-ep) – teilt sie sich mit llama.cpp und ComfyUI, neben einem NPU-Modell. "
+                : "Läuft auf der NPU – neben einem Modell auf der Grafikkarte. ")
+              + "Entfernen löscht auch das Modell in FastFlowLM (wenn kein Alias es nutzt).",
             missing ? ThemeColors.Red : ThemeColors.Dimmed);
 
         // Formular: Name, Bild, Entladen nach (wie Strata), dazu Kontext
@@ -134,7 +140,7 @@ internal sealed partial class LlamaManagerWindow
         infoTable.Top = S(92 + GRowH);
         sEdited = block != null
             ? new StrataEdit { Name = ModelBlock.ReadName(block), Ttl = ModelBlock.ReadTtl(block), Vision = ModelBlock.ReadVision(block), Params = ModelBlock.ReadParams(block) }
-            : new StrataEdit { Name = ModelBlock.WithPrefix("FastFlowLM", tag), Ttl = 900, Vision = info?.Vision == true };
+            : new StrataEdit { Name = ModelBlock.WithPrefix(Flm.PrefixKind(tag), tag), Ttl = 900, Vision = info?.Vision == true };
         sName.Text = ModelBlock.WithoutPrefix(sEdited.Name);
         sTtl.Value = Math.Clamp(sEdited.Ttl / 60, 0, 10000);
         sVision.SelectedIndex = sEdited.Vision ? 1 : 0;
@@ -143,7 +149,7 @@ internal sealed partial class LlamaManagerWindow
         fContext.SelectedIndex = ci > 0 ? ci : 0;
         if (flmContext != null && ci <= 0) { fContext.SelectedIndex = 0; flmContext = null; }
         fContextHint.Text = info?.Context > 0 ? $"Standard: {info.Context / 1024}k" : "";
-        FillParams(sEdited.Params, false);
+        FillParams(sEdited.Params, Flm.FolderOf(tag) != null || Flm.RepoOf(tag) != null);
         ShowFlmInfo(tag, info);
 
         save.Visible = discard.Visible = true;
@@ -216,7 +222,9 @@ internal sealed partial class LlamaManagerWindow
         vramText.Top = S(44);
         vramText.Height = S(200);
         FlmModel? f = current switch { ModelItem m => m.F, FlmTagItem t => t.Info, _ => null };
-        string text = "Läuft auf der NPU; die Gewichte liegen im Arbeitsspeicher, die Grafikkarte bleibt frei.";
+        string text = Flm.IsGpu(CurrentFlmTag)
+            ? "Läuft auf der GPU (Radeon über hip-ep); bei einer Grafik im Prozessor liegen die Gewichte im gemeinsamen Arbeitsspeicher."
+            : "Läuft auf der NPU; die Gewichte liegen im Arbeitsspeicher, die Grafikkarte bleibt frei.";
         if (f?.Footprint > 0) text += $"\n\nBedarf laut FastFlowLM: ≈ {f.Footprint:0.0} GB Arbeitsspeicher.";
         if (MeasuredNow() is { Ram: long ram } && ram > 0) text += $"\nGemessen („Testen“): {ram / 1073741824.0:0.0} GB RAM.";
         (double used, double total) = SystemInfo.Ram();
@@ -267,7 +275,7 @@ internal sealed partial class LlamaManagerWindow
             Status("Gespeichert – llama-swap startet neu …", ThemeColors.Yellow);
             await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst das Tempo auf der NPU.", ThemeColors.Green);
+            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst das Tempo auf der " + Flm.Device(CurrentFlmTag) + ".", ThemeColors.Green);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); save.Enabled = true; }
     }
@@ -366,7 +374,7 @@ internal sealed partial class LlamaManagerWindow
             hfSearch.Text = "";
         }
         hfHeading.Text = "FastFlowLM-Modelle laden";
-        hfDescription.Text = "Modelle für die NPU (AMD Ryzen AI) aus dem Katalog von FastFlowLM – nur diese laufen dort. " +
+        hfDescription.Text = "Modelle aus dem Katalog von FastFlowLM: für die NPU (AMD Ryzen AI) und – Familien auf „-oga-hipep“, nur Windows – für die Radeon-GPU. " +
                              "Sie kommen von Hugging Face und liegen danach im Modellordner von FastFlowLM (" + Flm.ModelFolder + ").";
         hfSearch.PlaceholderText = "Filter, z. B. qwen, gemma, llama, Bild …";
         hfSort.Visible = false;
@@ -434,7 +442,7 @@ internal sealed partial class LlamaManagerWindow
         TextRenderer.DrawText(g, f.Name, bold, new Rectangle(r.X + S(10), r.Y + S(4), r.Width - S(150), S(20)), ThemeColors.Text, tf);
         if (have > 0)
             TextRenderer.DrawText(g, $"✓ {have} geladen", small, new Rectangle(r.Right - S(140), r.Y + S(5), S(130), S(20)), ThemeColors.Green, tf | TextFormatFlags.Right);
-        var parts = new List<string> { string.Join(" · ", f.Models.Select(m => m.Size)) };
+        var parts = new List<string> { (f.Models.Count > 0 && f.Models[0].Gpu ? "GPU" : "NPU") + ":  " + string.Join(" · ", f.Models.Select(m => m.Size)) };
         var labels = f.Models.SelectMany(m => m.Labels).Distinct(StringComparer.OrdinalIgnoreCase).Select(LabelText).ToList();
         if (labels.Count > 0) parts.Add(string.Join(", ", labels));
         TextRenderer.DrawText(g, string.Join("   ·   ", parts), small, new Rectangle(r.X + S(10), r.Y + S(23), r.Width - S(20), S(18)), ThemeColors.Dimmed, tf);
@@ -445,10 +453,12 @@ internal sealed partial class LlamaManagerWindow
         if (download != null) return;
         hfTitle.Text = f.Name;
         hfChips.Controls.Clear();
-        hfChips.Controls.Add(Chip("NPU", ThemeColors.Blue));
+        hfChips.Controls.Add(Chip(f.Models.Count > 0 && f.Models[0].Gpu ? "GPU" : "NPU", ThemeColors.Blue));
         foreach (string l in f.Models.SelectMany(m => m.Labels).Distinct(StringComparer.OrdinalIgnoreCase))
             hfChips.Controls.Add(Chip(LabelText(l), ThemeColors.Text));
-        hfInfo.Text = $"{f.Models.Count} Größe(n). Läuft auf der NPU, die Gewichte liegen im Arbeitsspeicher ({SystemInfo.Ram().Total:0} GB im PC).";
+        hfInfo.Text = f.Models.Count > 0 && f.Models[0].Gpu
+            ? $"{f.Models.Count} Größe(n). Läuft auf der GPU (Radeon über hip-ep), neben einem NPU-Modell ({SystemInfo.Ram().Total:0} GB Arbeitsspeicher im PC)."
+            : $"{f.Models.Count} Größe(n). Läuft auf der NPU, die Gewichte liegen im Arbeitsspeicher ({SystemInfo.Ram().Total:0} GB im PC).";
         hfLink.Visible = false;
         hfVariants.BeginUpdate();
         hfVariants.Items.Clear();
@@ -531,7 +541,7 @@ internal sealed partial class LlamaManagerWindow
             hfProgress.Visible = false;
             await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status($"„{id}“ ist eingetragen und läuft über llama-swap auf der NPU. Einstellungen hier anpassen, dann „Testen“.", ThemeColors.Green);
+            Status($"„{id}“ ist eingetragen und läuft über llama-swap auf der {Flm.Device(v.Tag)}. Einstellungen hier anpassen, dann „Testen“.", ThemeColors.Green);
         }
         catch (OperationCanceledException) { HfReport("Abgebrochen. FastFlowLM setzt den Download beim nächsten Mal fort.", ThemeColors.Red); }
         catch (Exception ex) { HfReport(ex.Message, ThemeColors.Red); }

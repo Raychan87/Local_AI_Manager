@@ -11,15 +11,15 @@
 
     <!-- Manager -->
     <rect x="24" y="84" width="852" height="452" rx="18" fill="#2a2640"/>
-    <text x="48" y="116" text-anchor="start" fill="#ffffff" font-weight="700" font-size="20">Local KI Manager</text>
+    <text x="48" y="116" text-anchor="start" fill="#ffffff" font-weight="700" font-size="20">Local AI Manager</text>
     <text x="48" y="136" text-anchor="start" fill="#cfc7ea" font-size="13">Tray-Programm · installiert, aktualisiert, startet und überwacht alles</text>
 
     <!-- Chat und Translate -->
     <rect x="48" y="156" width="250" height="64" rx="12" fill="#8b6bea" stroke="#ffffff" stroke-width="2"/>
-    <text x="173" y="184" fill="#fff" font-weight="700" font-size="17">Local KI Chat</text>
+    <text x="173" y="184" fill="#fff" font-weight="700" font-size="17">Local AI Chat</text>
     <text x="173" y="205" fill="#efe9ff" font-size="12.5">Chat · Bilder · Agenten</text>
     <rect x="316" y="156" width="250" height="64" rx="12" fill="#8b6bea" stroke="#ffffff" stroke-width="2"/>
-    <text x="441" y="184" fill="#fff" font-weight="700" font-size="17">Local KI Translate</text>
+    <text x="441" y="184" fill="#fff" font-weight="700" font-size="17">Local AI Translate</text>
     <text x="441" y="205" fill="#efe9ff" font-size="12.5">Text · Bilder · Dokumente</text>
     <path d="M173 220V262" stroke="#cfc7ea" stroke-width="2" marker-end="url(#a)" fill="none"/>
     <path d="M441 220V262" stroke="#cfc7ea" stroke-width="2" marker-end="url(#a)" fill="none"/>

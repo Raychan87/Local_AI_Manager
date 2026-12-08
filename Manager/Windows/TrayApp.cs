@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Tray-Icon mit LED, Menü und Statusfenster (Windows). Der Ablauf selbst (Status, Start, Updates, Strata, Beenden)
@@ -25,7 +25,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     public TrayApp(EventWaitHandle show, string? newKey = null)
     {
         Autostart.Relocate();
-        // Gemeinsames Aussehen aller LokalKI-Programme; ohne appearance.json gilt das bisherige Design des Managers
+        // Gemeinsames Aussehen aller Local-AI-Programme; ohne appearance.json gilt das bisherige Design des Managers
         Appearance.Load(UserSettings.Theme);
         Appearance.Watch();
         ThemeColors.Use();   // vor dem Anlegen von Menü und Fenstern: sie übernehmen die Farben beim Erstellen
@@ -80,7 +80,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         tray = new NotifyIcon
         {
             Icon = ledIcons[Led.Red],
-            Text = "Local KI Manager",
+            Text = "Local AI Manager",
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -99,7 +99,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         // Aussehen geändert (hier, in Chat oder Translate): Ereignis kommt aus einem anderen Thread
         Appearance.Changed += OnAppearanceChanged;
 
-        // Eigene ComfyUI-Knoten verknüpfen (auch nach Verschieben/Kopieren des LokalKI-Ordners)
+        // Eigene ComfyUI-Knoten verknüpfen (auch nach Verschieben/Kopieren des Local_AI-Ordners)
         controller.CheckCustomNodes();
 
         // Fehlende Teile anbieten, dann llama-swap starten (erst nach dem Aufbau der Nachrichtenschleife)
@@ -128,23 +128,23 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         llamaWindow.Show();
     }
 
-    /// <summary>Local KI Chat starten (liegt neben dem Manager; bauen mit Chat\build.bat).</summary>
+    /// <summary>Local AI Chat starten (liegt neben dem Manager; bauen mit Chat\build.bat).</summary>
     private void OpenChat()
     {
-        string exe = Path.Combine(Paths.Root, "Local_KI_Chat.exe");
-        if (!File.Exists(exe)) { Hint("Local_KI_Chat.exe fehlt – bauen mit Chat\\build.bat oder aus dem Release.", HintKind.Warning); return; }
+        string exe = Path.Combine(Paths.Root, "Local_AI_Chat.exe");
+        if (!File.Exists(exe)) { Hint("Local_AI_Chat.exe fehlt – bauen mit Chat\\build.bat oder aus dem Release.", HintKind.Warning); return; }
         try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Paths.Root }); }
         catch (Exception ex) { Hint("Chat startet nicht: " + ex.Message, HintKind.Error); }
     }
 
     /// <summary>
-    /// Local KI Translate starten (liegt neben dem Manager; bauen mit Translate\build.bat).
+    /// Local AI Translate starten (liegt neben dem Manager; bauen mit Translate\build.bat).
     /// Läuft er schon im Tray, holt der zweite Start nur sein Fenster nach vorn.
     /// </summary>
     private void OpenTranslate()
     {
-        string exe = Path.Combine(Paths.Root, "Local_KI_Translate.exe");
-        if (!File.Exists(exe)) { Hint("Local_KI_Translate.exe fehlt – bauen mit Translate\\build.bat oder aus dem Release.", HintKind.Warning); return; }
+        string exe = Path.Combine(Paths.Root, "Local_AI_Translate.exe");
+        if (!File.Exists(exe)) { Hint("Local_AI_Translate.exe fehlt – bauen mit Translate\\build.bat oder aus dem Release.", HintKind.Warning); return; }
         try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Paths.Root }); }
         catch (Exception ex) { Hint("Translate startet nicht: " + ex.Message, HintKind.Error); }
     }
@@ -239,7 +239,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     // ------------------------------------------------------------------ Meldungen (IManagerHost)
 
     public void Hint(string text, HintKind kind) =>
-        tray.ShowBalloonTip(3000, "Local KI Manager", text,
+        tray.ShowBalloonTip(3000, "Local AI Manager", text,
                             kind switch { HintKind.Error => ToolTipIcon.Error, HintKind.Warning => ToolTipIcon.Warning, _ => ToolTipIcon.Info });
 
     public Task<bool> AskAsync(string title, string text) =>
@@ -268,7 +268,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         MessageBox.Show("Für den Zugriff auf die lokale KI wurde ein API-Key erzeugt und als Benutzer-Umgebungsvariable " +
                         "LLAMA_SWAP_KEY gesetzt:\n\n" + key + "\n\nEr ist in der Zwischenablage. Andere Rechner (z. B. das Notebook) " +
                         "brauchen denselben Key. Laufende Programme wie VS Code sehen ihn erst nach einem Neustart.",
-                        "Local KI Manager – API-Key", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        "Local AI Manager – API-Key", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return Task.CompletedTask;
     }
 
@@ -375,7 +375,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     private async Task ExitAsync()
     {
         tick.Stop();
-        tray.Text = "Local KI Manager – wird beendet …";
+        tray.Text = "Local AI Manager – wird beendet …";
         tray.Icon = ledIcons[Led.Yellow];
         window?.Hide();
         await controller.ShutdownAsync();

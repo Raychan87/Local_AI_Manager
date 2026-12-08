@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Ein Übersetzungsauftrag. Source null = unbekannt (das Modell bestimmt sie selbst).</summary>
 internal sealed record TranslationJob(string Text, Language? Source, Language Target, string Model, PromptFormat Format);

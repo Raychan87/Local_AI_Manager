@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Local AI Chat
+GenericName=KI-Chat
+Comment=Chat mit lokaler KI über den Local AI Manager (llama-swap, Bild-MCP)
+Exec=local-ai-chat
+Icon=local-ai-chat
+Terminal=false
+Categories=Utility;Office;
+Keywords=Chat;KI;LLM;llama;Bilder;

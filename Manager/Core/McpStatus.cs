@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record McpState(string State, string Recipe, string? Area, string[] Models, string[] Loras,
                                 string? Style, string? Character, string? Size, string? Seed,

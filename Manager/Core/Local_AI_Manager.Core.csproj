@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Manager – gemeinsamer Kern für Windows (WinForms) und Linux (Avalonia):
+  <!-- Local AI Manager – gemeinsamer Kern für Windows (WinForms) und Linux (Avalonia):
        llama-swap starten und abfragen, Einrichtung und Updates der Tools, Strata, ComfyUI-Überwachung, Bild-MCP,
        Modelle und Konfiguration (config.yaml), Ablauf des Tray-Programms (ManagerController).
        Was nur unter einem System geht, ist mit OperatingSystem.IsWindows() / IsLinux() getrennt. -->
@@ -9,9 +9,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Manager.Core</AssemblyName>
-    <RootNamespace>Local_KI_Manager</RootNamespace>
-    <Product>Local KI Manager</Product>
+    <AssemblyName>Local_AI_Manager.Core</AssemblyName>
+    <RootNamespace>Local_AI_Manager</RootNamespace>
+    <Product>Local AI Manager</Product>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
@@ -26,8 +26,8 @@
 
   <!-- Die Klassen bleiben internal; die beiden Programme dürfen sie benutzen -->
   <ItemGroup>
-    <InternalsVisibleTo Include="Local_KI_Manager" />
-    <InternalsVisibleTo Include="Local_KI_Manager.Linux" />
+    <InternalsVisibleTo Include="Local_AI_Manager" />
+    <InternalsVisibleTo Include="Local_AI_Manager.Linux" />
   </ItemGroup>
 
 </Project>

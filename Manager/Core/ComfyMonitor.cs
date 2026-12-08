@@ -1,7 +1,7 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record ComfyState(bool Computing, int Queued, int? Step, int? Max, int Pass, bool Live);
 

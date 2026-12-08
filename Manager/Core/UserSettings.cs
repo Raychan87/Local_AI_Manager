@@ -2,16 +2,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Einstellungen des Managers für diesen Benutzer in settings.json (Windows: %APPDATA%\Local_KI_Manager,
-/// Linux: ~/.config/Local_KI_Manager). Beim Schreiben bleiben die übrigen Schlüssel der Datei erhalten
+/// Einstellungen des Managers für diesen Benutzer in settings.json (Windows: %APPDATA%\Local_AI_Manager,
+/// Linux: ~/.config/Local_AI_Manager). Beim Schreiben bleiben die übrigen Schlüssel der Datei erhalten
 /// (unter Linux steht dort auch der Datenordner).
 /// </summary>
 internal static class UserSettings
 {
-    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_KI_Manager");
+    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Manager");
 
     private static string SettingsFile => Path.Combine(Folder, "settings.json");
     private static readonly object fileLock = new();

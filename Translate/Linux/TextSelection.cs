@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Farben aus dem Design (App.axaml: LkSurface, LkBorder, LkDimmed, LkAccent …) für selbst gezeichnete Ansichten.</summary>
 internal static class Themed

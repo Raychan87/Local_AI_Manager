@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Ein Ordner des Betriebssystems, den der Nutzer in den Einstellungen freigegeben hat (Name für die KI, Pfad).</summary>
 internal sealed class Location

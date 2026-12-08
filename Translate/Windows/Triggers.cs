@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 internal enum TriggerKind { CtrlCC, Hotkey, Click }
 
@@ -71,9 +71,9 @@ internal sealed class Triggers : NativeWindow, IDisposable
         ui = SynchronizationContext.Current ?? throw new InvalidOperationException("Triggers im UI-Thread anlegen.");
         keyboardProc = OnKeyboard;
         mouseProc = OnMouse;
-        CreateHandle(new CreateParams { Caption = "Local_KI_Translate_Triggers" });
+        CreateHandle(new CreateParams { Caption = "Local_AI_Translate_Triggers" });
 
-        hookThread = new Thread(HookLoop) { IsBackground = true, Name = "Local_KI_Translate_Hooks" };
+        hookThread = new Thread(HookLoop) { IsBackground = true, Name = "Local_AI_Translate_Hooks" };
         hookThread.Start();
         hookThreadReady.Wait();
     }

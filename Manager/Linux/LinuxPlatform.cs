@@ -3,16 +3,16 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Einstellungen des Programms unter Linux: der Datenordner (Standard ~/LocalKI). Er steht wie das Design in
-/// ~/.config/Local_KI_Manager/settings.json (<see cref="UserSettings"/>); alles Übrige liegt im Datenordner selbst.
+/// Einstellungen des Programms unter Linux: der Datenordner (Standard ~/Local_AI). Er steht wie das Design in
+/// ~/.config/Local_AI_Manager/settings.json (<see cref="UserSettings"/>); alles Übrige liegt im Datenordner selbst.
 /// </summary>
 internal static class LinuxSettings
 {
     /// <summary>Vorschlag beim ersten Start.</summary>
-    public static string DefaultDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "LocalKI");
+    public static string DefaultDataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Local_AI");
 
     /// <summary>Gewählter Datenordner, null = noch nicht gewählt (erster Start).</summary>
     public static string? DataFolder
@@ -22,7 +22,7 @@ internal static class LinuxSettings
     }
 
     /// <summary>
-    /// Vorlagen aus dem Paket (/opt/local-ki-manager/template) in den Datenordner kopieren: config.vorlage.linux.yaml,
+    /// Vorlagen aus dem Paket (/opt/local-ai-manager/template) in den Datenordner kopieren: config.vorlage.linux.yaml,
     /// strata-serve.sh und tabby-serve.py werden immer erneuert (gehören zum Programm), config.yaml legt Setup.CreateConfig daraus an.
     /// </summary>
     public static void CopyTemplates()
@@ -110,8 +110,8 @@ internal static class Shell
         if (!notifyChecked) { notifySend = Setup.FindInPath("notify-send"); notifyChecked = true; }
         if (notifySend == null) return false;
         string urgency = kind == HintKind.Error ? "critical" : "normal";
-        string icon = kind switch { HintKind.Error => "dialog-error", HintKind.Warning => "dialog-warning", _ => "local-ki-manager" };
-        return Start(notifySend, "--app-name=Local KI Manager", "-u", urgency, "-i", icon, "-t", "4000", title, text);
+        string icon = kind switch { HintKind.Error => "dialog-error", HintKind.Warning => "dialog-warning", _ => "local-ai-manager" };
+        return Start(notifySend, "--app-name=Local AI Manager", "-u", urgency, "-i", icon, "-t", "4000", title, text);
     }
 }
 
@@ -125,7 +125,7 @@ internal sealed class SingleInstance : IDisposable
 
     private static string SocketPath =>
         Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } dir ? dir : Path.GetTempPath(),
-            $"local-ki-manager-{Environment.UserName}.sock");
+            $"local-ai-manager-{Environment.UserName}.sock");
 
     /// <summary>true: eine Instanz läuft schon und wurde benachrichtigt.</summary>
     public static bool NotifyRunning()

@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Schützt den API-Key in settings.json. Jedes Programm setzt seine Fassung in <see cref="Settings.KeyProtector"/>
@@ -16,23 +16,19 @@ internal interface IKeyProtector
 
 /// <summary>
 /// Einstellungen in settings.json, Verläufe und Bilder im Datenordner.
-/// Windows: beides in %APPDATA%\Local_KI_Chat. Linux: Einstellungen in ~/.config/Local_KI_Chat,
-/// Daten in ~/.local/share/Local_KI_Chat. Der API-Key liegt nur über <see cref="KeyProtector"/> geschützt
-/// in settings.json; ohne gespeicherten Key gilt LLAMA_SWAP_KEY.
+/// Alles in einem Ordner: Windows %APPDATA%\Local_AI\Chat, Linux ~/.config/Local_AI/Chat (Entscheidung des Nutzers 08.12.2026).
+/// Der API-Key liegt nur über <see cref="KeyProtector"/> geschützt in settings.json; ohne gespeicherten Key gilt LLAMA_SWAP_KEY.
 /// </summary>
 internal sealed class Settings
 {
     /// <summary>Ordner der Einstellungen; mit --data &lt;Ordner&gt; abweichend (z. B. Demo/Test).</summary>
-    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_KI_Chat");
+    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Chat");
 
-    /// <summary>
-    /// Datenordner (Verläufe, Anhänge, Bilder). Windows: gleich <see cref="Folder"/>;
-    /// Linux: ~/.local/share/Local_KI_Chat (vom Linux-Programm gesetzt); mit --data gleich <see cref="Folder"/>.
-    /// </summary>
+    /// <summary>Datenordner (Verläufe, Anhänge, Bilder): gleich <see cref="Folder"/>.</summary>
     public static string DataFolder { get; set; } = Folder;
 
-    /// <summary>Ordner für Oberfläche und Browser-Cache; bei --data darin, sonst %LOCALAPPDATA%\Local_KI_Chat (Linux: ~/.cache/Local_KI_Chat).</summary>
-    public static string LocalFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Local_KI_Chat");
+    /// <summary>Ordner für Oberfläche (ui) und Browser-Cache (WebView2): gleich <see cref="Folder"/>; bei --data darin unter _local.</summary>
+    public static string LocalFolder { get; set; } = Folder;
 
     /// <summary>Schutz für den API-Key; vom Programm vor dem ersten Zugriff auf <see cref="Key"/> gesetzt.</summary>
     public static IKeyProtector? KeyProtector { get; set; }

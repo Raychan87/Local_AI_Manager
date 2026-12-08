@@ -6,9 +6,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using static Local_KI_Manager.Fixed;
+using static Local_AI_Manager.Fixed;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modelle verwalten – ein Fenster mit Reitern je Engine: llama.cpp, Strata, exllamav3. Links die Modelle aus config.yaml
@@ -135,7 +135,7 @@ internal sealed partial class LlamaManagerWindow : Window
         this.restartSwap = restartSwap;
         this.manageStrata = manageStrata;
         this.install = install;
-        Title = AppInfo.Versioned("Local KI Manager – Modelle");
+        Title = AppInfo.Versioned("Local AI Manager – Modelle");
         Icon = Ui.AppIcon();
         // Feste Größe: jede Karte hat ihren festen Platz, nichts verschiebt sich
         Width = 1344;
@@ -145,7 +145,9 @@ internal sealed partial class LlamaManagerWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         // ---------------- links: Reiter, Liste + zwei gleich breite Knöpfe nebeneinander
-        var shown = new List<(Engine E, string Text)> { (Engine.Llama, "llama.cpp"), (Engine.Strata, "Strata"), (Engine.Exl, "exllamav3") };
+        var shown = new List<(Engine E, string Text)> { (Engine.Llama, "llama.cpp"), (Engine.Strata, "Strata") };
+        // exllamav3 nur mit NVIDIA (oder wenn schon installiert), FastFlowLM nur mit passender NPU – wie im Statusfenster
+        if (Updater.Shown(Tool.ExLlama)) shown.Add((Engine.Exl, "exllamav3"));
         if (Updater.Shown(Tool.Flm)) shown.Add((Engine.Flm, "FastFlowLM"));
         if (npu && shown.Any(t => t.E == Engine.Flm)) engine = Engine.Flm;
         var tabBar = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", shown.Select(_ => "*"))), ColumnSpacing = 6, Height = 38, Margin = new Thickness(0, 0, 0, 8) };
@@ -597,9 +599,9 @@ internal sealed partial class LlamaManagerWindow : Window
                 if (p.F?.Vision == true) parts.Add("Bild");
                 if (p.FileMissing) parts.Add("nicht geladen!");
                 line2 = string.Join(" · ", parts);
-                if (p.Block != null && TestFor(p.Model.Id, FlmMode, LlamaSettings.CmdText(p.Block)) is { } tf2)
+                if (p.Block != null && TestFor(p.Model.Id, Flm.Device(p.FlmTag), LlamaSettings.CmdText(p.Block)) is { } tf2)
                 { rightText = $"{tf2.GenTps:0.0} t/s"; rightColor = K.Text; }
-                else rightText = "NPU";
+                else rightText = Flm.Device(p.FlmTag);
             }
             else
             {

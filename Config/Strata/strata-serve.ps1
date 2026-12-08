@@ -16,7 +16,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Protokoll je Preset in LokalKI\Data\Logs (Skript liegt in LokalKI\Config\Strata), wird fortgeschrieben
+# Protokoll je Preset in Local_AI\Data\Logs (Skript liegt in Local_AI\Config\Strata), wird fortgeschrieben
 $logs = Join-Path $PSScriptRoot '..\..\Data\Logs'
 New-Item -ItemType Directory -Force $logs | Out-Null
 Start-Transcript -Path (Join-Path $logs "strata-serve-$Preset.log") -Append | Out-Null

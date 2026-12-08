@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Art einer Meldung (Sprechblase bzw. Benachrichtigung, Meldungsfenster).</summary>
 internal enum HintKind { Info, Warning, Error }
@@ -88,7 +88,7 @@ internal sealed class ManagerController : IDisposable
 
     // ------------------------------------------------------------------ Start
 
-    /// <summary>Eigene ComfyUI-Knoten verknüpfen (auch nach Verschieben/Kopieren des LokalKI-Ordners), Probleme melden.</summary>
+    /// <summary>Eigene ComfyUI-Knoten verknüpfen (auch nach Verschieben/Kopieren des Local_AI-Ordners), Probleme melden.</summary>
     public void CheckCustomNodes()
     {
         SynchronizationContext? ui = SynchronizationContext.Current;
@@ -104,7 +104,7 @@ internal sealed class ManagerController : IDisposable
     /// <summary>Beim Start: neuen Key zeigen, fehlende Teile anbieten, neue Strata-Presets übernehmen, llama-swap starten.</summary>
     public async Task StartSequenceAsync(string? newKey)
     {
-        ManagerLog.Start($"===== Start Local KI Manager {AppInfo.Version}, Ordner {Paths.Root}, Hardware: {Hardware.Summary()}");
+        ManagerLog.Start($"===== Start Local AI Manager {AppInfo.Version}, Ordner {Paths.Root}, Hardware: {Hardware.Summary()}");
         if (newKey != null) await host.ShowNewKeyAsync(newKey);
 
         HashSet<string> dontAsk = Setup.DontAsk;
@@ -128,18 +128,8 @@ internal sealed class ManagerController : IDisposable
         layoutChanged |= await LlamaLayoutAsync();   // llama-swap braucht danach das neue Makro „modelle“
         List<string> updated = await SyncStrataAsync();
         updated.AddRange(await SyncFlmAsync());
-        // Einmaliger Neuanfang: alle Modelle auf Standardwerte (Windows; alter Stand in docs/archive/legacy-config.md)
-        int reset = 0;
-        if (OperatingSystem.IsWindows())
-        {
-            try { reset = await ModelReset.RunOnceAsync(); }
-            catch (Exception ex) { host.Hint("Modelle nicht zurückgesetzt: " + ex.Message, HintKind.Warning); }
-            if (reset > 0) host.Hint($"{reset} Modelle auf Standardwerte zurückgesetzt (Sicherung in Data\\Backup\\config).", HintKind.Info);
-            try { reset += ModelReset.DropJinjaOnce(); }
-            catch (Exception ex) { host.Hint("--jinja nicht entfernt: " + ex.Message, HintKind.Warning); }
-        }
         ManagerLog.Info($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
-        if ((updated.Count > 0 || reset > 0 || layoutChanged) && ran) await RestartSwapAsync();   // flm serve erbt den neuen Modellordner
+        if ((updated.Count > 0 || layoutChanged) && ran) await RestartSwapAsync();   // flm serve erbt den neuen Modellordner
         else await StartSwapAsync();   // prüft selbst, ob schon eines läuft (und ob es antwortet)
     }
 
@@ -164,7 +154,10 @@ internal sealed class ManagerController : IDisposable
         }
     }
 
-    /// <summary>Geladene FastFlowLM-Modelle (NPU) als Einträge übernehmen. Gibt die neuen IDs zurück.</summary>
+    /// <summary>
+    /// Geladene FastFlowLM-Modelle (NPU und GPU) als Einträge übernehmen und vorhandene Einträge in die Gruppe ihres Geräts
+    /// verschieben (npu bzw. gpu). Gibt die neuen bzw. geänderten IDs zurück.
+    /// </summary>
     public async Task<List<string>> SyncFlmAsync()
     {
         if (!Flm.Present()) return new();
@@ -172,12 +165,14 @@ internal sealed class ManagerController : IDisposable
         {
             List<string>? installed = await Flm.ReadAsync();
             List<string> added = installed == null ? new() : Flm.Apply(installed);
-            if (added.Count > 0) host.Hint("Neue NPU-Modelle (FastFlowLM) übernommen: " + string.Join(", ", added), HintKind.Info);
-            return added;
+            if (added.Count > 0) host.Hint("Neue FastFlowLM-Modelle übernommen: " + string.Join(", ", added), HintKind.Info);
+            List<string> moved = Flm.AdjustGroups();
+            if (moved.Count > 0) host.Hint("FastFlowLM-Modelle der Gruppe ihres Geräts (NPU/GPU) zugeordnet: " + string.Join(", ", moved), HintKind.Info);
+            return added.Concat(moved).ToList();
         }
         catch (Exception ex)
         {
-            host.Hint("NPU-Modelle nicht übernommen: " + ex.Message, HintKind.Warning);
+            host.Hint("FastFlowLM-Modelle nicht übernommen: " + ex.Message, HintKind.Warning);
             return new();
         }
     }
@@ -190,12 +185,12 @@ internal sealed class ManagerController : IDisposable
     {
         if (!Setup.StrataPresent())
         {
-            if (await host.AskAsync("Local KI Manager", "Strata ist nicht installiert (optional). Jetzt installieren?"))
+            if (await host.AskAsync("Local AI Manager", "Strata ist nicht installiert (optional). Jetzt installieren?"))
                 await UpdateAsync(Tool.Strata);
             return;
         }
         string window = OperatingSystem.IsWindows() ? "einem Konsolenfenster" : "einem Terminalfenster";
-        if (!await host.ConfirmAsync("Local KI Manager – Strata-Modelle",
+        if (!await host.ConfirmAsync("Local AI Manager – Strata-Modelle",
                 $"Der Strata-Launcher öffnet sich in {window}.\n\n" +
                 "• Neues Modell: „von vorne einrichten“ wählen, Modell aussuchen (lädt es herunter) und am Ende als Preset speichern.\n" +
                 "• Vorhandene Presets lassen sich dort auch ändern oder löschen.\n\n" +
@@ -219,7 +214,7 @@ internal sealed class ManagerController : IDisposable
     public async Task<bool> EnsureComfyAsync()
     {
         if (Setup.ComfyPresent()) return true;
-        if (await host.AskAsync("Local KI Manager", "ComfyUI ist nicht installiert (optional). Jetzt installieren?"))
+        if (await host.AskAsync("Local AI Manager", "ComfyUI ist nicht installiert (optional). Jetzt installieren?"))
             await UpdateAsync(Tool.ComfyUI);
         return false;
     }
@@ -238,9 +233,9 @@ internal sealed class ManagerController : IDisposable
         {
             // Prozess hat den Ordner schon; Windows: Benutzervariable sicherstellen (z. B. von Hand gelöscht)
             if (OperatingSystem.IsWindows()
-                && !Flm.SamePath(Environment.GetEnvironmentVariable("FLM_MODEL_PATH", EnvironmentVariableTarget.User), wanted))
+                && !Flm.SamePath(Environment.GetEnvironmentVariable("FLM_MODEL_PATH", EnvironmentVariableTarget.User), Flm.WantedBaseFolder))
                 Flm.UseWantedModelFolder();
-            return false;
+            return RepairFlmModels();
         }
         if (Setup.Setting("flm_model_folder") == "keep") return false;
         if (Flm.Running) { ManagerLog.Info("FastFlowLM läuft – Modellordner wird beim nächsten Start umgestellt"); return false; }
@@ -275,9 +270,33 @@ internal sealed class ManagerController : IDisposable
             }
         }
         Flm.UseWantedModelFolder();
-        ManagerLog.Info($"FLM_MODEL_PATH = {wanted} (vorher {current})");
+        RepairFlmModels();
+        ManagerLog.Info($"FLM_MODEL_PATH = {Flm.WantedBaseFolder}, Modelle in {wanted} (vorher {current})");
         host.Hint("FastFlowLM speichert seine Modelle jetzt unter " + wanted, HintKind.Info);
         return true;
+    }
+
+    /// <summary>
+    /// Modelle, die frühere Versionen direkt nach Data\Models\flm\&lt;Modell&gt;\ verschoben haben, nach Data\Models\flm\models\
+    /// nachziehen (dort sucht FastFlowLM). Nicht, solange flm läuft. true = etwas verschoben.
+    /// </summary>
+    private bool RepairFlmModels()
+    {
+        if (Flm.Running) return false;
+        try
+        {
+            int moved = Flm.MoveMisplacedModels();
+            if (moved == 0) return false;
+            ManagerLog.Info($"FastFlowLM: {moved} Modelle nach {Flm.WantedModelFolder} verschoben");
+            host.Hint($"{moved} FastFlowLM-Modelle in den richtigen Ordner verschoben ({Flm.WantedModelFolder}).", HintKind.Info);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("FastFlowLM-Modelle nicht nach models verschoben: " + ex);
+            host.Hint("FastFlowLM-Modelle nicht in den Ordner models verschoben: " + ex.Message, HintKind.Error);
+            return false;
+        }
     }
 
     /// <summary>
@@ -588,7 +607,7 @@ internal sealed class ManagerController : IDisposable
         bool updated = !Updater.Exists(w);
         if (!Updater.Installable(w))
         {
-            await host.MessageAsync("Local KI Manager", Updater.Description(w), HintKind.Info);
+            await host.MessageAsync("Local AI Manager", Updater.Description(w), HintKind.Info);
             return;
         }
         string swapExe = Path.GetFileName(SwapClient.Exe);
@@ -606,7 +625,7 @@ internal sealed class ManagerController : IDisposable
                  : "Alle Modelle werden entladen und llama-swap kurz beendet.")
               + (w == Tool.LlamaCpp ? "\nDie alte Version bleibt als llama.cpp_alt erhalten." : "")
               + (w == Tool.LlamaSwap ? $"\nDie alte Version bleibt als {swapExe}.alt erhalten." : "");
-        if (!await host.AskAsync(updated ? "Local KI Manager – Installation" : "Local KI Manager – Update", text))
+        if (!await host.AskAsync(updated ? "Local AI Manager – Installation" : "Local AI Manager – Update", text))
             return;
         if (updated && !Updater.Required(w))   // ab jetzt gewollt: wieder im Startdialog anbieten
         {
@@ -624,7 +643,7 @@ internal sealed class ManagerController : IDisposable
                       + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? " Modelle: Rechtsklick → Modelle … → Reiter exllamav3." : "")
                       + (updated && w == Tool.Flm ? " Modelle laden: Menü → „NPU-Modelle …“." : ""), HintKind.Info);
         else
-            await host.MessageAsync("Local KI Manager", $"{name}: {(updated ? "Die Installation" : "Das Update")} hat nicht geklappt.\n\n{error}",
+            await host.MessageAsync("Local AI Manager", $"{name}: {(updated ? "Die Installation" : "Das Update")} hat nicht geklappt.\n\n{error}",
                                     HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
@@ -674,7 +693,7 @@ internal sealed class ManagerController : IDisposable
                          + " kommen bei einer Neuinstallation nicht von selbst zurück."));
         }
 
-        bool[]? choice = await host.ChooseAsync("Local KI Manager – Deinstallieren", text.ToString(), options, "Deinstallieren");
+        bool[]? choice = await host.ChooseAsync("Local AI Manager – Deinstallieren", text.ToString(), options, "Deinstallieren");
         if (choice == null) return;
         bool models = modelIndex >= 0 && choice[modelIndex];
         bool entries = entryIndex >= 0 && choice[entryIndex];
@@ -685,7 +704,7 @@ internal sealed class ManagerController : IDisposable
         string? error = await Updater.UninstallAsync(plan, models, entries, Swap);
         startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null) host.Hint($"{name} ist deinstalliert.", HintKind.Info);
-        else await host.MessageAsync("Local KI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}\n\n"
+        else await host.MessageAsync("Local AI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}\n\n"
                                      + "Läuft noch ein Programm, das die Dateien benutzt? Dann beenden und noch einmal deinstallieren.", HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
@@ -699,12 +718,12 @@ internal sealed class ManagerController : IDisposable
         long bytes = await Task.Run(() => Updater.Size(old));
         string name = Updater.GetName(w);
         string list = string.Join("\n", old.Select(p => "  " + Updater.Rel(p)));
-        if (!await host.AskAsync("Local KI Manager – Alte Versionen löschen",
+        if (!await host.AskAsync("Local AI Manager – Alte Versionen löschen",
                 $"Alte Versionen von {name} löschen?\n\n{list}\n\nzusammen {Updater.SizeText(bytes)} – das lässt sich nicht rückgängig machen."))
             return;
         string? error = await Updater.DeleteOldAsync(w);
         if (error == null) host.Hint($"Alte Versionen von {name} gelöscht ({Updater.SizeText(bytes)}).", HintKind.Info);
-        else await host.MessageAsync("Local KI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}", HintKind.Error);
+        else await host.MessageAsync("Local AI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}", HintKind.Error);
         await host.RefreshDisplayAsync();
     }
 
@@ -736,7 +755,7 @@ internal sealed class ManagerController : IDisposable
             _ => "",
         });
         text.Append("Das lässt sich nicht rückgängig machen – zur neuen Version geht es danach nur mit einem neuen Update.");
-        if (!await host.AskAsync("Local KI Manager – Alte Version zurückspielen", text.ToString()))
+        if (!await host.AskAsync("Local AI Manager – Alte Version zurückspielen", text.ToString()))
             return;
 
         host.Hint($"{name} wird auf {to} zurückgesetzt … (Fortschritt im Statusfenster)", HintKind.Info);
@@ -745,7 +764,7 @@ internal sealed class ManagerController : IDisposable
         string? error = await Updater.RollbackAsync(w, Swap);
         if (w is Tool.LlamaSwap or Tool.LlamaCpp) startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null) host.Hint($"{name} ist auf {to} zurückgesetzt.", HintKind.Info);
-        else await host.MessageAsync("Local KI Manager", $"{name}: Beim Zurückspielen gab es ein Problem.\n\n{error}", HintKind.Error);
+        else await host.MessageAsync("Local AI Manager", $"{name}: Beim Zurückspielen gab es ein Problem.\n\n{error}", HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
     }

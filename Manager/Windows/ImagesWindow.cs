@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Fenster „ComfyUI“: Rezepte, Modelle, Figuren und Extras des Bild-MCP verwalten – vier Reiter links, rechts die Detailseite
@@ -60,7 +60,7 @@ internal sealed partial class ImagesWindow : WindowBase
     private bool changed, filling, switching;
     private int lastSelection = -1;
 
-    public ImagesWindow(Icon icon, Action restartImageMcp) : base("Local KI Manager – ComfyUI", icon)
+    public ImagesWindow(Icon icon, Action restartImageMcp) : base("Local AI Manager – ComfyUI", icon)
     {
         this.restartImageMcp = restartImageMcp;
         // Feste Größe wie das Fenster „Modelle“: jede Karte hat ihren festen Platz, nichts verschiebt sich
@@ -482,7 +482,7 @@ internal sealed partial class ImagesWindow : WindowBase
         if (r.OwnPromptHint) chips.Controls.Add(Chip("eigener Prompt-Hinweis", ThemeColors.Accent, "Der Prompt-Hinweis kommt aus recipes.local.json statt aus recipe.json"));
         usage.Text = r.Usage;
         if (r.MissingNodes.Count > 0)
-            warning.Text = "Es fehlen ComfyUI-Zusatzknoten: " + string.Join(", ", r.MissingNodes) + " (Local KI Manager verknüpft eigene Knoten beim Start; andere über den ComfyUI-Manager installieren).";
+            warning.Text = "Es fehlen ComfyUI-Zusatzknoten: " + string.Join(", ", r.MissingNodes) + " (Local AI Manager verknüpft eigene Knoten beim Start; andere über den ComfyUI-Manager installieren).";
         rHint.Text = Crlf(r.PromptHint);
         ShowHintInfo();
         RecipeEstimate est = EstimateOf(r);

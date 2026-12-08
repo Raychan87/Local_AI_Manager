@@ -3,9 +3,9 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-using Palette = Local_KI_Manager.ThemeColors;
+using Palette = Local_AI_Manager.ThemeColors;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 // Gleicher Inhalt in Translate/Windows/Widgets.cs und Manager/Windows/Widgets.cs (dort mit „using Palette = ThemeColors;“)
 // – Änderungen bitte in beiden Dateien machen.

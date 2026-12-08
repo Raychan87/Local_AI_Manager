@@ -6,7 +6,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Chat-Fenster unter Linux: Webansicht (WebKitGTK über Avalonia.Controls.WebView) mit der Oberfläche aus ..\ui.

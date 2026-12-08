@@ -351,7 +351,7 @@ function cardEl(tag, de, nsfw) {
   b.title = (de ? `${de}\n${tag}` : tag) + "\nKlick: in die Szene · Rechtsklick: ausschließen";
   const pic = el("div", "cardPic");
   // eigene Bilder zuerst (jugendfrei im Programm, NSFW im Datenordner); sonst das Mochi-Paket
-  const own = (nsfw ? "https://nsfw.local/" : "https://app.local/cards/img/") + encodeURIComponent(cardFileName(tag));
+  const own = (nsfw ? "https://nsfw.example/" : "cards/img/") + encodeURIComponent(cardFileName(tag));
   const file = cards.art.state === "ready" && cards.art.files?.[tag];
   const pack = file ? cards.art.base + encodeURIComponent(file) : "";
   if (own || pack) {

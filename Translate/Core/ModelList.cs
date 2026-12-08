@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Modellliste (gemeinsam für Hauptfenster, Einstellungen und Popup): zuerst die Modelle von llama-swap, dann je externem
@@ -32,7 +32,7 @@ internal static class ModelList
         {
             AppLog.Error(ex);
             Error = ex is HttpRequestException or TaskCanceledException
-                ? "llama-swap nicht erreichbar – läuft der Local KI Manager? Adresse prüfen."
+                ? "llama-swap nicht erreichbar – läuft der Local AI Manager? Adresse prüfen."
                 : ex.Message;
         }
         ProviderResults = await external;
@@ -66,7 +66,7 @@ internal static class Errors
 {
     public static string Describe(Exception ex) => ex switch
     {
-        HttpRequestException => "llama-swap nicht erreichbar (läuft der Local KI Manager? Adresse in den Einstellungen).",
+        HttpRequestException => "llama-swap nicht erreichbar (läuft der Local AI Manager? Adresse in den Einstellungen).",
         TaskCanceledException => "Zeitüberschreitung – llama-swap antwortet nicht.",
         LlmException { Status: 404 } f => "Modell nicht gefunden (Einstellungen → Modell). " + f.Message,
         _ => ex.Message,

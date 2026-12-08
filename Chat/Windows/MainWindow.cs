@@ -3,10 +3,13 @@ using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
-/// Fenster mit WebView2: die Oberfläche (ui\, HTML/JS) läuft unter https://app.local/, Chat-Bilder unter https://data.local/.
+/// Fenster mit WebView2: die Oberfläche (ui\, HTML/JS) läuft unter https://app.example/, Chat-Bilder unter https://data.example/.
+/// Nicht .local: solche Namen löst Windows erst im Netz auf (Multicast-DNS) – jede Seite wartete rund 2 s auf die erste Datei
+/// (gemessen 08.12.2026: 2070 ms statt 224 ms). Der Kern nennt Chat-Bilder weiter https://data.local/… (auch in gespeicherten
+/// Verläufen); das Fenster tauscht die Adresse beim Senden und Empfangen, wie unter Linux.
 /// Die Nachrichten der Oberfläche ({type:…}) verarbeitet <see cref="ChatController"/> im Kern; hier nur Fenster,
 /// WebView2, Dialoge und Zwischenablage.
 /// </summary>
@@ -49,6 +52,7 @@ internal sealed class MainWindow : Form, IChatHost
 
     private async Task StartAsync()
     {
+        StartupTimes.Mark("Programmstart bis Fenster");
         string local = Settings.LocalFolder;
         string ui = Path.Combine(local, "ui");
         try
@@ -56,8 +60,10 @@ internal sealed class MainWindow : Form, IChatHost
             ChatController.ExtractUi(ui);
             Directory.CreateDirectory(Settings.Folder);
             Directory.CreateDirectory(Settings.DataFolder);
+            StartupTimes.Mark("Oberfläche entpacken");
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(local, "WebView2"));
             await web.EnsureCoreWebView2Async(environment);
+            StartupTimes.Mark("WebView2");
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -67,32 +73,42 @@ internal sealed class MainWindow : Form, IChatHost
             return;
         }
         CoreWebView2 w = web.CoreWebView2;
-        w.SetVirtualHostNameToFolderMapping("app.local", ui, CoreWebView2HostResourceAccessKind.Deny);
-        w.SetVirtualHostNameToFolderMapping("data.local", Settings.DataFolder, CoreWebView2HostResourceAccessKind.Allow);
-        // NSFW-Kartenbilder liegen im LokalKI-Ordner unter Data (nicht im Repo, nicht im Datenordner)
-        w.SetVirtualHostNameToFolderMapping("nsfw.local", Path.Combine(AppContext.BaseDirectory, "Data", "cards-gen", "images"), CoreWebView2HostResourceAccessKind.Allow);
+        w.SetVirtualHostNameToFolderMapping(AppHost, ui, CoreWebView2HostResourceAccessKind.Deny);
+        w.SetVirtualHostNameToFolderMapping(DataHost, Settings.DataFolder, CoreWebView2HostResourceAccessKind.Allow);
+        // NSFW-Kartenbilder liegen im Local_AI-Ordner unter Data (nicht im Repo, nicht im Datenordner). Den Ordner gibt es nur,
+        // wo sie erzeugt wurden – WebView2 wirft bei einem fehlenden Ordner (DirectoryNotFoundException), daher nur wenn vorhanden.
+        string nsfw = Path.Combine(AppContext.BaseDirectory, "Data", "cards-gen", "images");
+        if (Directory.Exists(nsfw)) w.SetVirtualHostNameToFolderMapping(NsfwHost, nsfw, CoreWebView2HostResourceAccessKind.Allow);
         w.Settings.AreDevToolsEnabled = Debugger.IsAttached;
         w.Settings.IsStatusBarEnabled = false;
         w.Settings.AreDefaultContextMenusEnabled = false;  // eigene Menüs in der Oberfläche (Text, Bilder, Dateien)
         w.Settings.IsZoomControlEnabled = true;
-        w.WebMessageReceived += async (_, e) => await controller.HandleMessageAsync(e.WebMessageAsJson);
+        w.WebMessageReceived += async (_, e) =>
+            await controller.HandleMessageAsync(e.WebMessageAsJson.Replace(DataBase, ChatController.DataUrlPrefix, StringComparison.Ordinal));
         // Links nie im Fenster öffnen, sondern im Standard-Browser
         w.NewWindowRequested += (_, e) => { e.Handled = true; ChatController.OpenInBrowser(e.Uri); };
         w.NavigationStarting += (_, e) =>
         {
-            if (!e.Uri.StartsWith("https://app.local/", StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; ChatController.OpenInBrowser(e.Uri); }
+            if (!e.Uri.StartsWith($"https://{AppHost}/", StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; ChatController.OpenInBrowser(e.Uri); }
         };
-        w.Navigate("https://app.local/index.html");
+        StartupTimes.Mark("WebView2 einrichten");
+        w.Navigate($"https://{AppHost}/index.html");
         timer.Start();
     }
 
     // ------------------------------------------------------------------ IChatHost
 
+    // Virtuelle Hosts (.example ist reserviert und wird nie im Netz gesucht); NSFW-Kartenbilder siehe cards.js
+    private const string AppHost = "app.example", DataHost = "data.example", NsfwHost = "nsfw.example";
+    private const string DataBase = "https://" + DataHost + "/";
+
     public void Post(JsonObject o)
     {
-        if (IsDisposed || web.CoreWebView2 == null) return;
-        if (InvokeRequired) { BeginInvoke(() => Post(o)); return; }
-        try { web.CoreWebView2.PostWebMessageAsJson(o.ToJsonString()); } catch { }
+        // Erst den Thread wechseln: web.CoreWebView2 darf nur der UI-Thread lesen (Sub-Agenten posten aus Hintergrund-Threads)
+        if (IsDisposed) return;
+        if (InvokeRequired) { try { BeginInvoke(() => Post(o)); } catch (InvalidOperationException) { } return; }
+        if (web.CoreWebView2 == null) return;
+        try { web.CoreWebView2.PostWebMessageAsJson(o.ToJsonString().Replace(ChatController.DataUrlPrefix, DataBase, StringComparison.Ordinal)); } catch { }
     }
 
     public Task<string?> AskSaveFileAsync(string title, string fileName, string extension)

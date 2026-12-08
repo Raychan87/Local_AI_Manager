@@ -1,5 +1,5 @@
 {
-  "_note": "Download-Quellen der Modelldateien fuer die Rezepte. Der Local KI Manager laedt daraus fehlende Dateien (Tray -> Bilder & Rezepte verwalten ...) und prueft den SHA256-Wert. Eigene/private Eintraege gehoeren in models.local.json (gleicher Aufbau, nicht im Repo). Lizenzen der Modelle beachten (Feld license, Details auf der Seite).",
+  "_note": "Download-Quellen der Modelldateien fuer die Rezepte. Der Local AI Manager laedt daraus fehlende Dateien (Tray -> Bilder & Rezepte verwalten ...) und prueft den SHA256-Wert. Eigene/private Eintraege gehoeren in models.local.json (gleicher Aufbau, nicht im Repo). Lizenzen der Modelle beachten (Feld license, Details auf der Seite).",
   "files": {
     "birefnet.safetensors": {
       "folder": "background_removal",

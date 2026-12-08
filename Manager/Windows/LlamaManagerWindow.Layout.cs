@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 5: festes Raster für die Detailseite. Das Fenster hat eine feste Größe; jede Karte (Modell, Einstellungen bzw.

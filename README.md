@@ -1,4 +1,4 @@
-# Local KI
+# Local AI
 
 **English** · [Deutsch](README.de.md)
 
@@ -7,7 +7,7 @@
 Runs on **Windows and Linux** – with an **NVIDIA** graphics card, with **AMD or Intel graphics** (Vulkan, including integrated graphics)
 and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardware and installs what fits.
 
-<img src="docs/images/architecture.svg" alt="Structure: Local KI Manager with llama-swap, Chat, Translate and the engines" width="900">
+<img src="docs/images/architecture.svg" alt="Structure: Local AI Manager with llama-swap, Chat, Translate and the engines" width="900">
 
 > The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
 
@@ -15,16 +15,16 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 
 | Program | Purpose | Windows | Linux |
 |---|---|:-:|:-:|
-| **Local KI Manager** | Tray hub: installs, starts and monitors everything | ✅ | 🧪 |
-| **Local KI Chat** | Chat with web search, files, images and agents | ✅ | 🧪 |
-| **Local KI Translate** | Translator for selected text, images and documents | ✅ | 🧪 |
+| **Local AI Manager** | Tray hub: installs, starts and monitors everything | ✅ | 🧪 |
+| **Local AI Chat** | Chat with web search, files, images and agents | ✅ | 🧪 |
+| **Local AI Translate** | Translator for selected text, images and documents | ✅ | 🧪 |
 | **ComfyUI-MCP** | Image tools for the chat and VS Code (58 recipes) | ✅ | 🧪 |
 
 ✅ works · 🧪 built, not tested yet
 
-Every program has its own version number, shown in the window title (e.g. "Local KI Manager 1.0.0").
+Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0").
 
-## Local KI Manager
+## Local AI Manager
 
 Sets everything up and keeps it current. One click on the tray icon shows what the AI is doing.
 
@@ -54,7 +54,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 | **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) or CPU only; also RAM + VRAM mixed |
 | **Strata** | code and agents | fast with long context, tunable with one button |
 | **exllamav3** | EXL3 | very compact, NVIDIA only |
-| **FastFlowLM** | small models on the NPU | AMD Ryzen AI 300/400; runs next to a model on the graphics, models in the "FastFlowLM" tab of the models window, through llama-swap like all models |
+| **FastFlowLM** | models on the NPU, on Windows also on the Radeon GPU | AMD Ryzen AI 300/400; an NPU model runs next to a model on the graphics, models in the "FastFlowLM" tab of the models window, through llama-swap like all models |
 
 - Search **Hugging Face** – with "fits into the graphics card?" before the download; an empty search shows the top list (trending, downloads, likes, newest)
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
@@ -70,7 +70,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 - **Characters and styles** as LoRA, also straight from Civitai
 - **VS Code configuration** with all set-up models, ready to copy
 
-## Local KI Chat
+## Local AI Chat
 
 <img src="docs/images/chat-table.png" alt="Chat with a table and a diagram" width="800">
 
@@ -91,7 +91,7 @@ Per chat you choose which folders the AI may access:
 | Display | Markdown, tables, highlighted code, Mermaid diagrams, light/dark |
 | Tools | web search, read web pages, create images |
 | Files | share folders, read/write with confirmation and diff, terminal commands |
-| Agents | main and sub-agents with their own instructions, skills |
+| Agents | main and sub-agents with their own instructions, skills; sub-agents work in the background, e.g. on the NPU while the main model keeps working on the GPU |
 | Memory | remembers preferences, global or per project |
 | Projects | bundle chats, knowledge and settings |
 | External providers | also OpenRouter, Ollama, LM Studio and others |
@@ -123,7 +123,7 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 - Right click on an image → **"Prompt anzeigen" (show prompt)** restores prompt, seed and cards
 - Also via chat: "Create an anime image …" – the model calls the image tools itself
 
-## Local KI Translate
+## Local AI Translate
 
 ### Live translation – in any program
 

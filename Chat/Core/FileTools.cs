@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Wann der Chat vor einer Aktion nachfragt (je Chat in der Eingabeleiste).</summary>
 internal static class PermissionModes

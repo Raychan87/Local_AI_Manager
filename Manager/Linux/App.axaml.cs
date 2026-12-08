@@ -10,10 +10,10 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// Local KI Manager unter Linux: Tray-Symbol mit LED und Menü, Statusfenster, Einrichtung. Der Ablauf selbst steckt im
+/// Local AI Manager unter Linux: Tray-Symbol mit LED und Menü, Statusfenster, Einrichtung. Der Ablauf selbst steckt im
 /// Kern (ManagerController), wie unter Windows. Ohne Tray-Symbol hat das Statusfenster einen Menüknopf; Schließen
 /// minimiert es dann nur (die KI läuft weiter, beendet wird über „Beenden“ im Menü).
 /// </summary>
@@ -135,7 +135,7 @@ internal partial class App : Application, IManagerHost
 
     private void CreateTray()
     {
-        using (Stream png = AssetLoader.Open(new Uri("avares://Local_KI_Manager.Linux/Assets/local-ki-manager.png")))
+        using (Stream png = AssetLoader.Open(new Uri("avares://Local_AI_Manager.Linux/Assets/local-ai-manager.png")))
         {
             var basis = new Bitmap(png);
             foreach (Led l in Enum.GetValues<Led>()) ledIcons[l] = WithLed(basis, StatusView.TrayLed(l));
@@ -152,7 +152,7 @@ internal partial class App : Application, IManagerHost
         }
         UpdateMenuState();
 
-        tray = new TrayIcon { Icon = ledIcons[Led.Red], ToolTipText = "Local KI Manager", Menu = menu, IsVisible = true };
+        tray = new TrayIcon { Icon = ledIcons[Led.Red], ToolTipText = "Local AI Manager", Menu = menu, IsVisible = true };
         tray.Clicked += (_, _) => ToggleWindow();
         TrayIcon.SetIcons(this, new TrayIcons { tray });
     }
@@ -271,9 +271,9 @@ internal partial class App : Application, IManagerHost
 
     public void Hint(string text, HintKind kind)
     {
-        if (Shell.Notify("Local KI Manager", text, kind)) return;
+        if (Shell.Notify("Local AI Manager", text, kind)) return;
         // ohne notify-send: Fehler und Warnungen als Fenster, Hinweise nur im Tooltip bzw. Fenstertitel
-        if (kind != HintKind.Info) _ = MessageWindow.ShowAsync("Local KI Manager", text, kind, ["OK"]);
+        if (kind != HintKind.Info) _ = MessageWindow.ShowAsync("Local AI Manager", text, kind, ["OK"]);
         else if (tray != null) tray.ToolTipText = text;
     }
 
@@ -290,7 +290,7 @@ internal partial class App : Application, IManagerHost
         MessageWindow.ShowAsync(title, text, kind, ["OK"]);
 
     public Task ShowNewKeyAsync(string key) =>
-        MessageWindow.ShowAsync("Local KI Manager – API-Key",
+        MessageWindow.ShowAsync("Local AI Manager – API-Key",
             "Für den Zugriff auf die lokale KI wurde ein API-Key erzeugt:\n\n" + key +
             "\n\nEr ist in der Zwischenablage und steht in Data/keys.json im Datenordner (nur für dich lesbar). " +
             "Andere Rechner (z. B. das Notebook) und Programme wie Chat, Translate oder VS Code brauchen denselben Key.",
@@ -301,10 +301,10 @@ internal partial class App : Application, IManagerHost
 
     // ------------------------------------------------------------------ Befehle
 
-    /// <summary>Local KI Chat bzw. Translate starten (eigene Pakete local-ki-chat / local-ki-translate).</summary>
-    private void OpenChat() => StartProgram("local-ki-chat", "Chat");
+    /// <summary>Local AI Chat bzw. Translate starten (eigene Pakete local-ai-chat / local-ai-translate).</summary>
+    private void OpenChat() => StartProgram("local-ai-chat", "Chat");
 
-    private void OpenTranslate() => StartProgram("local-ki-translate", "Translate");
+    private void OpenTranslate() => StartProgram("local-ai-translate", "Translate");
 
     private void StartProgram(string command, string name)
     {
@@ -401,7 +401,7 @@ internal partial class App : Application, IManagerHost
         tick.Stop();
         if (tray != null)
         {
-            tray.ToolTipText = "Local KI Manager – wird beendet …";
+            tray.ToolTipText = "Local AI Manager – wird beendet …";
             if (ledIcons.TryGetValue(Led.Yellow, out WindowIcon? icon)) tray.Icon = icon;
         }
         window?.Hide();

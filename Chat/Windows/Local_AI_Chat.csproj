@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Chat für Windows: Chat-Programm für den Local KI Manager (llama-swap + Bild-MCP), auch übers Netz (Notebook).
+  <!-- Local AI Chat für Windows: Chat-Programm für den Local AI Manager (llama-swap + Bild-MCP), auch übers Netz (Notebook).
        Oberfläche: HTML/JS (..\ui, eingebettet im Kern) in WebView2; Nachrichten, Netzwerk und Werkzeuge im Kern ..\Core
        (auch für die Linux-Fassung in ..\Linux).
-       Bauen: ..\build.bat (legt Local_KI_Chat.exe in den LokalKI-Ordner). -->
+       Bauen: ..\build.bat (legt Local_AI_Chat.exe in den Local_AI-Ordner). -->
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -11,20 +11,20 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Chat</AssemblyName>
-    <RootNamespace>Local_KI_Chat</RootNamespace>
-    <ApplicationIcon>..\..\Manager\LokalKI.ico</ApplicationIcon>
+    <AssemblyName>Local_AI_Chat</AssemblyName>
+    <RootNamespace>Local_AI_Chat</RootNamespace>
+    <ApplicationIcon>..\..\Manager\Local_AI.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Product>Local KI Chat</Product>
-    <AssemblyTitle>Local KI Chat</AssemblyTitle>
+    <Product>Local AI Chat</Product>
+    <AssemblyTitle>Local AI Chat</AssemblyTitle>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <!-- Das WebView2-Paket bringt auch seine WPF-Variante mit (hier ungenutzt) – deren WindowsBase-Hinweis ist harmlos -->
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Local_KI_Chat.Core.csproj" />
+    <ProjectReference Include="..\Core\Local_AI_Chat.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <!-- ProtectedData (Key verschlüsselt speichern) ist bei net10.0-windows schon enthalten -->
   </ItemGroup>

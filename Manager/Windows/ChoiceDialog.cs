@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Rückfrage mit Text, Häkchen (alle zunächst aus) und einem roten Knopf für die Aktion, z. B. „Deinstallieren“.

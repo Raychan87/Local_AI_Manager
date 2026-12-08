@@ -1,6 +1,6 @@
 using System.Drawing.Drawing2D;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Umschalter für die Betriebsart: Nur VRAM · RAM + VRAM · Nur CPU (llama.cpp) bzw. Nur VRAM · RAM + VRAM (exllamav3). Jedes Feld zeigt unter dem Titel,

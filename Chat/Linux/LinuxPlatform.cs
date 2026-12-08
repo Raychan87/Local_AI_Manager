@@ -1,6 +1,6 @@
 using System.Net.Sockets;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// API-Key unter Linux: steht unverändert in settings.json. Die Datei ist nur für den eigenen Benutzer lesbar
@@ -21,7 +21,7 @@ internal sealed class SingleInstance : IDisposable
     private readonly string socketPath;
     private Socket? listener;
 
-    /// <param name="name">Name des Sockets ohne Endung, z. B. local-ki-chat-&lt;Benutzer&gt;.</param>
+    /// <param name="name">Name des Sockets ohne Endung, z. B. local-ai-chat-&lt;Benutzer&gt;.</param>
     public SingleInstance(string name)
     {
         string dir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } d ? d : Path.GetTempPath();

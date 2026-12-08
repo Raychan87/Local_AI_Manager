@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal static class Program
 {
@@ -6,8 +6,8 @@ internal static class Program
     private static void Main()
     {
         // Nur eine Instanz. Ein zweiter Start öffnet das Statusfenster der ersten.
-        using var mutex = new Mutex(true, @"Local\Local_KI_Manager", out bool firstInstance);
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Local_KI_Manager-Zeigen");
+        using var mutex = new Mutex(true, @"Local\Local_AI_Manager", out bool firstInstance);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Local_AI_Manager-Zeigen");
         if (!firstInstance)
         {
             show.Set();
@@ -17,6 +17,8 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         // Erste Einrichtung: Ordner, config.yaml aus der Vorlage, API-Key (vor dem Tray, der den Key liest)
         Setup.CreateFolders();
+        // Programmordner für Chat und Translate (Protokolle nach Data\Logs), auch wenn sie woanders liegen; wie dataFolder unter Linux
+        try { UserSettings.SetString("dataFolder", Paths.Root); } catch { }
         Setup.RefreshPath();
         Templates.Restore();   // Vorlagen und Startskripte sind eingebaut: auch wenn nur die exe im Ordner liegt
         Setup.CreateConfig();

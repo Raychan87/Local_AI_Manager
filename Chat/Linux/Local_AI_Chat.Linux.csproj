@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Chat für Linux (Ubuntu/Debian): Avalonia-Fenster mit Webansicht (WebKitGTK) für die HTML-Oberfläche ..\ui,
+  <!-- Local AI Chat für Linux (Ubuntu/Debian): Avalonia-Fenster mit Webansicht (WebKitGTK) für die HTML-Oberfläche ..\ui,
        Nachrichten, Netzwerk und Werkzeuge im gemeinsamen Kern ..\Core (siehe docs\todo\linux.md).
        Bauen und Paket (.deb): ..\build.sh auf einem Linux-Rechner. -->
 
@@ -9,17 +9,17 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Chat.Linux</AssemblyName>
-    <RootNamespace>Local_KI_Chat</RootNamespace>
-    <Product>Local KI Chat</Product>
-    <AssemblyTitle>Local KI Chat</AssemblyTitle>
+    <AssemblyName>Local_AI_Chat.Linux</AssemblyName>
+    <RootNamespace>Local_AI_Chat</RootNamespace>
+    <Product>Local AI Chat</Product>
+    <AssemblyTitle>Local AI Chat</AssemblyTitle>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Local_KI_Chat.Core.csproj" />
+    <ProjectReference Include="..\Core\Local_AI_Chat.Core.csproj" />
   </ItemGroup>
 
   <!-- Avalonia und Avalonia.Controls.WebView (MIT, Lizenzen: docs\third-party-license.md) -->

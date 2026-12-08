@@ -2,7 +2,7 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Storage.Streams;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Texterkennung mit Windows-OCR (Windows.Media.Ocr, offline). Erkennt die Sprachen, deren OCR-Paket in Windows

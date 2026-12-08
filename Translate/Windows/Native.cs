@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Windows-API für Hooks, Tastatureingaben, Fenster und Prozesse.</summary>
 internal static class Native

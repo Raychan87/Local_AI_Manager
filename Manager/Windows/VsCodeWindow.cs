@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Viewer: Modell-Einträge für VS Code zum Kopieren (wird bei jedem Öffnen neu erzeugt, nichts gespeichert).</summary>
 internal sealed class VsCodeWindow : WindowBase
@@ -14,7 +14,7 @@ internal sealed class VsCodeWindow : WindowBase
     private IReadOnlyList<VsCodeConfig.Entry> entries = Array.Empty<VsCodeConfig.Entry>();
     private readonly string network = VsCodeConfig.NetworkAddress();
 
-    public VsCodeWindow(Icon icon) : base("Local KI Manager – VS-Code-Konfiguration", icon)
+    public VsCodeWindow(Icon icon) : base("Local AI Manager – VS-Code-Konfiguration", icon)
     {
         ClientSize = new Size(S(620), Math.Min(S(720), Screen.FromPoint(Cursor.Position).WorkingArea.Height - S(80)));
         MinimumSize = new Size(S(480), S(360));

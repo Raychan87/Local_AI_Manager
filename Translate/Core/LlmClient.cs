@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Modell aus llama-swap (Vision aus metadata „vision: true“ in config.yaml) oder von einem externen Anbieter

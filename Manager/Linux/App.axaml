@@ -1,9 +1,9 @@
-<!-- Farben für Hell und Dunkel mit Lila als Akzent, wie der Local KI Manager unter Windows (ThemeColors) und Translate.
+<!-- Farben für Hell und Dunkel mit Lila als Akzent, wie der Local AI Manager unter Windows (ThemeColors) und Translate.
      Eigene Farben: LkText, LkSurface, LkBorder, LkDimmed, LkAccent, LkAccentDark, LkAccentHover, LkBackground, LkRed, LkYellow, LkGreen, LkBlue.
      Das Design stellt App.ApplyTheme ein (Einstellung „Design“). -->
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Local_KI_Manager.App"
+             x:Class="Local_AI_Manager.App"
              x:ClassModifier="internal"
              RequestedThemeVariant="Default">
 

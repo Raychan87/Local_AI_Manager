@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Werkzeuge "web_search" (DuckDuckGo, ohne Konto/Key) und "web_read" (Seite als Text) für das Modell.</summary>
 internal static class WebTools

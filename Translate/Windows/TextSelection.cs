@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Markierung in einer Textebene (Bild oder Seite im Hauptfenster): Anfang (Anker) und Einfügemarke als Positionen

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Was nach einem Zeichen kommt, wenn markierter Text kopiert wird.</summary>
 internal enum CharBreak

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 internal static class Program
 {
@@ -26,7 +26,7 @@ internal static class Program
 
         // Nur eine Instanz je Datenordner: ein zweiter Start holt das offene Fenster nach vorn
         // (fester Hash des Ordners – string.GetHashCode ist in .NET bei jedem Programmstart anders)
-        string name = @"Local\Local_KI_Chat" + (customData
+        string name = @"Local\Local_AI_Chat" + (customData
             ? "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(Settings.Folder.ToLowerInvariant())))[..12].ToLowerInvariant()
             : "");

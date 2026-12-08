@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Ein einstellbarer Knoten eines Rezept-Workflows (KSampler, Scheduler …) mit Original- und eigenen Werten.</summary>
 internal sealed class CatalogSampler

@@ -1,1 +1,2 @@
-Protokolle: llama-swap.log, comfy-mcp.log, strata-serve-<Preset>.log. Werden vom Local KI Manager geschrieben.
+Protokolle: manager.log, chat.log, translate.log, comfy-mcp.log, llama-swap.log, model-test.log, strata-serve-<Preset>.log.
+Geschrieben vom Local AI Manager und den Programmen (manager/chat/translate/comfy-mcp nur bei Warnungen und Fehlern).

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Ein Modell-Repo auf Hugging Face mit den Angaben, die die API ohne Download liefert.</summary>
 internal sealed class HfModel

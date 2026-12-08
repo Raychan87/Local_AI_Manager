@@ -9,7 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Hauptfenster unter Linux: links Eingabe, rechts Übersetzung (live gestreamt), bei Rōmaji darunter die Kanji-Zwischenstufe.

@@ -5,15 +5,15 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Core", "Core", "{FBF56CC3-7AE6-AD2D-3F14-7F97FD322CD6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Translate.Core", "Core\Local_KI_Translate.Core.csproj", "{0A189BEB-7FF0-4EA0-B707-BEAE58915A0D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Translate.Core", "Core\Local_AI_Translate.Core.csproj", "{0A189BEB-7FF0-4EA0-B707-BEAE58915A0D}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Windows", "Windows", "{AF50D07C-CBCD-524F-DB50-1B7C7AC32620}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Translate", "Windows\Local_KI_Translate.csproj", "{1BF133DA-05A8-4714-8304-16A48A6F4EC2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Translate", "Windows\Local_AI_Translate.csproj", "{1BF133DA-05A8-4714-8304-16A48A6F4EC2}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Linux", "Linux", "{8E443371-16C4-AB83-8FD5-84A79F0DB75D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_KI_Translate.Linux", "Linux\Local_KI_Translate.Linux.csproj", "{643BDDD8-404A-4350-8748-282B4D19F1B0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Local_AI_Translate.Linux", "Linux\Local_AI_Translate.Linux.csproj", "{643BDDD8-404A-4350-8748-282B4D19F1B0}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 4: „Testen“ – Server der gewählten Betriebsart selbst starten (auch ungespeichert), VRAM und RAM messen,
@@ -72,7 +72,7 @@ internal sealed partial class LlamaManagerWindow
         if (current is not ModelItem mp) return null;
         if (IsExlCurrent && xEdited != null) return (xEdited.Hybrid ? ModeLabels[1] : ModeLabels[0], ExlKey(xEdited));
         if (mp.IsLlama && edited != null) return (ModeLabels[ModeOf(edited)], CmdKey(edited));
-        if (mp.IsFlm && FlmBlockNow() is List<string> fb) return (FlmMode, LlamaSettings.CmdText(fb));
+        if (mp.IsFlm && FlmBlockNow() is List<string> fb) return (Flm.Device(mp.FlmTag), LlamaSettings.CmdText(fb));
         if (mp.Model.Kind == "Strata" && mp.Block != null) return ("Strata", LlamaSettings.CmdText(mp.Block));
         return null;
     }
@@ -188,7 +188,7 @@ internal sealed partial class LlamaManagerWindow
             if (flmContext is int fk && fk < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {fk / 1024}k)."; return null; }
             // /v1/models statt /health: FLM antwortete im Test auf /health dauerhaft mit einem Fehler, obwohl das Modell geladen war;
             // der Port ist ohnehin erst nach dem Laden offen
-            return new TestRequest("FastFlowLM", cmd, "/v1/models", mode, null, mp.Model.Id, ModelBlock.WithPrefix("FastFlowLM", ShownName(mp)), mp.FlmTag,
+            return new TestRequest("FastFlowLM", cmd, "/v1/models", mode, null, mp.Model.Id, ModelBlock.WithPrefix(Flm.PrefixKind(mp.FlmTag), ShownName(mp)), mp.FlmTag,
                                    LongAllowed: flmContext is not int fl || fl >= LongTestContext);
         }
         if (!Setup.StrataPresent()) { problem = "Strata ist nicht installiert."; return null; }

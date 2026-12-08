@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Teile eines Modell-Blocks in config.yaml, die für alle Engines gleich sind: Name mit festem Präfix („[llama.cpp] …“),
@@ -18,20 +18,16 @@ internal static class ModelBlock
         "llama.cpp" => "[llama.cpp] ",
         "Strata" => "[Strata] ",
         "exllamav3" => "[exllamav3] ",
-        "FastFlowLM" => "[NPU] ",
+        "FastFlowLM" => "[FLM-NPU] ",
+        "FastFlowLM-GPU" => "[FLM-GPU] ",   // nur für den Vorsatz; die Art bleibt sonst „FastFlowLM“ (Flm.PrefixKind)
         _ => null,
     };
 
-    /// <summary>Name ohne Präfix: entfernt „[…] “ bzw. ältere Vorsätze „(Strata) “, „(llama.cpp) “, „Strata “.</summary>
-    public static string WithoutPrefix(string name)
-    {
-        string s = name.Trim();
-        s = Regex.Replace(s, @"^(\[(?:Strata|llama\.cpp|exllamav3|NPU)\]|\((?:Strata|llama\.cpp|exllamav3)\))\s*", "", RegexOptions.IgnoreCase);
-        s = Regex.Replace(s, @"^Strata\s+", "");
-        return s.Trim();
-    }
+    /// <summary>Name ohne Präfix: entfernt „[Strata] “, „[llama.cpp] “, „[exllamav3] “, „[FLM-NPU] “, „[FLM-GPU] “ bzw. das alte „[NPU] “.</summary>
+    public static string WithoutPrefix(string name) =>
+        Regex.Replace(name.Trim(), @"^\[(?:Strata|llama\.cpp|exllamav3|FLM-NPU|FLM-GPU|NPU)\]\s*", "", RegexOptions.IgnoreCase).Trim();
 
-    /// <summary>Name mit dem Präfix der Engine (aus einem Namen mit oder ohne alten Präfix).</summary>
+    /// <summary>Name mit dem Präfix der Engine (aus einem Namen mit oder ohne Präfix).</summary>
     public static string WithPrefix(string kind, string name) => Prefix(kind) is string p ? p + WithoutPrefix(name) : name.Trim();
 
     // ------------------------------------------------------------------ name, ttl, metadata.vision
@@ -84,7 +80,7 @@ internal static class ModelBlock
         {
             // vor filters (falls vorhanden), sonst ans Ende
             int f = b.FindIndex(1, z => Regex.IsMatch(z, @"^    filters:"));
-            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local KI Chat: versteht Bilder", "      vision: true" });
+            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: versteht Bilder", "      vision: true" });
         }
     }
 

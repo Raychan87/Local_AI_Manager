@@ -26,26 +26,26 @@ The packages include the .NET runtime. Nothing else has to be installed.
 Download the `.deb` files from the [release](https://github.com/Raychan87/LocalKI_Manager/releases) (or build them: `Manager/build.sh`, `Chat/build.sh`, `Translate/build.sh`) and install:
 
 ```bash
-sudo apt install ./local-ki-manager_<version>_amd64.deb
-sudo apt install ./local-ki-chat_<version>_amd64.deb         # optional
-sudo apt install ./local-ki-translate_<version>_amd64.deb    # optional
+sudo apt install ./local-ai-manager_<version>_amd64.deb
+sudo apt install ./local-ai-chat_<version>_amd64.deb         # optional
+sudo apt install ./local-ai-translate_<version>_amd64.deb    # optional
 ```
 
 | Package | Program | Installed to | Recommended extras |
 |---|---|---|---|
-| `local-ki-manager` | Manager | `/opt/local-ki-manager` | `git`, `python3-venv`, `ffmpeg`, `libnotify-bin` |
-| `local-ki-chat` | Chat | `/opt/local-ki-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji` |
-| `local-ki-translate` | Translate | `/opt/local-ki-translate` | `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`, `fonts-noto-cjk`, `libnotify-bin` |
+| `local-ai-manager` | Manager | `/opt/local-ai-manager` | `git`, `python3-venv`, `ffmpeg`, `libnotify-bin` |
+| `local-ai-chat` | Chat | `/opt/local-ai-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji` |
+| `local-ai-translate` | Translate | `/opt/local-ai-translate` | `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`, `fonts-noto-cjk`, `libnotify-bin` |
 
-All three then appear in the start menu and as a command (`local-ki-manager` …).
+All three then appear in the start menu and as a command (`local-ai-manager` …).
 
 ## 3. First start of the manager
 
-Run `local-ki-manager`.
+Run `local-ai-manager`.
 
 | Step | Result |
 |---|---|
-| Data folder | prompt, default `~/LocalKI` |
+| Data folder | prompt, default `~/Local_AI` |
 | Configuration | `Config/llama-swap/config.yaml` from the Linux template |
 | API key | random key, shown once; stored in `Data/keys.json` (mode 600) |
 | Setup dialog | tick boxes, the manager downloads the programs |
@@ -77,11 +77,11 @@ or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoR
 
 | What | Where | How |
 |---|---|---|
-| GGUF models | `~/LocalKI/Data/Models/llama.cpp/<model>/` | **Modelle** window → llama.cpp |
-| EXL3 models | `~/LocalKI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
+| GGUF models | `~/Local_AI/Data/Models/llama.cpp/<model>/` | **Modelle** window → llama.cpp |
+| EXL3 models | `~/Local_AI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
-| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or menu → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. |
-| Image models | `~/LocalKI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
+| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or menu → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[FLM-NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. |
+| Image models | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.
 
@@ -89,8 +89,8 @@ Deleted files go to the trash via `gio trash`.
 
 | Program | Start | First setting |
 |---|---|---|
-| **Chat** | start menu or `local-ki-chat` | server `127.0.0.1`, key from the manager (**API-Key kopieren**, copy API key) |
-| **Translate** | start menu or `local-ki-translate` | choose a model (Settings → *Modell & Sprachen*) |
+| **Chat** | start menu or `local-ai-chat` | server `127.0.0.1`, key from the manager (**API-Key kopieren**, copy API key) |
+| **Translate** | start menu or `local-ai-translate` | choose a model (Settings → *Modell & Sprachen*) |
 
 Differences to Windows: Translate reads images only via **Ctrl+V** or drag and drop into the window (text recognition with Tesseract), and there is no shortcut for selected text.
 
@@ -118,7 +118,7 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (untested). 
 
 | Test | Expected |
 |---|---|
-| `local-ki-manager` | status window, LED green |
+| `local-ai-manager` | status window, LED green |
 | Browser: `http://127.0.0.1:9292/ui` | llama-swap interface |
 | Chat: "Translate to German: good morning" | answer within seconds |
 
@@ -131,4 +131,5 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (untested). 
 | Translate cannot read an image | install `tesseract-ocr` and the language packs |
 | Programs do not get the key | in the manager: **Einstellungen …** (Settings) → *Zugangsschlüssel* or **API-Key kopieren** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
-| Finding errors | logs in the data folder under `Data/Logs` (default `~/LocalKI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them) |
+| Finding errors | logs in the data folder under `Data/Logs` (default `~/Local_AI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them) |
+| Upgrading from "Local KI" (packages `local-ki-*`) | Close the programs, run `./migrate-to-local-ai.sh` from the repo (no sudo), then install the new packages – apt removes the old ones. Moves settings, chats and keys to `~/.config/Local_AI` and the data folder `~/LocalKI` to `~/Local_AI`; recreate Strata presets with the old path (the script lists them) |

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Empfohlene Sampling-Werte des Herstellers – nur als Vorschlag für „Herstellerwerte übernehmen“, nie fest eingebaut.

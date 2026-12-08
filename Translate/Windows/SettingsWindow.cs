@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Einstellungen als eigenes Fenster (nicht modal, mit Taskleisten-Eintrag). Oben eine Reiterleiste (wie im Manager-Fenster
@@ -46,7 +46,7 @@ internal sealed class SettingsWindow : Form
         this.llm = llm;
         this.systemOcr = systemOcr;
         this.icon = icon;
-        Text = AppInfo.Versioned("Local KI Translate – Einstellungen");
+        Text = AppInfo.Versioned("Local AI Translate – Einstellungen");
         Icon = icon;
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = true;
@@ -111,7 +111,7 @@ internal sealed class SettingsWindow : Form
         translateWhileTyping = Ui.NewCheckBox("Im Fenster beim Tippen automatisch übersetzen");
         autostart = Ui.NewCheckBox("Mit Windows starten (nur im Tray)");
         documentText = Ui.NewCheckBox("Zusätzlich den übersetzten Text als TXT speichern");
-        explorerMenu = Ui.NewCheckBox("Im Explorer: Rechtsklick auf eine PDF oder ein Textdokument → „Mit Local KI übersetzen“");
+        explorerMenu = Ui.NewCheckBox("Im Explorer: Rechtsklick auf eine PDF oder ein Textdokument → „Mit Local AI übersetzen“");
 
         foreach (Control c in new Control[] { server, port, key, model, format, primary, secondary, ccTime, hotkey, clickModifier, clickButton, exclusions, theme, shape, snipHotkey, snipMethod, imageMethod, ocrLanguage, snipLanguage, ocrModel, popupModel, popupOcrModel })
             c.Margin = new Padding(0, S(3), S(8), S(3));
@@ -149,7 +149,7 @@ internal sealed class SettingsWindow : Form
         content = new Panel { Dock = DockStyle.Fill };
 
         NewPage();   // Verbindung
-        Hint("Verbindung zum Local KI Manager. Auf dem PC 127.0.0.1, auf dem Notebook die IP des PCs. " +
+        Hint("Verbindung zum Local AI Manager. Auf dem PC 127.0.0.1, auf dem Notebook die IP des PCs. " +
              "Den Key kopierst du im Manager: Tray → „API-Key kopieren“.");
         Field("Server", server, Caption("Port"), port);
         Field("API-Key", key, showKey);
@@ -157,7 +157,7 @@ internal sealed class SettingsWindow : Form
 
         NewPage();   // Modell & Sprachen
         Section("Modell");
-        Hint("Alle Modelle des Local KI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). " +
+        Hint("Alle Modelle des Local AI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). " +
              "GPU-Modelle verdrängen Strata/ComfyUI. Läuft das Modell noch nicht, lädt llama-swap es beim ersten Übersetzen. " +
              "Das Mini-Fenster (markierter Text, Ausschnitt) kann ein eigenes Modell haben, z. B. Hauptfenster auf der GPU, Mini-Fenster auf der CPU.");
         Field("Hauptfenster", model, reloadButton);
@@ -172,10 +172,10 @@ internal sealed class SettingsWindow : Form
         Field("Zweitsprache", secondary);
 
         NewPage();   // Anbieter
-        Hint("Neben dem Local KI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden " +
+        Hint("Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden " +
              "(z. B. Blablador, OpenRouter, Ollama, LM Studio): Adresse und API-Key angeben, die Modelle werden abgerufen und " +
              "erscheinen in der Modellauswahl als „Anbieter · Modell“. Bildfähigkeit und Kontextgröße werden erkannt und lassen " +
-             "sich je Modell ändern. Die Liste gilt auch für Local KI Chat.");
+             "sich je Modell ändern. Die Liste gilt auch für Local AI Chat.");
         Field("Anbieter", providerList);
         Field("", addProvider, editProvider, removeProvider);
 
@@ -236,7 +236,7 @@ internal sealed class SettingsWindow : Form
         Field("", translateWhileTyping);
         Field("", autostart);
         Section("Aussehen");
-        Hint("Design, Form und Akzentfarbe gelten für alle LokalKI-Programme (Manager, Chat, Translate); die anderen übernehmen sie sofort.");
+        Hint("Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate); die anderen übernehmen sie sofort.");
         Field("Design", theme);
         Field("Form", shape);
         Field("Akzentfarbe", accent);
@@ -755,7 +755,7 @@ internal sealed class SettingsWindow : Form
         if (popupOcrModel.Items.Count > 0) settings.SnipOcrModel = SelectedVision(popupOcrModel);
         settings.SnipOcrLanguage = (snipLanguage.SelectedItem as OcrLanguage)?.Code ?? "";
         settings.Save();
-        // Gemeinsames Aussehen: wirkt sofort hier (über Appearance.Changed) und in den anderen LokalKI-Programmen
+        // Gemeinsames Aussehen: wirkt sofort hier (über Appearance.Changed) und in den anderen Local-AI-Programmen
         Appearance.Save((AppTheme)Math.Max(0, theme.SelectedIndex), (AppShape)Math.Max(0, shape.SelectedIndex), accent.Selected);
 
         var problems = new List<string>();

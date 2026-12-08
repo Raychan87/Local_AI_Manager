@@ -22,7 +22,7 @@ WEBP_MAX = 500 * 1024
 
 
 def find_ffmpeg(hint=None):
-    """ffmpeg suchen: Einstellung, LokalKI\\Tools\\ffmpeg (Windows), sonst PATH (Linux: Systempaket)."""
+    """ffmpeg suchen: Einstellung, Local_AI\\Tools\\ffmpeg (Windows), sonst PATH (Linux: Systempaket)."""
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [hint, os.path.join(here, "..", "Tools", "ffmpeg", "bin", "ffmpeg.exe"),
                   os.path.join(here, "..", "Tools", "ffmpeg", "ffmpeg.exe"), shutil.which("ffmpeg")]
@@ -104,7 +104,7 @@ def export(frames, fps, fmt, folder, base, ffmpeg=None, tag=None):
     seconds = len(frames) / float(fps)
     notes = [f"{len(frames)} Bilder, {fps} Bilder/s, {seconds:.1f} s, {SIZE} x {SIZE} px"]
     if fmt == "webm" and not find_ffmpeg(ffmpeg):
-        notes.append("ffmpeg fehlt (Local KI Manager -> Updates; Linux: sudo apt install ffmpeg), daher WebP statt WEBM.")
+        notes.append("ffmpeg fehlt (Local AI Manager -> Updates; Linux: sudo apt install ffmpeg), daher WebP statt WEBM.")
         fmt = "webp"
     target = os.path.join(folder, base + "." + fmt)
     extra = {}

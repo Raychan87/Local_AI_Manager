@@ -1,4 +1,4 @@
-Externe Programme (nicht im Repo). Fehlt etwas, bietet der Local KI Manager beim Start die Installation an
+Externe Programme (nicht im Repo). Fehlt etwas, bietet der Local AI Manager beim Start die Installation an
 (oder im Statusfenster unter "Versionen" auf "fehlt -> installieren" klicken):
   llama-swap\   Pflicht   schaltet die Modelle um (Port 9292)
   llama.cpp\    Pflicht   llama-server.exe (CUDA 13) fuer GGUF-Modelle

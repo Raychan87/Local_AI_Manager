@@ -8,7 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Programm unter Linux: hält Hauptfenster, Einstellungen, die Hintergrund-Übersetzung von Dokumenten mit ihrem
@@ -42,7 +42,7 @@ public partial class App : Application
             llm.Configure(() => settings.SwapBase, settings.Key);
             FileManagerMenu.UpdatePath();
             bool hasTray = TraySupport.IsAvailable();
-            using (Stream png = AssetLoader.Open(new Uri("avares://Local_KI_Translate.Linux/Assets/local-ki-translate.png")))
+            using (Stream png = AssetLoader.Open(new Uri("avares://Local_AI_Translate.Linux/Assets/local-ai-translate.png")))
                 icon = new WindowIcon(png);
 
             recognizer = new TextRecognizer(new TesseractOcr(), new LinuxImageTools(), llm);
@@ -62,11 +62,11 @@ public partial class App : Application
             background = new BackgroundDocuments(settings, llm, new TesseractOcr(), new LinuxImageTools());
             background.Progress += text => Dispatcher.UIThread.Post(() =>
             {
-                if (tray != null) tray.ToolTipText = text.Length == 0 ? "Local KI Translate" : "Local KI Translate – " + text;
+                if (tray != null) tray.ToolTipText = text.Length == 0 ? "Local AI Translate" : "Local AI Translate – " + text;
                 UpdateMenu();
             });
             background.Changed += () => Dispatcher.UIThread.Post(UpdateMenu);
-            background.Finished += (message, output) => Notifications.Show("Local KI Translate", message.Replace(" Klicken zum Öffnen.", ""), output);
+            background.Finished += (message, output) => Notifications.Show("Local AI Translate", message.Replace(" Klicken zum Öffnen.", ""), output);
             if (hasTray) CreateTray();
 
             settings.Changed += () =>
@@ -96,7 +96,7 @@ public partial class App : Application
             && (Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || TextDocument.IsSupported(f))).ToList();
         if (documents.Count == 0)
         {
-            Notifications.Show("Local KI Translate", "Keine Datei zum Übersetzen gefunden (unterstützt: PDF, DOCX, DOC, ODT, TXT, Markdown, AsciiDoc).");
+            Notifications.Show("Local AI Translate", "Keine Datei zum Übersetzen gefunden (unterstützt: PDF, DOCX, DOC, ODT, TXT, Markdown, AsciiDoc).");
             return;
         }
         foreach (string file in documents) background.Add(file);
@@ -125,7 +125,7 @@ public partial class App : Application
         menu.Add(MenuItem("Beenden", Exit));
         UpdateMenu();
 
-        tray = new TrayIcon { Icon = icon, ToolTipText = "Local KI Translate", Menu = menu, IsVisible = true };
+        tray = new TrayIcon { Icon = icon, ToolTipText = "Local AI Translate", Menu = menu, IsVisible = true };
         tray.Clicked += (_, _) => window?.ShowAndFocus();
         TrayIcon.SetIcons(this, new TrayIcons { tray });
     }

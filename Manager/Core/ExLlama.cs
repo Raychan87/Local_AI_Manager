@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Eine EXL3-Variante eines Repos: Zweig (z. B. „4.0bpw“) oder Unterordner, mit ihren Dateien.</summary>
 internal sealed record Exl3Variant(string Label, string Revision, string Prefix, List<(string Path, long Size)> Files)
@@ -144,7 +144,7 @@ internal sealed class ExlSettings
 /// </summary>
 internal static class ExLlama
 {
-    public const string Marker = "  # --- vom Local KI Manager hinzugefügt (exllamav3-Modelle) – darf angepasst werden ---";
+    public const string Marker = "  # --- vom Local AI Manager hinzugefügt (exllamav3-Modelle) – darf angepasst werden ---";
     /// <summary>Grafikspeicher neben Gewichten und Cache (CUDA, PyTorch, Arbeitspuffer) – grob.</summary>
     public const long Overhead = 900L << 20;
     public static readonly string[] CacheModes = { "FP16", "8,8", "6,6", "4,4" };

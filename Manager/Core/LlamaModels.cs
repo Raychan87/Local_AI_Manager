@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Eine wählbare GGUF-Variante (bei großen Modellen mehrere Teile "-00001-of-00003").</summary>
 internal sealed record GgufVariant(string Label, List<string> FilePaths, long Size, long FirstSize)
@@ -22,7 +22,7 @@ internal sealed record GgufVariant(string Label, List<string> FilePaths, long Si
 /// </summary>
 internal static class LlamaModels
 {
-    public const string Marker = "  # --- vom Local KI Manager hinzugefügt (llama.cpp-Modelle) – darf angepasst werden ---";
+    public const string Marker = "  # --- vom Local AI Manager hinzugefügt (llama.cpp-Modelle) – darf angepasst werden ---";
 
     /// <summary>Wert des Makros „modelle“ für neue Installationen und nach dem Umzug.</summary>
     public const string MacroValue = "Data/Models/llama.cpp";
@@ -92,7 +92,7 @@ internal static class LlamaModels
     private static HttpClient Create()
     {
         var h = new HttpClient(new TokenHandler(new SocketsHttpHandler())) { Timeout = Timeout.InfiniteTimeSpan };
-        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_KI_Manager", "1.0"));
+        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_AI_Manager", "1.0"));
         return h;
     }
 

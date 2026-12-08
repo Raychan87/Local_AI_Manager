@@ -2,18 +2,18 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Kawazu;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Japanisch → Rōmaji (Hepburn) offline mit Kawazu/NMeCab und dem IPADIC-Wörterbuch. Das Wörterbuch steckt in der exe
-/// und wird beim ersten Aufruf nach %LOCALAPPDATA%\Local_KI_Translate\IpaDic entpackt (≈ 53 MB, einmalig).
+/// und wird beim ersten Aufruf nach %APPDATA%\Local_AI\Translate\IpaDic (Linux ~/.config/Local_AI/Translate/IpaDic) entpackt (≈ 53 MB, einmalig).
 /// </summary>
 internal static class Romaji
 {
     private static readonly SemaphoreSlim Lock = new(1, 1);
     private static KawazuConverter? converter;
 
-    private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Local_KI_Translate", "IpaDic");
+    private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Translate", "IpaDic");
 
     /// <summary>Japanischen Text umschreiben; Zeilen und Absätze bleiben erhalten.</summary>
     public static async Task<string> TransliterateAsync(string japanese, CancellationToken ct = default)

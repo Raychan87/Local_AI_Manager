@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Vorschau für Dateien, die keine Textdateien sind (Dateibereich und Anhänge), ohne Zusatz-Bibliotheken:

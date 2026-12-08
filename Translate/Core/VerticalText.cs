@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Eine senkrechte Spalte japanischer/chinesischer Schrift: ihr Rahmen, die Zeichengröße und die Zeichen von oben nach unten.</summary>
 internal sealed record VerticalColumn(OcrBox Box, double CharSize, List<OcrBox> Cells);

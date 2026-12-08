@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Local KI Translate
+Name=Local AI Translate
 GenericName=Übersetzer
-Comment=Übersetzen mit lokaler KI über den Local KI Manager (llama-swap)
-Exec=local-ki-translate
-Icon=local-ki-translate
+Comment=Übersetzen mit lokaler KI über den Local AI Manager (llama-swap)
+Exec=local-ai-translate
+Icon=local-ai-translate
 Terminal=false
 Categories=Utility;Office;
 Keywords=Übersetzen;Übersetzer;Translate;Rōmaji;Japanisch;

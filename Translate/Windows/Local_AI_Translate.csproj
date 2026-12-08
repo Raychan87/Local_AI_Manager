@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Translate für Windows: Übersetzer für den Local KI Manager (llama-swap), auch übers Netz (Notebook).
+  <!-- Local AI Translate für Windows: Übersetzer für den Local AI Manager (llama-swap), auch übers Netz (Notebook).
        Tray-Programm mit Hauptfenster, Popup am Mauszeiger, Texterkennung in Bildern; später Dokumente (siehe docs\todo\translate.md).
        Gemeinsamer Kern: ..\Core (auch für die Linux-Fassung in ..\Linux).
-       Bauen: ..\build.bat (legt Local_KI_Translate.exe in den LokalKI-Ordner). -->
+       Bauen: ..\build.bat (legt Local_AI_Translate.exe in den Local_AI-Ordner). -->
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,18 +13,18 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Translate</AssemblyName>
-    <RootNamespace>Local_KI_Translate</RootNamespace>
-    <ApplicationIcon>..\..\Manager\LokalKI.ico</ApplicationIcon>
+    <AssemblyName>Local_AI_Translate</AssemblyName>
+    <RootNamespace>Local_AI_Translate</RootNamespace>
+    <ApplicationIcon>..\..\Manager\Local_AI.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Product>Local KI Translate</Product>
-    <AssemblyTitle>Local KI Translate</AssemblyTitle>
+    <Product>Local AI Translate</Product>
+    <AssemblyTitle>Local AI Translate</AssemblyTitle>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Local_KI_Translate.Core.csproj" />
+    <ProjectReference Include="..\Core\Local_AI_Translate.Core.csproj" />
   </ItemGroup>
 
   <!-- Schrift für Übersetzungen in Bildern und PDF-Seiten: Noto Sans Condensed (OFL, Lizenz: ..\Core\Fonts\OFL.txt) -->

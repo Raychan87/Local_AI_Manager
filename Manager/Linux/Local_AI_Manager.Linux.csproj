@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Translate für Linux (Ubuntu/Debian, X11 und Wayland): Avalonia-Oberfläche auf dem gemeinsamen Kern ..\Core.
-       Hauptfenster, Einstellungen, Tray, Übersetzen, Rōmaji, Hell/Dunkel, Texterkennung (Tesseract), Dokumente (PDF)
-       mit Hintergrund-Übersetzung (siehe docs\todo\linux.md).
+  <!-- Local AI Manager für Linux (Ubuntu/Debian, X11 und Wayland): Avalonia-Oberfläche auf dem gemeinsamen Kern ..\Core.
+       Stufe 1: Tray, Statusfenster, Einrichtung und Updates der Tools, llama-swap, Key, Autostart (siehe docs\todo\linux.md).
        Bauen und Paket (.deb): ..\build.sh auf einem Linux-Rechner. -->
 
   <PropertyGroup>
@@ -10,17 +9,17 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Translate.Linux</AssemblyName>
-    <RootNamespace>Local_KI_Translate</RootNamespace>
-    <Product>Local KI Translate</Product>
-    <AssemblyTitle>Local KI Translate</AssemblyTitle>
+    <AssemblyName>Local_AI_Manager.Linux</AssemblyName>
+    <RootNamespace>Local_AI_Manager</RootNamespace>
+    <Product>Local AI Manager</Product>
+    <AssemblyTitle>Local AI Manager</AssemblyTitle>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Local_KI_Translate.Core.csproj" />
+    <ProjectReference Include="..\Core\Local_AI_Manager.Core.csproj" />
   </ItemGroup>
 
   <!-- Avalonia (MIT, Lizenzen: docs\third-party-license.md) -->
@@ -32,11 +31,6 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
-  </ItemGroup>
-
-  <!-- Schrift für Übersetzungen in Bildern und PDF-Seiten: Noto Sans Condensed (OFL, Lizenz: ..\Core\Fonts\OFL.txt) -->
-  <ItemGroup>
-    <AvaloniaResource Include="..\Core\Fonts\NotoSans-Condensed.ttf" Link="Assets\Fonts\NotoSans-Condensed.ttf" />
   </ItemGroup>
 
 </Project>

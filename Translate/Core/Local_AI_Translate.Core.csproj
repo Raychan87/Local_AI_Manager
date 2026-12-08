@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Translate – gemeinsamer Kern für Windows (WinForms) und Linux (Avalonia):
+  <!-- Local AI Translate – gemeinsamer Kern für Windows (WinForms) und Linux (Avalonia):
        Sprachen und Spracherkennung, llama-swap-Client, Übersetzer, Rōmaji, Einstellungen, Texterkennung und PDF.
        Hier nichts Windows- oder Linux-Spezifisches (keine Oberfläche, kein P/Invoke). -->
 
@@ -8,21 +8,21 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Translate.Core</AssemblyName>
-    <RootNamespace>Local_KI_Translate</RootNamespace>
-    <Product>Local KI Translate</Product>
+    <AssemblyName>Local_AI_Translate.Core</AssemblyName>
+    <RootNamespace>Local_AI_Translate</RootNamespace>
+    <Product>Local AI Translate</Product>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <!-- Die Klassen bleiben internal; die beiden Programme dürfen sie benutzen -->
   <ItemGroup>
-    <InternalsVisibleTo Include="Local_KI_Translate" />
-    <InternalsVisibleTo Include="Local_KI_Translate.Linux" />
+    <InternalsVisibleTo Include="Local_AI_Translate" />
+    <InternalsVisibleTo Include="Local_AI_Translate.Linux" />
   </ItemGroup>
 
   <!-- Rōmaji: Kawazu (MIT) mit NMeCab und IPADIC-Wörterbuch (Lizenzen: docs\third-party-license.md).
        Das Wörterbuch wird in diese Bibliothek eingebettet und beim ersten Rōmaji-Aufruf entpackt
-       (Windows: %LOCALAPPDATA%\Local_KI_Translate\IpaDic, Linux: ~/.local/share/Local_KI_Translate/IpaDic). -->
+       (Windows: %LOCALAPPDATA%\Local_AI_Translate\IpaDic, Linux: ~/.local/share/Local_AI_Translate/IpaDic). -->
   <ItemGroup>
     <PackageReference Include="Kawazu" Version="1.1.4" ExcludeAssets="contentFiles" />
   </ItemGroup>

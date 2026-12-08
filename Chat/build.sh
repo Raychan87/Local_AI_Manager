@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Baut Local KI Chat für Linux (eigenständig, mit eingebauter .NET-Laufzeit, amd64) und packt das .deb.
+# Baut Local AI Chat für Linux (eigenständig, mit eingebauter .NET-Laufzeit, amd64) und packt das .deb.
 # Braucht einmalig das .NET 10 SDK und Internet (NuGet); dpkg-deb ist auf Ubuntu/Debian immer da.
-# Ergebnis: local-ki-chat_<Version>_amd64.deb im Projektordner (ältere Versionen davon werden gelöscht)
-# Installieren: sudo apt install ./local-ki-chat_<Version>_amd64.deb
+# Ergebnis: local-ai-chat_<Version>_amd64.deb im Projektordner (ältere Versionen davon werden gelöscht)
+# Installieren: sudo apt install ./local-ai-chat_<Version>_amd64.deb
 set -euo pipefail
 cd "$(dirname "$0")/Linux"   # Linux-Fassung; die Windows-Fassung baut build.bat
 REPO="$(cd ../.. && pwd)"
@@ -19,12 +19,12 @@ if ! command -v dpkg-deb >/dev/null 2>&1; then
 fi
 
 VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ../Directory.Build.props | head -n 1)
-PACKAGE=local-ki-chat
+PACKAGE=local-ai-chat
 ROOT=deb/root
 
-echo "Baue Local KI Chat $VERSION ..."
+echo "Baue Local AI Chat $VERSION ..."
 rm -rf bin/publish
-if ! dotnet publish Local_KI_Chat.Linux.csproj -c Release -r linux-x64 --self-contained true \
+if ! dotnet publish Local_AI_Chat.Linux.csproj -c Release -r linux-x64 --self-contained true \
     -p:DebugType=none -o bin/publish; then
   echo
   echo "FEHLER beim Bauen. Bitte die Meldungen oben an Claude schicken."
@@ -36,27 +36,30 @@ rm -rf "$ROOT"
 mkdir -p "$ROOT/DEBIAN" "$ROOT/opt/$PACKAGE" "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/256x256/apps"
 cp -r bin/publish/. "$ROOT/opt/$PACKAGE/"
-chmod 755 "$ROOT/opt/$PACKAGE/Local_KI_Chat.Linux"
-ln -s "/opt/$PACKAGE/Local_KI_Chat.Linux" "$ROOT/usr/bin/$PACKAGE"
-install -m 644 Packaging/local-ki-chat.desktop "$ROOT/usr/share/applications/$PACKAGE.desktop"
-install -m 644 Assets/local-ki-chat.png "$ROOT/usr/share/icons/hicolor/256x256/apps/$PACKAGE.png"
+chmod 755 "$ROOT/opt/$PACKAGE/Local_AI_Chat.Linux"
+ln -s "/opt/$PACKAGE/Local_AI_Chat.Linux" "$ROOT/usr/bin/$PACKAGE"
+install -m 644 Packaging/local-ai-chat.desktop "$ROOT/usr/share/applications/$PACKAGE.desktop"
+install -m 644 Assets/local-ai-chat.png "$ROOT/usr/share/icons/hicolor/256x256/apps/$PACKAGE.png"
 
 # Abhängigkeiten der .NET-Laufzeit (ICU je nach Ubuntu-/Debian-Version), von Avalonia unter X11
 # und der Webansicht (WebKitGTK 4.1, auf älteren Systemen 4.0).
+# Conflicts/Replaces: entfernt beim Installieren das Paket unter dem alten Namen (local-ki-…, vor der Umbenennung)
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: $PACKAGE
+Conflicts: local-ki-chat
+Replaces: local-ki-chat
 Version: $VERSION
 Architecture: amd64
 Section: utils
 Priority: optional
-Maintainer: Local KI Manager
+Maintainer: Local AI Manager
 Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libfontconfig1, libx11-6, libice6, libsm6, libgtk-3-0 | libgtk-3-0t64,
  libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37,
  libicu78 | libicu76 | libicu74 | libicu72 | libicu70
 Recommends: fonts-noto-cjk, fonts-noto-color-emoji
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
-Description: Chat mit lokaler KI (Local KI Manager / llama-swap)
- Chat-Programm für die Sprachmodelle des Local KI Managers, mit Bildern über den
+Description: Chat mit lokaler KI (Local AI Manager / llama-swap)
+ Chat-Programm für die Sprachmodelle des Local AI Managers, mit Bildern über den
  Bild-MCP (ComfyUI) und Websuche, auch übers Netz.
 EOF
 

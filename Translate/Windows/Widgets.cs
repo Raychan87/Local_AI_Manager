@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 // Gleicher Inhalt in Translate/Windows/Widgets.cs und Manager/Windows/Widgets.cs (dort mit „using Palette = ThemeColors;“)
 // – Änderungen bitte in beiden Dateien machen.

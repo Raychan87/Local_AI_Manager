@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Einmaliger Umzug der llama.cpp-Modelle in die neue Ablage (Entscheidung des Nutzers 08.12.2026):
@@ -114,7 +114,7 @@ internal static class LlamaLayout
                 + "  llama.cpp\\  GGUF, je Modell ein Ordner (Modell + mmproj) – in config.yaml als ${modelle}/<Ordner>/<Datei>.gguf\r\n"
                 + "  exl3\\       exllamav3, je Modell ein Ordner\r\n"
                 + "  flm\\        FastFlowLM (FLM_MODEL_PATH)\r\n"
-                + "Fehlt eine Datei, blendet der Local KI Manager das Modell aus.\r\n");
+                + "Fehlt eine Datei, blendet der Local AI Manager das Modell aus.\r\n");
         }
         catch { }
         return moved;

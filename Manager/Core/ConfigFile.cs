@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modelle in Config\llama-swap\config.yaml eintragen, ohne Bestehendes zu ändern: neuer Block in einem markierten
@@ -82,7 +82,7 @@ internal static class ConfigFile
         if (members < 0) return;
         int latest = members;
         for (int i = members + 1; i < lines.Count && Regex.IsMatch(lines[i], @"^\s{6,}-\s"); i++) latest = i;
-        lines.InsertRange(latest + 1, ids.Select(id => $"      - {id}   # vom Local KI Manager"));
+        lines.InsertRange(latest + 1, ids.Select(id => $"      - {id}   # vom Local AI Manager"));
     }
 
     /// <summary>Bereich des Abschnitts groups: (Start, Ende exklusiv) oder (-1, -1).</summary>
@@ -153,9 +153,12 @@ internal static class ConfigFile
     }
 
     /// <summary>Ein Modell aus config.yaml: ID, Anzeigename, Art und genutzte Dateien.</summary>
-    internal sealed record Model(string Id, string? Name, string Kind, string? StrataPreset, List<string> Gguf)
+    internal sealed record Model(string Id, string? Name, string Kind, string? StrataPreset, List<string> Gguf, string? FlmTag = null)
     {
         public override string ToString() => $"{Name ?? Id}   [{Kind}: {Id}]";
+
+        /// <summary>Art für den Namensvorsatz: wie Kind, bei FastFlowLM je nach Gerät („[FLM-NPU] “ / „[FLM-GPU] “).</summary>
+        public string PrefixKind => Kind == "FastFlowLM" ? Flm.PrefixKind(FlmTag) : Kind;
     }
 
     /// <summary>Alle Modelle unter models: (Blöcke wie in Setup.ActiveConfig).</summary>
@@ -179,13 +182,14 @@ internal static class ConfigFile
                        : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : "anderes";
             string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;
             var gguf = Regex.Matches(b, @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)").Select(m => LlamaModels.RelOfCmd(m.Groups[1].Value)).ToList();   // relativ zum Modellordner
-            list.Add(new Model(header.Groups[1].Value.Trim().Trim('"'), name, kind, preset.Success ? Strata.PresetName(preset) : null, gguf));
+            list.Add(new Model(header.Groups[1].Value.Trim().Trim('"'), name, kind, preset.Success ? Strata.PresetName(preset) : null, gguf,
+                               kind == "FastFlowLM" ? Flm.TagOf(b) : null));
             i = j - 1;
         }
         return list;
     }
 
-    /// <summary>Modell-Eintrag samt Gruppen-Zeilen entfernen; leere Markierung "vom Local KI Manager" fällt mit weg.</summary>
+    /// <summary>Modell-Eintrag samt Gruppen-Zeilen entfernen; leere Markierung "vom Local AI Manager" fällt mit weg.</summary>
     public static void Remove(string id) => Remove(new[] { id });
 
     /// <summary>Mehrere Modell-Einträge auf einmal entfernen (eine Sicherung statt einer je Eintrag).</summary>
@@ -210,7 +214,7 @@ internal static class ConfigFile
         // Markierung ohne Modelle darunter entfernen
         for (int k = lines.Count - 1; k >= 0; k--)
         {
-            if (!lines[k].StartsWith("  # --- vom Local KI Manager", StringComparison.Ordinal)) continue;
+            if (!lines[k].StartsWith("  # --- vom Local AI Manager", StringComparison.Ordinal)) continue;
             int n = k + 1;
             while (n < lines.Count && lines[n].Trim().Length == 0) n++;
             bool empty = n >= lines.Count || !Regex.IsMatch(lines[n], "^  [^\\s#]");
@@ -233,14 +237,14 @@ internal static class ConfigFile
     }
 
     /// <summary>
-    /// Jedes Modell heißt „[Engine] …“ – „[llama.cpp] “, „[Strata] “ oder „[exllamav3] “ –, damit man im Manager, im Chat und in
-    /// VS Code sofort sieht, woher es kommt. Ältere Vorsätze („(Strata) …“, „Strata …“) werden einmalig ersetzt, fehlende ergänzt.
+    /// Jedes Modell heißt „[Engine] …“ – „[llama.cpp] “, „[Strata] “, „[exllamav3] “, „[FLM-NPU] “ oder „[FLM-GPU] “ –, damit man
+    /// im Manager, im Chat und in VS Code sofort sieht, woher es kommt. Fehlende oder alte Vorsätze („[NPU] “) werden ersetzt.
     /// Gibt die Zahl der geänderten Namen zurück.
     /// </summary>
     public static int AdjustPrefixes()
     {
         if (!File.Exists(Paths.SwapConfig)) return 0;
-        var kinds = Models().Where(m => ModelBlock.Prefix(m.Kind) != null).ToDictionary(m => m.Id, m => m.Kind);
+        var kinds = Models().Where(m => ModelBlock.Prefix(m.PrefixKind) != null).ToDictionary(m => m.Id, m => m.PrefixKind);
         if (kinds.Count == 0) return 0;
         var lines = File.ReadAllLines(Paths.SwapConfig).ToList();
         int changed = 0;

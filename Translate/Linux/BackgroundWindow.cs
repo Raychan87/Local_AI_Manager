@@ -5,7 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Stand der Hintergrund-Übersetzung (Tray-Menü „Hintergrund-Übersetzung anzeigen“): laufende Datei mit Seite, Schritt,
@@ -31,7 +31,7 @@ internal sealed class BackgroundWindow : Window
     public BackgroundWindow(BackgroundDocuments background, WindowIcon? icon)
     {
         this.background = background;
-        Title = AppInfo.Versioned("Local KI Translate – Hintergrund-Übersetzung");
+        Title = AppInfo.Versioned("Local AI Translate – Hintergrund-Übersetzung");
         if (icon != null) Icon = icon;
         Width = 540;
         SizeToContent = SizeToContent.Height;
@@ -122,7 +122,7 @@ internal sealed class BackgroundWindow : Window
         idleHint.IsVisible = !running;
         idleHint.Text = waitingForResume
             ? "Die Warteschlange ist angehalten. „Fortsetzen“ startet die nächste Datei."
-            : "Dokumente übersetzen: Tray-Menü „Dokument übersetzen …“ oder im Dateimanager Rechtsklick auf eine PDF → „Öffnen mit“ → „Mit Local KI übersetzen“.";
+            : "Dokumente übersetzen: Tray-Menü „Dokument übersetzen …“ oder im Dateimanager Rechtsklick auf eine PDF → „Öffnen mit“ → „Mit Local AI übersetzen“.";
         UpdateTimes();
 
         IReadOnlyList<string> waiting = background.Waiting;

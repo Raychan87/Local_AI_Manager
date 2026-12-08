@@ -3,7 +3,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Was ein Element innerhalb eines Absatzes ist.</summary>
 internal enum XmlKind

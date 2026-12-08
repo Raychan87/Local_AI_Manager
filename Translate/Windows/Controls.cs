@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Einheitliche Bedienelemente: gleiche Schrift, gleiche Höhe, gleiche Farben in allen Fenstern.</summary>
 internal static class Ui

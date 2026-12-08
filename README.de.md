@@ -1,4 +1,4 @@
-# Local KI
+# Local AI
 
 [English](README.md) · **Deutsch**
 
@@ -7,22 +7,22 @@
 Läuft unter **Windows und Linux** – mit **NVIDIA**-Grafikkarte, mit **AMD- oder Intel-Grafik** (Vulkan, auch die Grafik im Prozessor)
 und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardware selbst und installiert, was dazu passt.
 
-<img src="docs/images/architecture.svg" alt="Aufbau: Local KI Manager mit llama-swap, Chat, Translate und den Engines" width="900">
+<img src="docs/images/architecture.svg" alt="Aufbau: Local AI Manager mit llama-swap, Chat, Translate und den Engines" width="900">
 
 ## Das Paket
 
 | Programm | Wofür | Windows | Linux |
 |---|---|:-:|:-:|
-| **Local KI Manager** | Zentrale im Tray: installiert, startet und überwacht alles | ✅ | 🧪 |
-| **Local KI Chat** | Chat mit Web-Suche, Dateien, Bildern und Agenten | ✅ | 🧪 |
-| **Local KI Translate** | Übersetzer für markierten Text, Bilder und Dokumente | ✅ | 🧪 |
+| **Local AI Manager** | Zentrale im Tray: installiert, startet und überwacht alles | ✅ | 🧪 |
+| **Local AI Chat** | Chat mit Web-Suche, Dateien, Bildern und Agenten | ✅ | 🧪 |
+| **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente | ✅ | 🧪 |
 | **ComfyUI-MCP** | Bild-Werkzeuge für Chat und VS Code (58 Rezepte) | ✅ | 🧪 |
 
 ✅ läuft · 🧪 gebaut, noch ungetestet
 
-Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local KI Manager 1.0.0“).
+Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local AI Manager 1.0.0“).
 
-## Local KI Manager
+## Local AI Manager
 
 Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was die KI gerade tut.
 
@@ -52,7 +52,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 | **llama.cpp** | GGUF | NVIDIA (CUDA), AMD/Intel (Vulkan) oder nur CPU; auch RAM + VRAM gemischt |
 | **Strata** | Code und Agenten | schnell bei langem Kontext, per Knopf optimierbar |
 | **exllamav3** | EXL3 | sehr kompakt, nur NVIDIA |
-| **FastFlowLM** | kleine Modelle auf der NPU | AMD Ryzen AI 300/400; läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
+| **FastFlowLM** | Modelle auf der NPU, unter Windows auch auf der Radeon-GPU | AMD Ryzen AI 300/400; ein NPU-Modell läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
 
 - Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste)
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung
@@ -68,7 +68,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 - **Figuren und Stile** als LoRA, auch direkt von Civitai
 - **VS-Code-Konfiguration** mit allen eingerichteten Modellen zum Kopieren
 
-## Local KI Chat
+## Local AI Chat
 
 <img src="docs/images/chat-table.png" alt="Chat mit Tabelle und Diagramm" width="800">
 
@@ -89,7 +89,7 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 | Darstellung | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel |
 | Werkzeuge | Web-Suche, Webseiten lesen, Bilder erzeugen |
 | Dateien | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle |
-| Agenten | Haupt- und Sub-Agenten mit eigener Anweisung, Skills |
+| Agenten | Haupt- und Sub-Agenten mit eigener Anweisung, Skills; Sub-Agenten arbeiten im Hintergrund, z. B. auf der NPU, während das Hauptmodell auf der GPU weiterarbeitet |
 | Gedächtnis | merkt sich Vorlieben, global oder je Projekt |
 | Projekte | Chats, Wissen und Einstellungen bündeln |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a. |
@@ -121,7 +121,7 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 - Rechtsklick auf ein Bild → **„Prompt anzeigen“** übernimmt Prompt, Seed und Karten wieder
 - Auch per Chat: „Erzeuge ein Anime-Bild …“ – das Modell ruft die Bild-Werkzeuge selbst auf
 
-## Local KI Translate
+## Local AI Translate
 
 ### Live übersetzen – in jedem Programm
 

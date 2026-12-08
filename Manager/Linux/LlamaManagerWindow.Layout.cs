@@ -3,9 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
-using static Local_KI_Manager.Fixed;
+using static Local_AI_Manager.Fixed;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 5: festes Raster für die Detailseite und die Bausteine. Das Fenster hat eine feste Größe; jede Karte (Modell,
@@ -43,7 +43,7 @@ internal sealed partial class LlamaManagerWindow
     // ---------------- Meldungen (Avalonia hat kein MessageBox: eigenes Fenster, modal zu diesem)
 
     private Task<int> Dialog(string text, HintKind kind, int defaultButton, params string[] buttons) =>
-        MessageWindow.ShowAsync("Local KI Manager – Modelle", text, kind, buttons, defaultButton, owner: this);
+        MessageWindow.ShowAsync("Local AI Manager – Modelle", text, kind, buttons, defaultButton, owner: this);
 
     private async Task<bool> YesNo(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, "Nein", "Ja") == 1;
 

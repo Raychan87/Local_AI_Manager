@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Tray-Programm: hält Hauptfenster, Einstellungsfenster, Popup und die globalen Auslöser (Hooks, Tastenkürzel).
@@ -29,7 +29,7 @@ internal sealed class TrayApp : ApplicationContext
         Autostart.UpdatePath();
         ExplorerMenu.UpdatePath();
         icon = Icons.App();
-        // Gemeinsames Aussehen aller LokalKI-Programme; ohne appearance.json gilt das bisherige Design dieses Programms
+        // Gemeinsames Aussehen aller Local-AI-Programme; ohne appearance.json gilt das bisherige Design dieses Programms
         Appearance.Load(settings.Theme);
         Appearance.Watch();
         Palette.Use();   // vor dem Anlegen der Fenster: sie übernehmen die Farben beim Erstellen
@@ -46,7 +46,7 @@ internal sealed class TrayApp : ApplicationContext
             {
                 settings.TrayHintShown = true;
                 settings.Save();
-                tray?.ShowBalloonTip(4000, "Local KI Translate", "Läuft im Infobereich weiter. Beenden über Rechtsklick aufs Symbol.", ToolTipIcon.Info);
+                tray?.ShowBalloonTip(4000, "Local AI Translate", "Läuft im Infobereich weiter. Beenden über Rechtsklick aufs Symbol.", ToolTipIcon.Info);
             }
         };
 
@@ -70,7 +70,7 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(MenuItem("Einstellungen …", OpenSettings));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(MenuItem("Beenden", Exit));
-        tray = new NotifyIcon { Icon = icon, Text = "Local KI Translate", ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { Icon = icon, Text = "Local AI Translate", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) window.ShowAndFocus(); };
         tray.BalloonTipClicked += (_, _) => balloonClick?.Invoke();
 
@@ -78,7 +78,7 @@ internal sealed class TrayApp : ApplicationContext
         background.Progress += text =>
         {
             // Tooltip höchstens 127 Zeichen
-            string tip = text.Length == 0 ? "Local KI Translate" : "Local KI Translate – " + text;
+            string tip = text.Length == 0 ? "Local AI Translate" : "Local AI Translate – " + text;
             tray.Text = tip.Length > 127 ? tip[..126] + "…" : tip;
             cancelBackground.Visible = text.Length > 0;
             showBackground.Visible = text.Length > 0 || background.Results.Count > 0;
@@ -93,7 +93,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             lastDocument = output;
             balloonClick = OpenLastDocument;
-            tray.ShowBalloonTip(6000, "Local KI Translate", message, output != null ? ToolTipIcon.Info : ToolTipIcon.Warning);
+            tray.ShowBalloonTip(6000, "Local AI Translate", message, output != null ? ToolTipIcon.Info : ToolTipIcon.Warning);
         };
 
         triggers = new Triggers();
@@ -168,7 +168,7 @@ internal sealed class TrayApp : ApplicationContext
             if (first)
             {
                 balloonClick = ShowBackground;
-                tray.ShowBalloonTip(3000, "Local KI Translate", $"Übersetze {Path.GetFileName(file)} im Hintergrund. " +
+                tray.ShowBalloonTip(3000, "Local AI Translate", $"Übersetze {Path.GetFileName(file)} im Hintergrund. " +
                     "Klicken, um den Fortschritt zu sehen (später: Tray-Menü → „Hintergrund-Übersetzung anzeigen“).", ToolTipIcon.Info);
             }
         });

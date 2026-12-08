@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 // Gleicher Inhalt in Chat/Core/Providers.cs und Translate/Core/Providers.cs (nur der Namensraum unterscheidet sich):
 // beide Programme lesen und schreiben dieselbe Datei providers.json. Änderungen bitte in beiden Dateien machen.
@@ -86,8 +86,8 @@ internal sealed class Provider
 }
 
 /// <summary>
-/// Liste der externen Anbieter, gemeinsam für Local KI Chat und Local KI Translate: Windows
-/// %APPDATA%\LokalKI\providers.json, Linux ~/.config/LokalKI/providers.json (nur für den eigenen Benutzer lesbar).
+/// Liste der externen Anbieter, gemeinsam für Local AI Chat und Local AI Translate: Windows
+/// %APPDATA%\Local_AI\Config\providers.json, Linux ~/.config/Local_AI/Config/providers.json (nur für den eigenen Benutzer lesbar).
 /// </summary>
 internal sealed class ProviderStore
 {
@@ -96,7 +96,7 @@ internal sealed class ProviderStore
     public List<Provider> Providers { get; set; } = new();
 
     public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LokalKI", "providers.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Config", "providers.json");
 
     /// <summary>Zuletzt gelesener Stand (für das Weiterleiten der Anfragen).</summary>
     public static ProviderStore Current { get; private set; } = new();

@@ -8,7 +8,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Farbschlüssel aus App.axaml (Hell/Dunkel) – wie ThemeColors unter Windows.</summary>
 internal static class K

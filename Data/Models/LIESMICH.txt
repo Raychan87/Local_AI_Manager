@@ -1,2 +1,5 @@
-GGUF-Modelle fuer llama.cpp hier ablegen. Die Dateinamen stehen in Config\llama-swap\config.yaml (-m ${modelle}/...).
-Fehlt eine Datei, blendet der Local KI Manager das Modell aus.
+Modelle der Werkzeuge, je Werkzeug ein Ordner:
+  llama.cpp\  GGUF, je Modell ein Ordner (Modell + mmproj) – in config.yaml als ${modelle}/<Ordner>/<Datei>.gguf
+  exl3\       exllamav3, je Modell ein Ordner
+  flm\        FastFlowLM (FLM_MODEL_PATH)
+Fehlt eine Datei, blendet der Local AI Manager das Modell aus.

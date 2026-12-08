@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Was im Bearbeiten-Feld gewählt wurde.</summary>
 internal enum RegionDialogResult { Cancel, Apply, Delete }

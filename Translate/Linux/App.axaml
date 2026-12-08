@@ -1,8 +1,8 @@
-<!-- Farben und Stile für Hell und Dunkel (Lila als Akzent wie im Local KI Manager).
+<!-- Farben und Stile für Hell und Dunkel (Lila als Akzent wie im Local AI Manager).
      Eigene Farben: LkSurface, LkBorder, LkDimmed, LkAccent, LkRed, LkYellow, LkGreen. -->
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Local_KI_Translate.App"
+             x:Class="Local_AI_Translate.App"
              RequestedThemeVariant="Default">
 
   <Application.Resources>

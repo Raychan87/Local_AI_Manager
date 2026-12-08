@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Ein Farbschema. AccentDark ist die Fläche für Hervorgehobenes (Hauptknopf, aktiver Reiter, Auswahl).</summary>
 internal sealed record ColorScheme(
@@ -12,7 +12,7 @@ internal sealed record ColorScheme(
 }
 
 /// <summary>
-/// Farben für Hell und Dunkel (wie Local KI Manager und Chat); die Akzentfarben kommen aus der gemeinsamen Einstellung
+/// Farben für Hell und Dunkel (wie Local AI Manager und Chat); die Akzentfarben kommen aus der gemeinsamen Einstellung
 /// <see cref="Appearance"/> (Farbsatz oder „Wie Windows“). Alle Fenster lesen die Farben über diese Klasse;
 /// <see cref="Recolor"/> färbt offene Fenster beim Wechsel um.
 /// </summary>
@@ -110,7 +110,7 @@ internal static class Palette
 
 internal static class Icons
 {
-    /// <summary>Programm-Icon aus der exe (ApplicationIcon = Manager\LokalKI.ico).</summary>
+    /// <summary>Programm-Icon aus der exe (ApplicationIcon = Manager\Local_AI.ico).</summary>
     public static Icon App()
     {
         try

@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Vorschaubilder der Prompt-Karten im Bilder-Reiter: das Bildpaket von „danbooru_tag_mochi“ (bosen12, Kartenbilder unter
@@ -44,7 +44,7 @@ internal static class CardArt
         string zip = Path.Combine(Folder, "download.zip.part");
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
         {
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Local-KI-Chat");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Local-AI-Chat");
             using HttpResponseMessage r = await http.GetAsync(ThumbsUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             r.EnsureSuccessStatusCode();
             long total = r.Content.Headers.ContentLength ?? 0;

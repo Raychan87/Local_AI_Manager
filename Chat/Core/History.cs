@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 internal sealed class Attachment
 {
@@ -87,7 +87,7 @@ internal sealed class ChangeSummary
 /// <summary>Eintrag der Chatliste.</summary>
 internal sealed record ChatSummary(string Id, string Title, DateTime Modified, string? ProjectId);
 
-/// <summary>Unterhaltungen in %APPDATA%\Local_KI_Chat\chats\&lt;id&gt;.json, Bilder/Anhänge in chats\&lt;id&gt;\.</summary>
+/// <summary>Unterhaltungen in %APPDATA%\Local_AI_Chat\chats\&lt;id&gt;.json, Bilder/Anhänge in chats\&lt;id&gt;\.</summary>
 internal static class History
 {
     public static string ChatsFolder => Path.Combine(Settings.DataFolder, "chats");
@@ -127,7 +127,9 @@ internal static class History
         Directory.CreateDirectory(ChatsFolder);
         if (touch) c.Modified = DateTime.Now;
         string target = Path.Combine(ChatsFolder, c.Id + ".json");
-        File.WriteAllText(target + ".tmp", JsonSerializer.Serialize(c, Options));
+        string json;
+        lock (c) json = JsonSerializer.Serialize(c, Options);   // Sub-Agenten im Hintergrund ergänzen c.Changes (ChatController.RecordChange)
+        File.WriteAllText(target + ".tmp", json);
         File.Move(target + ".tmp", target, true);
     }
 

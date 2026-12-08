@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Local KI Manager für Windows: Tray-Icon mit Status-LED, Menü und Statusfenster für llama-swap / ComfyUI.
+  <!-- Local AI Manager für Windows: Tray-Icon mit Status-LED, Menü und Statusfenster für llama-swap / ComfyUI.
        Gemeinsamer Kern: ..\Core (auch für die Linux-Fassung in ..\Linux).
-       Bauen: ..\build.bat (legt Local_KI_Manager.exe in den LokalKI-Ordner). -->
+       Bauen: ..\build.bat (legt Local_AI_Manager.exe in den Local_AI-Ordner). -->
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -10,18 +10,18 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Local_KI_Manager</AssemblyName>
-    <RootNamespace>Local_KI_Manager</RootNamespace>
-    <ApplicationIcon>..\LokalKI.ico</ApplicationIcon>
+    <AssemblyName>Local_AI_Manager</AssemblyName>
+    <RootNamespace>Local_AI_Manager</RootNamespace>
+    <ApplicationIcon>..\Local_AI.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Product>Local KI Manager</Product>
-    <AssemblyTitle>Local KI Manager</AssemblyTitle>
+    <Product>Local AI Manager</Product>
+    <AssemblyTitle>Local AI Manager</AssemblyTitle>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Local_KI_Manager.Core.csproj" />
+    <ProjectReference Include="..\Core\Local_AI_Manager.Core.csproj" />
   </ItemGroup>
 
 </Project>

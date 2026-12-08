@@ -5,7 +5,7 @@
   --sidebar: #17151c; --entryText: #cfcbd8; --lineHover: #55506a; --accentLine: #6a4aa8; --accentHover: #5a3f8c;
   --accentSoft: rgba(166,107,255,.12); --errorText: #ffb4ae; --link: #c9a6ff; --code: #121117; --stripe: rgba(255,255,255,.02);
   --entryActive: #2e2a38; --quote: #4a3375; --dragOver: #2b2536; --shadow: rgba(0,0,0,.45); --overlay: rgba(10,9,13,.88); --modalOverlay: rgba(10,9,13,.7);
-  /* Form (Einstellungen → Allgemein → Form, gemeinsam für alle LokalKI-Programme): Rund = 6 px Bedienelemente, 10 px Flächen;
+  /* Form (Einstellungen → Allgemein → Form, gemeinsam für alle Local-AI-Programme): Rund = 6 px Bedienelemente, 10 px Flächen;
      --rs für Kleinteile (Inline-Code, Markierungen, Bildlaufleiste). Eckig setzt alle auf 0 (:root[data-shape="square"]). */
   --r: 6px; --R: 10px; --rs: 3px;
   color-scheme: dark;

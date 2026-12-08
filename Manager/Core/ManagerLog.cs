@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Kurzes Protokoll des Managers in Data/Logs/manager.log: nur Warnungen und Fehler rund um llama-swap, Vorlagen,

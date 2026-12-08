@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Startoption von llama-server für die Auswahl „+“ bei den Startparametern. Flags = alle Schreibweisen (zum Erkennen),

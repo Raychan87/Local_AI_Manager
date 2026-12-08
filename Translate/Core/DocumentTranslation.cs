@@ -4,7 +4,7 @@ using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 using PdfSharp.Fonts;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Stand einer Seite im Dokument.</summary>
 internal enum PageState
@@ -51,7 +51,7 @@ internal sealed class DocumentPage(int index, double width, double height)
 /// </summary>
 internal sealed class PdfFonts : IFontResolver
 {
-    public const string Latin = "LokalKI Latin", Cjk = "LokalKI CJK", Korean = "LokalKI Korean";
+    public const string Latin = "LocalAI Latin", Cjk = "LocalAI CJK", Korean = "LocalAI Korean";
 
     private static readonly Dictionary<string, string?> Files = new()
     {

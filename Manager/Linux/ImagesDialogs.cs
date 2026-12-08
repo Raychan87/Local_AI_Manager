@@ -2,9 +2,9 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using static Local_KI_Manager.Fixed;
+using static Local_AI_Manager.Fixed;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Name, Titel und Zweck für ein kopiertes Rezept. Ergebnis null = abgebrochen.</summary>
 internal sealed class CopyRecipeWindow : Window

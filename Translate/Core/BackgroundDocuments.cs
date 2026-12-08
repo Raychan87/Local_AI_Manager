@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Fertig übersetzte (oder abgebrochene) Datei im Hintergrund: Meldung, Ergebnisdatei (null bei Fehler/Abbruch).</summary>
 internal sealed record BackgroundResult(string Message, string? Output, DateTime At);

@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 // Gleicher Inhalt in Translate/Windows/Skin.cs und Manager/Windows/Skin.cs (dort mit „using Palette = ThemeColors;“) –
 // Änderungen bitte in beiden Dateien machen.

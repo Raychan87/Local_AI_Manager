@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Textblöcke eines Bildes übersetzen – Block für Block, damit das Bild schon während der Arbeit nach und nach

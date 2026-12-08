@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' https://data.local https://nsfw.local data: blob:; media-src data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-src blob:">
-  <title>Local KI Chat</title>
+        content="default-src 'self'; img-src 'self' https://data.example https://nsfw.example data: blob:; media-src data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-src blob:">
+  <title>Local AI Chat</title>
   <link id="codeDark" rel="stylesheet" href="lib/cdn-assets/github-dark.min.css">
   <link id="codeLight" rel="stylesheet" href="lib/cdn-assets/github.min.css" disabled>
   <link rel="stylesheet" href="app.css">
@@ -40,7 +40,7 @@
     <section id="chatView" class="view">
       <div id="messages">
         <div id="welcome">
-          <h1>Local KI Chat</h1>
+          <h1>Local AI Chat</h1>
           <p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p>
         </div>
       </div>
@@ -157,7 +157,7 @@
     </nav>
     <div id="settingsPages">
       <section id="settingsConnection" class="settingsPage active">
-        <p class="muted small">Verbindung zum Local KI Manager. Auf dem PC mit dem Local KI Manager: 127.0.0.1. Auf einem anderen Rechner (Notebook): die IP-Adresse des PCs.</p>
+        <p class="muted small">Verbindung zum Local AI Manager. Auf dem PC mit dem Local AI Manager: 127.0.0.1. Auf einem anderen Rechner (Notebook): die IP-Adresse des PCs.</p>
         <div class="row">
           <label class="grow">Server (PC)<input id="settingsServer" placeholder="127.0.0.1"></label>
           <label>Port Modelle<input id="settingsSwapPort" type="number" min="1" max="65535"></label>
@@ -167,7 +167,7 @@
         <label class="small"><span><input id="settingsDeleteKey" type="checkbox"> gespeicherten Key löschen (dann gilt die Umgebungsvariable LLAMA_SWAP_KEY)</span></label>
       </section>
       <section id="settingsProviders" class="settingsPage">
-        <p class="muted small">Neben dem Local KI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio). Sie erscheinen in der Modellauswahl unter dem Namen des Anbieters. Änderungen an Anbietern gelten sofort (ohne „Speichern &amp; verbinden“), auch für Local KI Translate.</p>
+        <p class="muted small">Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio). Sie erscheinen in der Modellauswahl unter dem Namen des Anbieters. Änderungen an Anbietern gelten sofort (ohne „Speichern &amp; verbinden“), auch für Local AI Translate.</p>
         <div id="providerList"></div>
         <div><button id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
       </section>
@@ -201,7 +201,7 @@
         <div class="bar"><input id="memoryNew" class="grow" placeholder="Eintrag hinzufügen …"><button id="memoryAdd" class="btn">Hinzufügen</button></div>
       </section>
       <section id="settingsGeneral" class="settingsPage">
-        <p class="muted small">Design, Form und Akzentfarbe gelten für alle LokalKI-Programme (Manager, Chat, Translate) und werden in den anderen sofort übernommen.</p>
+        <p class="muted small">Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate) und werden in den anderen sofort übernommen.</p>
         <div class="row">
           <label>Design<select id="settingsTheme"><option value="system">Wie System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
           <label>Form<select id="settingsShape"><option value="round">Rund</option><option value="square">Eckig</option></select></label>
@@ -344,7 +344,7 @@
 <script src="lib/cdn-assets/languages/dos.min.js"></script>
 <script src="lib/cdn-assets/languages/asciidoc.min.js"></script>
 <script src="code.js"></script>
-<script src="lib/mermaid/mermaid.min.js"></script>
+
 <script src="app.js"></script>
 <script src="cards.js"></script>
 </body>

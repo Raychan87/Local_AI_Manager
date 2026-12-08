@@ -6,7 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Bausteine für die Fenster (im Code aufgebaut, ohne XAML).</summary>
 internal static class Ui
@@ -51,7 +51,7 @@ internal static class Ui
     {
         try
         {
-            using Stream png = Avalonia.Platform.AssetLoader.Open(new Uri("avares://Local_KI_Manager.Linux/Assets/local-ki-manager.png"));
+            using Stream png = Avalonia.Platform.AssetLoader.Open(new Uri("avares://Local_AI_Manager.Linux/Assets/local-ai-manager.png"));
             return new WindowIcon(png);
         }
         catch { return null; }
@@ -160,7 +160,7 @@ internal sealed class ChoiceWindow : Window
     }
 }
 
-/// <summary>Erster Start: Datenordner wählen (Standard ~/LocalKI). Ergebnis: Pfad oder null (abgebrochen).</summary>
+/// <summary>Erster Start: Datenordner wählen (Standard ~/Local_AI). Ergebnis: Pfad oder null (abgebrochen).</summary>
 internal sealed class DataFolderWindow : Window
 {
     private readonly TaskCompletionSource<string?> result = new();
@@ -168,7 +168,7 @@ internal sealed class DataFolderWindow : Window
 
     private DataFolderWindow()
     {
-        Title = AppInfo.Versioned("Local KI Manager – Datenordner");
+        Title = AppInfo.Versioned("Local AI Manager – Datenordner");
         Icon = Ui.AppIcon();
         SizeToContent = SizeToContent.WidthAndHeight;
         CanResize = false;
@@ -197,7 +197,7 @@ internal sealed class DataFolderWindow : Window
         {
             Title = "Datenordner wählen", AllowMultiple = false,
         });
-        if (folders.Count > 0 && folders[0].TryGetLocalPath() is string p) path.Text = Path.Combine(p, "LocalKI");
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is string p) path.Text = Path.Combine(p, "Local_AI");
     }
 
     private void Accept()
@@ -208,7 +208,7 @@ internal sealed class DataFolderWindow : Window
         try { Directory.CreateDirectory(p); }
         catch (Exception ex)
         {
-            _ = MessageWindow.ShowAsync("Local KI Manager", "Der Ordner lässt sich nicht anlegen:\n" + ex.Message, HintKind.Error, ["OK"]);
+            _ = MessageWindow.ShowAsync("Local AI Manager", "Der Ordner lässt sich nicht anlegen:\n" + ex.Message, HintKind.Error, ["OK"]);
             return;
         }
         result.TrySetResult(Path.GetFullPath(p));
@@ -243,7 +243,7 @@ internal sealed class SetupWindow : Window
     {
         this.updater = updater;
         this.swap = swap;
-        Title = AppInfo.Versioned("Local KI Manager – Einrichtung");
+        Title = AppInfo.Versioned("Local AI Manager – Einrichtung");
         Icon = Ui.AppIcon();
         SizeToContent = SizeToContent.WidthAndHeight;
         CanResize = false;
@@ -362,7 +362,7 @@ internal sealed class SettingsWindow : Window
     {
         this.applyTheme = applyTheme;
         this.changePorts = changePorts;
-        Title = AppInfo.Versioned("Local KI Manager – Einstellungen");
+        Title = AppInfo.Versioned("Local AI Manager – Einstellungen");
         Icon = Ui.AppIcon();
         Width = 720;
         Height = 600;
@@ -394,7 +394,7 @@ internal sealed class SettingsWindow : Window
         Block(keys, "Hugging Face (HF_TOKEN)", "HF_TOKEN",
               "Kostenlos. Nötig für Modelle mit Zugangsbeschränkung (Lizenz auf der Modellseite bestätigen). Token mit Leserecht genügt.",
               "https://huggingface.co/settings/tokens", "Token auf huggingface.co erzeugen");
-        keys.Children.Add(Section("Local KI (LLAMA_SWAP_KEY)"));
+        keys.Children.Add(Section("Local AI (LLAMA_SWAP_KEY)"));
         keys.Children.Add(Ui.Text("Der Schlüssel für VS Code, den Chat auf dem Notebook und andere Programme. Wird hier nur angezeigt.", "hint"));
         var key = new TextBox { Text = swapKey, IsReadOnly = true, PasswordChar = '•', Width = 440 };
         keys.Children.Add(Ui.Row(key, Ui.Button("Kopieren", () => _ = CopyAsync(swapKey)), ShowToggle(key)));

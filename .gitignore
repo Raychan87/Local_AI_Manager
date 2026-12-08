@@ -1,7 +1,7 @@
-# Local_KI_Manager – nur die selbst erstellten Dateien kommen ins Repo (Ordner auf dem PC: LokalKI).
+# Local_AI_Manager – nur die selbst erstellten Dateien kommen ins Repo (Ordner auf dem PC: LokalKI).
 # Prinzip: zuerst ALLES ignorieren, dann gezielt freigeben (!).
 # Draußen bleiben: Tools\ (llama-swap.exe, llama.cpp, ComfyUI, ffmpeg), Data\ (Modelle, Strata-Daten, Bilder,
-# Logs, Downloads), Local_KI_Manager.exe, AGENTS.md, CLAUDE.md und alle Doku in docs\ außer den
+# Logs, Downloads), Local_AI_Manager.exe, AGENTS.md, CLAUDE.md und alle Doku in docs\ außer den
 # Installationsanleitungen und den Drittanbieter-Lizenzen.
 
 /*
@@ -18,6 +18,8 @@
 !/LICENSE
 !/build-all.bat
 !/build-all.sh
+!/migrate-to-local-ai.bat
+!/migrate-to-local-ai.sh
 
 # ---- Doku: öffentlich nur Bilder (docs\images), Installationsanleitungen (Windows/Linux, EN/DE) und Lizenzhinweise;
 #      alle übrigen .md (Stand, ToDos, Archiv) bleiben privat
@@ -39,7 +41,7 @@
 /Manager/Linux/deb/
 
 # ---- Chat (Quellcode: Core, Windows, Linux, Oberfläche ui; exe und .deb kommen ins Release,
-#      Verläufe liegen in %APPDATA%\Local_KI_Chat bzw. ~/.local/share/Local_KI_Chat)
+#      Verläufe liegen in %APPDATA%\Local_AI\Chat bzw. ~/.config/Local_AI/Chat)
 !/Chat/
 /Chat/**/bin/
 /Chat/**/obj/
@@ -48,7 +50,7 @@
 /Chat/Linux/deb/
 
 # ---- Translate (Quellcode: Core, Windows, Linux; exe und .deb kommen ins Release,
-#      Einstellungen liegen in %APPDATA%\Local_KI_Translate bzw. ~/.config/Local_KI_Translate)
+#      Einstellungen liegen in %APPDATA%\Local_AI\Translate bzw. ~/.config/Local_AI/Translate)
 !/Translate/
 /Translate/**/bin/
 /Translate/**/obj/

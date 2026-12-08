@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Seitenbilder für die Dokumentansicht, passend zur angezeigten Breite. Gerendert bzw. entpackt wird im Hintergrund;

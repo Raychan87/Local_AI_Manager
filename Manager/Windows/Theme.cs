@@ -2,7 +2,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Ein Farbschema. AccentDark ist die Fläche für Hervorgehobenes (Hauptknopf, aktiver Reiter, Auswahl).</summary>
 internal sealed record ColorScheme(
@@ -143,7 +143,7 @@ internal static class Icons
     {
         try
         {
-            string p = Path.Combine(Paths.Manager, "LokalKI.ico");
+            string p = Path.Combine(Paths.Manager, "Local_AI.ico");
             if (File.Exists(p)) return new Icon(p, 32, 32);
         }
         catch { }

@@ -1,13 +1,13 @@
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
-// Gemeinsame Datei aller LokalKI-Programme: Manager, Chat und Translate haben je eine Kopie dieser Klasse
+// Gemeinsame Datei aller Local-AI-Programme: Manager, Chat und Translate haben je eine Kopie dieser Klasse
 // (Manager schreibt, Chat und Translate lesen). Änderungen am Dateiformat bitte in allen drei Dateien machen.
 
 /// <summary>
-/// Ports von llama-swap und Bild-MCP auf diesem PC, eingestellt im Manager: Windows %APPDATA%\LokalKI\ports.json,
-/// Linux ~/.config/LokalKI/ports.json. Gelten, solange als Server dieser PC (127.0.0.1, localhost) eingestellt ist.
+/// Ports von llama-swap und Bild-MCP auf diesem PC, eingestellt im Manager: Windows %APPDATA%\Local_AI\Config\ports.json,
+/// Linux ~/.config/Local_AI/Config/ports.json. Gelten, solange als Server dieser PC (127.0.0.1, localhost) eingestellt ist.
 /// Wird neu gelesen, sobald sich die Datei ändert.
 /// </summary>
 internal static class LocalPorts
@@ -15,7 +15,7 @@ internal static class LocalPorts
     public const int DefaultSwap = 9292, DefaultMcp = 9294;
 
     public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LokalKI", "ports.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Config", "ports.json");
 
     private static readonly object gate = new();
     private static (DateTime Stamp, int Swap, int Mcp) cache = (DateTime.MinValue, DefaultSwap, DefaultMcp);

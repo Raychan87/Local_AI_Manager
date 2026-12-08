@@ -4,7 +4,7 @@ using Avalonia.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Einstellungen unter Linux (nicht modal). Speichern übernimmt alles und meldet Probleme in der Leiste unten.</summary>
 public partial class SettingsWindow : Window
@@ -25,7 +25,7 @@ public partial class SettingsWindow : Window
     internal SettingsWindow(Settings settings, LlmClient llm, ISystemOcr systemOcr)
     {
         InitializeComponent();
-        Title = AppInfo.Versioned("Local KI Translate – Einstellungen");
+        Title = AppInfo.Versioned("Local AI Translate – Einstellungen");
         this.settings = settings;
         this.llm = llm;
         this.systemOcr = systemOcr;

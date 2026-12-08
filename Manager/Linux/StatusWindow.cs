@@ -7,7 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Statusfenster unter Linux, wie unter Windows: Kopfzeile mit Knöpfen und LED, darunter die selbst gezeichneten
@@ -45,7 +45,7 @@ internal sealed class StatusWindow : Window
         ContextMenu = menu();
 
         // Kopfzeile: Titel, Chat, Modelle, ComfyUI, Translate, (Menü)
-        var title = new TextBlock { Text = "Local KI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = "Local AI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(SmallButton("Chat", () => ChatClicked?.Invoke()));
         buttons.Children.Add(SmallButton("Modelle", () => ModelsClicked?.Invoke()));
@@ -77,9 +77,14 @@ internal sealed class StatusWindow : Window
         strip.Children.Add(unload);
 
         // dezente Info-Zeile ganz unten: Projektseite und Webseite des Autors
-        var info = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 16, 8) };
-        info.Children.Add(new HyperlinkButton { Content = "Github Repo", NavigateUri = new Uri(AppInfo.RepoUrl), Padding = new Thickness(0), FontSize = 11 });
-        info.Children.Add(new HyperlinkButton { Content = "Fototour und Technik", NavigateUri = new Uri(AppInfo.WebsiteUrl), Padding = new Thickness(0), FontSize = 11 });
+        // Projekt links, Webseite rechts
+        var info = new DockPanel { LastChildFill = false, Margin = new Thickness(16, 0, 16, 8) };
+        var repo = new HyperlinkButton { Content = "Projekt", NavigateUri = new Uri(AppInfo.RepoUrl), Padding = new Thickness(0), FontSize = 11 };
+        var website = new HyperlinkButton { Content = "Fototour und Technik", NavigateUri = new Uri(AppInfo.WebsiteUrl), Padding = new Thickness(0), FontSize = 11 };
+        DockPanel.SetDock(repo, Dock.Left);
+        DockPanel.SetDock(website, Dock.Right);
+        info.Children.Add(repo);
+        info.Children.Add(website);
 
         view.UpdateClicked += w => UpdateClicked?.Invoke(w);
         view.UninstallClicked += w => UninstallClicked?.Invoke(w);
@@ -260,8 +265,9 @@ internal sealed class StatusView : Control
             TextLine("●  " + m.DisplayName, m.StatusText, TextBrush, FText, c);
         }
         // Modelle fehlender Teile bietet llama-swap nicht an (config.aktiv.yaml) – nach Grund zusammengefasst
+        // „ComfyUI fehlt“ nicht: das steht schon in der Werkzeugliste (ComfyUI nicht installiert)
         foreach (var group in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
-                                      .GroupBy(a => a.Reason))
+                                      .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
             TextLine($"ausgeblendet ({group.Key}): " + string.Join(", ", group.Select(a => a.Id)), null, Dimmed, FSmall);
     }
 
@@ -453,7 +459,7 @@ internal sealed class StatusView : Control
             double h = LineHeight(FText) + 2;
             bool missing = !Updater.Exists(v.Tool);
             bool installable = Updater.Installable(v.Tool);
-            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "fehlt (optional)") : v.Installed ?? "?";
+            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
             double rightX = width - 16;
             bool idle = z.UpdateRunning == null;
             // ganz rechts: ✕ = deinstallieren, davor „alt löschen“, wenn ein Update alte Versionen hinterlassen hat
@@ -495,10 +501,12 @@ internal sealed class StatusView : Control
             else if ((v.IsNew != null || missing) && installable)
             {
                 string t = missing ? "→ installieren" : "→ " + v.IsNew + " (Update)";
-                FormattedText ft = Format(t, FText, Red);
+                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
+                IBrush tc = missing && !Updater.Required(v.Tool) ? Accent : Red;
+                FormattedText ft = Format(t, FText, tc);
                 var field = new Rect(rightX - ft.Width, y, ft.Width, h);
                 g!.DrawText(ft, new Point(field.X, y + (h - ft.Height) / 2));
-                g.DrawLine(new Pen(Red, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
+                g.DrawLine(new Pen(tc, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
                 if (idle) updateFields.Add((field, v.Tool, ToolAction.Update));
                 rightX -= ft.Width + 10;
             }

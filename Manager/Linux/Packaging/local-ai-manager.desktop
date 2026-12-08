@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Local KI Manager
+Name=Local AI Manager
 GenericName=Lokale KI
 Comment=Lokale KI verwalten: llama-swap, llama.cpp, ComfyUI und Strata im Infobereich (Tray)
-Exec=local-ki-manager
-Icon=local-ki-manager
+Exec=local-ai-manager
+Icon=local-ai-manager
 Terminal=false
 Categories=Utility;Development;
 Keywords=KI;AI;LLM;llama.cpp;llama-swap;ComfyUI;Strata;

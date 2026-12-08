@@ -1,12 +1,12 @@
 using System.Diagnostics;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Bild-MCP als Dauerdienst: ComfyUI-MCP\comfy_mcp.py --http auf seinem Port (Einstellungen, Standard 9294; auch vom Notebook
 /// erreichbar, Schutz per API-Key).
 /// Läuft zusammen mit llama-swap: startet, wenn llama-swap läuft, und endet mit ihm. Gehört wie llama-swap zum Job-Objekt,
-/// endet also auch, wenn der Local KI Manager hart beendet wird. Stürzt er ab, wird er nach kurzer Pause neu gestartet.
+/// endet also auch, wenn der Local AI Manager hart beendet wird. Stürzt er ab, wird er nach kurzer Pause neu gestartet.
 /// </summary>
 internal sealed class ImageMcp : IDisposable
 {

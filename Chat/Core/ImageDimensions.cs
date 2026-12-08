@@ -1,4 +1,4 @@
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>
 /// Breite und Höhe eines Bildes aus dem Dateikopf (PNG, JPEG, WebP, GIF), ohne das Bild zu dekodieren.

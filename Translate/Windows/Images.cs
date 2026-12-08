@@ -1,6 +1,6 @@
 using System.Drawing.Imaging;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Bilder für die Texterkennung holen (Zwischenablage, Dateien, Ziehen &amp; Ablegen) und als PNG liefern.</summary>
 internal static class Images

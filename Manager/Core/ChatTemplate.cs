@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Denkmodus laut Chat-Vorlage. Levels = gültige Werte für reasoning_effort (sortiert), Default = Stufe ohne Angabe,

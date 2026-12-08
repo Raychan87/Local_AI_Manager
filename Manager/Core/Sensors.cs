@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Werte für das Statusfenster neben nvidia-smi: Prozessor (Name, Temperatur, Leistung), NPU-Auslastung und

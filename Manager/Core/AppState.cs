@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Farbe der Status-LED im Tray-Symbol.</summary>
 internal enum Led { Red, Yellow, Green, Blue }
@@ -72,7 +72,7 @@ internal sealed class AppState
                 : $"{l.Model} liest den Prompt";
         else if (Models.Count == 0) t = "bereit, kein Modell geladen";
         else t = "bereit: " + string.Join(", ", Models.Select(m => m.DisplayName));
-        t = "Local KI Manager – " + t;
+        t = "Local AI Manager – " + t;
         return t.Length > 120 ? t[..117] + "…" : t;
     }
 }

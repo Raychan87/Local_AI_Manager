@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Erste Einrichtung und modularer Betrieb: Ordner, config.yaml aus der Vorlage, API-Key, welche Teile installiert sind.
@@ -211,7 +211,7 @@ internal static class Setup
             if (reason != null && !Regex.IsMatch(b, "(?m)^\\s+unlisted:\\s*true"))
             {
                 int inner = lines.Skip(i + 1).Take(j - i - 1).Where(x => x.Trim().Length > 0).Select(Indentation).DefaultIfEmpty(4).First();
-                insert[i] = new string(' ', inner) + "unlisted: true   # vom Local KI Manager: " + reason;
+                insert[i] = new string(' ', inner) + "unlisted: true   # vom Local AI Manager: " + reason;
                 hidden.Add($"{id} ({reason})");
             }
             i = j - 1;
@@ -226,7 +226,7 @@ internal static class Setup
             }
             var disabled = new List<string>
             {
-                "# AUTOMATISCH ERZEUGT vom Local KI Manager - nicht bearbeiten, Änderungen in config.yaml machen.",
+                "# AUTOMATISCH ERZEUGT vom Local AI Manager - nicht bearbeiten, Änderungen in config.yaml machen.",
                 "# Ausgeblendet, weil ein Teil oder eine Modelldatei fehlt: " + string.Join(", ", hidden),
             };
             for (int i = 0; i < lines.Length; i++)

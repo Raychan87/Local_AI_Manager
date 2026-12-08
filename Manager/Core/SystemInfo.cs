@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record GpuInfo(string Name, int Last, int VramUsedMb, int VramTotalMb, int? Temperature, double? Watt);
 

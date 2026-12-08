@@ -12,7 +12,7 @@ where dotnet >nul 2>nul || (
 )
 for %%A in (Manager Chat Translate) do (
   echo.
-  echo ===== Local KI %%A =====
+  echo ===== Local AI %%A =====
   call "%~dp0%%A\build.bat" all
   if errorlevel 1 (
     echo.
@@ -23,5 +23,5 @@ for %%A in (Manager Chat Translate) do (
 )
 echo.
 echo Alle drei Programme sind gebaut. Starte den Manager ...
-start "" "%~dp0Local_KI_Manager.exe"
+start "" "%~dp0Local_AI_Manager.exe"
 pause

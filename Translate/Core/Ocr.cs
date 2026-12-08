@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Womit Text in Bildern erkannt wird. Für den Ausschnitt (nur Text) und das Bild im Hauptfenster (Text samt Lage)
@@ -74,7 +74,7 @@ internal sealed record OcrLayout(int Width, int Height, IReadOnlyList<OcrLine> L
         }
         // Sprache des Textes ist installiert (z. B. Englisch, die Profilsprache Deutsch las ähnlich viel): deren Ergebnis nehmen,
         // wenn es nicht deutlich weniger fand – es liest Wörter und Sonderzeichen der Sprache genauer
-        if (codes != null && Local_KI_Translate.Languages.Detect(string.Join(" ", best.Lines.Select(l => l.Text))) is Language detected)
+        if (codes != null && Local_AI_Translate.Languages.Detect(string.Join(" ", best.Lines.Select(l => l.Text))) is Language detected)
             for (int i = 0; i < results.Count && i < codes.Count; i++)
                 if (codes[i].Split('-')[0].Equals(detected.Code, StringComparison.OrdinalIgnoreCase) && results[i].Letters >= score * 0.8)
                     return results[i];

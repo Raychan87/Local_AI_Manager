@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Ergebnis eines Tests: Speicher nach dem Laden, Ladezeit, Prompt- und Ausgabe-Tempo (kurzer Lauf, 8k + 256).</summary>
 internal sealed record TestResult(string Mode, double VramGb, double RamGb, double LoadSeconds,
@@ -332,23 +332,16 @@ internal static class ModelTest
     private static string Shorten(string s) => s.Length > 300 ? s[..300] + " …" : s;
 }
 
-/// <summary>Gespeicherte Tests je Modell und Betriebsart, in Config\model-tests.json (früher Data\, wird einmalig verschoben).</summary>
+/// <summary>Gespeicherte Tests je Modell und Betriebsart, in Config\model-tests.json.</summary>
 internal static class ModelTests
 {
     private static string FileName => Path.Combine(Paths.Root, "Config", "model-tests.json");
-    private static string OldFileName => Path.Combine(Paths.Root, "Data", "model-tests.json");
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static Dictionary<string, Dictionary<string, TestResult>> All()
     {
         try
         {
-            // Alter Ort Data\model-tests.json → Config (nur wenn es dort noch keine Datei gibt)
-            if (!File.Exists(FileName) && File.Exists(OldFileName))
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
-                File.Move(OldFileName, FileName);
-            }
             if (File.Exists(FileName))
                 return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, TestResult>>>(File.ReadAllText(FileName)) ?? new();
         }

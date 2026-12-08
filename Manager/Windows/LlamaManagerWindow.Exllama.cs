@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Modellfenster, Teil 2: Reiter (llama.cpp | Strata | exllamav3), Hinweis bei fehlender Engine und alles zu exllamav3 –
@@ -161,7 +161,7 @@ internal sealed partial class LlamaManagerWindow
         string text = engine switch
         {
             Engine.Llama => "llama.cpp führt GGUF-Modelle aus – ganz auf der Grafikkarte, gemischt oder nur auf dem Prozessor. " +
-                            "Der Manager lädt den passenden Build (CUDA 13) von GitHub, ca. 600 MB.",
+                            Updater.LlamaBuildText,
             Engine.Strata => "Strata führt schnelle Code- und Agent-Modelle aus und wird fest installiert (Konsolenfenster). " +
                              "Modelle richtet danach der Strata-Launcher ein.",
             Engine.Flm => (Updater.Available(Tool.Flm) ? "" : "Keine passende NPU erkannt (" + Hardware.Summary() + ") – FastFlowLM braucht AMD Ryzen AI 300/400 (XDNA2).\n\n") +

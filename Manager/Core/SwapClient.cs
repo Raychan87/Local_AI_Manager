@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal sealed record RunningModel(string Id, string Status, string? Proxy, string? Cmd, string? Name = null)
 {
@@ -234,7 +234,7 @@ internal sealed class SwapClient : IDisposable
     /// <summary>
     /// llama-swap unsichtbar starten (kein Konsolenfenster). Die Ausgabe landet in Data/Logs/llama-swap.log.
     /// Was llama-swap startet (Strata, ComfyUI, llama-server), erbt die unsichtbare Konsole.
-    /// Arbeitsordner ist der LokalKI-Ordner: die Pfade in config.yaml (Tools/…, Data/…, Config/…) sind relativ dazu.
+    /// Arbeitsordner ist der Local_AI-Ordner: die Pfade in config.yaml (Tools/…, Data/…, Config/…) sind relativ dazu.
     /// Fehlt ein Teil (Strata, ComfyUI …), startet llama-swap mit config.aktiv.yaml, in der dessen Modelle ausgeblendet sind.
     /// </summary>
     public static bool Launch()
@@ -286,7 +286,7 @@ internal sealed class SwapClient : IDisposable
             lock (logLock) { try { swapLog?.WriteLine($"[Manager] Start fehlgeschlagen: {ex.Message}"); } catch { } }
             throw;
         }
-        Job.Record(p);   // endet der Local KI Manager (auch per Task-Manager), endet llama-swap mit
+        Job.Record(p);   // endet der Local AI Manager (auch per Task-Manager), endet llama-swap mit
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         return true;

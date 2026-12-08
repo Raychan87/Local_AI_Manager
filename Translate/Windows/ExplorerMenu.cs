@@ -1,16 +1,16 @@
 using Microsoft.Win32;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
-/// Eintrag „Mit Local KI übersetzen“ im Kontextmenü des Explorers für PDFs und Textdokumente (DOCX, DOC, ODT, TXT,
+/// Eintrag „Mit Local AI übersetzen“ im Kontextmenü des Explorers für PDFs und Textdokumente (DOCX, DOC, ODT, TXT,
 /// Markdown, AsciiDoc; HKCU, keine Adminrechte nötig).
 /// Startet das Programm mit „--translate Datei“; läuft es schon, übernimmt die laufende Instanz die Datei.
 /// Unter Windows 11 steht der Eintrag unter „Weitere Optionen anzeigen“ (klassisches Kontextmenü).
 /// </summary>
 internal static class ExplorerMenu
 {
-    private static string KeyFor(string extension) => $@"Software\Classes\SystemFileAssociations\{extension}\shell\LocalKITranslate";
+    private static string KeyFor(string extension) => $@"Software\Classes\SystemFileAssociations\{extension}\shell\LocalAITranslate";
 
     private static readonly string Key = KeyFor(".pdf");
 
@@ -42,7 +42,7 @@ internal static class ExplorerMenu
             }
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(key, true))
             {
-                k.SetValue("MUIVerb", "Mit Local KI übersetzen", RegistryValueKind.String);
+                k.SetValue("MUIVerb", "Mit Local AI übersetzen", RegistryValueKind.String);
                 k.SetValue("Icon", $"\"{Environment.ProcessPath}\",0", RegistryValueKind.String);
                 // Mehrere markierte Dateien: Explorer startet das Programm einmal je Datei
                 k.SetValue("MultiSelectModel", "Player", RegistryValueKind.String);

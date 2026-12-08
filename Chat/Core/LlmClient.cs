@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <param name="Name">Anzeigename; bei externen Modellen „Anbieter · Modell“.</param>
 /// <param name="Label">Name des Modells ohne Anbieter (für die gruppierte Auswahl).</param>

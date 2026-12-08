@@ -5,7 +5,7 @@ Nur Python-Standardbibliothek (+ Pillow fuer Eingabebilder). Laeuft mit dem Pyth
 
 Zwei Betriebsarten:
   python -I comfy_mcp.py                       stdio (ein Prozess je Programm, nur auf diesem PC)
-  python -I comfy_mcp.py --http [--port 9294]  Dauerdienst ueber HTTP (startet der Local KI Manager mit llama-swap):
+  python -I comfy_mcp.py --http [--port 9294]  Dauerdienst ueber HTTP (startet der Local AI Manager mit llama-swap):
       POST /mcp        MCP "Streamable HTTP" (lange Bildauftraege mit Lebenszeichen als Event-Stream)
       POST /upload     Eingabebild hochladen (roh oder multipart) -> {"image": "upload:<name>"}
       GET  /images/..  fertige Dateien aus dem Bilder-Ordner herunterladen
@@ -16,7 +16,7 @@ Zwei Betriebsarten:
       GET  /characters Figuren fuer die Karten im Chat; GET /characters/<name>/image Vorschau aus reference.png
       GET  /extras     Extras fuer die Karten im Chat; GET /extras/<name>/image Vorschau (von Civitai, zwischengespeichert)
       GET  /cards      private Zusatzkarten fuer den Chat aus cards.local.json (z. B. NSFW, nie im Repo)
-      GET  /health     Lebenszeichen ohne Key (fuer den Local KI Manager)
+      GET  /health     Lebenszeichen ohne Key (fuer den Local AI Manager)
     Schutz: API-Key aus LLAMA_SWAP_KEY als "Authorization: Bearer <Key>" oder Browser-Anmeldung (Passwort = Key).
     Ohne Key nur auf 127.0.0.1.
 
@@ -256,7 +256,7 @@ RECIPES_LOCAL = os.path.join(HERE, "recipes.local.json")
 
 
 def load_recipes_local():
-    """Eigene Anpassungen aus dem Local KI Manager (nicht im Repo):
+    """Eigene Anpassungen aus dem Local AI Manager (nicht im Repo):
     {"<rezept>": {"disabled": true, "default": false, "prompt_hint": "...",
                   "nodes": {"workflow.json": {"19": {"steps": 30, "cfg": 4.0}}}}}"""
     return _load_json(RECIPES_LOCAL, {}) or {}
@@ -1078,7 +1078,7 @@ def missing_files(wf):
     missing = []
     for fname, folder, dirs in required_files(wf):
         if not _exists(fname, dirs):
-            hint = "; laden: Local KI Manager -> Bilder & Rezepte" if os.path.basename(fname) in sources else ""
+            hint = "; laden: Local AI Manager -> Bilder & Rezepte" if os.path.basename(fname) in sources else ""
             missing.append(f"{fname} (gehoert nach models\\{folder}{hint})")
     for n in wf.values():
         ct = n.get("class_type")
@@ -1122,7 +1122,7 @@ MODEL_EXTENSIONS = (".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".s
 
 
 def catalog():
-    """Fuer den Local KI Manager (Aufruf --catalog): Rezepte samt Modelldateien und Sampler-Werten,
+    """Fuer den Local AI Manager (Aufruf --catalog): Rezepte samt Modelldateien und Sampler-Werten,
     alle Modelldateien unter models (mit Nutzung und Quelle) und die Figuren."""
     models = os.path.join(COMFY_DIR, "models")
     sources = load_model_list()
@@ -2133,7 +2133,7 @@ def list_recipes(args):
             missing = [str(e)]
         status = "bereit" if not missing else "fehlt: " + "; ".join(missing)
         if r.get("_disabled"):
-            status = "ausgeschaltet (Local KI Manager)"
+            status = "ausgeschaltet (Local AI Manager)"
         elif r.get("status") == "planned":
             status = "geplant"
         lines.append(f"- {r['name']} [{r.get('area')}] {r.get('title', '')} -> {status}")
@@ -2484,7 +2484,7 @@ def download_links(result, base):
 
 
 def _comfy_progress():
-    """ComfyUI-Fortschritt, den der Local KI Manager schreibt (comfy_progress.json); None wenn alt/fehlt."""
+    """ComfyUI-Fortschritt, den der Local AI Manager schreibt (comfy_progress.json); None wenn alt/fehlt."""
     try:
         f = _load_json(os.path.join(HERE, "comfy_progress.json"), None)
     except Exception:   # wird gerade geschrieben
@@ -2773,7 +2773,7 @@ def http_service(host, port):
                 return self._json(415, {"error": f"Keine Vorschau: {e}"})
 
         def _deny(self, browser=False):
-            kind = 'Basic realm="LokalKI Bild-MCP", charset="UTF-8"' if browser else "Bearer"
+            kind = 'Basic realm="Local AI Bild-MCP", charset="UTF-8"' if browser else "Bearer"
             self._json(401, {"error": "API-Key fehlt oder ist falsch"}, {"WWW-Authenticate": kind})
 
         def _base_url(self):
@@ -2938,7 +2938,7 @@ def http_service(host, port):
                     break
                 try:
                     if token is not None:
-                        # ComfyUI-Fortschritt vom Local KI Manager (Schritt x/y, Teil, Warteschlange) mitschicken
+                        # ComfyUI-Fortschritt vom Local AI Manager (Schritt x/y, Teil, Warteschlange) mitschicken
                         f = _comfy_progress()
                         sec = int(time.time() - start)
                         state_now = (f.get("comfy"), f.get("step"), f.get("max"), f.get("pass"), f.get("queued")) if f else None
@@ -3014,7 +3014,7 @@ def http_service(host, port):
 
 def main():
     a = sys.argv[1:]
-    if "--catalog" in a:   # fuer den Local KI Manager (Fenster "Bilder & Rezepte")
+    if "--catalog" in a:   # fuer den Local AI Manager (Fenster "Bilder & Rezepte")
         sys.stdout.buffer.write(json.dumps(catalog(), ensure_ascii=False).encode("utf-8"))
         return
     if "--http" in a:

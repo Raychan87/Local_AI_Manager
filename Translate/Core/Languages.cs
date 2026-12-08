@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>Eine Sprache. Code wie bei TranslateGemma (ISO 639-1), EnglishName = Name im Prompt, Display = Name in der Zielliste.</summary>
 internal sealed record Language(string Code, string Name, string EnglishName, string? TargetName = null)

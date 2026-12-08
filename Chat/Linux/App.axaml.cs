@@ -3,7 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 /// <summary>Programm unter Linux: ein Fenster mit der Chat-Oberfläche; Schließen beendet den Chat (wie unter Windows).</summary>
 public partial class App : Application

@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Markierten Text aus dem Programm im Vordergrund holen (simuliertes Strg+C, danach alte Zwischenablage zurück)

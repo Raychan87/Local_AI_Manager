@@ -1,7 +1,7 @@
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 internal static class Program
 {
@@ -17,7 +17,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         // Nur eine Instanz: ein zweiter Start (z. B. Knopf „Translate“ im Manager) holt das Fenster nach vorn
-        const string name = @"Local\Local_KI_Translate";
+        const string name = @"Local\Local_AI_Translate";
         string? file = TranslateArgument(args);
         using var mutex = new Mutex(true, name, out bool first);
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-Show");
@@ -52,7 +52,7 @@ internal static class Program
     }
 
     /// <summary>Pipe je Benutzersitzung (andere Sitzungen haben ihre eigene Instanz).</summary>
-    private static string PipeName => $"Local_KI_Translate-Files-{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+    private static string PipeName => $"Local_AI_Translate-Files-{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
 
     private static string? TranslateArgument(string[] args)
     {

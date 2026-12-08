@@ -1,4 +1,4 @@
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Schrift für Übersetzungen in Bildern und PDF-Seiten: Noto Sans Condensed (OFL, Datei in Fonts\, von beiden Programmen

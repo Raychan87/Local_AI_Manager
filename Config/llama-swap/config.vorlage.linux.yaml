@@ -1,9 +1,9 @@
 # llama-swap config.yaml für LINUX  (VORLAGE – der Manager kopiert sie beim ersten Start als config.yaml)
 # Wie config.vorlage.yaml (Windows), nur andere Befehle.
-# Liegt in LocalKI/Config/llama-swap. Alle Pfade sind relativ zum LokalKI-Ordner (dort startet der Manager llama-swap).
-# Start: local-ki-manager (startet Tools/llama-swap/llama-swap --config Config/llama-swap/config.yaml --listen 0.0.0.0:9292)
+# Liegt in Local_AI/Config/llama-swap. Alle Pfade sind relativ zum Local_AI-Ordner (dort startet der Manager llama-swap).
+# Start: local-ai-manager (startet Tools/llama-swap/llama-swap --config Config/llama-swap/config.yaml --listen 0.0.0.0:9292)
 #
-# Modelle richtet der Local KI Manager ein (Tray → „Modelle …“): llama.cpp und exllamav3 von Hugging Face oder von der Platte,
+# Modelle richtet der Local AI Manager ein (Tray → „Modelle …“): llama.cpp und exllamav3 von Hugging Face oder von der Platte,
 # Strata-Presets übernimmt er automatisch. Einstellungen und Anfrage-Parameter (Temperatur, Denken …) stellt man dort ein,
 # nicht von Hand hier. Der Manager trägt jedes Modell unter models: ein und in die Gruppe gpu bzw. cpu.
 #

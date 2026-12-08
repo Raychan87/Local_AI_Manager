@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Kleines Statusfenster. Alles wird selbst gezeichnet (dunkel, ohne Flackern).</summary>
 internal sealed class StatusWindow : Form
@@ -40,7 +40,7 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf "ComfyUI" (Rezepte, Modelle, Figuren und Extras verwalten).</summary>
     public event Action? ImagesClicked;
 
-    /// <summary>Klick auf "Translate" (Local KI Translate starten bzw. nach vorn holen).</summary>
+    /// <summary>Klick auf "Translate" (Local AI Translate starten bzw. nach vorn holen).</summary>
     public event Action? TranslateClicked;
 
     /// <summary>Klick auf eine rote neue Version: Werkzeug aktualisieren.</summary>
@@ -105,7 +105,7 @@ internal sealed class StatusWindow : Form
         unload.Click += (_, _) => { if (selection.SelectedItem is ModelEntry m) UnloadClicked?.Invoke(m.Id); };
         selection.SelectedIndexChanged += (_, _) => CheckButtons();
         // dezente Links ganz unten: Projekt auf GitHub und Webseite des Autors
-        foreach (var (text, url, link) in new[] { ("Github Repo", AppInfo.RepoUrl, repoLink), ("Fototour und Technik", AppInfo.WebsiteUrl, websiteLink) })
+        foreach (var (text, url, link) in new[] { ("Projekt", AppInfo.RepoUrl, repoLink), ("Fototour und Technik", AppInfo.WebsiteUrl, websiteLink) })
         {
             link.Text = text;
             link.AutoSize = true;
@@ -136,12 +136,12 @@ internal sealed class StatusWindow : Form
         repoLink.Font = websiteLink.Font = fSmall;
         int linkY = S(8) + h + S(10);
         repoLink.Location = new Point(margin, linkY);
-        websiteLink.Location = new Point(margin + repoLink.PreferredSize.Width + S(16), linkY);
+        websiteLink.Location = new Point(w - margin - websiteLink.PreferredSize.Width, linkY);   // Projekt links, Webseite rechts
 
         // "Chat", "Modelle", "ComfyUI" und "Translate" in der Kopfzeile hinter dem Titel: gleich breit, gleich hoch wie Laden/Entladen,
         // senkrecht mittig zum Titel (Titel wird in Kopf() bei y = S(12) gezeichnet)
         chat.Font = models2.Font = images.Font = translate.Font = fText;
-        Size title = TextRenderer.MeasureText("Local KI Manager", fHeader);
+        Size title = TextRenderer.MeasureText("Local AI Manager", fHeader);
         int kb = new[] { chat, models2, images, translate }.Max(b => TextRenderer.MeasureText(b.Text, fText).Width) + S(20);
         int ky = S(12) + (title.Height - h) / 2;
         chat.SetBounds(margin + title.Width + S(4), ky, kb, h);
@@ -268,7 +268,7 @@ internal sealed class StatusWindow : Form
     private void Header()
     {
         int height = TextRenderer.MeasureText("Ag", fHeader).Height;
-        TextRenderer.DrawText(g!, "Local KI Manager", fHeader, new Rectangle(S(16), y, width * 2 / 3, height), ThemeColors.Text, AlignLeft);
+        TextRenderer.DrawText(g!, "Local AI Manager", fHeader, new Rectangle(S(16), y, width * 2 / 3, height), ThemeColors.Text, AlignLeft);
         y += height + S(2);
 
         if (z.KeyMissing)
@@ -291,8 +291,9 @@ internal sealed class StatusWindow : Form
             TextLine("●  " + m.DisplayName, m.StatusText, ThemeColors.Text, fText, c);
         }
         // Modelle fehlender Teile bietet llama-swap nicht an (config.aktiv.yaml) – nach Grund zusammengefasst
+        // „ComfyUI fehlt“ nicht: das steht schon in der Werkzeugliste (ComfyUI nicht installiert)
         foreach (var groupName in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
-                                            .GroupBy(a => a.Reason))
+                                            .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
             TextLine($"ausgeblendet ({groupName.Key}): " + string.Join(", ", groupName.Select(a => a.Id)), null, ThemeColors.Dimmed, fSmall);
     }
 
@@ -486,7 +487,7 @@ internal sealed class StatusWindow : Form
         {
             int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
             bool missing = !Updater.Exists(v.Tool);
-            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "fehlt (optional)") : v.Installed ?? "?";
+            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
             int rightX = width - S(16);
             bool idle = z.UpdateRunning == null;
             // ganz rechts: ✕ = deinstallieren, davor „alt löschen“, wenn ein Update alte Versionen hinterlassen hat
@@ -533,8 +534,10 @@ internal sealed class StatusWindow : Form
                 string t = missing ? "→ installieren" : "→ " + v.IsNew + " (Update)";
                 Size gr = TextRenderer.MeasureText(t, fText);
                 var fieldControl = new Rectangle(rightX - gr.Width, y, gr.Width, h);
-                TextRenderer.DrawText(g!, t, fText, fieldControl, ThemeColors.Red, AlignRight);
-                using (var p = new Pen(ThemeColors.Red, 1))
+                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
+                Color tc = missing && !Updater.Required(v.Tool) ? ThemeColors.Accent : ThemeColors.Red;
+                TextRenderer.DrawText(g!, t, fText, fieldControl, tc, AlignRight);
+                using (var p = new Pen(tc, 1))
                     g!.DrawLine(p, fieldControl.Left, fieldControl.Bottom - S(3), fieldControl.Right, fieldControl.Bottom - S(3));
                 if (idle) updateFields.Add((fieldControl, v.Tool, ToolAction.Update));
                 rightX -= gr.Width + S(10);

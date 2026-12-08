@@ -6,18 +6,43 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
-/// FastFlowLM: kleine Sprachmodelle auf der NPU von AMD Ryzen AI (XDNA2). Das Programm „flm“ wird fest installiert
-/// (Windows: flm-setup.msi von GitHub, Linux: .deb und NPU-Treiber per apt). Modelle lädt man im Modellfenster, Reiter
-/// „FastFlowLM“ („flm pull“, Flm.Catalog.cs); geladene Modelle übernimmt der Manager wie Strata-Presets automatisch als Einträge in config.yaml:
-/// je Modell „flm serve &lt;tag&gt; --port ${PORT}“, in der Gruppe npu (bleibt neben einem GPU-Modell geladen).
+/// FastFlowLM: Sprachmodelle auf der NPU von AMD Ryzen AI (XDNA2) und – Backend oga-hipep, nur Windows – auf der Radeon-GPU.
+/// Das Programm „flm“ wird fest installiert (Windows: flm-setup.msi von GitHub, Linux: .deb und NPU-Treiber per apt).
+/// Modelle lädt man im Modellfenster, Reiter „FastFlowLM“ („flm pull“, Flm.Catalog.cs); geladene Modelle übernimmt der Manager
+/// wie Strata-Presets automatisch als Einträge in config.yaml: je Modell ein eigenes „flm serve &lt;tag&gt; --port ${PORT}“.
+/// NPU-Modelle stehen in der Gruppe npu (bleiben neben einem GPU-Modell geladen), GPU-Modelle in der Gruppe gpu
+/// (teilen sich die Grafik mit llama.cpp und ComfyUI). So laufen ein NPU- und ein GPU-Modell als zwei Prozesse nebeneinander
+/// (Entscheidung des Nutzers 08.12.2026 statt „flm serve --max-loaded-models 2“: Name, Kontext und Bild je Modell bleiben).
 /// </summary>
 internal static partial class Flm
 {
-    public const string Marker = "  # --- vom Local KI Manager hinzugefügt (FastFlowLM, NPU) – darf angepasst werden ---";
+    // Markierung bleibt wörtlich (der Manager findet daran seinen Abschnitt in vorhandenen config.yaml)
+    public const string Marker = "  # --- vom Local AI Manager hinzugefügt (FastFlowLM, NPU) – darf angepasst werden ---";
     public const string Group = "npu";
+    public const string GpuGroup = "gpu";
+
+    /// <summary>
+    /// Läuft das Modell auf der GPU? Laut FastFlowLM-Doku (docs/instructions/cli.md, „Choose an Execution Backend“): Backend
+    /// oga-hipep = GPU, flm und core = NPU; ohne Angabe aus dem Katalog gilt der Tag – Familie auf „-oga-hipep“ = GPU.
+    /// </summary>
+    public static bool IsGpu(string? tag, string? backend = null)
+    {
+        backend ??= tag == null ? null : Find(tag)?.Backend;
+        if (backend != null) return backend.Equals("oga-hipep", StringComparison.OrdinalIgnoreCase);
+        return tag != null && tag.Split(':')[0].EndsWith("-oga-hipep", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>„NPU“ oder „GPU“.</summary>
+    public static string Device(string? tag) => IsGpu(tag) ? "GPU" : "NPU";
+
+    /// <summary>Gruppe in config.yaml: npu bzw. gpu.</summary>
+    public static string GroupFor(string? tag) => IsGpu(tag) ? GpuGroup : Group;
+
+    /// <summary>Art für den Namensvorsatz (<see cref="ModelBlock.Prefix"/>): „[FLM-NPU] “ bzw. „[FLM-GPU] “.</summary>
+    public static string PrefixKind(string? tag) => IsGpu(tag) ? "FastFlowLM-GPU" : "FastFlowLM";
     public const string Repo = "ROCm/FastFlowLM";
 
     /// <summary>„flm serve tag“ bzw. „…/flm.exe" serve tag“ im cmd eines Modells; Gruppe 1 = Modell-Tag.</summary>
@@ -84,21 +109,83 @@ internal static partial class Flm
         return Exe is string e ? "\"" + e.Replace('\\', '/') + "\"" : "flm";
     }
 
-    /// <summary>Ordner der Modelle: FLM_MODEL_PATH, sonst Windows %USERPROFILE%\.flm\models, Linux ~/.config/flm/models.</summary>
-    public static string ModelFolder
+    /// <summary>
+    /// Grundordner von FastFlowLM: FLM_MODEL_PATH, sonst Windows %USERPROFILE%\.flm, Linux ~/.config/flm.
+    /// Laut Quellcode (src/common/utils.cpp get_models_directory, src/create_new_model.md) ist FLM_MODEL_PATH der
+    /// Ordner ÜBER models\ – die Modelle liegen in &lt;Grundordner&gt;\models\&lt;Modell&gt;\, daneben z. B. history\.
+    /// </summary>
+    public static string BaseFolder
     {
         get
         {
             if (Environment.GetEnvironmentVariable("FLM_MODEL_PATH") is { Length: > 0 } env) return env;
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            return OperatingSystem.IsWindows() ? Path.Combine(home, ".flm", "models") : Path.Combine(home, ".config", "flm", "models");
+            return OperatingSystem.IsWindows() ? Path.Combine(home, ".flm") : Path.Combine(home, ".config", "flm");
         }
+    }
+
+    /// <summary>Ordner der Modelle: &lt;Grundordner&gt;\models.</summary>
+    public static string ModelFolder => Path.Combine(BaseFolder, "models");
+
+    /// <summary>
+    /// Ordner eines Modells: &lt;Modellordner&gt;\&lt;name aus dem Katalog&gt; (so baut FastFlowLM den Pfad, model_list.hpp get_model_path).
+    /// Dort liegen tokenizer_config.json, chat_template.jinja und ggf. generation_config.json. null = Name unbekannt oder Ordner fehlt.
+    /// </summary>
+    public static string? FolderOf(string? tag) =>
+        Find(tag)?.Name is string n && Path.Combine(ModelFolder, n) is string dir && Directory.Exists(dir) ? dir : null;
+
+    /// <summary>Hugging-Face-Repo eines Modells („FastFlowLM/Qwen3-8B-NPU2“) aus der Katalog-URL, null = unbekannt.</summary>
+    public static string? RepoOf(string? tag) =>
+        Find(tag)?.Url is string u && Regex.Match(u, @"huggingface\.co/([^/]+/[^/?#]+)") is { Success: true } m ? m.Groups[1].Value : null;
+
+    /// <summary>Werte für reasoning_effort, die FastFlowLM annimmt (andere → HTTP 400); no_think nur bei Hy-Memory.</summary>
+    private static readonly string[] EffortLevels = { "none", "minimal", "low", "medium", "high", "xhigh", "max", "no_think" };
+
+    /// <summary>
+    /// Denkmodus eines FastFlowLM-Modells: Chat-Vorlage im Modellordner, nur Stufen, die FastFlowLM annimmt („off“ heißt dort „none“).
+    /// Ohne Vorlage (Modell nicht geladen) gilt die Katalogangabe „Denken“; FromCatalog = true.
+    /// </summary>
+    public static (ThinkingInfo Info, bool FromCatalog) Thinking(string? tag)
+    {
+        ThinkingInfo t = ChatTemplate.Analyze(ChatTemplate.FromFolder(FolderOf(tag)));
+        if (!t.Known)
+            return Find(tag) is FlmModel f ? (new ThinkingInfo(Array.Empty<string>(), null, f.Think, f.Think, true), true) : (t, false);
+        var levels = t.Levels.Select(l => l == "off" ? "none" : l).Where(l => EffortLevels.Contains(l)).Distinct().ToList();
+        string? def = t.Default == "off" ? "none" : t.Default;
+        return (t with { Levels = levels, Default = def != null && levels.Contains(def) ? def : null }, false);
     }
 
     // ------------------------------------------------------------------ Modellordner unter Data\
 
-    /// <summary>Gewünschter Modellordner: Data/Models/flm im LokalKI-Ordner, wie bei den übrigen Werkzeugen.</summary>
-    public static string WantedModelFolder => Path.Combine(Paths.Root, "Data", "Models", "flm");
+    /// <summary>Gewünschter Grundordner (Wert von FLM_MODEL_PATH): Data/Models/flm im Local_AI-Ordner.</summary>
+    public static string WantedBaseFolder => Path.Combine(Paths.Root, "Data", "Models", "flm");
+
+    /// <summary>Gewünschter Modellordner: Data/Models/flm/models (FastFlowLM hängt models selbst an).</summary>
+    public static string WantedModelFolder => Path.Combine(WantedBaseFolder, "models");
+
+    /// <summary>
+    /// Frühere Versionen haben die Modelle direkt nach Data\Models\flm\&lt;Modell&gt;\ verschoben (FLM_MODEL_PATH falsch als
+    /// Modellordner verstanden) – dort findet FastFlowLM sie nicht. Solche Ordner (erkennbar an config.json) nach
+    /// Data\Models\flm\models\ verschieben. Gibt die Zahl der verschobenen Ordner zurück.
+    /// </summary>
+    public static int MoveMisplacedModels()
+    {
+        string root = WantedBaseFolder, models = WantedModelFolder;
+        if (!Directory.Exists(root)) return 0;
+        int moved = 0;
+        foreach (string dir in Directory.GetDirectories(root))
+        {
+            string name = Path.GetFileName(dir);
+            if (name.Equals("models", StringComparison.OrdinalIgnoreCase) || name.Equals("history", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!File.Exists(Path.Combine(dir, "config.json"))) continue;
+            string target = Path.Combine(models, name);
+            if (Path.Exists(target)) continue;
+            Directory.CreateDirectory(models);
+            Directory.Move(dir, target);   // gleiches Laufwerk: nur Umbenennen
+            moved++;
+        }
+        return moved;
+    }
 
     /// <summary>Läuft gerade ein flm (z. B. „flm serve“ unter llama-swap)? Dann wird nichts verschoben.</summary>
     public static bool Running => System.Diagnostics.Process.GetProcessesByName("flm").Length > 0;
@@ -108,14 +195,14 @@ internal static partial class Flm
                                                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
-    /// FLM_MODEL_PATH auf <see cref="WantedModelFolder"/> setzen: Windows dauerhaft als Benutzervariable (gilt auch für ein
+    /// FLM_MODEL_PATH auf <see cref="WantedBaseFolder"/> setzen (Modelle dann in <see cref="WantedModelFolder"/>): Windows dauerhaft als Benutzervariable (gilt auch für ein
     /// selbst gestartetes flm), immer auch für diesen Prozess – llama-swap und flm erben sie beim nächsten Start.
     /// Laut FastFlowLM-Doku (fastflowlm.com/docs/instructions/cli) wird die Variable beim Start von flm gelesen.
     /// </summary>
     public static void UseWantedModelFolder()
     {
-        string folder = WantedModelFolder;
-        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(WantedModelFolder);
+        string folder = WantedBaseFolder;
         if (OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable("FLM_MODEL_PATH", folder, EnvironmentVariableTarget.User);
         Environment.SetEnvironmentVariable("FLM_MODEL_PATH", folder);
     }
@@ -277,13 +364,13 @@ internal static partial class Flm
 
     // ------------------------------------------------------------------ config.yaml
 
-    /// <summary>Eintrag für ein Modell: Name „[NPU] tag“, flm serve auf dem Port von llama-swap, Prüfung über /health.</summary>
+    /// <summary>Eintrag für ein Modell: Name „[FLM-NPU] tag“ bzw. „[FLM-GPU] tag“, flm serve auf dem Port von llama-swap, Prüfung über /health.</summary>
     public static List<string> NewBlock(string id, string tag, string? header = null)
     {
         var b = new List<string>
         {
-            header ?? $"  {id}:   # FastFlowLM-Modell {tag} (NPU), übernommen am {DateTime.Now:dd.MM.yyyy}",
-            "    name: " + LlamaSettings.YamlText(ModelBlock.WithPrefix("FastFlowLM", tag)),
+            header ?? $"  {id}:   # FastFlowLM-Modell {tag} ({Device(tag)}), übernommen am {DateTime.Now:dd.MM.yyyy}",
+            "    name: " + LlamaSettings.YamlText(ModelBlock.WithPrefix(PrefixKind(tag), tag)),
             $"    cmd: {CommandName()} serve {tag} --port ${{PORT}}",
             "    proxy: http://127.0.0.1:${PORT}",
             "    checkEndpoint: /health",
@@ -291,7 +378,7 @@ internal static partial class Flm
             $"    useModelName: {LlamaSettings.YamlText(tag)}",
             "    ttl: 900              # 15 Minuten ohne Anfrage -> Arbeitsspeicher frei",
         };
-        // Bildverständnis aus dem Katalog (für den Local KI Chat)
+        // Bildverständnis aus dem Katalog (für den Local AI Chat)
         if (Find(tag) is { Vision: true }) ModelBlock.SetCommon(b, ModelBlock.ReadName(b), 900, true);
         return b;
     }
@@ -315,7 +402,7 @@ internal static partial class Flm
         b[c] = line;
     }
 
-    /// <summary>Ein geladenes Modell als neuen Eintrag in der Gruppe npu anlegen. Gibt die ID zurück.</summary>
+    /// <summary>Ein geladenes Modell als neuen Eintrag in der Gruppe npu bzw. gpu anlegen. Gibt die ID zurück.</summary>
     public static string AddEntry(string tag, string name, int ttl, bool vision, int? context)
     {
         string file = Paths.SwapConfig;
@@ -323,14 +410,32 @@ internal static partial class Flm
         HashSet<string> ids = ConfigFile.ModelIds(File.ReadAllLines(file));
         string id = ConfigFile.FreeId(SuggestId(tag), ids);
         List<string> b = NewBlock(id, tag);
-        ModelBlock.SetCommon(b, ModelBlock.WithPrefix("FastFlowLM", name), ttl, vision);
+        ModelBlock.SetCommon(b, ModelBlock.WithPrefix(PrefixKind(tag), name), ttl, vision);
         SetContext(b, context);
-        ConfigFile.Insert(Marker, new[] { (id, b) }, Group);
+        ConfigFile.Insert(Marker, new[] { (id, b) }, GroupFor(tag));
         return id;
     }
 
-    /// <summary>Vorschlag für die ID: „npu-“ und der Tag mit „-“ statt „:“.</summary>
-    public static string SuggestId(string tag) => "npu-" + tag.Replace(':', '-');
+    /// <summary>Vorschlag für die ID: „npu-“ bzw. „gpu-“ und der Tag mit „-“ statt „:“.</summary>
+    public static string SuggestId(string tag) => Device(tag).ToLowerInvariant() + "-" + tag.Replace(':', '-');
+
+    /// <summary>
+    /// Vorhandene FastFlowLM-Einträge in die Gruppe ihres Geräts verschieben (früher standen auch GPU-Modelle in npu).
+    /// Gibt die verschobenen IDs zurück.
+    /// </summary>
+    public static List<string> AdjustGroups()
+    {
+        var moved = new List<string>();
+        if (!File.Exists(Paths.SwapConfig)) return moved;
+        foreach (ConfigFile.Model m in ConfigFile.Models().Where(m => m.Kind == "FastFlowLM"))
+        {
+            string wanted = GroupFor(m.FlmTag);
+            if (ConfigFile.GroupOf(m.Id) == wanted || ConfigFile.Block(m.Id) is not List<string> b) continue;
+            ConfigFile.ReplaceBlock(m.Id, b, wanted);
+            moved.Add(m.Id);
+        }
+        return moved;
+    }
 
     /// <summary>Neue geladene Modelle (in config.yaml noch ohne „flm serve &lt;tag&gt;“) eintragen. Gibt die neuen IDs zurück.</summary>
     public static List<string> Apply(IReadOnlyList<string> installed)
@@ -341,15 +446,16 @@ internal static partial class Flm
         string[] lines = File.ReadAllLines(file);
         var used = Regex.Matches(string.Join("\n", lines), ServePattern).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         HashSet<string> ids = ConfigFile.ModelIds(lines);
-        var blocks = new List<(string, List<string>)>();
+        var blocks = new List<(string Id, List<string> Lines, string Group)>();
         foreach (string tag in installed.Where(t => !used.Contains(t)))
         {
             string id = ConfigFile.FreeId(SuggestId(tag), ids);
             ids.Add(id);
-            blocks.Add((id, NewBlock(id, tag)));
+            blocks.Add((id, NewBlock(id, tag), GroupFor(tag)));
             added.Add(id);
         }
-        if (blocks.Count > 0) ConfigFile.Insert(Marker, blocks, Group);
+        foreach (var g in blocks.GroupBy(x => x.Group))
+            ConfigFile.Insert(Marker, g.Select(x => (x.Id, x.Lines)).ToList(), g.Key);
         return added;
     }
 

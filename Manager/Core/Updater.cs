@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm }
 
@@ -113,11 +113,16 @@ internal sealed partial class Updater : IDisposable
         _ => "nur Prozessor, keine passende Grafik erkannt",
     };
 
+    /// <summary>Text für das Modellfenster: welche Builds es gibt und welcher auf diesem PC geladen wird.</summary>
+    public static string LlamaBuildText =>
+        "Der Manager wählt den Build nach der Hardware – CUDA für NVIDIA, Vulkan für AMD und Intel, sonst nur für den Prozessor – " +
+        $"und lädt ihn von GitHub. Auf diesem PC: {LlamaVariantText}, ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB.";
+
     public Updater()
     {
-        gh.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_KI_Manager", "1.0"));
+        gh.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_AI_Manager", "1.0"));
         gh.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        dl.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_KI_Manager", "1.0"));
+        dl.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Local_AI_Manager", "1.0"));
     }
 
     public void Dispose()
@@ -437,7 +442,7 @@ internal sealed partial class Updater : IDisposable
     /// <summary>
     /// Passender llama.cpp-Build: NVIDIA → CUDA (Windows 13, Linux 13 bzw. 12 je nach Treiber, dazu die CUDA-Laufzeit),
     /// andere Grafik (AMD, Intel) → Vulkan, ohne Grafik → CPU. Die Wahl in den Einstellungen geht vor.
-    /// Key wird in Tools/llama.cpp/local-ki-variante.txt gemerkt.
+    /// Key wird in Tools/llama.cpp/local-ai-variante.txt gemerkt.
     /// </summary>
     private static async Task<(string Main, string? Cudart, string Name, string Key)> LlamaVariantAsync()
     {
@@ -462,7 +467,7 @@ internal sealed partial class Updater : IDisposable
         return (@"^llama-.*-bin-ubuntu-vulkan-x64\.tar\.gz$", null, "Linux Vulkan", "vulkan");
     }
 
-    private const string VariantFile = "local-ki-variante.txt";
+    private const string VariantFile = "local-ai-variante.txt";
 
     /// <summary>
     /// Installierte llama.cpp-Variante (cuda13, cuda12, vulkan, cpu). Ältere Installationen ohne Vermerk: Windows hatte nur

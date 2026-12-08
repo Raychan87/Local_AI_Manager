@@ -1,6 +1,6 @@
 using Avalonia;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 internal static class Program
 {
@@ -9,7 +9,7 @@ internal static class Program
 
     /// <summary>
     /// --tray: nur das Tray-Symbol, kein Fenster (Autostart).
-    /// --translate Datei …: die PDFs im Hintergrund übersetzen (Dateimanager → „Öffnen mit“ → „Mit Local KI übersetzen“);
+    /// --translate Datei …: die PDFs im Hintergrund übersetzen (Dateimanager → „Öffnen mit“ → „Mit Local AI übersetzen“);
     /// läuft das Programm schon, bekommt die laufende Instanz die Dateien.
     /// </summary>
     [STAThread]

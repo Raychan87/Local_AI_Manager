@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Fläche mit dünnem Rahmen (rund oder eckig nach der Design-Einstellung) – Karte im festen Raster der Fenster.</summary>
 internal sealed class Card : Panel

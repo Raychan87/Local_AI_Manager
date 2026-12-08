@@ -1,7 +1,7 @@
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Klickfelder der Versionszeilen im Statusfenster.</summary>
 internal enum ToolAction { Update, Uninstall, DeleteOld, Rollback, OpenRepo }
@@ -344,7 +344,7 @@ internal sealed partial class Updater
             RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint,
         });
 
-    /// <summary>Pfad relativ zum LokalKI-Ordner (für Meldungen), sonst unverändert.</summary>
+    /// <summary>Pfad relativ zum Local_AI-Ordner (für Meldungen), sonst unverändert.</summary>
     public static string Rel(string p)
     {
         string r = Path.GetRelativePath(Paths.Root, p);

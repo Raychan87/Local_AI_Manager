@@ -4,7 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-namespace Local_KI_Translate;
+namespace Local_AI_Translate;
 
 /// <summary>
 /// Externen Anbieter (OpenAI-kompatibel) anlegen oder bearbeiten: Name, Adresse, API-Key, an/aus. „Modelle abrufen“ holt

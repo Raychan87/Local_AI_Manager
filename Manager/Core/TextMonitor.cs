@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Laufende Textanfrage. Phase: "Prompt" (liest die Eingabe) oder "Antwort" (schreibt).</summary>
 internal sealed record TextLive(

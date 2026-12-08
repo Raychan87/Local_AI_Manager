@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Ein Schritt eines Rezepts, den ComfyUI für sich in den Grafikspeicher lädt (Text-Encoder, Bild erzeugen, Nachbearbeitung).</summary>
 internal sealed record RecipeStage(string Title, long Weights, long Vae, long Work)

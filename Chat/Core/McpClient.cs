@@ -3,13 +3,13 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Local_KI_Chat;
+namespace Local_AI_Chat;
 
 internal sealed record McpTool(string Name, string Description, JsonNode Schema);
 
 internal sealed record McpImage(byte[] Data, string Mime);
 
-/// <summary>Lebenszeichen eines laufenden Bildauftrags (ComfyUI-Stand vom Local KI Manager über den Bild-MCP).</summary>
+/// <summary>Lebenszeichen eines laufenden Bildauftrags (ComfyUI-Stand vom Local AI Manager über den Bild-MCP).</summary>
 internal sealed record McpProgress(string Text, string? Comfy, int? Step, int? Max, int? Pass, int? Queued, int? Seconds);
 
 internal sealed class McpResult
@@ -21,7 +21,7 @@ internal sealed class McpResult
 }
 
 /// <summary>
-/// Bild-MCP des Local KI Managers über HTTP (Port 9294): Werkzeuge, Aufrufe, Hochladen, Download.
+/// Bild-MCP des Local AI Managers über HTTP (Port 9294): Werkzeuge, Aufrufe, Hochladen, Download.
 /// Pfade (/health, /upload, /images) und Schlüssel der Fortschrittsmeldungen kommen vom ComfyUI-MCP.
 /// </summary>
 internal sealed class McpClient : IDisposable
@@ -62,7 +62,7 @@ internal sealed class McpClient : IDisposable
             await RpcAsync("initialize", new JsonObject
             {
                 ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(),
-                ["clientInfo"] = new JsonObject { ["name"] = "Local KI Chat", ["version"] = "1.0" },
+                ["clientInfo"] = new JsonObject { ["name"] = "Local AI Chat", ["version"] = "1.0" },
             }, null, CancellationToken.None, 15000);
             JsonNode? r = await RpcAsync("tools/list", new JsonObject(), null, CancellationToken.None, 30000);
             Tools = (r?["tools"]?.AsArray() ?? new JsonArray())

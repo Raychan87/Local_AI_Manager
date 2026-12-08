@@ -4,7 +4,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Viewer: Modell-Einträge für VS Code zum Kopieren (wird bei jedem Öffnen neu erzeugt, nichts gespeichert).</summary>
 internal sealed class VsCodeWindow : Window
@@ -17,7 +17,7 @@ internal sealed class VsCodeWindow : Window
 
     public VsCodeWindow()
     {
-        Title = AppInfo.Versioned("Local KI Manager – VS-Code-Konfiguration");
+        Title = AppInfo.Versioned("Local AI Manager – VS-Code-Konfiguration");
         Icon = Ui.AppIcon();
         Width = 620;
         Height = 700;

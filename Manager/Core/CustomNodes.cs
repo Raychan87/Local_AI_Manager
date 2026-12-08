@@ -1,12 +1,12 @@
 using System.Diagnostics;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Eigene ComfyUI-Knoten: die Dateien liegen in ComfyUI-MCP\custom_nodes (im Repo), in
 /// Tools\ComfyUI\ComfyUI\custom_nodes steht nur eine Verknüpfung (Windows: Junction, keine Adminrechte nötig;
 /// Linux: symbolischer Link).
-/// Wird bei jedem Start geprüft – so stimmt die Verknüpfung auch nach dem Verschieben oder Kopieren des LokalKI-Ordners.
+/// Wird bei jedem Start geprüft – so stimmt die Verknüpfung auch nach dem Verschieben oder Kopieren des Local_AI-Ordners.
 /// Ein echter Ordner gleichen Namens (Kopie) wird nicht angefasst, nur gemeldet.
 /// </summary>
 internal static class CustomNodes

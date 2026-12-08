@@ -1,4 +1,4 @@
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Bekannter Anfrage-Parameter für „+ Parameter“ im Modellfenster. Key = Name bei llama.cpp; je Engine der Name in der API

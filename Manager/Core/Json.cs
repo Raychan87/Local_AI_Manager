@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>Kleine, nachsichtige JSON-Helfer (fehlende Felder ergeben null statt Ausnahme).</summary>
 internal static class Json

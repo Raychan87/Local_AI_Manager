@@ -64,7 +64,7 @@ def sha256(path):
 def civitai(hash_value):
     url = f"https://civitai.com/api/v1/model-versions/by-hash/{hash_value}"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Local_KI_Manager"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Local_AI_Manager"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:

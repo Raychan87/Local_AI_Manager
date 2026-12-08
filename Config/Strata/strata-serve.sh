@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Protokoll je Preset in LocalKI/Data/Logs (Skript liegt in LocalKI/Config/Strata), wird fortgeschrieben
+# Protokoll je Preset in Local_AI/Data/Logs (Skript liegt in Local_AI/Config/Strata), wird fortgeschrieben
 logs="$(cd "$(dirname "$0")/../.." && pwd)/Data/Logs"
 mkdir -p "$logs"
 log="$logs/strata-serve-$Preset.log"

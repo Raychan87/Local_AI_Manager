@@ -1,6 +1,6 @@
 using System.Drawing.Drawing2D;
 
-namespace Local_KI_Manager;
+namespace Local_AI_Manager;
 
 /// <summary>
 /// Fenster „ComfyUI“, Teil 2: festes Raster wie im Fenster „Modelle“. Das Fenster hat eine feste Größe; Kopf, Karten, Statuszeile
