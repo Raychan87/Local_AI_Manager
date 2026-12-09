@@ -249,6 +249,7 @@ internal partial class App : Application, IManagerHost
             window.UninstallClicked += w => _ = c.UninstallAsync(w);
             window.DeleteOldClicked += w => _ = c.DeleteOldAsync(w);
             window.RollbackClicked += w => _ = c.RollbackAsync(w);
+            window.RestartSwapClicked += () => _ = c.RestartSwapNowAsync();
             window.ChatClicked += OpenChat;
             window.ModelsClicked += OpenModels;
             window.ImagesClicked += () => _ = OpenImagesAsync();
@@ -337,7 +338,7 @@ internal partial class App : Application, IManagerHost
         if (imagesWindow != null) { imagesWindow.ShowAndFocus(); return; }
         ManagerController c = controller;
         if (!await c.EnsureComfyAsync() || imagesWindow != null) return;
-        var w = new ImagesWindow(c.RestartImageMcp, () => OpenSettings(startTab: 1));
+        var w = new ImagesWindow(c.RestartImageMcp, () => OpenSettings(startTab: 1), c.ImageMcp);
         w.Closed += (_, _) => { if (imagesWindow == w) imagesWindow = null; _ = RefreshDisplayAsync(); };
         imagesWindow = w;
         w.ShowAndFocus();

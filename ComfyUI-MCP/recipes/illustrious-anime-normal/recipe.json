@@ -29,5 +29,6 @@
       "tags": "kemonomimi mode, animal ears, tail"
     }
   },
-  "knows_characters": "very_many"
+  "knows_characters": "very_many",
+  "detail_daemon": 0.15
 }

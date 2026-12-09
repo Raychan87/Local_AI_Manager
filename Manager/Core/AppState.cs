@@ -10,6 +10,8 @@ internal sealed class AppState
     public bool SwapStarting;
     public bool KeyMissing;
     public List<RunningModel> Models = new();
+    public bool SwapRestartPending;        // neue/geänderte Modelle: Neustart von llama-swap wartet, bis nichts mehr läuft
+    public string? SwapRestartWaitingFor;  // z. B. „Bild in Arbeit“, „ComfyUI geladen“
 
     public double RamUsedGb, RamTotalGb;
     public double? CpuPercent;

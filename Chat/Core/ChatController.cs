@@ -564,6 +564,7 @@ internal sealed class ChatController : IDisposable
                 case "pcImageOpen": await OpenPcImageAsync(m!); break;
                 case "pcImageAction": await PcImageActionAsync(m!); break;
                 case "imageInfo": await PostImageInfoAsync(m!); break;
+                case "imageProps": await PostImagePropsAsync(m!); break;
                 case "pasteText": Post(new JsonObject { ["type"] = "pasteText", ["text"] = await host.ReadTextAsync() }); break;
                 case "renameChat":
                 {
@@ -1782,6 +1783,38 @@ internal sealed class ChatController : IDisposable
         }
         string name = rel != null ? Path.GetFileName(rel) : "";
         Post(new JsonObject { ["type"] = "imageInfo", ["info"] = info, ["error"] = error, ["name"] = name });
+    }
+
+    /// <summary>„Eigenschaften“: Angaben zur Datei vom Bild-MCP (Original auf dem PC); ist er nicht erreichbar oder gibt es
+    /// kein Original, die der Kopie im Chat (source "local").</summary>
+    private async Task PostImagePropsAsync(JsonNode m)
+    {
+        string? original = m["original"]?.GetValue<string>();
+        string? url = m["url"]?.GetValue<string>();
+        string? rel = m["path"]?.GetValue<string>() ?? (original != null ? OriginalRel(original) : null);
+        JsonObject? props = null;
+        string? error = null;
+        if (rel != null)
+        {
+            try { props = await mcp.ImagePropsAsync(rel, CancellationToken.None); }
+            catch (Exception ex) { AppLog.Error(ex); error = "Bild-MCP nicht erreichbar: " + McpError(ex); }
+            if (props == null && error == null) error = "Der Bild-MCP kennt das Original nicht (gelöscht oder älterer Bild-MCP).";
+            props?.Add("source", "pc");
+        }
+        if (props == null && url != null && LocalPath(url) is string p && File.Exists(p))
+        {
+            var fi = new FileInfo(p);
+            props = new JsonObject
+            {
+                ["source"] = "local", ["file"] = fi.Name, ["size"] = fi.Length,
+                ["format"] = fi.Extension.TrimStart('.').ToUpperInvariant(),
+                ["modified"] = new DateTimeOffset(fi.LastWriteTimeUtc).ToUnixTimeSeconds(),
+                ["created"] = new DateTimeOffset(fi.CreationTimeUtc).ToUnixTimeSeconds(),
+            };
+            if (ImageDimensions.Read(p) is { } size && size.Width > 0) { props["width"] = size.Width; props["height"] = size.Height; }
+        }
+        string name = rel != null ? Path.GetFileName(rel) : props?["file"]?.GetValue<string>() ?? "";
+        Post(new JsonObject { ["type"] = "imageProps", ["props"] = props, ["error"] = error, ["name"] = name });
     }
 
     /// <summary>Unter „ComfyUI Bilder“ gelöschte Bilder auch aus der Galerie des Bilder-Reiters nehmen (samt lokaler Kopie).</summary>

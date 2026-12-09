@@ -278,9 +278,10 @@ internal sealed partial class LlamaManagerWindow
             }
             changed = false;
             Status("Gespeichert – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst das Tempo auf der " + Flm.Device(CurrentFlmTag) + ".", K.Green);
+            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst das Tempo auf der " + Flm.Device(CurrentFlmTag) + ".", K.Green);
+            else Status("Gespeichert." + RestartDeferred, K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); save.IsEnabled = true; }
     }
@@ -328,14 +329,16 @@ internal sealed partial class LlamaManagerWindow
             current = null;
             changed = false;
             Status("Entfernt – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();   // beendet auch „flm serve“
+            // Modell löschen: sofort neu starten (beendet auch „flm serve“)
+            bool restarted = await RestartAsync(now: deleteModel);
             if (deleteModel)
             {
                 Status($"lösche {tag} in FastFlowLM …", K.Yellow);
                 await Flm.RemoveModelAsync(tag!);
             }
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (aliases.Count > 0 ? $" (mit {aliases.Count} Alias(en))" : "") + (deleteModel ? $", Modell {tag} gelöscht." : "."), K.Green);
+            Status($"„{m.Id}“ entfernt" + (aliases.Count > 0 ? $" (mit {aliases.Count} Alias(en))" : "") + (deleteModel ? $", Modell {tag} gelöscht." : ".") + (restarted ? "" : RestartDeferred),
+                   restarted ? K.Green : K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); await LoadListAsync(); }
         finally { remove.IsEnabled = true; }
@@ -521,11 +524,12 @@ internal sealed partial class LlamaManagerWindow
                                                  && string.Equals(Flm.TagOf(string.Join("\n", ob)), v.Tag, StringComparison.OrdinalIgnoreCase)).Id;
             download.Dispose();
             download = null;
-            HfReport("Eingetragen – llama-swap startet neu …", K.Yellow);
+            HfReport("Eingetragen.", K.Yellow);
             hfProgress.IsVisible = false;
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status($"„{id}“ ist eingetragen und läuft über llama-swap auf der {Flm.Device(v.Tag)}. Einstellungen hier anpassen, dann „Testen“.", K.Green);
+            Status($"„{id}“ ist eingetragen und läuft über llama-swap auf der {Flm.Device(v.Tag)}." + (restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred),
+                   restarted ? K.Green : K.Yellow);
         }
         catch (OperationCanceledException) { HfReport("Abgebrochen. FastFlowLM setzt den Download beim nächsten Mal fort.", K.Red); }
         catch (Exception ex) { HfReport(ex.Message, K.Red); }

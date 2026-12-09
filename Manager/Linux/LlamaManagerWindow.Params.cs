@@ -460,9 +460,10 @@ internal sealed partial class LlamaManagerWindow
             ConfigFile.ReplaceBlock(mp.Model.Id, b, null);
             changed = false;
             Status("Gespeichert – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: mp.Model.Id);
-            Status("Gespeichert. llama-swap ist neu gestartet.", K.Green);
+            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet.", K.Green);
+            else Status("Gespeichert." + RestartDeferred, K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); save.IsEnabled = true; }
     }
@@ -495,9 +496,10 @@ internal sealed partial class LlamaManagerWindow
         {
             ConfigFile.InsertAfter(mp.Model.Id, aliasId, ModelBlock.AliasBlock(block, baseId, aliasId, aliasName));
             Status($"Alias „{aliasName}“ angelegt – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: aliasId);
-            Status($"Alias „{aliasName}“ ({aliasId}) angelegt. Jetzt hier die Einstellungen ändern und speichern.", K.Green);
+            Status($"Alias „{aliasName}“ ({aliasId}) angelegt. Jetzt hier die Einstellungen ändern und speichern." + (restarted ? "" : RestartDeferred),
+                   restarted ? K.Green : K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); }
         finally { if (!closed) alias.IsEnabled = true; }

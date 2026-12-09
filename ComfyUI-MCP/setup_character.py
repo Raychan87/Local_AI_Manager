@@ -169,6 +169,11 @@ def setup(path, comfy_dir, char_dir):
     trigger_words = ask("Ausloesewoerter (Enter = uebernehmen)", ", ".join(trigger))
     strength = float(ask("Staerke", "1.0").replace(",", "."))
     adult = existing.get("adult", False) if existing else ask_yes("Ist die Figur eindeutig erwachsen (sonst nie in NSFW-Rezepten)?")
+    if existing:
+        gender = existing.get("gender", "female")
+    else:
+        answer = ask("Geschlecht: w = weiblich, m = maennlich, a = anderes", "w").lower()[:1]
+        gender = {"m": "male", "a": "other"}.get(answer, "female")
 
     target_name = f"{name.capitalize()}-{FAMILIES[fam]}.safetensors"
     target = os.path.join(comfy_dir, "models", "loras", "characters", target_name)
@@ -180,7 +185,7 @@ def setup(path, comfy_dir, char_dir):
         shutil.move(path, target)
         print(f"  Verschoben nach {target}")
 
-    fig = existing or {"name": name, "display_name": display_name, "aliases": [], "adult": bool(adult),
+    fig = existing or {"name": name, "display_name": display_name, "aliases": [], "adult": bool(adult), "gender": gender,
                        "description": trigger_words, "outfits": {"default": ""}}
     fig.setdefault("loras", {})[fam] = {"file": "characters\\" + target_name, "strength": strength,
                                         "trigger": trigger_words, **({"_source": source} if source else {})}

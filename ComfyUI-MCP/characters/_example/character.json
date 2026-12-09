@@ -6,6 +6,7 @@
     "mira die magierin"
   ],
   "adult": false,
+  "gender": "female",
   "description": "1girl, short silver hair, green eyes, pointy ears, freckles",
   "loras": {
     "illustrious": {

@@ -53,6 +53,7 @@ internal sealed partial class ImagesWindow
     private Panel characterPage = null!;
     private TextBox fLabel = null!, fAliases = null!, fDescription = null!, fOutfits = null!;
     private CheckBox fAdult = null!;
+    private ComboBox fGender = null!;
     private Panel fLoras = null!;
     private PictureBox fImage = null!;
     private Label fNoImage = null!;
@@ -271,6 +272,9 @@ internal sealed partial class ImagesWindow
         Caption(c, "Alter", 14, 120);
         fAdult = At(c, MakeCheckBox("eindeutig erwachsen"), GField, 126);
         tips.SetToolTip(fAdult, "Nur dann darf die Figur in NSFW-Rezepten vorkommen.");
+        Caption(c, "Geschlecht", GField + fw - 140 - 100, 120);
+        fGender = At(c, Dropdown(S(140), ImageCatalog.Genders.Select(g => g.Label).ToArray()), GField + fw - 140, 120);
+        tips.SetToolTip(fGender, "Daraus setzt der Bild-MCP die Personenzahl (1girl, 1boy, 2girls …).");
         Caption(c, "Beschreibung", 14, 156);
         fDescription = At(c, Multiline("Tags für Rezepte ohne passende LoRA, z. B. 1girl, short silver hair, green eyes", 2), GField, 160, fw, 0);
         Caption(c, "Outfits", 14, 214);
@@ -279,8 +283,9 @@ internal sealed partial class ImagesWindow
 
         Card img = NewCard(characterPage, "Referenzbild", GRX, 0, GRW, 320);
         fImage = At(img, new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, BackColor = ThemeColors.Surface }, 14, 44, GRInner, 262);
-        fNoImage = Block(img, 14, 44, GRInner, 40);
-        fNoImage.Text = "Kein Referenzbild im Figur-Ordner (reference.png).";
+        fNoImage = Block(img, 14, 44, GRInner, 60);
+        fImage.Click += (_, _) => RevealCharacterImage();
+        fNoImage.Click += (_, _) => RevealCharacterImage();
 
         Card l = NewCard(characterPage, "LoRAs je Modell-Familie", 0, 336, GW, GCardH - 336);
         fLoras = At(l, new Panel { AutoScroll = true }, 14, 40, GW - 28, GCardH - 336 - 52);

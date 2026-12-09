@@ -28,6 +28,7 @@ internal sealed class StatusWindow : Window
     public event Action<Tool>? UninstallClicked;
     public event Action<Tool>? DeleteOldClicked;
     public event Action<Tool>? RollbackClicked;
+    public event Action? RestartSwapClicked;
     public event Action? ChatClicked;
     public event Action? ModelsClicked;
     /// <summary>Klick auf „ComfyUI“ (Rezepte, Modelle, Figuren und Extras verwalten).</summary>
@@ -90,6 +91,7 @@ internal sealed class StatusWindow : Window
         view.UninstallClicked += w => UninstallClicked?.Invoke(w);
         view.DeleteOldClicked += w => DeleteOldClicked?.Invoke(w);
         view.RollbackClicked += w => RollbackClicked?.Invoke(w);
+        view.RestartSwapClicked += () => RestartSwapClicked?.Invoke();
         var root = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -201,11 +203,15 @@ internal sealed class StatusView : Control
     private double contentHeight = 300;
     private readonly List<(Rect Field, Tool W, ToolAction A)> updateFields = new();
     private (Tool W, ToolAction A)? hover;
+    private Rect restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
+    private bool overRestart;
 
     public event Action<Tool>? UpdateClicked;
     public event Action<Tool>? UninstallClicked;
     public event Action<Tool>? DeleteOldClicked;
     public event Action<Tool>? RollbackClicked;
+    /// <summary>Klick auf „jetzt neu starten“: vorgemerkten Neustart von llama-swap sofort ausführen.</summary>
+    public event Action? RestartSwapClicked;
 
     public StatusView()
     {
@@ -226,6 +232,7 @@ internal sealed class StatusView : Control
         g = context;
         width = Bounds.Width;
         y = 0;
+        restartLink = default;
 
         if (z.KeyMissing)
             TextLine("API-Key fehlt: im Menü unter „Einstellungen …“ → „Zugangsschlüssel“ bzw. Data/keys.json", null, Red, FSmall);
@@ -269,6 +276,20 @@ internal sealed class StatusView : Control
         foreach (var group in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
                                       .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
             TextLine($"ausgeblendet ({group.Key}): " + string.Join(", ", group.Select(a => a.Id)), null, Dimmed, FSmall);
+        if (z.SwapRestartPending) RestartPending();
+    }
+
+    /// <summary>Neue/geänderte Modelle warten auf den Neustart von llama-swap: Grund und Link „jetzt neu starten“.</summary>
+    private void RestartPending()
+    {
+        double h = LineHeight(FSmall) + 2;
+        FormattedText fl = Format("→ jetzt neu starten", FSmall, Yellow);
+        restartLink = new Rect(width - 16 - fl.Width, y, fl.Width, h);
+        g!.DrawText(fl, new Point(restartLink.X, y + 1));
+        g.DrawLine(new Pen(Yellow, 1), new Point(restartLink.Left, restartLink.Bottom - 2), new Point(restartLink.Right, restartLink.Bottom - 2));
+        string text = "Neue/geänderte Modelle: Neustart, sobald frei" + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
+        g.DrawText(Format(text, FSmall, Yellow, restartLink.Left - 26), new Point(16, y + 1));
+        y += h;
     }
 
     private void Utilization()
@@ -315,8 +336,12 @@ internal sealed class StatusView : Control
         else if (!cm.Ready) TextLine("ComfyUI " + cm.StatusText, null, Yellow);
         else if (z.Comfy is ComfyState c)
         {
+            // Auftrag des Bild-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
+            if (c.Computing && c.Parts > 0)
+                Bar("Gesamt", c.Done, $"Teil {c.Part}/{c.Parts}  ·  {c.Done * 100:0} %", Blue);
             if (c.Computing && c.Step is int s && c.Max is int mx && mx > 0)
-                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), Blue);
+                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? $"  ·  Kachel {c.Tile}/{c.Tiles}" : "")
+                                                                 : c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), Blue);
             else if (c.Computing)
                 TextLine("rechnet …", null, Blue);
             else
@@ -547,7 +572,15 @@ internal sealed class StatusView : Control
         base.OnPointerMoved(e);
         Point p = e.GetPosition(this);
         var hit = updateFields.Where(f => f.Field.Contains(p)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
-        Cursor = hit != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        bool onRestart = restartLink.Contains(p);
+        Cursor = hit != null || onRestart ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        if (onRestart != overRestart)
+        {
+            overRestart = onRestart;
+            ToolTip.SetTip(this, onRestart ? "llama-swap jetzt neu starten – entlädt alle Modelle, ein laufendes Bild bricht ab" : null);
+            ToolTip.SetIsOpen(this, onRestart);
+        }
+        if (onRestart) return;
         if (hit != hover)
         {
             bool repaint = hit?.Item2 == ToolAction.OpenRepo || hover?.A == ToolAction.OpenRepo;
@@ -573,6 +606,7 @@ internal sealed class StatusView : Control
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         Point p = e.GetPosition(this);
+        if (restartLink.Contains(p)) { RestartSwapClicked?.Invoke(); return; }
         foreach (var (field, w, a) in updateFields)
             if (field.Contains(p))
             {

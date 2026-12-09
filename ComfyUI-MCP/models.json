@@ -288,6 +288,38 @@
       "url": "https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/main/frame_interpolation/rife_v4.26.safetensors",
       "page": "https://huggingface.co/Comfy-Org/Frame-Interpolation",
       "license": "mit"
+    },
+    "rt_detr_v4-x-hgnet_fp16.safetensors": {
+      "folder": "diffusion_models",
+      "size": 123968978,
+      "sha256": "581f9af9bbabb664d1891cbccd823308b176ecd409146f954dfa39af3bec2476",
+      "url": "https://huggingface.co/Comfy-Org/SDPose/resolve/main/diffusion_models/rt_detr_v4-x-hgnet_fp16.safetensors",
+      "page": "https://huggingface.co/Comfy-Org/SDPose",
+      "license": "mit"
+    },
+    "face_yolov8s.pt": {
+      "folder": "ultralytics/bbox",
+      "size": 22507707,
+      "sha256": "c7237eff25787377de196961140ceaed324d859ee8de5a775d93d33a0e3fab78",
+      "url": "https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8s.pt",
+      "page": "https://huggingface.co/Bingsu/adetailer",
+      "license": "apache-2.0"
+    },
+    "hand_yolov8s.pt": {
+      "folder": "ultralytics/bbox",
+      "size": 22507643,
+      "sha256": "70b540063fbc385736d8258970744a4afbc4cbf7932134bae3b24cdadeadec06",
+      "url": "https://huggingface.co/Bingsu/adetailer/resolve/main/hand_yolov8s.pt",
+      "page": "https://huggingface.co/Bingsu/adetailer",
+      "license": "apache-2.0"
+    },
+    "anima-turbo-lora-v0.2.safetensors": {
+      "folder": "loras",
+      "size": 148902616,
+      "sha256": "1b55e40bdb1d0e5a78cb498f245fccfdaae97823265db957d2aabdcf4cd3caf1",
+      "url": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs/resolve/main/anima-turbo-lora-v0.2.safetensors",
+      "page": "https://huggingface.co/circlestone-labs/Anima-Official-LoRAs",
+      "license": "nur nicht-kommerziell (CircleStone Labs)"
     }
   }
 }

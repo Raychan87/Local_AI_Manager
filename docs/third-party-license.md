@@ -60,6 +60,10 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | GGUF-Modelle | MIT |
 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) + PyTorch | Bilderzeugung | GPL-3.0; PyTorch BSD-3-Clause |
 | ComfyUI-MooshieTiledDiffusion, ComfyUI_UltimateSDUpscale | Zusatzknoten fürs Hochskalieren | GPL-3.0 |
+| [ComfyUI-Detail-Daemon](https://github.com/Jonseed/ComfyUI-Detail-Daemon) + matplotlib | mehr Details (Illustrious) | MIT; matplotlib PSF-basiert |
+| [Anima Turbo-LoRA v0.2](https://huggingface.co/circlestone-labs/Anima-Official-LoRAs) | Rezept anima-anime-mobile | CircleStone Labs Non-Commercial (Bilder dürfen kommerziell genutzt werden) |
+| [Ultralytics](https://github.com/ultralytics/ultralytics) + ultralytics-thop, opencv-python-headless, polars | Gesichter und Hände erkennen (Bild-MCP), in ComfyUIs Python | Ultralytics **AGPL-3.0**; opencv Apache-2.0; polars MIT |
+| [Bingsu/adetailer](https://huggingface.co/Bingsu/adetailer) `face_yolov8s.pt`, `hand_yolov8s.pt` | Erkennungsmodelle für Gesichter und Hände | Apache-2.0 (laut Modellkarte) |
 | [ffmpeg](https://ffmpeg.org) | Sticker-Formate | LGPL/GPL je Build (Windows: Gyan „essentials“) |
 | [Strata](https://github.com/Niko1221/Strata) | Code-/Agenten-Modelle | siehe Projekt |
 | [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI | Apache-2.0 **oder** MIT, © Astral |
@@ -67,7 +71,7 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [exllamav3](https://github.com/turboderp-org/exllamav3) | EXL3-Modelle | MIT, © turboderp |
 | [FastFlowLM](https://github.com/ROCm/FastFlowLM) | Modelle auf der NPU (AMD Ryzen AI) – Powered by FastFlowLM | Programm und Werkzeuge MIT; NPU-Kernel nur als Binärdatei unter der FastFlowLM NPU Binary License (frei, auch kommerziell) |
 | [Kartenbilder (danbooru_tag_mochi)](https://github.com/bosen12/danbooru_tag_mochi) | Vorschaubilder der Prompt-Karten, Release `card-art-v14` | **CC BY 4.0** – Nennung: „card art from danbooru_tag_mochi by bosen12“; nur die Bilder, kein Code |
-| Bildmodelle, Videomodelle, LoRAs | Rezepte des Bild-MCP | je Datei in `ComfyUI-MCP/models.json` (`url`, `page`, `license`); u. a. Wan 2.2, AniSora V3.2, RIFE, ToonOut (Apache-2.0/MIT); die Anime-LoRA „Anime Style [WAN 2.2 I2V]“ nur **nicht-kommerziell** |
+| Bildmodelle, Videomodelle, LoRAs | Rezepte des Bild-MCP | je Datei in `ComfyUI-MCP/models.json` (`url`, `page`, `license`); u. a. Wan 2.2, AniSora V3.2, RIFE, ToonOut (Apache-2.0/MIT), Personenerkennung RT-DETRv4 (`rt_detr_v4-x-hgnet_fp16`, Comfy-Org/SDPose: MIT, Original RT-DETRs/RT-DETRv4: Apache-2.0); die Anime-LoRA „Anime Style [WAN 2.2 I2V]“ nur **nicht-kommerziell** |
 
 Die eigenen Skripte `Config/TabbyAPI/tabby-serve.py` und der Knoten `comfyui-toonout` enthalten keinen fremden Code.
 

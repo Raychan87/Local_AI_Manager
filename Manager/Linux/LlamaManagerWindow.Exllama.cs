@@ -557,9 +557,10 @@ internal sealed partial class LlamaManagerWindow
             else id = ExLlama.AddEntry(x, null);
             changed = false;
             Status("Gespeichert – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", K.Green);
+            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", K.Green);
+            else Status("Gespeichert." + RestartDeferred, K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); save.IsEnabled = true; }
     }
@@ -602,10 +603,11 @@ internal sealed partial class LlamaManagerWindow
             current = null;
             changed = false;
             Status("Entfernt – llama-swap startet neu …", K.Yellow);
-            await RestartAsync();   // TabbyAPI ist danach beendet: der Ordner wird nicht mehr benutzt
+            // Ordner löschen: sofort neu starten (TabbyAPI ist danach beendet, der Ordner wird nicht mehr benutzt)
+            bool restarted = await RestartAsync(now: withFolder == true);
             if (withFolder == true) await Task.Run(() => FileOps.Trash(x.FolderPath));
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (withFolder == true ? ", Ordner im Papierkorb." : "."), K.Green);
+            Status($"„{m.Id}“ entfernt" + (withFolder == true ? ", Ordner im Papierkorb." : ".") + (restarted ? "" : RestartDeferred), restarted ? K.Green : K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); }
         finally { remove.IsEnabled = true; }
@@ -893,13 +895,13 @@ internal sealed partial class LlamaManagerWindow
             string id = ExLlama.AddEntry(e, repo);
             download.Dispose();
             download = null;
-            HfReport("Eingetragen – llama-swap startet neu …", K.Yellow);
+            HfReport("Eingetragen.", K.Yellow);
             hfProgress.IsVisible = false;
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
             Status($"„{id}“ ist eingetragen" + (e.Hybrid ? " – Experten teils im RAM, damit es passt." : e.Context < before || e.CacheMode != "8,8" ? " – Kontext bzw. KV-Cache automatisch so eingestellt, dass es in die Grafikkarte passt." : ".") +
-                   (Setup.TabbyPresent() ? " Einstellungen hier anpassen, dann „Testen“." : " exllamav3 ist noch nicht installiert – bis dahin bleibt das Modell ausgeblendet."),
-                   K.Green);
+                   (!Setup.TabbyPresent() ? " exllamav3 ist noch nicht installiert – bis dahin bleibt das Modell ausgeblendet." : restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred),
+                   restarted ? K.Green : K.Yellow);
         }
         catch (OperationCanceledException) { HfReport($"Abgebrochen. Halb geladene Dateien (.part) liegen in Data/Models/exl3/{folder} und können gelöscht werden.", K.Red); }
         catch (Exception ex) { HfReport(ex.Message, K.Red); }

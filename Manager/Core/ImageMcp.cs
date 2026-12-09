@@ -18,6 +18,8 @@ internal sealed class ImageMcp : IDisposable
 
     private readonly string key;
     private readonly HttpClient http = new HttpClient(new CurrentPortHandler(() => Port)) { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(2) };
+    // Für Kartenbilder: der erste Abruf lädt ggf. erst von Civitai
+    private readonly HttpClient slowHttp = new HttpClient(new CurrentPortHandler(() => Port)) { BaseAddress = new Uri($"http://127.0.0.1:{Port}"), Timeout = TimeSpan.FromSeconds(60) };
     private readonly object logLock = new();
     private Process? process;
     private StreamWriter? log;
@@ -83,6 +85,24 @@ internal sealed class ImageMcp : IDisposable
             return r.IsSuccessStatusCode;
         }
         catch { return false; }
+    }
+
+    /// <summary>Kartenbild einer Figur (JPEG, 320 px) wie im Chat: reference.* bzw. Vorschau von Civitai (lädt der Bild-MCP
+    /// beim ersten Mal und speichert sie als preview.* im Figur-Ordner). NsfwLevel wie bei Civitai; null = kein Bild
+    /// oder Bild-MCP nicht bereit.</summary>
+    public async Task<(byte[] Data, int NsfwLevel)?> CharacterImageAsync(string name, CancellationToken ct)
+    {
+        if (!Ready) return null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/characters/" + Uri.EscapeDataString(name) + "/image");
+            if (key.Length > 0) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            using HttpResponseMessage r = await slowHttp.SendAsync(request, ct);
+            if (!r.IsSuccessStatusCode) return null;
+            int level = r.Headers.TryGetValues("X-Nsfw-Level", out var v) && int.TryParse(v.FirstOrDefault(), out int l) ? l : 1;
+            return (await r.Content.ReadAsByteArrayAsync(ct), level);
+        }
+        catch { return null; }
     }
 
     private void Launch()
@@ -173,5 +193,6 @@ internal sealed class ImageMcp : IDisposable
     {
         Stop();
         http.Dispose();
+        slowHttp.Dispose();
     }
 }

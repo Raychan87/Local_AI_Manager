@@ -18,7 +18,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private static readonly int[] ContextSteps = { 4, 8, 16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 1024 };
 
     private readonly SwapClient swap;
-    private readonly Func<Task> restartSwap;
+    private readonly Func<bool, Task<bool>> restartSwap;   // (erst wenn frei?) → true = neu gestartet, false = vorgemerkt
     private readonly Func<Task> manageStrata;
     private readonly Func<Tool, Task> install;
 
@@ -120,7 +120,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     public bool MarkChanged { get; private set; }
 
     private long Budget => LlamaModels.Budget(gpu);
-    public LlamaManagerWindow(Icon icon, SwapClient swap, Func<Task> restartSwap, Func<Task> manageStrata, Func<Tool, Task> install, bool npu = false)
+    public LlamaManagerWindow(Icon icon, SwapClient swap, Func<bool, Task<bool>> restartSwap, Func<Task> manageStrata, Func<Tool, Task> install, bool npu = false)
         : base("Local AI Manager – Modelle", icon)
     {
         this.swap = swap;
@@ -1227,20 +1227,29 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             }
             changed = false;
             Status("Gespeichert – llama-swap startet neu …", ThemeColors.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", ThemeColors.Green);
+            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", ThemeColors.Green);
+            else Status("Gespeichert." + RestartDeferred, ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); save.Enabled = true; }
     }
 
-    private async Task RestartAsync()
+    /// <summary>
+    /// llama-swap neu starten, damit die Änderung gilt – aber nur, wenn gerade nichts läuft (Bild in Arbeit, Modell
+    /// geladen); sonst holt der Manager es nach, sobald frei. now = sofort (Dateien des Modells werden gleich gelöscht).
+    /// true = neu gestartet, false = vorgemerkt.
+    /// </summary>
+    private async Task<bool> RestartAsync(bool now = false)
     {
         MarkChanged = true;
         clock.Stop();
-        try { await restartSwap(); }
+        try { return await restartSwap(!now); }
         finally { if (!IsDisposed) clock.Start(); }
     }
+
+    /// <summary>Statuszeile, wenn der Neustart vorgemerkt ist.</summary>
+    private const string RestartDeferred = " llama-swap startet neu, sobald nichts mehr läuft (oder im Statusfenster „jetzt neu starten“) – bis dahin gilt die Änderung noch nicht.";
 
     /// <summary>GGUF-Dateien (inkl. aller Teile) dieses Modells, die kein anderes Modell nutzt.</summary>
     private static List<string> OwnFiles(ConfigFile.Model m, IReadOnlyCollection<string> alsoRemoved)
@@ -1308,9 +1317,9 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             current = null;
             changed = false;
             Status("Entfernt – llama-swap startet neu …", ThemeColors.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (aliases.Count > 0 ? $" (mit {aliases.Count} Alias(en))" : "") + (response == DialogResult.Yes && files.Count > 0 ? $", {files.Count} Datei(en) im Papierkorb." : "."), ThemeColors.Green);
+            Status($"„{m.Id}“ entfernt" + (aliases.Count > 0 ? $" (mit {aliases.Count} Alias(en))" : "") + (response == DialogResult.Yes && files.Count > 0 ? $", {files.Count} Datei(en) im Papierkorb." : ".") + (restarted ? "" : RestartDeferred), restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); }
         finally { remove.Enabled = true; }
@@ -1705,16 +1714,16 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             string id = LlamaModels.AddEntry(LlamaModels.SuggestId(file), e, file, repo);
             download.Dispose();
             download = null;
-            HfReport("Eingetragen – llama-swap startet neu …", ThemeColors.Yellow);
+            HfReport("Eingetragen.", ThemeColors.Yellow);
             hfProgress.Visible = false;
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
             string how = hybrid ? (e.CpuMoe > 0 ? $" – RAM + VRAM: {e.CpuMoe} Schichten mit Experten im RAM." : $" – RAM + VRAM: {e.GpuLayers} Schichten auf der GPU, Rest auf der CPU.")
                 : mode == 0 && e.Placement == Placement.Cpu ? " – passt nicht in den VRAM, läuft daher auf der CPU."
                 : mode == 0 && (e.Placement != Placement.Gpu || e.CpuMoe > 0) ? " – passt nicht ganz in den VRAM, daher automatisch auf RAM + VRAM aufgeteilt."
                 : ".";
             Status($"„{id}“ ist eingetragen" + how +
-                   " Einstellungen hier anpassen, dann „Testen“.", ThemeColors.Green);
+                   (restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred), restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
         catch (OperationCanceledException) { HfReport("Abgebrochen. Halb geladene Dateien (.part) liegen in Data\\Models\\llama.cpp und können gelöscht werden.", ThemeColors.Red); }
         catch (Exception ex) { HfReport(ex.Message, ThemeColors.Red); }

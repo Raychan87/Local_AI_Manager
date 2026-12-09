@@ -10,7 +10,12 @@ und legt die character.json an. Danach den MCP in VS Code neu starten.
 character.json (Vorlage: _example\character.json, Ordner mit _ werden nicht geladen):
   name, display_name, aliases  Namen, unter denen die Figur gefunden wird
   adult                        true nur fuer eindeutig erwachsene Figuren (sonst nie in NSFW-Rezepten)
+  gender                       female / male / other (fuer 1girl, 1boy ...; ohne Angabe female)
   description                  Tags fuer Rezepte ohne passende LoRA (Aehnlichkeit begrenzt)
   loras.<familie>              anima / illustrious / pony: file (relativ zu models\loras), strength, trigger
   outfits                      "default" wird automatisch gesetzt, andere per Parameter outfit
 Eine LoRA fuer mehrere Figuren: in jeder character.json dieselbe file eintragen, nur die trigger unterscheiden sich.
+Mehrere Figuren in einem Bild: jede bekommt einen eigenen Bildbereich (von links nach rechts) mit ihrer LoRA
+und ihren Merkmalen; Rezepte mit Eingabebild mischen sie weiter in einem gemeinsamen Prompt.
+Kleine Figuren (z. B. Band auf einer Buehne) werden danach erkannt und einzeln nachgemalt; dafuer braucht es
+ComfyUI\models\diffusion_models\rt_detr_v4-x-hgnet_fp16.safetensors (Download-Quelle in models.json).

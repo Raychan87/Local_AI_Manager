@@ -30,13 +30,15 @@ internal sealed class CatalogFile
 {
     public string Key = "", Folder = "", FileName = "", FullPath = "";
     public string? Url, Page, License, Sha256;
+    /// <summary>Wofür der Bild-MCP die Datei selbst braucht (in keinem Rezept, z. B. Personenerkennung) – nicht löschen.</summary>
+    public string? Purpose;
     public bool Exists;
     public long Size;
     public List<string> Recipes = new(), Characters = new(), Extras = new();
     public string Name => Path.GetFileName(FileName.Replace('\\', '/'));   // '/' trennt unter Windows und Linux
     /// <summary>Gehört zu ComfyUI selbst (Vorschau-Decoder, Konfiguration) – nicht löschen.</summary>
     public bool Internal => Folder is "vae_approx" or "configs";
-    public bool Used => Recipes.Count > 0 || Characters.Count > 0 || Extras.Count > 0;
+    public bool Used => Recipes.Count > 0 || Characters.Count > 0 || Extras.Count > 0 || Purpose != null;
 }
 
 internal sealed class CatalogLora
@@ -166,6 +168,7 @@ internal static class ImageCatalog
                 {
                     Key = x.Name, Folder = Json.Text(v, "folder") ?? "", FileName = Json.Text(v, "file") ?? "", FullPath = Json.Text(v, "path") ?? "",
                     Url = Json.Text(v, "url"), Page = Json.Text(v, "page"), License = Json.Text(v, "license"), Sha256 = Json.Text(v, "sha256"),
+                    Purpose = Json.Text(v, "purpose"),
                     Exists = IsTrue(v, "exists"), Size = (long)(Json.Number(v, "size") ?? 0),
                     Recipes = Json.Items(v, "recipes").ToList(), Characters = Json.Items(v, "characters").ToList(), Extras = Json.Items(v, "extras").ToList(),
                 };
@@ -302,8 +305,41 @@ internal static class ImageCatalog
 
     // ------------------------------------------------------------------ Figuren (character.json) und Extras (extra.json)
 
+    /// <summary>Geschlecht einer Figur (character.json "gender"): daraus setzt der Bild-MCP 1girl, 1boy, 2girls …</summary>
+    public static readonly (string Key, string Label)[] Genders = { ("female", "weiblich"), ("male", "männlich"), ("other", "anderes") };
+
     public static JsonObject ReadCharacter(CatalogCharacter f) => ReadJson(f.FileName);
     public static void WriteCharacter(CatalogCharacter f, JsonObject json) => WriteJson(f.FileName, json);
+
+    /// <summary>Bild einer Figur wie im Chat (comfy_mcp.py character_image): reference.* im Figur-Ordner, sonst die
+    /// gespeicherte Civitai-Vorschau (preview.* mit nsfwLevel in preview.json), sonst beim Bild-MCP abrufen (lädt von
+    /// Civitai). WebP liest Windows nicht selbst: das liefert der Bild-MCP als JPEG. NsfwLevel wie bei Civitai
+    /// (1 jugendfrei, 4 freizügig, 8+ explizit); null = kein Bild.</summary>
+    public static async Task<(byte[] Data, int NsfwLevel)?> CharacterImageAsync(CatalogCharacter f, ImageMcp mcp, CancellationToken ct)
+    {
+        string[] readable = { ".png", ".jpg", ".jpeg" };
+        string? Find(string stem) => readable.Select(e => Path.Combine(f.Folder, stem + e)).FirstOrDefault(File.Exists);
+        try
+        {
+            if (Find("reference") is string reference)
+                return (await File.ReadAllBytesAsync(reference, ct), 1);
+            if (Find("preview") is string preview)
+            {
+                int level = 1;
+                string meta = Path.Combine(f.Folder, "preview.json");
+                if (File.Exists(meta))
+                    try
+                    {
+                        using JsonDocument d = JsonDocument.Parse(await File.ReadAllTextAsync(meta, ct));
+                        if (Json.Number(d.RootElement, "nsfwLevel") is double n) level = (int)n;
+                    }
+                    catch (JsonException) { }
+                return (await File.ReadAllBytesAsync(preview, ct), level);
+            }
+        }
+        catch (IOException) { }
+        return await mcp.CharacterImageAsync(f.Name, ct);
+    }
 
     public static JsonObject ReadJson(string file) =>
         JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception(file + " ist kein JSON-Objekt.");
@@ -338,6 +374,7 @@ internal static class ImageCatalog
         {
             o["aliases"] ??= new JsonArray();
             o["adult"] ??= false;
+            o["gender"] ??= "female";
             o["description"] ??= versions.SelectMany(v => v.Trigger).FirstOrDefault() ?? "";
             o["outfits"] ??= new JsonObject();
         }

@@ -13,6 +13,7 @@ Zwei Betriebsarten:
       GET  /thumbs/..  Vorschaubild (JPEG, zwischengespeichert in <Bilder-Ordner>/.thumbs)
       POST /images/delete  {"path": ..., "siblings": true} Bild (mit Zusatzformaten) in den Papierkorb
       GET  /image-info/<pfad>  Prompt, Seed, Rezept usw. eines fertigen Bildes (Text-Block "lokalki" im PNG)
+      GET  /image-props/<pfad> Eigenschaften der Datei: Format, Aufloesung, Groesse, Datum, Animation, Zusatzformate
       GET  /characters Figuren fuer die Karten im Chat; GET /characters/<name>/image Vorschau aus reference.png
       GET  /extras     Extras fuer die Karten im Chat; GET /extras/<name>/image Vorschau (von Civitai, zwischengespeichert)
       GET  /cards      private Zusatzkarten fuer den Chat aus cards.local.json (z. B. NSFW, nie im Repo)
@@ -47,6 +48,8 @@ Platzhalter in workflow.json (Werte als String):
 """
 import base64
 import collections
+import colorsys
+import itertools
 import json
 import math
 import os
@@ -307,8 +310,9 @@ def _words(r):
     return {x.lower() for x in w if x}
 
 
-_TIER_ORDER = {"normal": 0, "high": 1, "fast": 2}
-TIER_ALIAS = {"fast": "schnell"}   # deutsches Wort bleibt als Namensteil gueltig
+# mobile = fuer Grafikkarten mit 6 GB (Notebook); nur auf Wunsch, nie als Standard
+_TIER_ORDER = {"normal": 0, "high": 1, "fast": 2, "mobile": 4}
+TIER_ALIAS = {"fast": "schnell", "mobile": "mobil"}   # deutsches Wort bleibt als Namensteil gueltig
 
 
 def resolve(recipes, area, text, target_hint):
@@ -367,12 +371,21 @@ def load_characters():
     return chars
 
 
+# Freie Person ohne Ordner und ohne LoRA (Karten "+ Maedchen"/"+ Junge" im Bild-Generator): girl_1, boy_2 ... Merkmale
+# kommen ueber character_details. Sie bekommt wie eine LoRA-Figur einen eigenen Bereich und ihr eigenes Gesicht-Nachmalen.
+FREE_FIGURE = re.compile(r"^(girl|boy)_(\d{1,2})$")
+
+
 def find_character(name):
     chars = load_characters()
     n = str(name).strip().lower()
     for f in chars.values():
         if n == f["name"].lower() or n in [a.lower() for a in f.get("aliases", [])]:
             return f
+    free = FREE_FIGURE.match(n)
+    if free:
+        return {"name": n, "display_name": f"Person {free.group(2)}", "gender": "female" if free.group(1) == "girl" else "male",
+                "description": "", "loras": {}, "adult": True, "_free": True}
     raise RuntimeError(f"Figur '{name}' nicht gefunden. Vorhanden: {', '.join(chars) or 'keine'}")
 
 
@@ -413,12 +426,17 @@ def find_extra(name):
     raise RuntimeError(f"Extra '{name}' nicht gefunden. Vorhanden: {', '.join(ex) or 'keine'}")
 
 
-def apply_extra(wf, r, x, strength=None):
-    """LoRA des Extras fuer die Familie des Rezepts einsetzen. Gibt die Ausloesewoerter (oder Ersatz-Tags) zurueck."""
+def apply_extra(wf, r, x, strength=None, collect=None):
+    """LoRA des Extras fuer die Familie des Rezepts einsetzen. Gibt die Ausloesewoerter (oder Ersatz-Tags) zurueck.
+    collect: Liste statt Workflow - die LoRA gilt dann nur im Bereich einer Figur (Outfit-Extra bei getrennten Figuren)."""
     fam = family(r)
     lo = (x.get("loras") or {}).get(fam)
     if lo and lora_exists(lo["file"]):
-        inject_lora(wf, lo["file"], strength if strength is not None else lo.get("strength", 0.8))
+        s = strength if strength is not None else lo.get("strength", 0.8)
+        if collect is not None:
+            collect.append((lo["file"], s))
+        else:
+            inject_lora(wf, lo["file"], s)
         return lo.get("trigger", "")
     if x.get("tags"):
         return x["tags"]
@@ -519,11 +537,54 @@ def per_figure(value, pair_sep, value_sep):
     return out
 
 
-def apply_character(wf, r, args):
-    """Figur(en) einsetzen: passende LoRA + Ausloesewoerter, sonst Beschreibung. Gibt (tags, info) zurueck.
-    Mehrere Figuren in einem Bild: jede LoRA wird nur einmal geladen (z. B. eine LoRA fuer zwei Figuren).
+GENDER_TAGS = {"female": "girl", "male": "boy", "other": "other"}   # character.json "gender" -> Danbooru (1girl, 2boys …)
+COUNT_TAG = re.compile(r"^\(*\s*\d+\+?\s*(?:girl|boy|other)s?\b", re.I)
+COUNT_IN_TEXT = re.compile(r"\b\d+\+?(?:girl|boy|other)s?\b", re.I)
+
+
+def gender_word(f):
+    """Danbooru-Wort einer Figur: girl, boy oder other (ohne Angabe: girl, wie bisher)."""
+    return GENDER_TAGS.get(str(f.get("gender") or "female").strip().lower(), "girl")
+
+
+def count_tags(figs):
+    """Personenzahl aus dem Geschlecht der Figuren: '1boy, 1girl' bzw. '3girls, multiple girls'."""
+    n = {w: sum(1 for f in figs if gender_word(f) == w) for w in ("girl", "boy", "other")}
+    tags = [f"{c}{w}{'s' if c > 1 else ''}" for w, c in n.items() if c]
+    tags += [f"multiple {w}s" for w, c in n.items() if c > 1 and w != "other"]
+    return ", ".join(tags)
+
+
+def strip_count_tags(text):
+    """Personenzahl-Tags (1girl, 2boys …) aus den Angaben einer Figur entfernen: die Zahl setzt der Generator selbst."""
+    return ", ".join(t.strip() for t in str(text or "").split(",") if t.strip() and not COUNT_TAG.match(t.strip()))
+
+
+def can_split_characters(r, wf):
+    """Getrennte Bereiche je Figur gehen bei Rezepten, deren Prompt-Knoten direkt in einen Sampler fuehrt - also nicht
+    bei Rezepten mit Eingabebild (Figur kommt dort aus dem Bild) und nicht bei Animationen."""
+    if r.get("input_image") or r.get("post_processing") == "animation" or "%IMAGE" in json.dumps(wf):
+        return False
+    return bool(_prompt_samplers(wf))
+
+
+def _prompt_samplers(wf):
+    """[(prompt_knoten, sampler_knoten)] fuer alle Sampler, deren positive Eingabe ein Prompt-Knoten mit %PROMPT% ist."""
+    prompts = {k for k, n in wf.items() if n.get("class_type") == "CLIPTextEncode"
+               and isinstance(n.get("inputs", {}).get("text"), str) and "%PROMPT%" in n["inputs"]["text"]}
+    return [(n["inputs"]["positive"][0], k) for k, n in wf.items()
+            if n.get("class_type") in ("KSampler", "KSamplerAdvanced")
+            and isinstance(n.get("inputs", {}).get("positive"), list) and n["inputs"]["positive"][0] in prompts]
+
+
+def apply_character(wf, r, args, split=False):
+    """Figur(en) einsetzen: passende LoRA + Ausloesewoerter, sonst Beschreibung. Gibt (tags, info, regions) zurueck.
     outfit gilt fuer alle oder je Figur ('figur_a=none, figur_b=default'); character_details haengt Merkmale je Figur
-    direkt hinter deren Ausloesewoerter ('figur_a: red hair, skirt; figur_b: black hair')."""
+    direkt hinter deren Ausloesewoerter ('figur_a: red hair, skirt; figur_b: black hair').
+    Die Personenzahl (1boy, 2girls …) kommt aus dem Geschlecht der Figuren (character.json "gender").
+    split und mehrere Figuren: jede Figur wird ein eigener Bereich mit eigenem Prompt und eigener LoRA (regions:
+    [{name, text, loras}] fuer apply_regions); tags enthaelt dann nur die Personenzahl. Sonst (regions None) laufen
+    alle LoRAs auf dem ganzen Bild und die Merkmale stehen in einem gemeinsamen Prompt (sie mischen sich leicht)."""
     figs = [find_character(n) for n in character_names(args["character"])]
     for f in figs:
         if r.get("nsfw") and not f.get("adult"):
@@ -531,26 +592,34 @@ def apply_character(wf, r, args):
                                "wird in NSFW-Rezepten nicht verwendet.")
     fam = family(r)
     multiple = len(figs) > 1
+    split = split and multiple
     raw_outfit = str(args.get("outfit") or "default").strip()
     outfit_of = {k: OUTFIT_ALIAS.get(v.lower(), v.lower()) for k, v in per_figure(raw_outfit, ",", "=").items()}
     outfit_all = "default" if "=" in raw_outfit else OUTFIT_ALIAS.get(raw_outfit.lower(), raw_outfit.lower())
-    details = per_figure(args.get("character_details"), ";", ":")
-    tags, infos, loaded = [], [], set()
-    if multiple:
-        tags.append(f"{len(figs)}girls, multiple girls")
+    details = {k: strip_count_tags(v) for k, v in per_figure(args.get("character_details"), ";", ":").items()}
+    tags, infos, loaded, regions = [], [], set(), []
+    own_count = COUNT_IN_TEXT.search(str(args.get("prompt") or ""))
+    if multiple or not own_count:   # eine Figur: nur, wenn der Prompt keine eigene Personenzahl nennt
+        tags.append(count_tags(figs))
     for f in figs:
         lo = (f.get("loras") or {}).get(fam)
-        part = []
+        part, region_loras = [], []
         if lo and lora_exists(lo["file"]):
-            if lo["file"] not in loaded:
+            if split:
+                region_loras.append((lo["file"], lo.get("strength", 0.9)))
+            elif lo["file"] not in loaded:
                 inject_lora(wf, lo["file"], lo.get("strength", 0.9))
                 loaded.add(lo["file"])
             part.append(lo.get("trigger", ""))
             infos.append(f"{f.get('display_name', f['name'])} per LoRA {lo['file']} ({lo.get('strength', 0.9)})")
+        elif f.get("_free"):   # freie Person: nur ihre Merkmale (character_details); bei NSFW ausdruecklich erwachsen
+            if r.get("nsfw"):
+                part.append("adult")
+            infos.append(f"{f['display_name']} ({f['name']}): freie Person ohne LoRA, Merkmale aus character_details")
         else:
             desc = f.get("description", "")
             if multiple:
-                desc = re.sub(r"\b1girl,?\s*", "", desc)
+                desc = strip_count_tags(desc)
             part.append(desc)
             reason = "LoRA-Datei fehlt noch" if lo else f"keine LoRA fuer Modellfamilie '{fam}'"
             infos.append(f"{f.get('display_name', f['name'])} OHNE LoRA ({reason}), nur ueber Beschreibung - "
@@ -572,7 +641,7 @@ def apply_character(wf, r, args):
                 rest = []
                 for t in (x.strip() for x in o.split(",")):
                     if t.lower().startswith("extra:"):
-                        trig = apply_extra(wf, r, find_extra(t[6:]))
+                        trig = apply_extra(wf, r, find_extra(t[6:]), collect=region_loras if split else None)
                         if trig:
                             rest.append(trig)
                     elif t:
@@ -580,10 +649,615 @@ def apply_character(wf, r, args):
                 part.append(", ".join(rest))
         if details.get(f["name"].lower()):
             part.append(details[f["name"].lower()])
-        tags.append(", ".join(t for t in part if t))
+        text = ", ".join(t for t in part if t)
+        if split:
+            regions.append({"name": f.get("display_name", f["name"]), "key": f["name"], "text": text, "loras": region_loras})
+        else:
+            tags.append(text)
     if multiple and not details:
         infos.append("Mehrere Figuren: Kleidung/Pose pro Figur am besten ueber character_details angeben")
-    return ", ".join(t for t in tags if t), "; ".join(infos)
+    if split:
+        infos.append(f"{len(figs)} Figuren getrennt (je ein Bereich von links nach rechts)")
+    elif multiple:
+        infos.append("Figuren in einem gemeinsamen Prompt (Rezept ohne getrennte Bereiche) - Merkmale koennen sich mischen")
+    return ", ".join(t for t in tags if t), "; ".join(infos), (regions if split else None)
+
+
+# Getrennte Figuren: Gewicht des gemeinsamen Prompts gegenueber dem Prompt einer Figur (1.0) in ihrem Bereich. Klein,
+# damit LoRA und Merkmale der Figur dort ueberwiegen; ganz ohne ihn fehlt der Zusammenhalt der Szene.
+REGION_BASE_WEIGHT = 0.3
+# Die ersten Schritte legen den Bildaufbau fest (wie viele Personen, wo): bis dahin nur der gemeinsame Prompt mit der
+# Personenzahl, erst danach die Bereiche der Figuren. Ohne das malte das Modell bei 4 Figuren eine einzige grosse
+# Figur ueber alle Streifen, mit Merkmalen aller vier (Bild vom 08.12.2026).
+REGION_START = 0.2
+# Ueberlappung der Bereiche (Anteil der Streifenbreite je Seite): nebeneinander knapp, bei Beruehrung weit
+REGION_OVERLAP, REGION_OVERLAP_CLOSE = 0.2, 0.5
+CLOSE_TAGS = re.compile(r"\b(hug(?:ging)?|embrac\w*|cuddl\w*|kiss\w*|holding hands|hand(?:s)? on another|arms? around|"
+                        r"lap pillow|on (?:another's |his |her )?lap|piggyback|princess carry|carrying|leaning on|"
+                        r"head on (?:another's )?shoulder|lying on (?:another|person|top)|intertwined|snuggl\w*|"
+                        r"face to face|cheek to cheek|couple|yuri|yaoi|sex|straddl\w*)\b", re.I)
+
+
+def apply_regions(wf, regions, scene, count=""):
+    """Jede Figur als eigener Bereich: eigener Prompt (Vorlage des Rezepts mit '<Personenzahl>, <Figur>, <Szene>'), eigene
+    LoRA(s) als Hook nur fuer diesen Prompt, Maske = Streifen von links nach rechts (weich, ueberlappend). Darueber der
+    gemeinsame Prompt (Szene + Personenzahl) mit geringem Gewicht; die Bereiche greifen erst ab REGION_START.
+    Die Personenzahl steht auch in jedem Bereich ('4girls' statt '1girl'): mit '1girl' je Bereich und vollem
+    Gewicht entstand eine einzige Figur. ComfyUI-Knoten: CreateHookLoraModelOnly,
+    ConditioningSetProperties (Maske, Gewicht, Hooks), ConditioningCombine; Masken aus SolidMask/FeatherMask/
+    MaskComposite (ComfyUI skaliert sie auf die Bildgroesse). Gibt die Prompts der Figuren zurueck (fuers PNG)."""
+    pairs = _prompt_samplers(wf)
+    close = bool(CLOSE_TAGS.search(scene + " " + " ".join(g["text"] for g in regions)))
+    overlap = REGION_OVERLAP_CLOSE if close else REGION_OVERLAP
+    cw, ch, n = 256, 64, len(regions)   # Maskenraster; nur das Verhaeltnis zaehlt
+    ids = iter(range(1, 10_000))
+
+    def node(class_type, **inputs):
+        k = f"rg{next(ids)}"
+        while k in wf:
+            k = f"rg{next(ids)}"
+        wf[k] = {"class_type": class_type, "inputs": inputs}
+        return [k, 0]
+
+    empty = node("SolidMask", value=0.0, width=cw, height=ch)
+    later = node("ConditioningTimestepsRange", start_percent=REGION_START, end_percent=1.0)
+    full = node("SolidMask", value=1.0, width=cw, height=ch)
+    first = _first_pass_sampler(wf)
+    texts = []
+    for p in sorted({p for p, _ in pairs}):
+        template = wf[p]["inputs"]["text"]
+        cond = node("ConditioningSetProperties", cond_NEW=[p, 0], strength=REGION_BASE_WEIGHT,
+                    set_cond_area="default", mask=full)
+        plain = cond   # dieselben Bereiche ohne LoRA (fuer spaetere Durchgaenge, siehe REGION_LORAS_FIRST_PASS_ONLY)
+        for i, g in enumerate(regions):
+            text = ", ".join(x for x in (count, g["text"], scene) if x)
+            if p == pairs[0][0]:
+                texts.append(f"{g['name']}: {text}")
+            enc = node("CLIPTextEncode", text=template.replace("%PROMPT%", text), clip=wf[p]["inputs"]["clip"])
+            step = cw / n
+            ext = step * overlap
+            a, b = max(0, round(i * step - ext)), min(cw, round((i + 1) * step + ext))
+            feather = min(round(2 * ext), (b - a) // 2)
+            strip = node("SolidMask", value=1.0, width=b - a, height=ch)
+            strip = node("FeatherMask", mask=strip, left=feather if a > 0 else 0, top=0,
+                         right=feather if b < cw else 0, bottom=0)
+            mask = node("MaskComposite", destination=empty, source=strip, x=a, y=0, operation="add")
+            props = {"cond_NEW": enc, "strength": 1.0, "set_cond_area": "default", "mask": mask, "timesteps": later}
+            plain = node("ConditioningCombine", conditioning_1=plain,
+                         conditioning_2=node("ConditioningSetProperties", **props))
+            hooks = None
+            for file, strength in g["loras"]:
+                kw = {"lora_name": file, "strength_model": float(strength)}
+                if hooks:
+                    kw["prev_hooks"] = hooks
+                hooks = node("CreateHookLoraModelOnly", **kw)
+            if hooks:
+                props["hooks"] = hooks
+            cond = node("ConditioningCombine", conditioning_1=cond,
+                        conditioning_2=node("ConditioningSetProperties", **props))
+        for q, s in pairs:
+            if q == p:
+                wf[s]["inputs"]["positive"] = plain if REGION_LORAS_FIRST_PASS_ONLY and first and s != first else cond
+    return texts, close
+
+
+# Figuren-LoRAs je Bereich (Hooks) nur im ersten Durchgang: ComfyUI haelt je Figur eine veraenderte Kopie der Gewichte;
+# im groesseren Hires-Durchgang passt das nicht mehr in den Grafikspeicher (Messung 09.12.2026: 17-58 s je Schritt).
+REGION_LORAS_FIRST_PASS_ONLY = False
+
+
+def _first_pass_sampler(wf):
+    """Sampler, der aus dem leeren Latent malt (erster Durchgang); None, wenn es keinen gibt."""
+    empty = {k for k, n in wf.items() if _is_empty_latent(n)}
+    return next((k for k, n in wf.items() if n.get("class_type") in ("KSampler", "KSamplerAdvanced")
+                 and isinstance(n.get("inputs", {}).get("latent_image"), list)
+                 and n["inputs"]["latent_image"][0] in empty), None)
+
+
+# Getrennte Figuren, Schritt 2: kleine Figuren einzeln nachmalen. Die Streifen allein reichen, wenn die Figuren gross im
+# Bild sind; bei vielen kleinen Figuren (Buehne) setzt sich die LoRA dort nicht durch. Ablauf (Test 09.12.2026):
+# Personen erkennen (RT-DETR, im ComfyUI-Kern), die groessten n von links nach rechts den Figuren zuordnen, je Figur
+# ausschneiden, auf ~1 MP vergroessert mit ihrer LoRA neu malen und mit weicher, ovaler Maske zuruecksetzen.
+DETECT_MODEL = "rt_detr_v4-x-hgnet_fp16.safetensors"
+AUDIENCE_TAGS = re.compile(r"\b(crowd|audience|spectators?|fans|onlookers|people in (?:the )?background)\b", re.I)
+REFINE_DENOISE = 0.8      # 0.55/0.65 aendern die Haarfarbe nicht
+REFINE_MIN_SCALE = 1.15   # Figur, die nicht vergroessert werden muss, ist gross genug: bleibt wie gemalt
+REFINE_MAX_SCALE = 6.0
+REFINE_NEGATIVE = "multiple girls, 2girls, multiple boys, 2boys, crowd"
+
+
+# Plan eines Auftrags fuer die Fortschrittsanzeige (Teil x/N und Gesamtbalken in Chat und Local AI Manager):
+# jeder Werkzeug-Aufruf ist ein Auftrag, jeder Knoten mit Fortschritt (Sampler, Hochskalieren) ein Teil. Der Manager
+# liest comfy_job.json, ordnet den laufenden ComfyUI-Knoten seinem Teil zu und schreibt Teil, Teile und Anteil in
+# comfy_progress.json (von dort an den Chat).
+JOB_FILE = os.path.join(HERE, "comfy_job.json")
+PART_TYPES = ("KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvanced", "ImageUpscaleWithModel",
+              "UltimateSDUpscale", "UltimateSDUpscaleNoUpscale")
+_jobs, _jobs_lock, _job_local = {}, threading.RLock(), threading.local()
+
+
+class Job:
+    def __init__(self):
+        self.id = uuid.uuid4().hex[:12]
+        self.parts = 0      # geplante Teile insgesamt
+        self.used = 0       # Teile, die schon an ComfyUI geschickt wurden
+        self.later = 0      # vorgemerkt fuer spaeter (Animation nach dem Startbild, weitere Varianten)
+        self.prompts = {}   # prompt_id -> {offset, nodes, subs}
+
+
+class job_scope:
+    """Auftrag fuer die Dauer eines Werkzeug-Aufrufs (im ausfuehrenden Thread)."""
+    def __init__(self, job):
+        self.job = job
+
+    def __enter__(self):
+        _job_local.job = self.job
+        with _jobs_lock:
+            _jobs[self.job.id] = self.job
+
+    def __exit__(self, *exc):
+        _job_local.job = None
+        with _jobs_lock:
+            _jobs.pop(self.job.id, None)
+            _write_jobs()
+
+
+def _write_jobs():
+    data = {"jobs": {j.id: {"parts": j.parts} for j in _jobs.values()},
+            "prompts": {pid: dict(p, job=j.id) for j in _jobs.values() for pid, p in j.prompts.items()}}
+    for _ in range(5):   # der Manager liest gerade: kurz warten
+        try:
+            with open(JOB_FILE + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+            os.replace(JOB_FILE + ".tmp", JOB_FILE)
+            return
+        except OSError:
+            time.sleep(0.05)
+
+
+def _job_update(change):
+    job = getattr(_job_local, "job", None)
+    if job is None:
+        return
+    with _jobs_lock:
+        change(job)
+        job.parts = max(job.parts, job.used + job.later)
+        _write_jobs()
+
+
+def job_used():
+    job = getattr(_job_local, "job", None)
+    return job.used if job else 0
+
+
+def job_expect(n):
+    """Es folgen noch n Teile (zaehlt Vorgemerktes mit, nicht doppelt)."""
+    def change(j):
+        j.parts = max(j.parts, j.used + n + j.later)
+    _job_update(change)
+
+
+def job_reserve(n):
+    """n Teile fuer spaeter vormerken; job_release(n) gibt sie frei, kurz bevor sie geplant werden."""
+    def change(j):
+        j.later += n
+    _job_update(change)
+
+
+def job_release(n):
+    def change(j):
+        j.later = max(0, j.later - n)
+    _job_update(change)
+
+
+def job_drop(n):
+    """n geplante Teile fallen weg (z. B. Figur gross genug, nicht nachgemalt)."""
+    def change(j):
+        j.parts = max(j.used + j.later, j.parts - n)
+    _job_update(change)
+
+
+def job_prompt(pid, wf):
+    """ComfyUI-Auftrag in den Plan: seine Teile folgen auf die bisherigen."""
+    parts = _progress_parts(wf)
+
+    def change(j):
+        j.prompts[pid] = {"offset": j.used, "nodes": [k for k, _ in parts], "subs": [s for _, s in parts]}
+        j.used += len(parts)
+    _job_update(change)
+
+
+def _progress_parts(wf):
+    """Knoten mit Fortschritt in Rechenreihenfolge: [(knoten, durchlaeufe)] - Kachel-Hochskalieren rechnet jede
+    Kachel als eigenen Durchlauf."""
+    nodes = [k for k, n in wf.items() if isinstance(n, dict) and n.get("class_type") in PART_TYPES]
+    before = {k: len(_ancestors(wf, k) & set(nodes)) for k in nodes}
+    return [(k, _tile_count(wf, wf[k])) for k in sorted(nodes, key=lambda k: (before[k], k))]
+
+
+def _tile_count(wf, n):
+    """Kacheln von UltimateSDUpscaleNoUpscale, wenn die Bildgroesse im Workflow steht (Skalier-Knoten davor), sonst 1."""
+    if n.get("class_type") != "UltimateSDUpscaleNoUpscale":
+        return 1
+    i = n.get("inputs", {})
+    src = i.get("upscaled_image")
+    size = wf.get(src[0], {}).get("inputs", {}) if isinstance(src, list) else {}
+    try:
+        w, h = int(float(size["width"])), int(float(size["height"]))
+        tw, th = int(float(i["tile_width"])), int(float(i["tile_height"]))
+    except (KeyError, TypeError, ValueError):
+        return 1   # Groesse erst beim Rechnen bekannt
+    return max(1, math.ceil(w / max(1, tw)) * math.ceil(h / max(1, th)))
+
+
+def _comfy_run(wf, timeout):
+    """Workflow ausfuehren und die Ausgaben zurueckgeben (ohne Statusanzeige, fuer Zwischenschritte)."""
+    res = http("POST", "/prompt", {"prompt": wf}, timeout=timeout)
+    if res.get("node_errors"):
+        raise RuntimeError("Workflow-Fehler: " + json.dumps(res["node_errors"])[:800])
+    pid, started = res.get("prompt_id"), time.time()
+    if pid:
+        job_prompt(pid, wf)
+    while time.time() - started < timeout:
+        time.sleep(1.5)
+        e = http("GET", "/history/" + urllib.parse.quote(pid), timeout=30).get(pid)
+        if e:
+            st = e.get("status", {})
+            if st.get("status_str") == "error":
+                msgs = [x for x in st.get("messages", []) if x and x[0] == "execution_error"]
+                raise RuntimeError("ComfyUI-Fehler: " + json.dumps(msgs)[:800])
+            if st.get("completed") or e.get("outputs"):
+                return e.get("outputs", {})
+    raise RuntimeError(f"Zeitlimit {timeout}s erreicht.")
+
+
+def _comfy_first_image(outputs):
+    from io import BytesIO
+    from PIL import Image
+    for o in outputs.values():
+        for f in o.get("images", []):
+            q = urllib.parse.urlencode({"filename": f["filename"], "subfolder": f.get("subfolder", ""),
+                                        "type": f.get("type", "output")})
+            return Image.open(BytesIO(http("GET", "/view?" + q, timeout=120, raw=True))).convert("RGB")
+    raise RuntimeError("ComfyUI hat kein Bild ausgegeben.")
+
+
+def detect_persons(im):
+    """Personen im Bild: [{x, y, width, height, score}] (Pixel des Bildes)."""
+    wf = {"1": {"class_type": "LoadImage", "inputs": {"image": store_input(im, "detect.png")}},
+          "2": {"class_type": "UNETLoader", "inputs": {"unet_name": DETECT_MODEL, "weight_dtype": "default"}},
+          "3": {"class_type": "RTDETR_detect", "inputs": {"model": ["2", 0], "image": ["1", 0], "threshold": 0.35,
+                                                          "class_name": "person", "max_detections": 40}},
+          "4": {"class_type": "PreviewAny", "inputs": {"source": ["3", 0]}}}
+    texts = [t for o in _comfy_run(wf, TIMEOUT_SEC).values() for t in o.get("text", [])]
+    boxes = json.loads(texts[0]) if texts else []
+    return boxes[0] if boxes and isinstance(boxes[0], list) else boxes
+
+
+def _ancestors(wf, start):
+    seen, todo = set(), [start]
+    while todo:
+        k = todo.pop()
+        if k in seen or k not in wf:
+            continue
+        seen.add(k)
+        todo += [v[0] for v in wf[k].get("inputs", {}).values() if isinstance(v, list) and len(v) == 2 and v[0] in wf]
+    return seen
+
+
+def _refine_workflow(info, args, figure, crop_name, mask_name, seed, denoise=None):
+    """Nachmal-Workflow fuer eine Figur aus dem Workflow des Rezepts: nur der erste Sampler (ohne Hochskalieren),
+    Eingang = Ausschnitt mit Rauschmaske statt leerem Latent. figure None: ohne Figur (nur Szene). None, wenn das
+    Rezept dafuer nicht passt."""
+    r = info["recipe"]
+    full = load_wf(r, info["fname"])
+    empty = next((k for k, n in full.items() if _is_empty_latent(n)), None)
+    s = next((k for k, n in full.items() if n.get("class_type") == "KSampler"
+              and n.get("inputs", {}).get("latent_image") == [empty, 0]), None)
+    dec = next((n for n in full.values() if n.get("class_type") == "VAEDecode"
+                and n.get("inputs", {}).get("samples") == [s, 0]), None) if s else None
+    if not (s and dec):
+        return None, ""
+    vae = dec["inputs"]["vae"]
+    keep = (_ancestors(full, s) | _ancestors(full, vae[0])) - {empty}
+    wf = {k: json.loads(json.dumps(full[k])) for k in keep}
+    for lo in info["style_loras"]:
+        inject_lora(wf, lo["file"], lo.get("strength", 0.8), lo.get("target") if lo.get("target") in wf else None)
+    if args.get("extras"):
+        apply_extras(wf, r, args)
+    ftags = ""
+    if figure:
+        a = {"character": figure, "outfit": args.get("outfit"), "character_details": args.get("character_details"), "prompt": ""}
+        ftags, _, _ = apply_character(wf, r, a, split=False)
+    prompt = ", ".join(x for x in ("solo", ftags, info["scene"]) if x)
+    negative = ", ".join([t.strip() for t in info["negative"].split(",") if t.strip() and t.strip() != "solo"]
+                         + [REFINE_NEGATIVE])
+    wf["rf1"] = {"class_type": "LoadImage", "inputs": {"image": crop_name}}
+    wf["rf2"] = {"class_type": "LoadImage", "inputs": {"image": mask_name}}
+    wf["rf3"] = {"class_type": "ImageToMask", "inputs": {"image": ["rf2", 0], "channel": "red"}}
+    wf["rf4"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["rf1", 0], "vae": vae}}
+    wf["rf5"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["rf4", 0], "mask": ["rf3", 0]}}
+    wf["rf6"] = {"class_type": "VAEDecode", "inputs": {"samples": [s, 0], "vae": vae}}
+    wf["rf7"] = {"class_type": "PreviewImage", "inputs": {"images": ["rf6", 0]}}
+    wf[s]["inputs"]["latent_image"] = ["rf5", 0]
+    wf[s]["inputs"]["denoise"] = REFINE_DENOISE if denoise is None else denoise
+    try:
+        fill_workflow(wf, prompt, negative, seed, args, {})
+    except KeyError:   # Zahl-Platzhalter (z. B. Zielgroesse) im ersten Teil: dieses Rezept nicht nachmalen
+        return None, ""
+    return wf, prompt
+
+
+def refine_characters(path, args):
+    """Kleine Figuren im fertigen Bild (PNG, wird ersetzt) einzeln nachmalen. Nur wenn mindestens so viele Personen
+    erkannt werden wie Figuren - sonst (eng beieinander, als eine Person erkannt) bleibt das Bild der Streifen."""
+    def hint(text):
+        args["_hints"] = args.get("_hints", []) + ["Nachmalen: " + text]
+
+    if not _exists(DETECT_MODEL, ("diffusion_models", "unet")):
+        return hint(f"Erkennungsmodell {DETECT_MODEL} fehlt (models\\diffusion_models) - Bild der Streifen")
+    done, big = [], []
+    try:
+        _refine_characters(path, args, hint, done, big)
+    finally:   # Fortschritt: geplante Nachmal-Teile, die nicht gerechnet wurden, fallen weg (grosse schon vorher)
+        job_drop(len(args["_refine"]["figures"]) - len(done) - len(big))
+
+
+def _refine_characters(path, args, hint, done, big):
+    from PIL import Image, ImageDraw, ImageFilter, PngImagePlugin
+    info = args["_refine"]
+    figures = info["figures"]
+    src = Image.open(path)
+    meta = {k: v for k, v in src.info.items() if isinstance(v, str)}
+    img = src.convert("RGB")
+    W, H = img.size
+    boxes = detect_persons(img)
+    if len(boxes) < len(figures):
+        return hint(f"nur {len(boxes)} von {len(figures)} Personen erkannt (eng beieinander?) - Bild der Streifen")
+    chosen = sorted(sorted(boxes, key=lambda b: b["width"] * b["height"], reverse=True)[:len(figures)],
+                    key=lambda b: b["x"] + b["width"] / 2)
+    target = 1024 * 1024 * float(info["recipe"].get("megapixel") or 1)
+    for i, (b, fig) in enumerate(zip(chosen, figures)):
+        x, y, w, h = b["x"], b["y"], b["width"], b["height"]
+        x0, x1 = int(max(0, x - 0.3 * w)), int(min(W, x + 1.3 * w))
+        y0, y1 = int(max(0, y - 0.12 * h)), int(min(H, y + 1.12 * h))
+        scale = min(REFINE_MAX_SCALE, math.sqrt(target / max(1, (x1 - x0) * (y1 - y0))))
+        if scale < REFINE_MIN_SCALE:
+            big.append(fig)
+            job_drop(1)
+            continue
+        tw, th = max(512, int((x1 - x0) * scale) // 8 * 8), max(512, int((y1 - y0) * scale) // 8 * 8)
+        sx, sy = tw / (x1 - x0), th / (y1 - y0)
+        crop = img.crop((x0, y0, x1, y1)).resize((tw, th), Image.LANCZOS)
+        mask = Image.new("L", (tw, th), 0)
+        ImageDraw.Draw(mask).ellipse([(x - x0 - 0.12 * w) * sx, (y - y0 - 0.12 * h) * sy,
+                                      (x + w - x0 + 0.12 * w) * sx, (y + h - y0 + 0.12 * h) * sy], fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(max(6, tw // 20)))   # weich: sonst sichtbare Kanten
+        wf, _ = _refine_workflow(info, args, fig, store_input(crop, "refine.png"),
+                                 store_input(mask.convert("RGB"), "refine_mask.png"), info["seed"] + 1 + i)
+        if wf is None:
+            return hint(f"Rezept {info['recipe']['name']} laesst sich nicht nachmalen - Bild der Streifen")
+        res = _comfy_first_image(_comfy_run(wf, TIMEOUT_SEC)).resize((x1 - x0, y1 - y0), Image.LANCZOS)
+        img.paste(res, (x0, y0), mask.resize(res.size, Image.LANCZOS))
+        done.append(fig)
+    if done:
+        png = PngImagePlugin.PngInfo()
+        for k, v in meta.items():
+            if k == "lokalki":
+                try:
+                    v = json.dumps(dict(json.loads(v), refined=done), ensure_ascii=False)
+                except ValueError:
+                    pass
+            png.add_text(k, v)
+        img.save(path, "PNG", pnginfo=png)
+        hint(f"{len(done)} Figur(en) einzeln nachgemalt")
+    if big:
+        hint(f"{len(big)} Figur(en) gross genug, nicht nachgemalt")
+
+
+# Gesichter und Haende nachmalen (wie ADetailer): erkennen mit YOLOv8 (Bingsu/adetailer, Paket ultralytics, auf der CPU,
+# damit der Grafikspeicher ComfyUI bleibt), Ausschnitt auf ~1 MP vergroessert mit dem ersten Sampler des Rezepts neu
+# malen, mit weicher Maske zuruecksetzen. Jedes Gesicht bekommt seine Figur (LoRA + Merkmale), sonst gehen Augen- und
+# Haarfarbe verloren. Zuordnung ueber die Haarfarbe (gemessen gegen die Tags der Figur), die Position im Bild zaehlt
+# nur wenig: das Modell haelt die Streifen der Figuren nicht genau ein und malt mitunter weitere Personen (Tests 09.12.2026).
+FACE_MODELS = {"face": "face_yolov8s.pt", "hand": "hand_yolov8s.pt"}   # models/ultralytics/bbox
+FACE_CONF = {"face": 0.35, "hand": 0.45}
+FACE_DENOISE = {"face": 0.5, "hand": 0.45}
+FACE_TAGS = {"face": "face focus, detailed eyes", "hand": "detailed hand, five fingers"}
+FACE_PAD = {"face": 2.0, "hand": 2.2}   # Ausschnitt = Rahmen mal Faktor (Umgebung fuer den Zusammenhang)
+FACE_MATCH_MAX = 160                    # mehr Gesichter als Figuren: bei groesserem Farbabstand Haar <-> Figur
+                                        # gehoert das Gesicht zu keiner Figur (grau/weiss liegen bei 147)
+HAIR_RGB = {"red": (200, 40, 45), "pink": (240, 150, 180), "orange": (240, 140, 50), "yellow": (240, 210, 90),
+            "green": (80, 170, 80), "aqua": (80, 200, 200), "blue": (60, 90, 200), "purple": (140, 80, 180),
+            "white": (235, 235, 240), "grey": (150, 150, 155), "black": (30, 30, 35), "brown": (120, 75, 45)}
+COLOR_WORD = {"blonde": "yellow", "blond": "yellow", "golden": "yellow", "silver": "white", "platinum": "white",
+              "gray": "grey", "violet": "purple", "lavender": "purple", "teal": "aqua", "cyan": "aqua",
+              "crimson": "red", "scarlet": "red", "amber": "orange"}
+COLOR_TAG = re.compile(r"\b(" + "|".join(list(HAIR_RGB) + list(COLOR_WORD)) + r")\s+(hair|eyes)\b", re.I)
+_face_detectors = {}
+
+
+def _face_detector(kind):
+    """YOLO-Modell (einmal geladen); None, wenn ultralytics oder die Modelldatei fehlt."""
+    if kind not in _face_detectors:
+        path = os.path.join(COMFY_DIR, "models", "ultralytics", "bbox", FACE_MODELS[kind])
+        det = None
+        if os.path.isfile(path):
+            try:
+                from ultralytics import YOLO
+                det = YOLO(path)
+            except Exception as e:   # Paket fehlt oder passt nicht
+                warn("Gesichter/Haende: ultralytics nicht nutzbar:", e)
+        _face_detectors[kind] = det
+    return _face_detectors[kind]
+
+
+def _color_name(rgb):
+    """Farbwort aus Farbton, Saettigung, Helligkeit (Anime-Farben)."""
+    h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+    h *= 360
+    if v < 0.22:
+        return "black"
+    if s < 0.18:
+        return "white" if v > 0.75 else "grey"
+    if h < 15 or h >= 340:
+        return "pink" if s < 0.5 and v > 0.7 else "red"
+    if h < 30:
+        return "brown" if v < 0.6 else ("orange" if s > 0.6 else "pink" if h < 22 else "brown")
+    if h < 70:
+        return "yellow" if v > 0.55 else "brown"
+    return "green" if h < 165 else "aqua" if h < 195 else "blue" if h < 255 else "purple" if h < 290 else "pink"
+
+
+def _face_colors(img, box):
+    """(Haarfarbe, Augenfarbe) eines Gesichts: Haar = haeufigstes Farbwort im oberen Rand des Rahmens, Augen = die
+    buntesten Pixel im Augenband (0,3-0,55 der Hoehe) ohne Haar und Haut. Trefferquote im Test ~3/4 - darum nur fuer
+    die Zuordnung und den Vergleich vorher/nachher, nie als Vorgabe im Prompt."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+
+    def px(a, b, side):
+        return list(img.crop((int(x0 + side * w), int(y0 + a * h), int(x1 - side * w), int(y0 + b * h))).getdata())
+
+    names = [_color_name(p) for p in px(0.0, 0.15, 0.1)]
+    hair = max(set(names), key=names.count) if names else None
+
+    def skin(p):
+        hh, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in p))
+        return (hh < 0.11 or hh > 0.94) and s < 0.45 and v > 0.7
+
+    eye = [p for p in px(0.3, 0.55, 0.1) if _color_name(p) != hair and not skin(p)]
+    eye = sorted(eye, key=lambda p: colorsys.rgb_to_hsv(*(c / 255 for c in p))[1] * max(p) / 255, reverse=True)
+    eye = eye[:max(20, len(eye) // 12)]
+    eyes = _color_name(tuple(sorted(p[c] for p in eye)[len(eye) // 2] for c in range(3))) if eye else None
+    return hair, eyes
+
+
+def _tag_colors(text):
+    """{'hair': farbe, 'eyes': farbe} aus Tags wie 'blonde hair, green eyes' (erste Angabe zaehlt)."""
+    out = {}
+    for c, what in COLOR_TAG.findall(text or ""):
+        c = COLOR_WORD.get(c.lower(), c.lower())
+        out.setdefault(what.lower(), c)
+    return out
+
+
+def _assign_faces(faces, hairs, figures, width):
+    """Figur je Gesicht {index: figur}: beste Gesamtzuordnung ueber den Farbabstand Haar (gemessen) <-> Haar-Tag der
+    Figur, die Position (Streifen von links nach rechts) als kleiner Zuschlag. Gesichter ohne passende Figur fehlen."""
+    if not figures or not faces:
+        return {}
+    want = [_tag_colors(f["text"]).get("hair") for f in figures]
+
+    def color_cost(i, j):
+        if not want[j] or not hairs[i]:
+            return 60   # unbekannt: neutral, die Position entscheidet
+        return math.dist(HAIR_RGB[hairs[i]], HAIR_RGB[want[j]])
+
+    best, cost = {}, float("inf")
+    n = min(len(figures), len(faces))
+    for perm in itertools.permutations(range(len(faces)), n):
+        c = sum(color_cost(i, j) + 40 * abs((faces[i][0] + faces[i][2]) / 2 / width - (j + 0.5) / len(figures))
+                for j, i in enumerate(perm))
+        if c < cost:
+            cost, best = c, {i: j for j, i in enumerate(perm)}
+    if len(faces) <= len(figures):   # keine zusaetzliche Person im Bild: jedes Gesicht gehoert zu einer Figur
+        return {i: figures[j] for i, j in best.items()}
+    return {i: figures[j] for i, j in best.items() if color_cost(i, j) <= FACE_MATCH_MAX}
+
+
+def _without_colors(text):
+    """Szene ohne Haar-/Augenfarben (die gehoeren zu den Figuren, nicht zu jedem Gesicht)."""
+    return ", ".join(p for p in (x.strip() for x in str(text or "").split(",")) if p and not re.search(r"\b(eyes|hair)\b", p))
+
+
+def fix_faces(path, args):
+    """Gesichter (abschaltbar: face_fix) und Haende im fertigen Bild (PNG, wird ersetzt) einzeln nachmalen."""
+    from PIL import Image, ImageDraw, ImageFilter, PngImagePlugin
+    info = args["_faces"]
+    kinds = [k for k in ("face", "hand") if k == "hand" or _on(args.get("face_fix", True))]
+    if not kinds or not any(_face_detector(k) for k in kinds):
+        if kinds and _face_detector("face") is None:
+            args["_hints"] = args.get("_hints", []) + [
+                "Gesichter/Haende nicht nachgemalt: ultralytics oder models\\ultralytics\\bbox\\face_yolov8s.pt fehlt"]
+        return
+    if _refine_workflow(info, args, None, "x.png", "x.png", 0)[0] is None:
+        return   # Rezept ohne ersten Malschritt aus leerem Latent (z. B. mit Eingabebild): nichts zu tun
+    src = Image.open(path)
+    meta = {k: v for k, v in src.info.items() if isinstance(v, str)}
+    img = src.convert("RGB")
+    W, H = img.size
+    found = {}
+    for k in ("face", "hand"):
+        det = _face_detector(k)
+        res = det(img, conf=FACE_CONF[k], device="cpu", verbose=False)[0] if det else None
+        found[k] = sorted((b.xyxy[0].tolist() for b in res.boxes), key=lambda b: b[0]) if res is not None else []
+    faces = found["face"]
+    colors = [_face_colors(img, b) for b in faces]
+    fmap = _assign_faces(faces, [c[0] for c in colors], info["figures"], W)
+    target = 1024 * 1024 * float(info["recipe"].get("megapixel") or 1)
+    scene = _without_colors(info["scene"])
+
+    def crop_box(b, k):
+        cx, cy, side = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, max(b[2] - b[0], b[3] - b[1]) * FACE_PAD[k]
+        box = (int(max(0, cx - side / 2)), int(max(0, cy - side / 2)), int(min(W, cx + side / 2)), int(min(H, cy + side / 2)))
+        return box, math.sqrt(target / max(1, (box[2] - box[0]) * (box[3] - box[1])))
+
+    work = []   # (art, Rahmen, Figur, Gesichtsindex)
+    for k in kinds:
+        for i, b in enumerate(found[k]):
+            if crop_box(b, k)[1] < 1.0:
+                continue   # schon gross genug (Ausschnitt ueber 1 MP): Nachmalen braechte nichts
+            if k == "face":
+                fig = fmap.get(i)
+            else:   # Hand: Figur des naechsten Gesichts
+                near = min(range(len(faces)), key=lambda j: abs((faces[j][0] + faces[j][2]) / 2 - (b[0] + b[2]) / 2), default=None)
+                fig = fmap.get(near)
+            work.append((k, b, fig, i))
+    if not work:
+        return
+    job_expect(len(work))
+    done = {"face": 0, "hand": 0}
+    kept = 0
+    for n, (k, b, fig, i) in enumerate(work):
+        (X0, Y0, X1, Y1), scale = crop_box(b, k)
+        scale = min(4.0, scale)
+        tw, th = max(512, int((X1 - X0) * scale) // 8 * 8), max(512, int((Y1 - Y0) * scale) // 8 * 8)
+        sx, sy = tw / (X1 - X0), th / (Y1 - Y0)
+        old = img.crop((X0, Y0, X1, Y1))
+        mask = Image.new("L", (tw, th), 0)
+        pad = 0.15 * (b[2] - b[0])
+        ImageDraw.Draw(mask).ellipse([(b[0] - X0 - pad) * sx, (b[1] - Y0 - pad) * sy,
+                                      (b[2] - X0 + pad) * sx, (b[3] - Y0 + pad) * sy], fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(max(6, tw // 24)))
+        part = dict(info, scene=", ".join(x for x in (FACE_TAGS[k], scene) if x))
+        wf, _ = _refine_workflow(part, args, fig["key"] if fig else None,
+                                 store_input(old.resize((tw, th), Image.LANCZOS), "face.png"),
+                                 store_input(mask.convert("RGB"), "face_mask.png"), info["seed"] + 101 + n, FACE_DENOISE[k])
+        res = _comfy_first_image(_comfy_run(wf, TIMEOUT_SEC)).resize((X1 - X0, Y1 - Y0), Image.LANCZOS)
+        img.paste(res, (X0, Y0), mask.resize(res.size, Image.LANCZOS))
+        if k == "face" and fig:   # Sicherheitsnetz: Augenfarbe der Figur stimmte vorher, jetzt nicht mehr -> altes Gesicht
+            want = _tag_colors(fig["text"]).get("eyes")
+            if want and colors[i][1] == want and _face_colors(img, b)[1] != want:
+                img.paste(old, (X0, Y0))
+                kept += 1
+                continue
+        done[k] += 1
+    png = PngImagePlugin.PngInfo()
+    for key, v in meta.items():
+        if key == "lokalki":
+            try:
+                v = json.dumps(dict(json.loads(v), faces_fixed=done["face"], hands_fixed=done["hand"]), ensure_ascii=False)
+            except ValueError:
+                pass
+        png.add_text(key, v)
+    img.save(path, "PNG", pnginfo=png)
+    text = (f"{done['face']} Gesicht(er), " if "face" in kinds else "") + f"{done['hand']} Hand/Haende nachgemalt"
+    if info["figures"] and done["face"]:
+        text += f" ({len(fmap)} den Figuren zugeordnet)"
+    if kept:
+        text += f"; {kept} Gesicht(er) unveraendert gelassen (Augenfarbe der Figur waere verloren gegangen)"
+    args["_hints"] = args.get("_hints", []) + [text]
 
 
 CHARACTER_IMAGES = ("reference.png", "reference.jpg", "reference.webp")
@@ -1017,6 +1691,8 @@ def plan_sizes(wf, args, edit_mp=None, target_min=1024, size_from="image"):
         if n.get("class_type") == "ImageScaleBy":
             f = float(n["inputs"].get("scale_by", 1))
             src_w, src_h = int(src_w * f), int(src_h * f)
+    if "%TARGET_W%" not in text and "%IMAGE%" not in text and (src_w, src_h) != (bw, bh):
+        info.append(f"Ausgabe {src_w}x{src_h} (Hires-Fix)")   # z. B. Stufe normal mit Hires-Fix
     if "%TARGET_W%" in text:
         target = _parse_size(args.get("target_size"))
         if not target:
@@ -1037,6 +1713,7 @@ MODEL_DIRS = {"UNETLoader": ("unet_name", ("diffusion_models", "unet")),
               "ControlNetLoader": ("control_net_name", ("controlnet",)),
               "LoraLoaderModelOnly": ("lora_name", ("loras",)),
               "LoraLoader": ("lora_name", ("loras",)),
+              "CreateHookLoraModelOnly": ("lora_name", ("loras",)),   # LoRA nur im Bereich einer Figur
               "LoadBackgroundRemovalModel": ("bg_removal_name", ("background_removal",)),
               "LoadToonOutModel": ("model_name", ("background_removal",)),
               "FrameInterpolationModelLoader": ("model_name", ("frame_interpolation",))}
@@ -1152,6 +1829,11 @@ def catalog():
             for n in names:
                 if n.lower().endswith(MODEL_EXTENSIONS):
                     entry(parts[0], "/".join(parts[1:] + [n]))
+    # Dateien, die der Bild-MCP selbst braucht (in keinem Rezept): im Manager nicht als ungenutzt zeigen
+    entry("diffusion_models", DETECT_MODEL)["purpose"] = "Bild-MCP: Figuren nachmalen (Personenerkennung)"
+    for kind, fname in FACE_MODELS.items():
+        entry("ultralytics", "bbox/" + fname)["purpose"] = \
+            "Bild-MCP: " + ("Gesichter" if kind == "face" else "Haende") + " nachmalen (Erkennung, braucht Paket ultralytics)"
 
     recipes = []
     for r in sorted(load_recipes().values(), key=lambda x: (x.get("area", ""), x["name"])):
@@ -1605,7 +2287,14 @@ def _run_variants(area, r, args):
     if len(entries) > 16:
         raise RuntimeError("Hoechstens 16 Varianten pro Aufruf.")
     texts, images, errors = [], [], []
-    for v in entries:
+    before, per = job_used(), 0
+    for i, v in enumerate(entries):
+        # Fortschritt: nach der ersten Variante ist bekannt, wie viele Teile eine Variante hat - die uebrigen vormerken
+        if i == 1:
+            per = job_used() - before
+            job_reserve(per * (len(entries) - 1))
+        if i >= 1:
+            job_release(per)
         a = dict(args, recipe=r["name"], variants=None,
                  prompt=f"Expression/pose: {v}. " + (args.get("prompt") or "").strip())
         try:
@@ -1623,7 +2312,7 @@ def _run_variants(area, r, args):
 # Eingaben, die im PNG (Text-Block "lokalki") landen - zum Nachlesen und Uebernehmen im Chat
 META_KEYS = ("prompt", "negative", "style", "format", "width", "height", "target_size", "cm", "crop", "border",
              "strength", "character", "outfit", "character_details", "extras", "output", "variants",
-             "motion", "image_recipe", "duration", "smooth", "anime_style")
+             "motion", "image_recipe", "duration", "smooth", "anime_style", "face_fix")
 
 # Bildausschnitt-Tags im Prompt -> Parameter crop (Sticker-Rezepte setzen den Ausschnitt selbst)
 FRAMING_TAGS = {"full body": "full_body", "upper body": "upper_body", "cowboy shot": "upper_body",
@@ -1718,10 +2407,9 @@ def run_recipe(area, args):
             args["_crop"] = crop
             args["_crop_value"] = CROPS[crop][1 if r.get("prompt_type") == "text" else 0]
     tags, sneg, loras, style_names = _styles(r, args.get("style") or r.get("default_style"))
-    char_info = ""
+    char_info, ftags, regions = "", "", None
     if args.get("character"):
-        ftags, char_info = apply_character(wf, r, args)
-        tags = ", ".join(x for x in (ftags, tags) if x)
+        ftags, char_info, regions = apply_character(wf, r, args, split=can_split_characters(r, wf))
     for lo in loras:
         inject_lora(wf, lo["file"], lo.get("strength", 0.8), lo.get("target"))
     for lo in (args.get("loras") or []):  # spaeter: Charakter-LoRAs
@@ -1749,13 +2437,33 @@ def run_recipe(area, args):
     vals, size_info = plan_sizes(wf, args, r.get("edit_megapixel"), int(r.get("target_min", 1024)),
                                  r.get("size_from", "image"))
     seed = int(args["seed"]) if args.get("seed") not in (None, "") else random.randint(0, 2**48)
-    full_prompt = ", ".join(x for x in (tags, prompt) if x)
+    scene = ", ".join(x for x in (tags, prompt) if x)   # alles ausser den Figuren
+    full_prompt = ", ".join(x for x in (ftags, scene) if x)
     negative = ", ".join(x for x in (args.get("negative") or "", sneg) if x)
     if crop and crop != "full_body" and r.get("prompt_type") != "text":
         negative = ", ".join(x for x in (negative, "full body, chibi inset, reference sheet") if x)
     full_prompt, negative, count_hint = _person_count(r, wf, full_prompt, negative, args)
     if count_hint:
         args["_hints"] = args.get("_hints", []) + ["Personenzahl – " + count_hint]
+    region_texts = []
+    if regions:   # vor fill_workflow: die Prompts der Figuren nutzen die Vorlage des Rezepts (%PROMPT%, %CROP% …)
+        region_texts, close = apply_regions(wf, regions, scene, ftags)
+        args["_hints"] = args.get("_hints", []) + [
+            f"{len(regions)} Figuren getrennt, Bereiche von links nach rechts"
+            + (" (weit ueberlappend: Beruehrung in der Szene)" if close else "")
+            + " - dauert laenger (je Figur mit LoRA ein eigener Rechengang)"]
+        # Publikum, das das Modell von sich aus malt, bekaeme die LoRAs der Bereiche ab (Test 09.12.2026)
+        if not AUDIENCE_TAGS.search(full_prompt):
+            negative = ", ".join(x for x in (negative, "crowd, audience") if x)        # danach: kleine Figuren einzeln nachmalen (refine_characters, nach dem Abholen des Bildes)
+        args["_refine"] = {"recipe": r, "fname": fname, "figures": [g["key"] for g in regions], "scene": scene,
+                           "negative": negative, "seed": seed, "style_loras": loras}
+    # Gesichter/Haende nachmalen (fix_faces): Figuren mit ihren Merkmalen (Haarfarbe zum Zuordnen, Augenfarbe zum Pruefen)
+    if r.get("post_processing") != "icon":
+        fig_names = character_names(args["character"]) if args.get("character") else []
+        figs = [{"key": g["key"], "text": g["text"]} for g in regions] if regions else \
+            [{"key": find_character(fig_names[0])["name"], "text": ftags}] if len(fig_names) == 1 else []
+        args["_faces"] = {"recipe": r, "fname": fname, "figures": figs, "scene": scene,
+                          "negative": negative, "seed": seed, "style_loras": loras}
     if r.get("cutout") == "chroma":   # Hintergrundfarbe, die in der Figur nicht vorkommt
         color = "blue" if re.search(r"\bgreen\b|gruen|grün", full_prompt, re.I) else "green"
         args["_background_value"] = BACKGROUNDS[color][1 if r.get("prompt_type") == "text" else 0]
@@ -1765,12 +2473,15 @@ def run_recipe(area, args):
     area = r.get("area") or area   # Werkzeug des Rezepts (der Aufruf kann aus einem anderen Bereich kommen)
     args["_meta"] = {"version": 1, "tool": (areas.get(area) or {}).get("tool", "image_" + str(area)), "recipe": r["name"],
                      "seed": seed, "full_prompt": full_prompt, "full_negative": negative,
+                     **({"full_regions": region_texts} if region_texts else {}),
                      **{k: args[k] for k in META_KEYS if args.get(k) not in (None, "")}}
 
     models = sorted({n["inputs"].get(MODEL_DIRS[n["class_type"]][0]) for n in wf.values()
                      if n.get("class_type") in ("UNETLoader", "CheckpointLoaderSimple", "ControlNetLoader", "UpscaleModelLoader")})
     lora_list = [f"{n['inputs']['lora_name']} ({n['inputs'].get('strength_model')})" for n in wf.values()
                  if n.get("class_type") in ("LoraLoaderModelOnly", "LoraLoader")]
+    lora_list += [f"{n['inputs']['lora_name']} ({n['inputs'].get('strength_model')}, nur Bereich der Figur)"
+                  for n in wf.values() if n.get("class_type") == "CreateHookLoraModelOnly"]
     started = time.time()
     stat = {"recipe": r["name"], "area": r.get("area") or area, "variant": fname, "models": models,
             "loras": lora_list, "style": " + ".join(style_names) or "ohne", "character": char_info or "keine",
@@ -1784,9 +2495,37 @@ def run_recipe(area, args):
         raise
 
 
+def _apply_detail_daemon(wf, amount):
+    """Rezept-Feld "detail_daemon": jeden KSampler durch SamplerCustom + Detail Daemon ersetzen (mehr Details, gleiche Zeit).
+    Erst kurz vor dem Senden: Seed, Prompt und Figuren-Bereiche sind dann schon gesetzt. Ohne die Node bleibt alles wie es ist."""
+    try:
+        if "DetailDaemonSamplerNode" not in http("GET", "/object_info/DetailDaemonSamplerNode", timeout=30):
+            return
+    except Exception:
+        return
+    for k in [k for k, v in wf.items() if v.get("class_type") == "KSampler"]:
+        i = wf[k]["inputs"]
+        wf[k + "dd1"] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": i["sampler_name"]}}
+        wf[k + "dd2"] = {"class_type": "DetailDaemonSamplerNode", "inputs": {
+            "sampler": [k + "dd1", 0], "detail_amount": amount, "start": 0.2, "end": 0.8, "bias": 0.5, "exponent": 1.0,
+            "start_offset": 0.0, "end_offset": 0.0, "fade": 0.0, "smooth": True, "cfg_scale_override": 0}}
+        wf[k + "dd3"] = {"class_type": "BasicScheduler", "inputs": {"model": i["model"], "scheduler": i["scheduler"],
+                                                                    "steps": i["steps"], "denoise": i["denoise"]}}
+        wf[k] = {"class_type": "SamplerCustom", "inputs": {
+            "model": i["model"], "add_noise": True, "noise_seed": i["seed"], "cfg": i["cfg"], "positive": i["positive"],
+            "negative": i["negative"], "sampler": [k + "dd2", 0], "sigmas": [k + "dd3", 0], "latent_image": i["latent_image"]}}
+
+
 def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_list, style_names,
                        char_info, size_info, seed):
     log(f"sende Auftrag (Rezept {r['name']}, {fname}) ... ComfyUI wird ggf. erst gestartet")
+    if r.get("detail_daemon"):
+        _apply_detail_daemon(wf, float(r["detail_daemon"]))
+    anim = r.get("post_processing") == "animation"
+    # Fortschritt: Teile dieses Workflows, dazu je Figur ein Nachmal-Teil (faellt weg, wenn die Figur gross genug ist)
+    refine = len(args["_refine"]["figures"]) if args.get("_refine") and not anim \
+        and _exists(DETECT_MODEL, ("diffusion_models", "unet")) else 0
+    job_expect(len(_progress_parts(wf)) + refine)
     # ohne client_id: ComfyUI meldet den Fortschritt dann an alle (z. B. an das Tray-Programm)
     res = http("POST", "/prompt", {"prompt": wf, "extra_data": {"extra_pnginfo": {"lokalki": args.get("_meta") or {}}}},
                timeout=timeout)
@@ -1795,6 +2534,7 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
     pid = res.get("prompt_id")
     if not pid:
         raise RuntimeError("ComfyUI hat keine prompt_id geliefert: " + json.dumps(res)[:500])
+    job_prompt(pid, wf)
 
     entry = None
     while time.time() - started < timeout:
@@ -1811,7 +2551,6 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
     else:
         raise RuntimeError(f"Zeitlimit {timeout}s erreicht, Bild nicht fertig.")
 
-    anim = r.get("post_processing") == "animation"
     # Animation: die Einzelbilder nur zwischenspeichern - in den Bilder-Ordner kommen die fertigen Sticker
     out_dir = tempfile.mkdtemp(prefix="lokalki_frames_") if anim else (args.get("save_to") or OUTPUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -1837,6 +2576,12 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
         raise RuntimeError("Fertig, aber ComfyUI hat kein Bild ausgegeben (fehlt ein SaveImage-Knoten?).")
 
     try:
+        if args.get("_refine") and not anim:
+            for p in [x for x in images if x.lower().endswith(".png")]:
+                refine_characters(p, args)
+        if args.get("_faces") and not anim:
+            for p in [x for x in images if x.lower().endswith(".png")]:
+                fix_faces(p, args)
         extra = post_process(r, args, [p for p in saved if p.lower().endswith(".png")])
     finally:
         if anim:
@@ -2037,6 +2782,8 @@ def run_animation(area, args):
     unique, fps = _frame_count(args.get("duration"), smooth)
 
     started = time.time()
+    anim_parts = len(_progress_parts(wf))   # Fortschritt: die Animation folgt nach dem Startbild
+    job_reserve(anim_parts)
     if args.get("image"):
         start = args["image"]
         start_info = "Eingabebild " + start
@@ -2078,6 +2825,7 @@ def run_animation(area, args):
             "style": "ohne", "character": char_info or "keine", "size": ", ".join(size_info), "seed": seed,
             "start": started}
     write_status(state="running", **stat)
+    job_release(anim_parts)
     try:
         return _run_recipe_send(r, args, wf, fname, HIRES_TIMEOUT, started, stat, models, lora_list, [],
                                 char_info, size_info, seed)
@@ -2326,16 +3074,24 @@ def build_tools():
                 # mehrzeilige Hinweise (Aufbau/Beispiel/Negativ/Vermeiden) eingerueckt unter dem Modell
                 lines.append(f"- {'/'.join(sorted(set(mods)))}:\n  " + text.strip().replace("\n", "\n  "))
         figs = [f for f in load_characters().values() if key != "nsfw" or f.get("adult")]
-        if figs:
-            props["character"] = {"type": "string", "description": "Figur (Charakter-LoRA) aus dem Figuren-Ordner, "
-                                  "mehrere in einem Bild mit Komma (z. B. 'figur_a, figur_b'): "
-                                  + ", ".join(f"{f['name']} = {f.get('display_name', '')}" for f in figs)}
-            props["outfit"] = {"type": "string", "description": "Outfit der Figur (Standard 'default', 'none' = "
-                               "Kleidung frei im Prompt); bei mehreren Figuren auch je Figur: 'figur_a=none, figur_b=default'"}
-            props["character_details"] = {"type": "string", "description": "Merkmale je Figur (Kleidung, Haare, Pose ...), "
-                                          "kommen direkt hinter ihre Ausloesewoerter: 'figur_a: red hair, skirt; figur_b: black hair'"}
-            lines.append("Figuren (Parameter character, Ausloesewoerter werden automatisch gesetzt): "
-                         + ", ".join(f["name"] for f in figs))
+        # die Liste "name = Anzeigename" steht am Ende hinter "): " - der Bild-Generator im Chat liest sie dort
+        props["character"] = {"type": "string", "description": "Figur(en), mehrere in einem Bild mit Komma, Reihenfolge "
+                              "von links nach rechts; jede Figur bekommt ihren eigenen Bildbereich und beim Nachmalen ihr "
+                              "eigenes Gesicht. Freie Personen ohne LoRA: girl_1, girl_2, boy_1 ... - Merkmale dann in "
+                              "character_details, z. B. 'girl_1: red eyes, black hair; girl_2: green eyes, blonde hair'. "
+                              "Figuren mit LoRA aus dem Figuren-Ordner (Name, Anzeige): "
+                              + ", ".join(f"{f['name']} = {f.get('display_name', '')}" for f in figs)}
+        props["outfit"] = {"type": "string", "description": "Outfit der Figur (Standard 'default', 'none' = "
+                           "Kleidung frei im Prompt); bei mehreren Figuren auch je Figur: 'figur_a=none, figur_b=default'"}
+        props["character_details"] = {"type": "string", "description": "Merkmale je Figur (Kleidung, Haare, Augen, Pose ...), "
+                                      "gelten nur fuer diese Figur: 'figur_a: red hair, skirt; girl_1: black hair'. "
+                                      "Was alle betrifft (Ort, Licht, Umarmung ...), gehoert in prompt."}
+        props["face_fix"] = {"type": "boolean", "description": "Gesichter einzeln nachmalen (Standard an; Haende werden "
+                             "immer nachgemalt). Nur auf Wunsch des Nutzers abschalten."}
+        lines.append("Figuren (Parameter character; Ausloesewoerter und Personenzahl wie 1girl, 1boy werden "
+                     "automatisch gesetzt): " + ", ".join([f["name"] for f in figs] + ["girl_1/boy_1 ... (freie Person)"])
+                     + ". Mehrere Personen mit unterschiedlichen Merkmalen (Haar-, Augenfarbe, Kleidung): als Figuren "
+                       "angeben, nicht nur im Prompt - sonst mischen sich die Merkmale.")
         fams = {family(r) for r in ready}
         extras = []
         for x in load_extras().values():
@@ -2494,6 +3250,10 @@ def _comfy_progress():
     return f
 
 
+# Felder aus comfy_progress.json, die an den Chat gehen (part/parts/done/tile/tiles: Plan dieses Auftrags, sonst 0)
+PROGRESS_KEYS = ("comfy", "step", "max", "pass", "queued", "part", "parts", "done", "tile", "tiles")
+
+
 def _progress_text(f, sec):
     if not f:
         return f"läuft seit {sec} s"
@@ -2501,9 +3261,13 @@ def _progress_text(f, sec):
         return f"ComfyUI wird gestartet … ({sec} s)"
     if f.get("comfy") == "loading":
         return f"ComfyUI lädt … ({sec} s)"
+    queue = f" · {f['queued']} weitere in der Warteschlange" if f.get("queued") else ""
+    if f.get("computing") and f.get("parts"):
+        step = f" · Schritt {f['step']}/{f['max']}" if f.get("step") is not None and f.get("max") else ""
+        tile = f" · Kachel {f['tile']}/{f['tiles']}" if (f.get("tiles") or 0) > 1 else ""
+        return f"Teil {f['part']}/{f['parts']}{step}{tile} · {round(100 * (f.get('done') or 0))} %{queue} · {sec} s"
     if f.get("computing") and f.get("step") is not None and f.get("max"):
         part = f" · Teil {f['pass']}" if (f.get("pass") or 0) > 1 else ""
-        queue = f" · {f['queued']} weitere in der Warteschlange" if f.get("queued") else ""
         return f"Schritt {f['step']}/{f['max']}{part}{queue} · {sec} s"
     if f.get("computing"):
         return f"rechnet … ({sec} s)"
@@ -2599,6 +3363,103 @@ def image_info(rel):
                 own = [t for t in _tokens(info[k]) if t.lower() not in fixed[out]]
                 info[out] = ", ".join(own)
     return {k: v for k, v in info.items() if v not in (None, "")}
+
+
+FILE_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WebP", ".gif": "GIF", ".bmp": "BMP",
+                ".ico": "ICO", ".webm": "WEBM (Video)", ".mp4": "MP4 (Video)"}
+
+
+def image_props(rel):
+    """Eigenschaften einer Datei im Bilder-Ordner (Rechtsklick -> Eigenschaften im Chat): Format, Aufloesung, Groesse,
+    Datum, Farbmodus und Transparenz, Animation (Bilder, Bilder/s, Dauer) und Zusatzformate desselben Bildes."""
+    p = image_path(rel)
+    if not p:
+        return None
+    root = os.path.realpath(OUTPUT_DIR)
+    st = os.stat(p)
+    ext = os.path.splitext(p)[1].lower()
+    created = getattr(st, "st_birthtime", None) or (st.st_ctime if os.name == "nt" else None)
+    props = {"file": os.path.basename(p), "folder": os.path.dirname(os.path.relpath(p, root)).replace(os.sep, "/"),
+             "format": FILE_FORMATS.get(ext, ext.lstrip(".").upper()), "size": st.st_size,
+             "modified": int(st.st_mtime), "created": int(created) if created else None}
+    try:
+        if ext == ".webm":
+            props.update(_webm_props(p))
+        else:
+            from PIL import Image
+            with Image.open(p) as im:
+                props.update(width=im.size[0], height=im.size[1], mode=im.mode,
+                             alpha=im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info)
+                frames = getattr(im, "n_frames", 1)
+                if frames > 1:
+                    ms = 0
+                    for i in range(frames):
+                        im.seek(i)
+                        if not im.info.get("duration"):
+                            im.load()   # WebP: Dauer erst nach dem Laden des Einzelbildes
+                        ms += im.info.get("duration") or 0
+                    props["frames"] = frames
+                    if ms > 0:
+                        props["duration"] = round(ms / 1000, 2)
+                        props["fps"] = round(frames * 1000 / ms, 1)
+    except Exception as e:   # Datei nicht lesbar: Datei-Angaben reichen
+        props["error"] = str(e)[:200]
+    # Zusatzformate: gleicher Name mit anderer Endung, dazu die Emoji-Fassung (_emoji) bzw. ihr Ausgangsbild
+    stem = os.path.splitext(p)[0]
+    bases = {stem, re.sub(r"_emoji$", "", stem), re.sub(r"_emoji$", "", stem) + "_emoji"}
+    others = sorted({b + e for b in bases for e in SIBLING_EXTS if os.path.isfile(b + e)} - {p},
+                    key=lambda x: os.path.basename(x).lower())
+    props["siblings"] = [{"file": os.path.basename(x), "size": os.path.getsize(x)} for x in others
+                         if os.path.normcase(x) != os.path.normcase(p)]
+    return props
+
+
+def _webm_props(p):
+    """Breite, Hoehe, Bilder/s und Dauer aus dem Kopf einer WEBM-Datei (EBML, ohne Zusatzpaket)."""
+    with open(p, "rb") as f:
+        data = f.read(1 << 20)   # Kopf und erste Bloecke reichen
+
+    def vint(i, keep_marker):
+        b = data[i]
+        n = 1
+        while n <= 8 and not b & (0x80 >> (n - 1)):
+            n += 1
+        v = b if keep_marker else b & (0xFF >> n)
+        for k in range(1, n):
+            v = (v << 8) | data[i + k]
+        return v, n
+
+    out, scale, duration = {}, 1_000_000, None
+    containers = {0x18538067, 0x1549A966, 0x1654AE6B, 0xAE, 0xE0}   # Segment, Info, Tracks, TrackEntry, Video
+    i, end = 0, len(data)
+    while i < end - 2:
+        eid, n = vint(i, True)
+        size, m = vint(i + n, False)
+        i += n + m
+        if eid in containers:
+            continue   # hinein (Groesse unbekannt bei Live-Aufnahmen: egal)
+        val = data[i:i + size]
+        if eid == 0xB0:
+            out["width"] = int.from_bytes(val, "big")
+        elif eid == 0xBA:
+            out["height"] = int.from_bytes(val, "big")
+        elif eid == 0x53C0:   # AlphaMode: 1 = mit Transparenz (VP9-Sticker)
+            out["alpha"] = int.from_bytes(val, "big") == 1
+        elif eid == 0x2AD7B1:
+            scale = int.from_bytes(val, "big")
+        elif eid == 0x4489 and size in (4, 8):
+            import struct
+            duration = struct.unpack(">f" if size == 4 else ">d", val)[0]
+        elif eid == 0x23E383 and size:   # Dauer eines Bildes in ns
+            out["fps"] = round(1e9 / int.from_bytes(val, "big"), 1)
+        elif eid == 0x1F43B675:   # erster Cluster: Kopf zu Ende
+            break
+        i += size
+    if duration:
+        out["duration"] = round(duration * scale / 1e9, 2)
+        if out.get("fps"):
+            out["frames"] = round(out["duration"] * out["fps"])
+    return out
 
 
 def _tokens(text):
@@ -2808,6 +3669,11 @@ def http_service(host, port):
                     return self._deny()
                 info = image_info(urllib.parse.unquote(path[len("/image-info/"):]))
                 return self._json(200, info) if info else self._json(404, {"error": "Bild nicht gefunden"})
+            if path.startswith("/image-props/"):   # Eigenschaften der Datei (Format, Aufloesung, Groesse, Animation …)
+                if not key_ok(self.headers):
+                    return self._deny()
+                props = image_props(urllib.parse.unquote(path[len("/image-props/"):]))
+                return self._json(200, props) if props else self._json(404, {"error": "Bild nicht gefunden"})
             if path in ("/cards", "/cards/"):   # private Zusatzkarten (cards.local.json, z. B. NSFW) fuer den Chat
                 if not key_ok(self.headers):
                     return self._deny()
@@ -2841,7 +3707,7 @@ def http_service(host, port):
                     return self._send(200, image_thumb(p), "image/jpeg")
                 except Exception as e:
                     return self._json(415, {"error": f"Keine Vorschau: {e}"})
-            self._json(404, {"error": "Unbekannte Adresse. Moeglich: POST /mcp, POST /upload, GET /images/..., GET /image-info/..., GET /characters, GET /extras, GET /cards"})
+            self._json(404, {"error": "Unbekannte Adresse. Moeglich: POST /mcp, POST /upload, GET /images/..., GET /image-info/..., GET /image-props/..., GET /characters, GET /extras, GET /cards"})
 
         def do_DELETE(self):
             self._send(405, extra={"Allow": "POST"})
@@ -2908,8 +3774,12 @@ def http_service(host, port):
                 return self._stream(msg)
             self._json(200, self._respond(msg))
 
-        def _respond(self, msg):
-            a = respond(msg)
+        def _respond(self, msg, job=None):
+            if msg.get("method") == "tools/call":
+                with job_scope(job or Job()):   # Plan fuer die Fortschrittsanzeige (Teil x/N)
+                    a = respond(msg)
+            else:
+                a = respond(msg)
             if a and "result" in a and msg.get("method") == "tools/call":
                 try:
                     download_links(a["result"], self._base_url())
@@ -2927,8 +3797,8 @@ def http_service(host, port):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            result = {}
-            t = threading.Thread(target=lambda: result.setdefault("a", self._respond(msg)), daemon=True)
+            result, job = {}, Job()
+            t = threading.Thread(target=lambda: result.setdefault("a", self._respond(msg, job)), daemon=True)
             t.start()
             token = ((msg.get("params") or {}).get("_meta") or {}).get("progressToken")
             start, n, last, sent = time.time(), 0, None, 0.0
@@ -2940,13 +3810,15 @@ def http_service(host, port):
                     if token is not None:
                         # ComfyUI-Fortschritt vom Local AI Manager (Schritt x/y, Teil, Warteschlange) mitschicken
                         f = _comfy_progress()
+                        if f and f.get("job") != job.id:   # Teil x/N nur fuer diesen Auftrag, nicht fuer einen anderen
+                            f = dict(f, part=0, parts=0, done=0, tile=0, tiles=0)
                         sec = int(time.time() - start)
-                        state_now = (f.get("comfy"), f.get("step"), f.get("max"), f.get("pass"), f.get("queued")) if f else None
+                        state_now = tuple(f.get(k) for k in PROGRESS_KEYS) if f else None
                         if state_now != last or time.time() - sent >= 15:
                             n += 1
                             params = {"progressToken": token, "progress": n, "message": _progress_text(f, sec), "seconds": sec}
                             if f:
-                                params.update({k: f.get(k) for k in ("comfy", "step", "max", "pass", "queued")})
+                                params.update({k: f.get(k) for k in PROGRESS_KEYS})
                             self._sse({"jsonrpc": "2.0", "method": "notifications/progress", "params": params})
                             last, sent = state_now, time.time()
                     elif time.time() - sent >= 15:
@@ -3006,6 +3878,8 @@ def http_service(host, port):
         sys.exit(2)
     log(f"HTTP bereit: http://{host}:{port}/mcp  key={'ja' if MCP_KEY else 'nein'} route={ROUTE} comfy={COMFY} "
         f"recipes={RECIPE_DIR}")
+    with _jobs_lock:
+        _write_jobs()   # Plan vom letzten Lauf (abgebrochen) leeren
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

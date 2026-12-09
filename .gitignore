@@ -62,6 +62,8 @@
 !/ComfyUI-MCP/
 /ComfyUI-MCP/status.json
 /ComfyUI-MCP/comfy_progress.json
+/ComfyUI-MCP/comfy_job.json
+/ComfyUI-MCP/comfy_job.json.tmp
 # rechner-eigene Einstellungen und private Ergänzungen (z. B. settings.local.json, areas.local.json, recipes.local.json)
 *.local.json
 # Figuren (Charakter-LoRAs) sind privat – nur die Vorlage _example kommt ins Repo

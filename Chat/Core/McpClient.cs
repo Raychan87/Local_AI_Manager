@@ -10,7 +10,15 @@ internal sealed record McpTool(string Name, string Description, JsonNode Schema)
 internal sealed record McpImage(byte[] Data, string Mime);
 
 /// <summary>Lebenszeichen eines laufenden Bildauftrags (ComfyUI-Stand vom Local AI Manager über den Bild-MCP).</summary>
-internal sealed record McpProgress(string Text, string? Comfy, int? Step, int? Max, int? Pass, int? Queued, int? Seconds);
+internal sealed record McpProgress(string Text, string? Comfy, int? Step, int? Max, int? Pass, int? Queued, int? Seconds)
+{
+    /// <summary>Plan des Bild-MCP für diesen Auftrag: Teil x/N, Anteil am ganzen Auftrag (0…1), Kachel; Parts 0 = kein Plan.</summary>
+    public int Part { get; init; }
+    public int Parts { get; init; }
+    public double Done { get; init; }
+    public int Tile { get; init; }
+    public int Tiles { get; init; }
+}
 
 internal sealed class McpResult
 {
@@ -164,6 +172,17 @@ internal sealed class McpClient : IDisposable
         return JsonNode.Parse(await r.Content.ReadAsStringAsync(cts.Token)) as JsonObject;
     }
 
+    /// <summary>Eigenschaften einer Datei im Bilder-Ordner (Format, Auflösung, Größe, Datum, Animation, Zusatzformate;
+    /// <c>GET /image-props/&lt;pfad&gt;</c>); null, wenn das Bild fehlt oder der Bild-MCP die Adresse noch nicht kennt.</summary>
+    public async Task<JsonObject?> ImagePropsAsync(string rel, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(15000);
+        using HttpResponseMessage r = await http.GetAsync(baseUrl + "/image-props/" + Escape(rel), cts.Token);
+        if (!r.IsSuccessStatusCode) return null;
+        return JsonNode.Parse(await r.Content.ReadAsStringAsync(cts.Token)) as JsonObject;
+    }
+
     /// <summary>Rezept → Modellfamilie (für die Figuren- und Extras-Karten: nur passende zeigen); leer bei älterem Bild-MCP.</summary>
     public async Task<JsonObject> RecipeFamiliesAsync(CancellationToken ct)
     {
@@ -257,7 +276,11 @@ internal sealed class McpClient : IDisposable
                 {
                     JsonNode? p = j["params"];
                     onProgress?.Invoke(new McpProgress(p?["message"]?.GetValue<string>() ?? "läuft …", p?["comfy"]?.GetValue<string>(),
-                        Int(p?["step"]), Int(p?["max"]), Int(p?["pass"]), Int(p?["queued"]), Int(p?["seconds"])));
+                        Int(p?["step"]), Int(p?["max"]), Int(p?["pass"]), Int(p?["queued"]), Int(p?["seconds"]))
+                    {
+                        Part = Int(p?["part"]) ?? 0, Parts = Int(p?["parts"]) ?? 0, Tile = Int(p?["tile"]) ?? 0, Tiles = Int(p?["tiles"]) ?? 0,
+                        Done = p?["done"] is JsonValue d && d.TryGetValue(out double done) ? done : 0,
+                    });
                 }
                 else if (j?["id"] != null) { response = j; break; }
             }

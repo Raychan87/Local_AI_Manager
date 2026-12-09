@@ -559,9 +559,10 @@ internal sealed partial class LlamaManagerWindow
             else id = ExLlama.AddEntry(x, null);
             changed = false;
             Status("Gespeichert – llama-swap startet neu …", ThemeColors.Yellow);
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", ThemeColors.Green);
+            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", ThemeColors.Green);
+            else Status("Gespeichert." + RestartDeferred, ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); save.Enabled = true; }
     }
@@ -607,10 +608,11 @@ internal sealed partial class LlamaManagerWindow
             current = null;
             changed = false;
             Status("Entfernt – llama-swap startet neu …", ThemeColors.Yellow);
-            await RestartAsync();   // TabbyAPI ist danach beendet: der Ordner ist nicht mehr gesperrt
+            // Ordner löschen: sofort neu starten (TabbyAPI ist danach beendet, der Ordner nicht mehr gesperrt)
+            bool restarted = await RestartAsync(now: response == DialogResult.Yes);
             if (response == DialogResult.Yes) await Task.Run(() => ToRecycleBin(x.FolderPath));
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (response == DialogResult.Yes ? ", Ordner im Papierkorb." : "."), ThemeColors.Green);
+            Status($"„{m.Id}“ entfernt" + (response == DialogResult.Yes ? ", Ordner im Papierkorb." : ".") + (restarted ? "" : RestartDeferred), restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); }
         finally { remove.Enabled = true; }
@@ -903,13 +905,13 @@ internal sealed partial class LlamaManagerWindow
             string id = ExLlama.AddEntry(e, repo);
             download.Dispose();
             download = null;
-            HfReport("Eingetragen – llama-swap startet neu …", ThemeColors.Yellow);
+            HfReport("Eingetragen.", ThemeColors.Yellow);
             hfProgress.Visible = false;
-            await RestartAsync();
+            bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
             Status($"„{id}“ ist eingetragen" + (e.Hybrid ? " – Experten teils im RAM, damit es passt." : e.Context < before || e.CacheMode != "8,8" ? " – Kontext bzw. KV-Cache automatisch so eingestellt, dass es in die Grafikkarte passt." : ".") +
-                   (Setup.TabbyPresent() ? " Einstellungen hier anpassen, dann „Testen“." : " exllamav3 ist noch nicht installiert – bis dahin bleibt das Modell ausgeblendet."),
-                   ThemeColors.Green);
+                   (!Setup.TabbyPresent() ? " exllamav3 ist noch nicht installiert – bis dahin bleibt das Modell ausgeblendet." : restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred),
+                   restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
         catch (OperationCanceledException) { HfReport($"Abgebrochen. Halb geladene Dateien (.part) liegen in Data\\Models\\exl3\\{folder} und können gelöscht werden.", ThemeColors.Red); }
         catch (Exception ex) { HfReport(ex.Message, ThemeColors.Red); }

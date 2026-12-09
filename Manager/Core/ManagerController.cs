@@ -60,6 +60,10 @@ internal sealed class ManagerController : IDisposable
     public Updater Updater { get; } = new();
 
     private bool refreshing;
+    // Neustart von llama-swap vorgemerkt (neues/geändertes Modell), solange etwas läuft; Grund für die Anzeige
+    private string? restartWaitingFor;
+    private bool restartPending, autoRestarting;
+    private AppState? lastState;
     private DateTime startingUntil = DateTime.MinValue;
     private DateTime nextToken = DateTime.MinValue;
     private TextLast? lastText;
@@ -326,9 +330,84 @@ internal sealed class ManagerController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Nach neuen oder geänderten Modellen: llama-swap gleich neu starten, wenn nichts läuft; sonst vormerken und
+    /// nachholen, sobald frei (ein Neustart beendet ComfyUI samt Bild und entlädt die Modelle). true = jetzt neu gestartet.
+    /// </summary>
+    public async Task<bool> RestartSwapWhenFreeAsync()
+    {
+        if (SwapClient.ProcessRunning() && BusyReason(lastState) is string why)
+        {
+            restartPending = true;
+            restartWaitingFor = why;
+            ManagerLog.Info("Neustart von llama-swap vorgemerkt, wartet auf: " + why);
+            await host.RefreshDisplayAsync();
+            return false;
+        }
+        await RestartSwapAsync();
+        return true;
+    }
+
+    /// <summary>Für das Modelle-Fenster: waitUntilFree = erst, wenn nichts läuft (sonst vormerken), false = sofort
+    /// (z. B. vor dem Löschen von Dateien, die das geladene Modell sperrt). true = jetzt neu gestartet.</summary>
+    public async Task<bool> RestartSwapAsync(bool waitUntilFree)
+    {
+        if (waitUntilFree) return await RestartSwapWhenFreeAsync();
+        await RestartSwapAsync();
+        return true;
+    }
+
+    /// <summary>„jetzt neu starten“ im Statusfenster: vorgemerkten Neustart sofort ausführen; läuft noch etwas, erst fragen.</summary>
+    public async Task RestartSwapNowAsync()
+    {
+        if (BusyReason(lastState) is string why
+            && !await host.AskAsync("Local AI Manager", $"Gerade: {why}.\n\nDer Neustart von llama-swap entlädt alle Modelle und bricht ein laufendes Bild " +
+                                                        "bzw. eine laufende Anfrage ab.\n\nTrotzdem jetzt neu starten?"))
+            return;
+        ManagerLog.Info("Neustart von llama-swap von Hand (vorgemerkt war: " + (restartWaitingFor ?? "–") + ")");
+        await RestartSwapAsync();
+        host.Hint("llama-swap neu gestartet – neue bzw. geänderte Modelle sind jetzt verfügbar.", HintKind.Info);
+    }
+
+    /// <summary>Vorgemerkten Neustart nachholen, sobald nichts mehr läuft (aus RefreshAsync).</summary>
+    private async Task AutoRestartAsync()
+    {
+        autoRestarting = true;
+        try
+        {
+            await Task.Yield();   // erst nach dem Ende der laufenden Abfrage
+            ManagerLog.Info("vorgemerkter Neustart von llama-swap: jetzt frei");
+            await RestartSwapAsync();
+            host.Hint("llama-swap neu gestartet – neue bzw. geänderte Modelle sind jetzt verfügbar.", HintKind.Info);
+        }
+        catch (Exception ex) { ManagerLog.Write("vorgemerkter Neustart von llama-swap: " + ex.Message); }
+        finally { autoRestarting = false; }
+    }
+
+    /// <summary>Warum llama-swap gerade nicht neu starten soll (null = frei). Modelle in Gruppen mit persistent
+    /// (cpu, npu) zählen nicht: sie bleiben geladen, bis llama-swap endet – sonst käme der Neustart nie.</summary>
+    private static string? BusyReason(AppState? z)
+    {
+        if (z == null) return null;
+        if (z.Mcp is { Running: true } || z.Comfy is { Computing: true } || z.Comfy is { Queued: > 0 }) return "Bild in Arbeit";
+        if (z.TextLive != null) return "Anfrage läuft";
+        if (ModelTest.Current != null) return "„Testen“ läuft";
+        if (z.Models.Any(m => m.Switching)) return "Modell wird geladen";
+        RunningModel? loaded = z.Models.FirstOrDefault(m => m.Id == "comfyui_auto" || !Persistent(m.Id));
+        return loaded == null ? null : (loaded.Id == "comfyui_auto" ? "ComfyUI" : loaded.DisplayName) + " geladen";
+
+        static bool Persistent(string id)
+        {
+            try { return ConfigFile.GroupOf(id) is "cpu" or "npu"; }
+            catch (IOException) { return false; }
+        }
+    }
+
     /// <summary>llama-swap mit frisch erzeugter Konfiguration neu starten (Bild-MCP folgt von selbst).</summary>
     public async Task RestartSwapAsync()
     {
+        restartPending = false;
+        restartWaitingFor = null;
         if (SwapClient.ProcessRunning())
         {
             await Swap.UnloadAsync();
@@ -438,6 +517,16 @@ internal sealed class ManagerController : IDisposable
 
             z.TextLast = lastText;
             z.Led = z.DetermineLed();
+            if (restartPending)
+            {
+                string? why = BusyReason(z);
+                if (!SwapClient.ProcessRunning()) restartPending = false;   // llama-swap aus: liest die Konfiguration beim nächsten Start
+                else if (why != null) restartWaitingFor = why;
+                else if (!autoRestarting && Updater.Running == null) _ = AutoRestartAsync();
+                z.SwapRestartPending = restartPending;
+                z.SwapRestartWaitingFor = restartWaitingFor;
+            }
+            lastState = z;
             return z;
         }
         catch (Exception ex)
@@ -467,6 +556,9 @@ internal sealed class ManagerController : IDisposable
                 ["comfy"] = cm == null ? "off" : cm.Ready ? "ready" : "loading",
                 ["computing"] = c?.Computing ?? false, ["step"] = c?.Step, ["max"] = c?.Max,
                 ["pass"] = c?.Pass ?? 0, ["queued"] = c?.Queued ?? 0,
+                // Plan des Bild-MCP (comfy_job.json): Teil x/N, Kachel, Anteil am ganzen Auftrag
+                ["job"] = c?.Job, ["part"] = c?.Part ?? 0, ["parts"] = c?.Parts ?? 0,
+                ["done"] = Math.Round(c?.Done ?? 0, 3), ["tile"] = c?.Tile ?? 0, ["tiles"] = c?.Tiles ?? 0,
             };
             string content = o.ToJsonString();
             if (content == lastProgress && DateTime.Now - progressWritten < TimeSpan.FromSeconds(4)) return;

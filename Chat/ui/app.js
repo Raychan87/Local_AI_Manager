@@ -544,6 +544,7 @@ function setupImage(img, original, extra) {
       ["🖼 Als Eingabebild (Bilder)", () => { showTab("imageView"); post({ type: "imageAsAttachment", url: img.src, target: "image" }); }, !!state.imagesOff],
       ["🔍 Groß anzeigen", () => img.click()],
       ["📝 Prompt anzeigen", () => post({ type: "imageInfo", original, url: img.src })],
+      ["ℹ Eigenschaften", () => post({ type: "imageProps", original, url: img.src })],
       ...(extra || []),
     ];
     showMenu(e.clientX, e.clientY, entries);
@@ -818,7 +819,9 @@ function showImageInfo(m) {
   if (meta.full_prompt || meta.full_negative) {
     const d = el("details"); d.append(el("summary", "muted small", "Komplett gesendet (mit den festen Tags des Rezepts)"));
     const inner = el("div"); d.append(inner);
-    if (meta.full_prompt) row(inner, "Prompt", meta.full_prompt, true);
+    if (meta.full_prompt) row(inner, Array.isArray(meta.full_regions) ? "Gemeinsam" : "Prompt", meta.full_prompt, true);
+    // getrennte Figuren: je Figur ein eigener Bereich mit eigenem Prompt (von links nach rechts)
+    if (Array.isArray(meta.full_regions)) meta.full_regions.forEach((t, i) => row(inner, "Bereich " + (i + 1), t, true));
     if (meta.full_negative) row(inner, "Negativ", meta.full_negative, true);
     body.append(d);
   }
@@ -836,6 +839,62 @@ $("#imageInfoCopy").onclick = () => {
   const lines = INFO_FIELDS.filter(([k]) => m[k] != null && m[k] !== "").map(([k, label]) => `${label}: ${m[k]}`);
   post({ type: "copyText", text: lines.join("\n") }); toast("Kopiert.");
 };
+// ------------------------------------------------------------------ Eigenschaften eines Bildes (Datei-Angaben)
+
+/** Seitenverhältnis als Text: gängiges Format (16:9, 3:2 …), bei kleiner Abweichung mit „≈“, dazu Quer-/Hochformat. */
+function aspectLabel(w, h) {
+  const r = w / h;
+  let best = null;
+  for (const [a, b] of [[1, 1], [5, 4], [4, 3], [3, 2], [16, 10], [16, 9], [2, 1], [21, 9]])
+    for (const [x, y] of a === b ? [[a, b]] : [[a, b], [b, a]]) {
+      const d = Math.abs(r - x / y) / (x / y);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a), g = gcd(w, h);
+  const ratio = best.d < 0.005 ? `${best.x}:${best.y}` : best.d < 0.03 ? `≈ ${best.x}:${best.y}`
+    : w / g <= 32 && h / g <= 32 ? `${w / g}:${h / g}` : `${r.toFixed(2).replace(".", ",")}:1`;
+  return ratio + " · " + (w === h ? "quadratisch" : w > h ? "Querformat" : "Hochformat");
+}
+
+const COLOR_MODES = { RGB: "RGB", RGBA: "RGBA (Farbe mit Alphakanal)", P: "Palette (bis 256 Farben)", L: "Graustufen",
+  LA: "Graustufen mit Alphakanal", PA: "Palette mit Alphakanal", CMYK: "CMYK", "1": "Schwarzweiß" };
+let imagePropsLines = [];
+
+function showImageProps(m) {
+  const p = m.props;
+  if (!p) { toast(m.error || "Zu diesem Bild gibt es keine Angaben."); return; }
+  const body = $("#imagePropsBody"); body.innerHTML = ""; imagePropsLines = [];
+  const date = (s) => new Date(s * 1000).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  const row = (label, value) => {
+    if (value == null || value === "") return;
+    const k = el("button", "btn flat", "Kopieren"); k.onclick = () => { post({ type: "copyText", text: String(value) }); toast("Kopiert."); };
+    body.append(el("div", "key", label), el("div", "value", String(value)), k);
+    imagePropsLines.push(`${label}: ${value}`);
+  };
+  row("Dateiname", p.file);
+  if (p.source === "pc") row("Ordner", p.folder ? p.folder + "/ (im Bilder-Ordner)" : "Bilder-Ordner");
+  row("Dateiformat", p.format);
+  if (p.width && p.height) {
+    row("Auflösung", `${p.width} × ${p.height} px (${(p.width * p.height / 1e6).toFixed(1).replace(".", ",")} MP)`);
+    row("Bildformat", aspectLabel(p.width, p.height));
+  }
+  if (p.size != null) row("Dateigröße", `${formatSize(p.size)} (${p.size.toLocaleString("de-DE")} Byte)`);
+  if (p.mode) row("Farbmodus", COLOR_MODES[p.mode] || p.mode);
+  if (p.alpha != null) row("Transparenz", p.alpha ? "ja" : "nein");
+  if (p.frames || p.duration) row("Animation", [p.frames ? `${p.frames} Bilder` : "", p.fps ? `${String(p.fps).replace(".", ",")} Bilder/s` : "",
+    p.duration ? `${String(p.duration).replace(".", ",")} s` : ""].filter(Boolean).join(" · "));
+  if (p.created) row("Erstellt", date(p.created));
+  if (p.modified && p.modified !== p.created) row("Geändert", date(p.modified));
+  if (p.siblings?.length) row("Zusatzformate", p.siblings.map((s) => `${s.file} (${formatSize(s.size)})`).join(", "));
+  const note = p.source === "local" ? "Angaben der Kopie im Chat (verkleinert möglich) – das Original auf dem PC war nicht abrufbar" + (m.error ? ": " + m.error : ".")
+    : p.error ? "Datei nicht vollständig lesbar: " + p.error : "";
+  $("#imagePropsNote").textContent = note; $("#imagePropsNote").hidden = !note;
+  $("#imagePropsTitle").textContent = "Eigenschaften" + (m.name ? " – " + m.name : "");
+  $("#imagePropsDialog").hidden = false;
+}
+$("#imagePropsClose").onclick = () => $("#imagePropsDialog").hidden = true;
+$("#imagePropsCopy").onclick = () => { post({ type: "copyText", text: imagePropsLines.join("\n") }); toast("Kopiert."); };
+
 /** Werkzeug, Rezept, Seed, Prompt (Karten werden wieder Karten) und übrige Felder in den Reiter „Bilder“. */
 $("#imageInfoApply").onclick = () => {
   const meta = imageInfoMeta; if (!meta) return;
@@ -846,6 +905,7 @@ $("#imageInfoApply").onclick = () => {
   const set = (k, v) => {
     const f = $(`#imageFields [data-field="${k}"]`);
     if (!f || v == null || v === "") return;
+    if (f.type === "checkbox") { f.checked = v === true || /^(true|1|on|ja)$/i.test(String(v)); return; }
     if (f.tagName === "SELECT" && ![...f.options].some((o) => o.value === String(v))) f.append(Object.assign(el("option", null, String(v)), { value: String(v) }));
     f.value = String(v);
   };
@@ -859,7 +919,7 @@ $("#imageInfoApply").onclick = () => {
   if (withCards) ({ own, ownNegative } = cardsLoad({ ...meta, prompt: own }));
   else for (const k of ["character", "character_details", "outfit", "style", "extras"]) set(k, meta[k]);
   set("prompt", own); set("negative", ownNegative);
-  for (const k of ["format", "target_size", "crop", "border", "seed", "width", "height", "cm", "output", "variants", "strength"]) set(k, meta[k]);
+  for (const k of ["format", "target_size", "crop", "border", "seed", "width", "height", "cm", "output", "variants", "strength", "face_fix"]) set(k, meta[k]);
   if (withCards) { showImageLeft(); sceneChanged(); }
   $("#imageInfoDialog").hidden = true;
   toast("Übernommen. Mit demselben Seed entsteht dasselbe Bild – Seed leeren für eine Abwandlung.", 4000);
@@ -867,6 +927,7 @@ $("#imageInfoApply").onclick = () => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#imageInfoDialog").hidden) { $("#imageInfoDialog").hidden = true; return; }
+  if (e.key === "Escape" && !$("#imagePropsDialog").hidden) { $("#imagePropsDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#providerDialog").hidden) { $("#providerDialog").hidden = true; providerEdit = null; return; }
   if (e.key === "Escape" && !$("#agentDialog").hidden) { $("#agentDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#skillDialog").hidden) { $("#skillDialog").hidden = true; return; }
@@ -1012,16 +1073,23 @@ function liveDone() {
 
 // ------------------------------------------------------------------ Fortschrittsbalken (Bildaufträge)
 
+// Mit Plan des Bild-MCP (parts > 0): oben der ganze Auftrag (Teil x/N, 100 % erst wenn fertig), darunter der laufende Teil.
 function fillProgress(target, m) {
   target.innerHTML = "";
-  if (m.step != null && m.max) {
+  const bar = (label, share, value) => {
     const row = el("div", "progressRow"); const b = el("div", "progressBar"); const f = el("div");
-    f.style.width = Math.min(100, 100 * m.step / m.max) + "%"; b.append(f);
-    row.append(el("span", "muted", "Schritt"), b, el("span", "value", `${m.step} / ${m.max}` + (m.pass > 1 ? `  (Teil ${m.pass})` : "")));
+    f.style.width = Math.max(0, Math.min(100, 100 * share)) + "%"; b.append(f);
+    row.append(el("span", "muted label", label), b, el("span", "value", value));
     target.append(row);
-    const info = []; if (m.queued) info.push(`Warteschlange: ${m.queued} weitere`); if (m.seconds != null) info.push(`${m.seconds} s`);
-    if (info.length) target.append(el("div", "muted small", info.join(" · ")));
-  } else target.append(el("div", "muted small", m.text));
+  };
+  const plan = m.parts > 0, steps = m.step != null && m.max > 0;
+  if (plan) bar("Gesamt", m.done || 0, `Teil ${m.part}/${m.parts} · ${Math.round(100 * (m.done || 0))} %`);
+  if (steps) bar("Schritt", m.step / m.max, `${m.step} / ${m.max}` +
+    (plan ? (m.tiles > 1 ? ` · Kachel ${m.tile}/${m.tiles}` : "") : (m.pass > 1 ? `  (Teil ${m.pass})` : "")));
+  if (!plan && !steps) { target.append(el("div", "muted small", m.text)); return; }
+  const info = []; if (!steps) info.push("rechnet …");
+  if (m.queued) info.push(`Warteschlange: ${m.queued} weitere`); if (m.seconds != null) info.push(`${m.seconds} s`);
+  if (info.length) target.append(el("div", "muted small", info.join(" · ")));
 }
 
 // Bild-Funktionen ausgrauen: ohne Verbindung zum Local AI Manager oder wenn ComfyUI auf dem PC fehlt
@@ -1333,6 +1401,7 @@ const FIELD_LABELS = { prompt: "Prompt", image: "Bild", image2: "Bild 2", recipe
   outfit: "Outfit", style: "Stil", crop: "Ausschnitt", variants: "Varianten", output: "Ausgabe", motion: "Bewegung", duration: "Dauer (s)",
   smooth: "Bildrate", anime_style: "Anime-LoRA", image_recipe: "Rezept fürs Startbild", negative: "Negativ-Prompt", width: "Breite", height: "Höhe", seed: "Seed", target_size: "Auflösung",
   strength: "Stärke", description: "Beschreibung", extras: "Extras", cm: "cm", refine: "Nachschliff", type: "Art", colors: "Farben",
+  face_fix: "Gesichter nachmalen",
   detail: "Detail", palette: "Palette", title: "Titel", area: "Bereich", paper: "Papier", orientation: "Ausrichtung", lines: "Linien" };
 
 // Deutsche Anzeige für feste Auswahlwerte (gesendet wird der Wert selbst)
@@ -1356,7 +1425,7 @@ function showImageFields() {
   const required = new Set(w.schema.required || []);
   // Parameternamen des Bild-MCP (englisch, siehe oben)
   const order = ["recipe", "format", "target_size", "seed", "image", "image2", "prompt", "character", "outfit", "style", "crop",
-    "motion", "duration", "smooth", "anime_style", "image_recipe", "variants", "output"];
+    "motion", "duration", "smooth", "anime_style", "image_recipe", "variants", "output", "face_fix"];
   // Mit Prompt-Karten (cards.js) laufen Figur, Outfit, Rezept-Stil, Extras und der Bildausschnitt (Karten „Bildausschnitt“,
   // der Bild-MCP macht daraus crop) über die Szene; Stärke und Beschreibung (Nachschliff) stellt nur der Assistent ein
   const viaCards = new Set(w.schema.properties.prompt ? ["character", "character_details", "outfit", "style", "extras", "crop"] : []);
@@ -1379,6 +1448,10 @@ function showImageFields() {
       f.onclick = () => { const i = el("input"); i.type = "file"; i.accept = "image/*"; i.onchange = () => i.files[0] && setImageInput(k, i.files[0]); i.click(); };
       f.onfocus = () => state.dropField = k;
       l.append(f); target.append(l); continue;
+    }
+    if (p.type === "boolean") {   // Häkchen (z. B. Gesichter nachmalen), Standard an
+      f = el("input"); f.type = "checkbox"; f.checked = true; f.dataset.field = k; f.dataset.type = "boolean";
+      l.classList.add("checkField"); l.prepend(f); target.append(l); continue;
     }
     if (k === "prompt") { f = el("textarea"); f.rows = 4; f.placeholder = p.description || ""; }
     else if (k === "motion") { f = el("textarea"); f.rows = 3; f.placeholder = "Bewegung, englisch – z. B. She waves her hand happily and winks, then returns to the starting pose."; }
@@ -1446,6 +1519,7 @@ $("#imageRun").onclick = () => {
   const args = {};
   for (const f of $("#imageFields").querySelectorAll("[data-field]")) {
     if (f.classList.contains("dropZone")) continue;
+    if (f.type === "checkbox") { args[f.dataset.field] = f.checked; continue; }
     const v = f.value.trim(); if (!v) continue;
     args[f.dataset.field] = f.dataset.type === "integer" ? parseInt(v, 10) : f.dataset.type === "number" ? parseFloat(v) : v;
   }
@@ -2841,6 +2915,7 @@ function pcImageMenu(ev, image) {
     ["📋 Bild kopieren", () => action("copy"), many],
     [many ? `💾 ${images.length} Bilder speichern in …` : "💾 Speichern unter …", () => action("save")],
     ["📝 Prompt anzeigen", () => post({ type: "imageInfo", path: image.path }), many],
+    ["ℹ Eigenschaften", () => post({ type: "imageProps", path: image.path }), many],
     null,
     [many ? `🗑 ${images.length} Bilder löschen (auf dem PC, Papierkorb)` : "🗑 Löschen (auf dem PC, Papierkorb)", () => deletePcImages(many ? images : [image])],
   ]);
@@ -2972,6 +3047,7 @@ bridge.listen((m) => {
       break;
     case "gallery": state.gallery = m.list; showGallery(m.list); break;
     case "imageInfo": showImageInfo(m); break;
+    case "imageProps": showImageProps(m); break;
     case "cardArt": cardArt(m); break;
     case "cardCharacters": cardCharacters(m); break;
     case "cardLocal": cardLocal(m); break;

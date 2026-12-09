@@ -164,7 +164,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             imagesWindow.Activate();
             return;
         }
-        imagesWindow = new ImagesWindow(basis, () => controller.ImageMcp.Restart());
+        imagesWindow = new ImagesWindow(basis, () => controller.ImageMcp.Restart(), controller.ImageMcp);
         imagesWindow.FormClosed += (_, _) => { imagesWindow = null; _ = RefreshDisplayAsync(); };
         imagesWindow.Show();
     }
@@ -224,6 +224,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             window.UninstallClicked += w => _ = controller.UninstallAsync(w);
             window.DeleteOldClicked += w => _ = controller.DeleteOldAsync(w);
             window.RollbackClicked += w => _ = controller.RollbackAsync(w);
+            window.RestartSwapClicked += () => _ = controller.RestartSwapNowAsync();
         }
         if (!window.Visible)
         {

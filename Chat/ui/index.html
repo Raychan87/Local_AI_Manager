@@ -84,8 +84,13 @@
         <div id="cardGrid"></div>
         <div id="gallery" hidden></div>
       </div>
-      <!-- rechts: Szene aus den gewählten Karten, Werkzeug und Felder -->
+      <!-- rechts: oben Erzeugen/Abbrechen und Fortschritt (ohne Scrollen erreichbar), dann Werkzeug, Szene und Felder -->
       <div id="imageForm">
+        <div class="bar">
+          <span class="spacer"></span>
+          <button id="imageRun" class="btn accent">Erzeugen</button>
+        </div>
+        <div id="imageStatus" class="muted small"></div>
         <label>Werkzeug<select id="imageTool"></select></label>
         <p id="imageToolDescription" class="muted small"></p>
         <div id="scene" hidden>
@@ -93,11 +98,6 @@
           <div id="sceneChips"></div>
         </div>
         <div id="imageFields"></div>
-        <div id="imageStatus" class="muted small"></div>
-        <div class="bar">
-          <span class="spacer"></span>
-          <button id="imageRun" class="btn accent">Erzeugen</button>
-        </div>
         <details id="imageDetails" hidden><summary class="muted small">Details zum letzten Bild</summary><pre></pre></details>
       </div>
     </section>
@@ -310,6 +310,20 @@
       <span class="spacer"></span>
       <button id="imageInfoClose" class="btn flat">Schließen</button>
       <button id="imageInfoApply" class="btn accent" title="Werkzeug, Rezept, Seed, Prompt und Karten in den Reiter „Bilder“ übernehmen">In Bilder übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Eigenschaften eines Bildes (Rechtsklick in Galerie, Chat und „ComfyUI Bilder“): Datei-Angaben, ohne Prompt -->
+<div id="imagePropsDialog" class="modal" hidden>
+  <div class="modalContent">
+    <h2 id="imagePropsTitle">Eigenschaften</h2>
+    <p id="imagePropsNote" class="muted small" hidden></p>
+    <div id="imagePropsBody" class="imageInfoBody"></div>
+    <div class="bar">
+      <button id="imagePropsCopy" class="btn flat">Alles kopieren</button>
+      <span class="spacer"></span>
+      <button id="imagePropsClose" class="btn accent">Schließen</button>
     </div>
   </div>
 </div>

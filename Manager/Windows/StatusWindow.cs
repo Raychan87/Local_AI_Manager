@@ -60,6 +60,11 @@ internal sealed class StatusWindow : Form
     private bool overImages;
     private const string NoComfy = "ComfyUI ist nicht installiert – unter „Versionen“ installieren.";
 
+    /// <summary>Klick auf „jetzt neu starten“: vorgemerkten Neustart von llama-swap sofort ausführen.</summary>
+    public event Action? RestartSwapClicked;
+    private Rectangle restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
+    private bool overRestart;
+
     /// <summary>Klick auf "Laden" bzw. "Entladen" mit der Modell-ID.</summary>
     public event Action<string>? LoadClicked;
     public event Action<string>? UnloadClicked;
@@ -243,6 +248,7 @@ internal sealed class StatusWindow : Form
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         width = ClientSize.Width;
         y = S(12);
+        restartLink = Rectangle.Empty;
 
         Header();
         Models();
@@ -295,6 +301,23 @@ internal sealed class StatusWindow : Form
         foreach (var groupName in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
                                             .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
             TextLine($"ausgeblendet ({groupName.Key}): " + string.Join(", ", groupName.Select(a => a.Id)), null, ThemeColors.Dimmed, fSmall);
+        if (z.SwapRestartPending) RestartPending();
+    }
+
+    /// <summary>Neue/geänderte Modelle warten auf den Neustart von llama-swap: Grund und Link „jetzt neu starten“.</summary>
+    private void RestartPending()
+    {
+        const string link = "→ jetzt neu starten";
+        int h = TextRenderer.MeasureText("Ag", fSmall).Height + S(2);
+        Size gl = TextRenderer.MeasureText(link, fSmall);
+        restartLink = new Rectangle(width - S(16) - gl.Width, y, gl.Width, h);
+        TextRenderer.DrawText(g!, link, fSmall, restartLink, ThemeColors.Yellow, AlignRight);
+        using (var p = new Pen(ThemeColors.Yellow, 1))
+            g!.DrawLine(p, restartLink.Left, restartLink.Bottom - S(3), restartLink.Right, restartLink.Bottom - S(3));
+        string text = "Neue/geänderte Modelle: Neustart, sobald frei" + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
+        TextRenderer.DrawText(g!, text, fSmall, new Rectangle(S(16), y, Math.Max(10, restartLink.Left - S(26)), h), ThemeColors.Yellow,
+                              AlignLeft | TextFormatFlags.EndEllipsis);
+        y += h;
     }
 
     private void Utilization()
@@ -341,8 +364,12 @@ internal sealed class StatusWindow : Form
         else if (!cm.Ready) TextLine("ComfyUI " + cm.StatusText, null, ThemeColors.Yellow);
         else if (z.Comfy is ComfyState c)
         {
+            // Auftrag des Bild-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
+            if (c.Computing && c.Parts > 0)
+                Bar("Gesamt", c.Done, $"Teil {c.Part}/{c.Parts}  ·  {c.Done * 100:0} %", ThemeColors.Blue);
             if (c.Computing && c.Step is int s && c.Max is int mx && mx > 0)
-                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), ThemeColors.Blue);
+                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? $"  ·  Kachel {c.Tile}/{c.Tiles}" : "")
+                                                                 : c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), ThemeColors.Blue);
             else if (c.Computing)
                 TextLine("rechnet …", null, ThemeColors.Blue);
             else
@@ -565,7 +592,14 @@ internal sealed class StatusWindow : Form
     {
         base.OnMouseMove(e);
         var hit = updateFields.Where(f => f.Field.Contains(e.Location)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
-        Cursor = hit != null ? Cursors.Hand : Cursors.Default;
+        bool onRestart = restartLink.Contains(e.Location);
+        Cursor = hit != null || onRestart ? Cursors.Hand : Cursors.Default;
+        if (onRestart != overRestart)
+        {
+            overRestart = onRestart;
+            tip.SetToolTip(this, onRestart ? "llama-swap jetzt neu starten – entlädt alle Modelle, ein laufendes Bild bricht ab" : null);
+        }
+        if (onRestart) return;
         // Gesperrte Knöpfe bekommen keine Mausereignisse – die Bewegung kommt hier an: Tooltip für „ComfyUI“, wenn es nicht installiert ist
         bool onImages = !images.Enabled && images.Bounds.Contains(e.Location);
         if (onImages != overImages)
@@ -604,6 +638,7 @@ internal sealed class StatusWindow : Form
     {
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
+        if (restartLink.Contains(e.Location)) { RestartSwapClicked?.Invoke(); return; }
         foreach (var (fieldControl, w, a) in updateFields)
             if (fieldControl.Contains(e.Location))
             {

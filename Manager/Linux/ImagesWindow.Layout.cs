@@ -57,6 +57,7 @@ internal sealed partial class ImagesWindow
     private Canvas characterPage = null!;
     private TextBox fLabel = null!, fAliases = null!, fDescription = null!, fOutfits = null!;
     private CheckBox fAdult = null!;
+    private ComboBox fGender = null!;
     private Canvas fLoras = null!;
     private Image fImage = null!;
     private Border fImageBack = null!;
@@ -283,6 +284,9 @@ internal sealed partial class ImagesWindow
         Caption(c.Inner, "Alter", 14, 120);
         fAdult = At(c, MakeCheckBox("eindeutig erwachsen"), GField, 120);
         Tip(fAdult, "Nur dann darf die Figur in NSFW-Rezepten vorkommen.");
+        Caption(c.Inner, "Geschlecht", GField + fw - 140 - 100, 120);
+        fGender = At(c, Dropdown(140, ImageCatalog.Genders.Select(g => g.Label).ToArray()), GField + fw - 140, 116);
+        Tip(fGender, "Daraus setzt der Bild-MCP die Personenzahl (1girl, 1boy, 2girls …).");
         Caption(c.Inner, "Beschreibung", 14, 156);
         fDescription = At(c, Multiline("Tags für Rezepte ohne passende LoRA, z. B. 1girl, short silver hair, green eyes", 2), GField, 160, fw);
         Caption(c.Inner, "Outfits", 14, 214);
@@ -291,8 +295,9 @@ internal sealed partial class ImagesWindow
         Card img = NewCard(characterPage, "Referenzbild", GRX, 0, GRW, 320);
         fImage = new Image { Stretch = Stretch.Uniform };
         fImageBack = At(img, new Border { Child = fImage, CornerRadius = new CornerRadius(4), ClipToBounds = true }.Bg(K.Surface), 14, 44, GRInner, 262);
-        fNoImage = Block(img.Inner, 14, 44, GRInner, 40);
-        fNoImage.Text = "Kein Referenzbild im Figur-Ordner (reference.png).";
+        fNoImage = Block(img.Inner, 14, 44, GRInner, 60);
+        fImageBack.PointerPressed += (_, _) => RevealCharacterImage();
+        fNoImage.PointerPressed += (_, _) => RevealCharacterImage();
 
         Card l = NewCard(characterPage, "LoRAs je Modell-Familie", 0, 336, GW, GCardH - 336);
         fLoras = new Canvas { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };

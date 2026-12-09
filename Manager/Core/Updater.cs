@@ -520,6 +520,7 @@ internal sealed partial class Updater : IDisposable
                 "../venv/bin/python -m pip install -r requirements.txt",
                 "ComfyUI-Update", Paths.ComfyUI, Paths.Log("comfyui-update.log"));
             if (c != 0) throw new Exception($"Update endete mit Code {c} (Protokoll: Data/Logs/comfyui-update.log, falls kein Terminal da war)");
+            await RecipeNodesAsync();   // fehlende Zusatzknoten und Pakete nachholen (ältere Installationen)
             return;
         }
         string upd = Path.Combine(Paths.ComfyUI, "update");
@@ -529,6 +530,7 @@ internal sealed partial class Updater : IDisposable
             "/c title ComfyUI-Update && update_comfyui_stable.bat nopause && " +
             "..\\python_embeded\\python.exe -s -m pip install -r ..\\ComfyUI\\requirements.txt", upd);
         if (code != 0) throw new Exception($"Update-Skript endete mit Code {code}");
+        await RecipeNodesAsync();   // fehlende Zusatzknoten und Pakete nachholen (ältere Installationen)
     }
 
     private async Task StrataAsync(SwapClient swap)
@@ -616,6 +618,27 @@ internal sealed partial class Updater : IDisposable
         // Das ZIP enthält das Git-Submodul nicht; bei leerem Ordner lädt der Knoten das Skript beim ersten Start selbst
         Directory.CreateDirectory(Path.Combine(Paths.ComfyUI, "ComfyUI", "custom_nodes", "ComfyUI_UltimateSDUpscale",
                                                "repositories", "ultimate_sd_upscale"));
+        // Mehr Details beim Malen (Rezept-Feld detail_daemon, Illustrious); braucht matplotlib
+        await NodesFromGitHubAsync("Jonseed/ComfyUI-Detail-Daemon", "ComfyUI-Detail-Daemon");
+        await RecipePackagesAsync();
+    }
+
+    /// <summary>Python-Pakete für Rezepte und Bild-MCP (beide laufen mit ComfyUIs Python): matplotlib für Detail Daemon,
+    /// ultralytics zum Erkennen von Gesichtern und Händen. ultralytics ohne Abhängigkeiten: sonst kämen opencv-python
+    /// (mit Fenster-Bibliotheken) und weitere Pakete mit; nötig sind nur diese (Test 09.12.2026, numpy/torch bleiben).</summary>
+    private const string DetectPackages = "ultralytics==8.4.231 ultralytics-thop==2.2.5 opencv-python-headless==5.1.0.95 " +
+                                          "polars==2.2.0 polars-runtime-32==2.2.0";
+
+    private async Task RecipePackagesAsync()
+    {
+        ProgressInfo = "installiere Python-Pakete für die Rezepte …";
+        int code = OperatingSystem.IsWindows()
+            ? await VisibleAsync("cmd.exe", "/c title ComfyUI-Pakete && python_embeded\\python.exe -s -m pip install matplotlib && " +
+                                 "python_embeded\\python.exe -s -m pip install --no-deps " + DetectPackages, Paths.ComfyUI)
+            : await Platform.TerminalAsync("set -e\nvenv/bin/python -m pip install matplotlib\n" +
+                                           "venv/bin/python -m pip install --no-deps " + DetectPackages,
+                                           "ComfyUI-Pakete", Paths.ComfyUI, Paths.Log("comfyui-packages.log"));
+        if (code != 0) throw new Exception($"Python-Pakete für die Rezepte: Installation endete mit Code {code}");
     }
 
     /// <summary>ComfyUI-Knoten als ZIP vom GitHub-Repo (Standardzweig) nach custom_nodes\name.</summary>

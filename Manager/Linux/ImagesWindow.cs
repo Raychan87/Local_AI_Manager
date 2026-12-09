@@ -40,6 +40,9 @@ internal sealed partial class ImagesWindow : Window
 
     private readonly Action restartImageMcp;
     private readonly Action openKeys;
+    private readonly ImageMcp imageMcp;
+    private CancellationTokenSource? imageLoad;   // Bild der gerade gezeigten Figur
+    private bool imageVeiled;                      // freizügige Vorschau unscharf, bis sie angeklickt wird
     private CatalogData data = new();
     private View view = View.Recipes;
 
@@ -76,9 +79,11 @@ internal sealed partial class ImagesWindow : Window
 
     /// <param name="restartImageMcp">Bild-MCP neu starten (nach jeder gespeicherten Änderung).</param>
     /// <param name="openKeys">Einstellungen beim Reiter „Zugangsschlüssel“ öffnen (Civitai-API-Key).</param>
-    public ImagesWindow(Action restartImageMcp, Action openKeys)
+    /// <param name="imageMcp">Bild-MCP: liefert das Bild einer Figur, wenn im Figur-Ordner keins liegt.</param>
+    public ImagesWindow(Action restartImageMcp, Action openKeys, ImageMcp imageMcp)
     {
         this.restartImageMcp = restartImageMcp;
+        this.imageMcp = imageMcp;
         this.openKeys = openKeys;
         Title = AppInfo.Versioned("Local AI Manager – ComfyUI");
         Icon = Ui.AppIcon();
@@ -196,6 +201,7 @@ internal sealed partial class ImagesWindow : Window
 
         foreach (TextBox t in new[] { fLabel, fAliases, fDescription, fOutfits }) t.OnText(() => MarkChanged());
         fAdult.IsCheckedChanged += (_, _) => MarkChanged();
+        fGender.SelectionChanged += (_, _) => MarkChanged();
         fSave.Click += async (_, _) => await SaveCharacterAsync();
         fDiscard.Click += (_, _) => { if (current != null) Display(current); };
         fFolder.Click += (_, _) => { if (current is CharacterItem fp) FileOps.ShowInFolder(fp.F.Folder); };
@@ -466,6 +472,7 @@ internal sealed partial class ImagesWindow : Window
             {
                 string usage2 = !d.Exists ? (d.Url != null ? "fehlt – Quelle bekannt" : "fehlt – keine Quelle")
                                : d.Internal ? "ComfyUI intern"
+                               : d.Purpose != null ? d.Purpose
                                : d.Recipes.Count > 0 ? $"{d.Recipes.Count} Rezept{(d.Recipes.Count == 1 ? "" : "e")}" + (d.Characters.Count > 0 ? $" · Figur {string.Join(", ", d.Characters)}" : "")
                                : d.Characters.Count > 0 ? "Figur " + string.Join(", ", d.Characters)
                                : d.Extras.Count > 0 ? "Extra " + string.Join(", ", d.Extras) : "ungenutzt";
@@ -532,7 +539,8 @@ internal sealed partial class ImagesWindow : Window
         title.Text = r.Title.Length > 0 ? r.Title : r.Name;
         subtitle.Text = $"{r.Name}  ·  Bereich {r.Area}";
         AddChip(Chip(r.Family, K.Text, "Modell-Familie"));
-        AddChip(Chip("Stufe " + (r.Tier == "fast" ? "schnell" : r.Tier), K.Text, r.Tier == "high" ? "2K bis 8K, dauert länger" : null));
+        AddChip(Chip("Stufe " + (r.Tier switch { "fast" => "schnell", "mobile" => "mobil", var t => t }), K.Text,
+                     r.Tier switch { "high" => "2K bis 8K, dauert länger", "mobile" => "für Grafikkarten mit 6 GB (Notebook), nur auf Wunsch", _ => null }));
         AddChip(r.Status == "tested" ? Chip("getestet ✓", K.Green)
                 : Chip(r.Status switch { "" or "untested" => "ungetestet", "planned" => "geplant", var s => s }, K.Dimmed));
         if (r.InputImage) AddChip(Chip("braucht Eingabebild", K.Blue));
@@ -843,6 +851,7 @@ internal sealed partial class ImagesWindow : Window
         subtitle.Text = $"models/{d.Folder}/{d.FileName}" + (d.Size > 0 ? $"  ·  {Gb(d.Size)}" : "");
         AddChip(d.Exists ? Chip("vorhanden ✓", K.Green) : Chip("fehlt", K.Red));
         if (d.Internal) AddChip(Chip("ComfyUI intern", K.Dimmed, "Gehört zu ComfyUI selbst (z. B. Vorschau-Decoder) – nicht löschen"));
+        if (d.Purpose != null) AddChip(Chip("Bild-MCP", K.Dimmed, d.Purpose + " – nicht löschen"));
         else if (!d.Used) AddChip(Chip("von keinem Rezept genutzt", K.Yellow, "Kann gelöscht werden, wenn du es nicht selbst in ComfyUI brauchst"));
         if (d.Recipes.Count > 0) AddChip(Chip($"{d.Recipes.Count} Rezept{(d.Recipes.Count == 1 ? "" : "e")}", K.Text));
         if (d.Characters.Count > 0) AddChip(Chip("Figur-LoRA", K.Blue));
@@ -925,17 +934,64 @@ internal sealed partial class ImagesWindow : Window
         fLabel.Text = j["display_name"]?.ToString() ?? "";
         fAliases.Text = j["aliases"] is JsonArray a ? string.Join(", ", a.Select(x => x?.ToString())) : "";
         fAdult.IsChecked = j["adult"]?.GetValueKind() == System.Text.Json.JsonValueKind.True;
+        fGender.SelectedIndex = Math.Max(0, Array.FindIndex(ImageCatalog.Genders, g => g.Key == j["gender"]?.ToString()));
         fDescription.Text = j["description"]?.ToString() ?? "";
         fOutfits.Text = j["outfits"] is JsonObject o ? string.Join("\n", o.Select(x => $"{x.Key}: {x.Value}")) : "";
 
         BuildLoras(fLoras, f.Loras, LabelOf(f.Label, f.Name), loraFields, "Keine LoRA – die Figur wird nur über die Beschreibung gemalt (begrenzte Ähnlichkeit).");
 
+        ShowCharacterImage(f);
+    }
+
+    /// <summary>Bild der Figur wie im Chat: reference.png, sonst Vorschau von Civitai (notfalls vom Bild-MCP geholt).
+    /// Freizügige Vorschauen (nsfwLevel ≥ 4) erscheinen unscharf; ein Klick zeigt sie.</summary>
+    private async void ShowCharacterImage(CatalogCharacter f)
+    {
+        imageLoad?.Cancel();
+        var cts = imageLoad = new CancellationTokenSource();
+        SetCharacterImage(null, false);
+        fNoImage.Text = "Bild wird geladen …";
+        (byte[] Data, int NsfwLevel)? pic;
+        try { pic = await ImageCatalog.CharacterImageAsync(f, imageMcp, cts.Token); }
+        catch (OperationCanceledException) { return; }
+        if (cts.IsCancellationRequested || closed) return;
+
+        Bitmap? image = null;
+        if (pic is { } p)
+            try { image = new Bitmap(new MemoryStream(p.Data)); } catch { }
+        if (image == null)
+        {
+            SetCharacterImage(null, false);
+            fNoImage.Text = imageMcp.Ready
+                ? "Kein Referenzbild (reference.png) und keine Vorschau von Civitai (kein Link oder Civitai nicht erreichbar)."
+                : "Kein Referenzbild (reference.png). Die Vorschau von Civitai holt der Bild-MCP, sobald er läuft.";
+            return;
+        }
+        SetCharacterImage(image, pic!.Value.NsfwLevel >= 4);
+    }
+
+    /// <summary>Bild zeigen (null = keins); veiled = unscharf mit Hinweis, bis es angeklickt wird.</summary>
+    private void SetCharacterImage(Bitmap? image, bool veiled)
+    {
         (fImage.Source as IDisposable)?.Dispose();
-        fImage.Source = null;
-        if (f.Reference != null && File.Exists(f.Reference))
-            try { fImage.Source = new Bitmap(f.Reference); } catch { }
-        fImageBack.IsVisible = fImage.Source != null;
-        fNoImage.IsVisible = !fImageBack.IsVisible;
+        fImage.Source = image;
+        imageVeiled = image != null && veiled;
+        fImage.Effect = imageVeiled ? new BlurEffect { Radius = 40 } : null;
+        fImageBack.IsVisible = image != null;
+        fImageBack.Cursor = imageVeiled ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        fNoImage.Cursor = fImageBack.Cursor;
+        fNoImage.IsVisible = image == null || imageVeiled;
+        if (imageVeiled) fNoImage.Text = "Freizügige Vorschau – zum Anzeigen anklicken.";
+    }
+
+    private void RevealCharacterImage()
+    {
+        if (!imageVeiled) return;
+        imageVeiled = false;
+        fImage.Effect = null;
+        fImageBack.Cursor = Cursor.Default;
+        fNoImage.Cursor = Cursor.Default;
+        fNoImage.IsVisible = false;
     }
 
     private async Task SaveCharacterAsync()
@@ -948,6 +1004,7 @@ internal sealed partial class ImagesWindow : Window
             j["display_name"] = (fLabel.Text ?? "").Trim();
             j["aliases"] = new JsonArray((fAliases.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)x).ToArray());
             j["adult"] = fAdult.IsChecked == true;
+            j["gender"] = ImageCatalog.Genders[Math.Max(0, fGender.SelectedIndex)].Key;
             j["description"] = (fDescription.Text ?? "").Trim();
             var outfits = new JsonObject();
             foreach (string textLine in (fOutfits.Text ?? "").Split('\n'))
@@ -1381,6 +1438,7 @@ internal sealed partial class ImagesWindow : Window
         closed = true;
         queue.Clear();
         running?.Cancel();
+        imageLoad?.Cancel();
         (fImage.Source as IDisposable)?.Dispose();
         base.OnClosed(e);
     }

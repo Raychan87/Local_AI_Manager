@@ -701,5 +701,6 @@ internal sealed class ChatRunner
     {
         ["type"] = type, ["id"] = id, ["text"] = f.Text, ["comfy"] = f.Comfy, ["step"] = f.Step, ["max"] = f.Max,
         ["pass"] = f.Pass, ["queued"] = f.Queued, ["seconds"] = f.Seconds,
+        ["part"] = f.Part, ["parts"] = f.Parts, ["done"] = f.Done, ["tile"] = f.Tile, ["tiles"] = f.Tiles,
     };
 }

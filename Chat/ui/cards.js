@@ -27,7 +27,8 @@ const cards = {
   tab: "all",                 // Kategorie-Id, "all", "figures", "extras" oder "gallery"
 };
 
-/** Begriffe, die auf Minderjährige hindeuten: solche Karten gibt es nie. */
+/** Begriffe, die auf Minderjährige hindeuten: solche Karten gibt es nur in Gruppen mit "minor": true der eingebetteten
+ *  (jugendfreien) Liste – nie bei NSFW (siehe nsfwContext), nie aus Zusatzkarten. */
 const MINOR_TERMS = /\b(loli|lolis|lolicon|shota|shotas|shotacon|child|children|kid|kids|toddler|toddlers|infant|preteen|teen|teens|teenage|teenager|underage|aged down|young girl|young boy|little girl|little boy|elementary school|kindergarten|kinder|minderjährig)\b/i;
 /** Zusätzlich gesperrt, sobald die Szene NSFW ist (NSFW nur mit Erwachsenen). */
 const NSFW_MINOR_TERMS = /\b(school uniform|schoolgirl|schoolboy|serafuku|randoseru|school swimsuit|gym uniform|kindergarten uniform|flat chest|petite)\b/i;
@@ -50,11 +51,15 @@ post({ type: "cardArt" });
 /** Liste und Zusatzkarten zusammenführen (gleiche Kategorie-Id = Gruppen anhängen), Sperrliste anwenden. */
 function buildCatalog() {
   if (!baseCategories) return;
-  const clean = (g, nsfw) => ({ ...g, nsfw: !!g.nsfw || nsfw, cards: (g.cards || []).filter(([t, de]) => t && !MINOR_TERMS.test(t) && !MINOR_TERMS.test(de || "")) });
-  const categories = baseCategories.map((k) => ({ ...k, groups: k.groups.map((g) => clean(g, false)) }));
+  // Karten für Minderjährige (Kind, jugendlich …) nur aus der eingebetteten Liste, Gruppe "minor" und nie in NSFW-Gruppen
+  const clean = (g, nsfw, base) => {
+    const minor = base && !!g.minor && !g.nsfw && !nsfw;
+    return { ...g, nsfw: !!g.nsfw || nsfw, minor, cards: (g.cards || []).filter(([t, de]) => t && (minor || (!MINOR_TERMS.test(t) && !MINOR_TERMS.test(de || "")))) };
+  };
+  const categories = baseCategories.map((k) => ({ ...k, groups: k.groups.map((g) => clean(g, false, true)) }));
   for (const k of localCategories) {
     if (!k?.id || !Array.isArray(k.groups)) continue;
-    const groups = k.groups.map((g) => clean(g, k.id === "nsfw"));
+    const groups = k.groups.map((g) => clean(g, k.id === "nsfw", false));
     const same = categories.find((x) => x.id === k.id);
     if (same) same.groups.push(...groups); else categories.push({ id: k.id, name: k.name || k.id, icon: k.icon || "🃏", groups });
   }
@@ -63,7 +68,7 @@ function buildCatalog() {
   categories.forEach((k, i) => {
     cards.order.set(k.id, i);
     for (const g of k.groups) for (const [t, de] of g.cards) {
-      if (!cards.known.has(t)) cards.known.set(t, { de: de || t, cat: k.id, group: g.name, nsfw: g.nsfw });
+      if (!cards.known.has(t)) cards.known.set(t, { de: de || t, cat: k.id, group: g.name, nsfw: g.nsfw, minor: g.minor, figure: !!g.figure });
       if (g.color) cards.colorable.add(t);
       if (g.dual) cards.dual.add(t);
     }
@@ -86,6 +91,38 @@ function cardLocal(m) {
 /** Kategorie zeigen? Reine NSFW-Kategorien nur mit Haken „NSFW zeigen“; Reiter ohne Kategorie (Figuren, Galerie) immer. */
 const categoryShown = (k) => !k || nsfwShown() || k.groups.some((g) => !g.nsfw);
 const hasNsfwCards = () => [...cards.known.values()].some((c) => c.nsfw);
+
+/** Alle Karten der Szene (Allgemein und Figuren). */
+const sceneItems = () => [...cards.scene.general, ...cards.scene.figures.flatMap((f) => f.items)];
+const isMinorCard = (tag) => !!cards.known.get(tag)?.minor;
+/** NSFW im Spiel: NSFW-Werkzeug, Haken „NSFW zeigen“ oder NSFW-Karten in der Szene – dann keine Karten für Minderjährige. */
+const nsfwContext = () => /nsfw/i.test($("#imageTool")?.value || "") || nsfwShown() || sceneItems().some((s) => cards.known.get(s.tag)?.nsfw);
+
+/** Karten für Minderjährige aus der Szene nehmen (beim Wechsel zu NSFW). */
+function dropMinorCards() {
+  let n = 0;
+  for (const key of allKeys()) {
+    const list = listOf(key);
+    for (let i = list.length - 1; i >= 0; i--) if (isMinorCard(list[i].tag)) { list.splice(i, 1); n++; }
+  }
+  if (n) toast(`${n} Alters-Karte(n) für Kinder/Jugendliche entfernt – NSFW nur mit Erwachsenen.`, 4000);
+  return n;
+}
+
+/** Freie Person ohne LoRA (Karten „+ Mädchen“/„+ Junge“): girl_1, boy_2 … – der Bild-MCP kennt sie ohne Ordner;
+ *  Merkmale (Haare, Augen, Kleidung, Alter …) kommen über die Karten an ihrem Block. */
+const FREE_FIGURE = /^(girl|boy)_(\d{1,2})$/;
+const isFree = (name) => FREE_FIGURE.test(name);
+const freeLabel = (name) => { const m = FREE_FIGURE.exec(name); return `Person ${m[2]} (${m[1] === "girl" ? "Mädchen" : "Junge"})`; };
+
+function addFreeFigure(kind) {
+  const used = cards.scene.figures.map((f) => FREE_FIGURE.exec(f.name)).filter(Boolean).map((m) => +m[2]);
+  let n = 1; while (used.includes(n)) n++;
+  const name = `${kind}_${n}`;
+  cards.scene.figures.push({ name, outfit: "default", items: [] });
+  cards.target = name;
+  sceneChanged();
+}
 
 /** Antwort des Chats zum Bildpaket: missing | loading (progress, text) | ready (base, files, credit). */
 function cardArt(m) {
@@ -303,6 +340,7 @@ function showGroups(g, k) {
   }
   for (const grp of k.groups) {
     if (grp.nsfw && !nsfwShown()) continue;
+    if (grp.minor && nsfwContext()) continue;   // Kinder/Jugendliche nie zusammen mit NSFW
     if (!grp.cards.length) continue;
     g.append(el("h4", "cardGroupHead", grp.name));
     const list = el("div", "cardList");
@@ -313,8 +351,10 @@ function showGroups(g, k) {
 
 function showSearch(g, q) {
   const hits = [];
+  const noMinor = nsfwContext();
   for (const [t, c] of cards.known) {
     if (c.nsfw && !nsfwShown()) continue;
+    if (c.minor && noMinor) continue;
     if (t.includes(q) || c.de.toLowerCase().includes(q)) hits.push([t, c.de, c.nsfw]);
   }
   const shown = hits.slice(0, 400);
@@ -400,6 +440,15 @@ function showFigures(g) {
   const allowed = toolFigures() || new Map();
   const byName = new Map(cards.figures.map((f) => [f.name, f]));
   const list = el("div", "cardList");
+  // freie Personen ohne LoRA: jeder Klick legt eine neue an
+  for (const [kind, label, icon] of [["girl", "Mädchen", "👧"], ["boy", "Junge", "👦"]]) {
+    const b = el("button", "card figure free");
+    b.title = `Neue Person ohne LoRA (${label}) – Haare, Augen, Kleidung, Alter … per Karten an ihrem Block in der Szene`;
+    const pic = el("div", "cardPic"); pic.append(el("span", "cardNoPic big", icon));
+    b.append(pic, el("span", "cardName", "+ " + label), el("span", "cardTag", "ohne LoRA"));
+    b.onclick = () => addFreeFigure(kind);
+    list.append(b);
+  }
   let hidden = 0;
   for (const [name, display] of allowed) {
     const f = byName.get(name) || { name, display_name: display };
@@ -413,7 +462,7 @@ function showFigures(g) {
     list.append(b);
   }
   g.append(list);
-  if (!list.children.length) g.append(el("p", "muted", "Keine Figuren für dieses Werkzeug und Modell."));
+  if (list.children.length <= 2) g.append(el("p", "muted", "Keine Figuren mit LoRA für dieses Werkzeug und Modell."));
   if (hidden) g.append(el("p", "muted small", `${hidden} weitere Figur(en) ohne LoRA für dieses Modell ausgeblendet.`));
   g.append(el("p", "muted small", "Neue Figuren legt „setup-character.bat“ im Ordner ComfyUI-MCP an."));
 }
@@ -464,7 +513,7 @@ const sceneWhere = (tag) => allKeys().filter((k) => listOf(k).some((s) => s.tag 
 /** Wohin ein Klick eine Karte legt: Figuren-Merkmale zur markierten Figur, alles andere nach „Allgemein“. */
 function targetFor(tag) {
   const t = cards.target && figureIndex(cards.target) >= 0 ? "fig:" + cards.target : null;
-  return t && FIGURE_CATS.has(catOf(tag)) ? t : "general";
+  return t && (FIGURE_CATS.has(catOf(tag)) || cards.known.get(tag)?.figure) ? t : "general";
 }
 
 /** Karte in einen Bereich legen; Karten derselben Ausschluss-Gruppe (z. B. zweite Haarfarbe) fliegen dort raus. */
@@ -492,6 +541,7 @@ function removeFrom(key, tag) {
 }
 
 function clickCard(tag) {
+  if (isMinorCard(tag) && nsfwContext()) { toast("NSFW nur mit Erwachsenen.", 3000); return; }
   const key = targetFor(tag);
   if (listOf(key).some((s) => s.tag === tag)) removeFrom(key, tag); else addTo(key, tag);
   sceneChanged();
@@ -743,6 +793,7 @@ function dropZone(box, key) {
     const raw = e.dataTransfer.getData("text/x-card"); if (!raw) return;
     e.preventDefault(); e.stopPropagation(); box.classList.remove("dropTarget");
     const d = JSON.parse(raw);
+    if (key !== "negative" && isMinorCard(d.tag) && nsfwContext()) { toast("NSFW nur mit Erwachsenen.", 3000); return; }
     if (d.from && d.from !== key) removeFrom(d.from, d.tag);
     addTo(key, d.tag, d.weight || 1, d);
     sceneChanged();
@@ -766,9 +817,11 @@ function showScene() {
   const names = toolFigures() || new Map();
   for (const f of figs) {
     const info = (cards.figures || []).find((x) => x.name === f.name);
-    const title = el("span", "sceneFigName", "👤 " + (info?.display_name || names.get(f.name) || f.name));
+    const free = isFree(f.name);
+    const title = el("span", "sceneFigName", "👤 " + (free ? freeLabel(f.name) : info?.display_name || names.get(f.name) || f.name));
     const { box, head, chips } = sceneBlock(title, "fig:" + f.name, "figureBlock" + (cards.target === f.name ? " target" : ""));
     if (info && !fitsModel(info)) { const w = el("span", "warn small", "⚠ keine LoRA für dieses Modell"); head.append(w); }
+    if (free) head.append(el("span", "muted small", "ohne LoRA"));
     head.append(el("span", "spacer"));
     // Outfit: Standard, weitere Outfits der Figur, Keins (= Kleidung aus den Karten)
     const sel = el("select", "outfitSelect"); sel.title = "Outfit der Figur – Kleidungskarten an der Figur stellen auf „Keins“";
@@ -778,7 +831,8 @@ function showScene() {
     sel.onchange = () => { f.outfit = sel.value; showFinal(); };
     sel.onclick = (e) => e.stopPropagation();
     const x = el("button", "chipX", "×"); x.title = "Figur aus der Szene nehmen"; x.onclick = (e) => { e.stopPropagation(); toggleFigure(f.name); };
-    head.append(sel, x);
+    if (!free) head.append(sel);   // freie Person: kein Outfit, Kleidung kommt aus den Karten
+    head.append(x);
     head.title = "Klick: Karten-Klicks landen bei dieser Figur";
     head.onclick = () => { cards.target = cards.target === f.name ? null : f.name; sceneChanged(); };
     if (!chips.children.length) chips.append(el("span", "muted small", cards.target === f.name ? "Haare, Kleidung, Pose … antippen oder hierher ziehen" : "Kopf anklicken oder Karten hierher ziehen"));
@@ -822,7 +876,11 @@ $("#sceneClear").onclick = () => {
 
 $("#cardSearch").oninput = () => { showCardTabs(); showCardGrid(); $("#cardGrid").scrollTop = 0; };
 $("#cardNsfw").checked = stored("cardNsfw") === "1";
-$("#cardNsfw").onchange = () => { store("cardNsfw", $("#cardNsfw").checked ? "1" : "0"); showImageLeft(); };
+$("#cardNsfw").onchange = () => {
+  store("cardNsfw", $("#cardNsfw").checked ? "1" : "0");
+  if ($("#cardNsfw").checked && dropMinorCards()) sceneChanged();
+  showImageLeft();
+};
 
 /** Nach dem Neuaufbau der Felder (anderes Werkzeug): Szene und fertigen Prompt einsetzen, Rezept beobachten. */
 function cardsToolChanged() {
@@ -845,7 +903,8 @@ function cardsToolChanged() {
   $('#imageFields [data-field="image_recipe"]')?.addEventListener("change", () => { showImageLeft(); });
   // Figuren, die das neue Werkzeug nicht kennt (z. B. NSFW-Werkzeug), fallen weg
   const allowed = toolFigures();
-  cards.scene.figures = allowed ? cards.scene.figures.filter((f) => allowed.has(f.name)) : cards.scene.figures;
+  cards.scene.figures = allowed ? cards.scene.figures.filter((f) => allowed.has(f.name) || isFree(f.name)) : cards.scene.figures;
+  if (nsfwContext()) dropMinorCards();
   if (cards.target && figureIndex(cards.target) < 0) cards.target = null;
   const ex = toolExtras();
   cards.scene.extras = ex ? cards.scene.extras.filter((n) => ex.has(n)) : [];
