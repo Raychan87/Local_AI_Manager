@@ -33,6 +33,14 @@
       "page": "https://huggingface.co/Eugeoter/noob-sdxl-controlnet-lineart_anime",
       "license": "other"
     },
+    "noob-sdxl-controlnet-openpose.fp16.safetensors": {
+      "folder": "controlnet",
+      "size": 2502139136,
+      "sha256": "bf0f43847918284821e2fe9ab73d0617d2e05b1860374ac981f6c633440278da",
+      "url": "https://huggingface.co/r3gm/controlnet-noobai-openpose-sdxl-fp16/resolve/main/diffusion_pytorch_model.fp16.safetensors",
+      "page": "https://huggingface.co/Laxhar/noob_openpose",
+      "license": "nicht angegeben (siehe Seite)"
+    },
     "noob-sdxl-controlnet-tile.safetensors": {
       "folder": "controlnet",
       "size": 5004167832,

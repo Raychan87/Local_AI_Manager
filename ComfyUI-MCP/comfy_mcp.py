@@ -651,7 +651,8 @@ def apply_character(wf, r, args, split=False):
             part.append(details[f["name"].lower()])
         text = ", ".join(t for t in part if t)
         if split:
-            regions.append({"name": f.get("display_name", f["name"]), "key": f["name"], "text": text, "loras": region_loras})
+            regions.append({"name": f.get("display_name", f["name"]), "key": f["name"], "text": text, "loras": region_loras,
+                            "gender": gender_word(f)})
         else:
             tags.append(text)
     if multiple and not details:
@@ -678,7 +679,30 @@ CLOSE_TAGS = re.compile(r"\b(hug(?:ging)?|embrac\w*|cuddl\w*|kiss\w*|holding han
                         r"face to face|cheek to cheek|couple|yuri|yaoi|sex|straddl\w*)\b", re.I)
 
 
-def apply_regions(wf, regions, scene, count=""):
+def _region_count(count, gender):
+    """Personenzahl im Bereich einer Figur: bei gemischtem Geschlecht ('1girl, 1boy') ihr eigenes Geschlecht verstaerken,
+    das andere abschwaechen - sonst malt das Modell die Figur mit der LoRA mal als Junge, mal als Maedchen (Test
+    09.12.2026: Holo ohne Ohren als Junge). Die Zahl bleibt (mit '1girl' je Bereich entstand nur eine Figur)."""
+    tags = [t.strip() for t in count.split(",") if t.strip()]
+    kinds = {k for t in tags for k in ("girl", "boy") if re.search(rf"{k}s?$", t)}
+    if gender not in ("girl", "boy") or len(kinds) < 2:
+        return count
+    out = []
+    for t in tags:
+        if re.search(rf"{gender}s?$", t):
+            out.append(f"({t}:{REGION_GENDER_OWN})")
+        elif re.search(r"(girl|boy)s?$", t):
+            if REGION_GENDER_OTHER:   # None/0: das andere Geschlecht kommt im Bereich gar nicht vor
+                out.append(f"({t}:{REGION_GENDER_OTHER})")
+        else:
+            out.append(t)
+    return ", ".join(out)
+
+
+REGION_GENDER_OWN, REGION_GENDER_OTHER = 1.3, None
+
+
+def apply_regions(wf, regions, scene, count="", layout=None, aspect=None):
     """Jede Figur als eigener Bereich: eigener Prompt (Vorlage des Rezepts mit '<Personenzahl>, <Figur>, <Szene>'), eigene
     LoRA(s) als Hook nur fuer diesen Prompt, Maske = Streifen von links nach rechts (weich, ueberlappend). Darueber der
     gemeinsame Prompt (Szene + Personenzahl) mit geringem Gewicht; die Bereiche greifen erst ab REGION_START.
@@ -690,6 +714,8 @@ def apply_regions(wf, regions, scene, count=""):
     close = bool(CLOSE_TAGS.search(scene + " " + " ".join(g["text"] for g in regions)))
     overlap = REGION_OVERLAP_CLOSE if close else REGION_OVERLAP
     cw, ch, n = 256, 64, len(regions)   # Maskenraster; nur das Verhaeltnis zaehlt
+    if layout:   # Kaesten aus dem Layout-Durchgang: Raster im Seitenverhaeltnis des Bildes
+        ch = max(16, round(cw * aspect))
     ids = iter(range(1, 10_000))
 
     def node(class_type, **inputs):
@@ -710,18 +736,28 @@ def apply_regions(wf, regions, scene, count=""):
                     set_cond_area="default", mask=full)
         plain = cond   # dieselben Bereiche ohne LoRA (fuer spaetere Durchgaenge, siehe REGION_LORAS_FIRST_PASS_ONLY)
         for i, g in enumerate(regions):
-            text = ", ".join(x for x in (count, g["text"], scene) if x)
+            text = ", ".join(x for x in (_region_count(count, g.get("gender")), g["text"], scene) if x)
             if p == pairs[0][0]:
                 texts.append(f"{g['name']}: {text}")
             enc = node("CLIPTextEncode", text=template.replace("%PROMPT%", text), clip=wf[p]["inputs"]["clip"])
-            step = cw / n
-            ext = step * overlap
-            a, b = max(0, round(i * step - ext)), min(cw, round((i + 1) * step + ext))
-            feather = min(round(2 * ext), (b - a) // 2)
-            strip = node("SolidMask", value=1.0, width=b - a, height=ch)
-            strip = node("FeatherMask", mask=strip, left=feather if a > 0 else 0, top=0,
-                         right=feather if b < cw else 0, bottom=0)
-            mask = node("MaskComposite", destination=empty, source=strip, x=a, y=0, operation="add")
+            if layout:   # Bereich = erkannter Kasten der Person (mit Rand), sonst Streifen
+                bx, by, bw, bh = layout[i]
+                a, b = max(0, round((bx - 0.15 * bw) * cw)), min(cw, round((bx + 1.15 * bw) * cw))
+                c, d = max(0, round((by - 0.06 * bh) * ch)), min(ch, round((by + 1.06 * bh) * ch))
+                fx, fy = max(1, round((b - a) * 0.1)), max(1, round((d - c) * 0.06))
+                strip = node("SolidMask", value=1.0, width=max(2, b - a), height=max(2, d - c))
+                strip = node("FeatherMask", mask=strip, left=fx if a > 0 else 0, top=fy if c > 0 else 0,
+                             right=fx if b < cw else 0, bottom=fy if d < ch else 0)
+                mask = node("MaskComposite", destination=empty, source=strip, x=a, y=c, operation="add")
+            else:
+                step = cw / n
+                ext = step * overlap
+                a, b = max(0, round(i * step - ext)), min(cw, round((i + 1) * step + ext))
+                feather = min(round(2 * ext), (b - a) // 2)
+                strip = node("SolidMask", value=1.0, width=b - a, height=ch)
+                strip = node("FeatherMask", mask=strip, left=feather if a > 0 else 0, top=0,
+                             right=feather if b < cw else 0, bottom=0)
+                mask = node("MaskComposite", destination=empty, source=strip, x=a, y=0, operation="add")
             props = {"cond_NEW": enc, "strength": 1.0, "set_cond_area": "default", "mask": mask, "timesteps": later}
             plain = node("ConditioningCombine", conditioning_1=plain,
                          conditioning_2=node("ConditioningSetProperties", **props))
@@ -739,6 +775,158 @@ def apply_regions(wf, regions, scene, count=""):
             if q == p:
                 wf[s]["inputs"]["positive"] = plain if REGION_LORAS_FIRST_PASS_ONLY and first and s != first else cond
     return texts, close
+
+
+# Enge Szene zu zweit (Vergleich 09./10.12.2026, Wertung des Nutzers): "Attention Couple" teilt das Bild innerhalb des
+# Modells auf, dazu eine selbst gezeichnete Posenvorlage fuer das OpenPose-ControlNet; die Figuren werden nicht einzeln
+# nachgemalt (das machte Geisterbilder). Die Figuren-LoRAs wirken dabei auf das ganze Bild - Attention Couple kann sie
+# nicht je Bereich laden. Nur Illustrious (dort getestet; Anima kann der Knoten nicht).
+PAIR_NODE_DIR = "attention-couple-ComfyUI"
+POSE_MODEL = "noob-sdxl-controlnet-openpose.fp16.safetensors"
+POSE_STRENGTH, POSE_END = 0.8, 0.6
+KISS_TAGS = re.compile(r"\bkiss\w*\b", re.I)
+CUDDLE_TAGS = re.compile(r"\b(hug\w*|embrac\w*|cuddl\w*|snuggl\w*|arms? around)\b", re.I)
+# enge Szenen mit anderer Koerperhaltung: ohne Vorlage, auch wenn Kuss oder Umarmung dazukommt
+NO_POSE_TAGS = re.compile(r"\b(lap pillow|on (?:another's |his |her )?lap|piggyback|princess carry|carrying|"
+                          r"lying|sex|straddl\w*)\b", re.I)
+
+
+def pair_pose(text):
+    """Name der Posenvorlage zur Szene oder None."""
+    if NO_POSE_TAGS.search(text):
+        return None
+    if KISS_TAGS.search(text):
+        return "kiss"
+    return "cuddle" if CUDDLE_TAGS.search(text) else None
+
+
+def pair_available(r, wf):
+    """Rezept geeignet und Knoten vorhanden? (Ohne lokales ComfyUI wird der Knoten vorausgesetzt.)"""
+    if family(r) != "illustrious" or not _first_pass_sampler(wf):
+        return False
+    return not os.path.isdir(os.path.join(COMFY_DIR, "custom_nodes")) \
+        or os.path.isfile(os.path.join(COMFY_DIR, "custom_nodes", PAIR_NODE_DIR, "__init__.py"))
+
+
+def apply_pair(wf, pose):
+    """Die mit apply_regions gebauten Bereiche auf Attention Couple umstellen (erster Durchgang), dazu die
+    Posenvorlage. Spaetere Durchgaenge (Hires-Fix) behalten die Bereiche als Masken, ohne Figuren-LoRA - genau so
+    getestet. Gibt den Namen der benutzten Vorlage zurueck (None: ohne)."""
+    loras = []
+    for k, n in list(wf.items()):
+        if n.get("class_type") == "CreateHookLoraModelOnly":
+            loras.append((n["inputs"]["lora_name"], n["inputs"]["strength_model"]))
+            del wf[k]
+        elif n.get("class_type") == "ConditioningTimestepsRange":
+            del wf[k]
+    for n in wf.values():
+        if n.get("class_type") == "ConditioningSetProperties" and "mask" in n["inputs"]:
+            i = n["inputs"]
+            n["class_type"] = "ConditioningSetMask"
+            n["inputs"] = {"conditioning": i["cond_NEW"], "mask": i["mask"], "strength": i["strength"],
+                           "set_cond_area": "default"}
+    sampler = wf[_first_pass_sampler(wf)]["inputs"]
+    model = sampler["model"]
+    for j, (file, strength) in enumerate(dict.fromkeys(loras)):
+        wf[f"pl{j}"] = {"class_type": "LoraLoaderModelOnly",
+                        "inputs": {"model": model, "lora_name": file, "strength_model": strength}}
+        model = [f"pl{j}", 0]
+    wf["pac"] = {"class_type": "Attention couple", "inputs": {
+        "model": model, "positive": sampler["positive"], "negative": sampler["negative"], "mode": "Attention"}}
+    sampler["model"], sampler["positive"], sampler["negative"] = ["pac", 0], ["pac", 1], ["pac", 2]
+    latent = wf[sampler["latent_image"][0]]["inputs"]
+    if not pose or not isinstance(latent.get("width"), int) or not isinstance(latent.get("height"), int):
+        return None
+    if HERE not in sys.path:   # Python laeuft mit -I, daher Pfad selbst eintragen
+        sys.path.insert(0, HERE)
+    import pose_templates   # erst hier: braucht Pillow
+    name = store_input(pose_templates.draw_pose(pose, latent["width"], latent["height"]), f"pose_{pose}.png")
+    wf["pcl"] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": POSE_MODEL}}
+    wf["pci"] = {"class_type": "LoadImage", "inputs": {"image": name}}
+    inputs = {"positive": sampler["positive"], "negative": sampler["negative"], "control_net": ["pcl", 0],
+              "image": ["pci", 0], "strength": POSE_STRENGTH, "start_percent": 0.0, "end_percent": POSE_END}
+    vae = next((k for k, n in wf.items() if n.get("class_type") == "VAELoader"), None)
+    if vae:
+        inputs["vae"] = [vae, 0]
+    wf["pca"] = {"class_type": "ControlNetApplyAdvanced", "inputs": inputs}
+    sampler["positive"], sampler["negative"] = ["pca", 0], ["pca", 1]
+    return pose
+
+
+USE_LAYOUT_PASS = False   # Versuch (09.12.2026): hilft bei Bands nur, wenn der Entwurf wenig Publikum hat; siehe docs/todo/comfyui-mcp.md
+LAYOUT_MIN_FIGURES = 3   # Paare (Kuss, Umarmung) laufen mit Streifen und Nachmalen besser (Test 09.12.2026)
+LAYOUT_TRIES = 3   # Entwuerfe (andere Seeds), bis die Personenzahl stimmt - nur ohne vorgegebenen Seed
+
+
+def _layout_draft(wf, full_prompt, negative, seed, args, vals, required):
+    """Entwurf nur mit dem gemeinsamen Prompt (Gewicht wie in apply_regions), ohne Bereiche und LoRAs, nur der erste
+    Durchgang: wo malt das Modell die Personen? Gibt das Bild zurueck (None, wenn das Rezept sich nicht eignet)."""
+    d = json.loads(json.dumps(wf))
+    s = _first_pass_sampler(d)
+    pairs = dict((sk, pk) for pk, sk in _prompt_samplers(d))
+    if not s or s not in pairs:
+        return None
+    d["ly1"] = {"class_type": "SolidMask", "inputs": {"value": 1.0, "width": 64, "height": 64}}
+    d["ly2"] = {"class_type": "ConditioningSetProperties", "inputs": {
+        "cond_NEW": [pairs[s], 0], "strength": REGION_BASE_WEIGHT, "set_cond_area": "default", "mask": ["ly1", 0]}}
+    d[s]["inputs"]["positive"] = ["ly2", 0]
+    try:
+        fill_workflow(d, full_prompt, negative, seed, args, vals, required)
+    except KeyError:
+        return None
+    dec = next((n for n in d.values() if n.get("class_type") == "VAEDecode"
+                and n.get("inputs", {}).get("samples") == [s, 0]), None)
+    if not dec:
+        return None
+    vae = dec["inputs"]["vae"]
+    keep = _ancestors(d, s) | _ancestors(d, vae[0])
+    keep = {k: d[k] for k in keep}
+    keep["ly3"] = {"class_type": "VAEDecode", "inputs": {"samples": [s, 0], "vae": vae}}
+    keep["ly4"] = {"class_type": "PreviewImage", "inputs": {"images": ["ly3", 0]}}
+    return _comfy_first_image(_comfy_run(keep, TIMEOUT_SEC))
+
+
+def _iou(a, b):
+    w = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
+    h = min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"])
+    if w <= 0 or h <= 0:
+        return 0.0
+    i = w * h
+    return i / (a["width"] * a["height"] + b["width"] * b["height"] - i)
+
+
+def _pick_group(boxes, n, W, H):
+    """Die n gemeinten Personen im Entwurf: nur ganze Personen (nicht am Bildrand abgeschnitten, mindestens 1,5-mal so
+    hoch wie breit) - Zuschauerkoepfe im Vordergrund sind fast quadratisch oder abgeschnitten (Test 09.12.2026: nach
+    Groesse oder Fusslinie bekamen die Zuschauer die Figuren). Gibt die n hoechsten davon zurueck, None bei zu wenigen."""
+    m = 0.015
+    whole = [b for b in boxes
+             if b["x"] >= m * W and b["y"] >= m * H and b["x"] + b["width"] <= (1 - m) * W
+             and b["y"] + b["height"] <= (1 - m) * H and b["height"] >= 1.5 * b["width"]]
+    if len(whole) < n:
+        return None
+    return sorted(whole, key=lambda b: -b["height"] / max(1, b["width"]))[:n]
+
+
+def layout_boxes(wf, count, full_prompt, negative, seed, args, vals, required, tries):
+    """Layout-Durchgang: Entwurf malen, Personen erkennen, die groessten `count` von links nach rechts als Kaesten
+    (Anteile 0..1: x, y, Breite, Hoehe). Stimmt die Zahl nicht, bei freiem Seed den naechsten Seed probieren.
+    Gibt (kaesten|None, seed, seitenverhaeltnis, hinweis) zurueck."""
+    note = ""
+    for t in range(tries):
+        sd = seed + t
+        img = _layout_draft(wf, full_prompt, negative, sd, args, vals, required)
+        if img is None:
+            return None, seed, None, "Layout-Durchgang: Rezept eignet sich nicht - feste Streifen"
+        W, H = img.size
+        boxes = detect_persons(img)
+        group = _pick_group(boxes, count, W, H)
+        if group:
+            top = sorted(group, key=lambda b: b["x"] + b["width"] / 2)
+            return ([(b["x"] / W, b["y"] / H, b["width"] / W, b["height"] / H) for b in top], sd, H / W,
+                    f"Layout-Durchgang: {len(boxes)} Personen im Entwurf (Seed {sd}, Versuch {t + 1})")
+        note = f"Layout-Durchgang: nur {sum(1 for b in boxes if b['height'] >= 1.5 * b['width'])} ganze von {count} Personen im Entwurf"
+    return None, seed, None, note + " - feste Streifen"
 
 
 # Figuren-LoRAs je Bereich (Hooks) nur im ersten Durchgang: ComfyUI haelt je Figur eine veraenderte Kopie der Gewichte;
@@ -945,7 +1133,7 @@ def _ancestors(wf, start):
     return seen
 
 
-def _refine_workflow(info, args, figure, crop_name, mask_name, seed, denoise=None):
+def _refine_workflow(info, args, figure, crop_name, mask_name, seed, denoise=None, count=None, negative_extra=None):
     """Nachmal-Workflow fuer eine Figur aus dem Workflow des Rezepts: nur der erste Sampler (ohne Hochskalieren),
     Eingang = Ausschnitt mit Rauschmaske statt leerem Latent. figure None: ohne Figur (nur Szene). None, wenn das
     Rezept dafuer nicht passt."""
@@ -969,9 +1157,9 @@ def _refine_workflow(info, args, figure, crop_name, mask_name, seed, denoise=Non
     if figure:
         a = {"character": figure, "outfit": args.get("outfit"), "character_details": args.get("character_details"), "prompt": ""}
         ftags, _, _ = apply_character(wf, r, a, split=False)
-    prompt = ", ".join(x for x in ("solo", ftags, info["scene"]) if x)
+    prompt = ", ".join(x for x in (count or "solo", ftags, info["scene"]) if x)   # count: z. B. "1girl, 1boy" statt "solo"
     negative = ", ".join([t.strip() for t in info["negative"].split(",") if t.strip() and t.strip() != "solo"]
-                         + [REFINE_NEGATIVE])
+                         + [REFINE_NEGATIVE if negative_extra is None else negative_extra])
     wf["rf1"] = {"class_type": "LoadImage", "inputs": {"image": crop_name}}
     wf["rf2"] = {"class_type": "LoadImage", "inputs": {"image": mask_name}}
     wf["rf3"] = {"class_type": "ImageToMask", "inputs": {"image": ["rf2", 0], "channel": "red"}}
@@ -1012,17 +1200,27 @@ def _refine_characters(path, args, hint, done, big):
     img = src.convert("RGB")
     W, H = img.size
     boxes = detect_persons(img)
-    if len(boxes) < len(figures):
-        return hint(f"nur {len(boxes)} von {len(figures)} Personen erkannt (eng beieinander?) - Bild der Streifen")
-    chosen = sorted(sorted(boxes, key=lambda b: b["width"] * b["height"], reverse=True)[:len(figures)],
-                    key=lambda b: b["x"] + b["width"] / 2)
+    lay = info.get("layout")
+    if lay:   # Kaesten aus dem Layout-Durchgang; die Erkennung im fertigen Bild passt sie nur an (sonst bleibt der Kasten)
+        chosen = []
+        for fx, fy, fw, fh in lay:
+            lb = {"x": fx * W, "y": fy * H, "width": fw * W, "height": fh * H}
+            best = max(boxes, key=lambda b: _iou(b, lb), default=None)
+            chosen.append(best if best and _iou(best, lb) >= 0.3 else lb)
+    else:
+        if len(boxes) < len(figures):
+            return hint(f"nur {len(boxes)} von {len(figures)} Personen erkannt (eng beieinander?) - Bild der Streifen")
+        chosen = sorted(sorted(boxes, key=lambda b: b["width"] * b["height"], reverse=True)[:len(figures)],
+                        key=lambda b: b["x"] + b["width"] / 2)
     target = 1024 * 1024 * float(info["recipe"].get("megapixel") or 1)
     for i, (b, fig) in enumerate(zip(chosen, figures)):
         x, y, w, h = b["x"], b["y"], b["width"], b["height"]
         x0, x1 = int(max(0, x - 0.3 * w)), int(min(W, x + 1.3 * w))
         y0, y1 = int(max(0, y - 0.12 * h)), int(min(H, y + 1.12 * h))
         scale = min(REFINE_MAX_SCALE, math.sqrt(target / max(1, (x1 - x0) * (y1 - y0))))
-        if scale < REFINE_MIN_SCALE:
+        # Beruehrung in der Szene (Umarmung, Kuss): auch grosse Figuren nachmalen - die Streifen ueberlappen dort weit,
+        # beide LoRAs wirken auf beide Koepfe (Test 09.12.2026: Holo ging in Nijikas Haarfarbe unter)
+        if scale < (0 if info.get("close") else REFINE_MIN_SCALE):
             big.append(fig)
             job_drop(1)
             continue
@@ -1032,6 +1230,20 @@ def _refine_characters(path, args, hint, done, big):
         mask = Image.new("L", (tw, th), 0)
         ImageDraw.Draw(mask).ellipse([(x - x0 - 0.12 * w) * sx, (y - y0 - 0.12 * h) * sy,
                                       (x + w - x0 + 0.12 * w) * sx, (y + h - y0 + 0.12 * h) * sy], fill=255)
+        # Nachbarperson (beruehren/ueberlappen sich die Kaesten): die Maske endet in der Mitte zwischen beiden, sonst
+        # malt die Figur (mit "solo") den Rand der anderen Person um und beide wachsen ineinander (Test 09.12.2026)
+        for j, nb in enumerate(chosen):
+            if j == i:
+                continue
+            ny0, ny1 = nb["y"], nb["y"] + nb["height"]
+            if min(y + h, ny1) - max(y, ny0) < 0.3 * min(h, nb["height"]):
+                continue   # nicht auf gleicher Hoehe
+            if nb["x"] + nb["width"] / 2 > x + w / 2:
+                cut = (x + w + nb["x"]) / 2
+                ImageDraw.Draw(mask).rectangle([min(tw, max(0, (cut - x0) * sx)), 0, tw, th], fill=0)
+            else:
+                cut = (nb["x"] + nb["width"] + x) / 2
+                ImageDraw.Draw(mask).rectangle([0, 0, min(tw, max(0, (cut - x0) * sx)), th], fill=0)
         mask = mask.filter(ImageFilter.GaussianBlur(max(6, tw // 20)))   # weich: sonst sichtbare Kanten
         wf, _ = _refine_workflow(info, args, fig, store_input(crop, "refine.png"),
                                  store_input(mask.convert("RGB"), "refine_mask.png"), info["seed"] + 1 + i)
@@ -1834,6 +2046,7 @@ def catalog():
     for kind, fname in FACE_MODELS.items():
         entry("ultralytics", "bbox/" + fname)["purpose"] = \
             "Bild-MCP: " + ("Gesichter" if kind == "face" else "Haende") + " nachmalen (Erkennung, braucht Paket ultralytics)"
+    entry("controlnet", POSE_MODEL)["purpose"] = "Bild-MCP: Posenvorlage fuer Kuss/Umarmung zu zweit (Illustrious)"
 
     recipes = []
     for r in sorted(load_recipes().values(), key=lambda x: (x.get("area", ""), x["name"])):
@@ -2445,18 +2658,40 @@ def run_recipe(area, args):
     full_prompt, negative, count_hint = _person_count(r, wf, full_prompt, negative, args)
     if count_hint:
         args["_hints"] = args.get("_hints", []) + ["Personenzahl – " + count_hint]
-    region_texts = []
+    region_texts, pair = [], None   # pair = (Posenvorlage oder None,) bei enger Szene zu zweit
     if regions:   # vor fill_workflow: die Prompts der Figuren nutzen die Vorlage des Rezepts (%PROMPT%, %CROP% …)
-        region_texts, close = apply_regions(wf, regions, scene, ftags)
-        args["_hints"] = args.get("_hints", []) + [
-            f"{len(regions)} Figuren getrennt, Bereiche von links nach rechts"
-            + (" (weit ueberlappend: Beruehrung in der Szene)" if close else "")
-            + " - dauert laenger (je Figur mit LoRA ein eigener Rechengang)"]
         # Publikum, das das Modell von sich aus malt, bekaeme die LoRAs der Bereiche ab (Test 09.12.2026)
         if not AUDIENCE_TAGS.search(full_prompt):
             negative = ", ".join(x for x in (negative, "crowd, audience") if x)        # danach: kleine Figuren einzeln nachmalen (refine_characters, nach dem Abholen des Bildes)
-        args["_refine"] = {"recipe": r, "fname": fname, "figures": [g["key"] for g in regions], "scene": scene,
-                           "negative": negative, "seed": seed, "style_loras": loras}
+        # Layout-Durchgang: erst ohne Bereiche malen und die Personen erkennen, dann je Figur den erkannten Kasten als
+        # Bereich statt fester Streifen (Test 09.12.2026: Streifen teilen das Bild in Haelften, Personen stehen aber
+        # irgendwo - Merkmale der Figuren mischten sich, Haelften ohne Person bekamen LoRAs)
+        layout, aspect, layout_note = None, None, ""
+        if USE_LAYOUT_PASS and len(regions) >= LAYOUT_MIN_FIGURES and _exists(DETECT_MODEL, ("diffusion_models", "unet")):
+            try:
+                layout, seed, aspect, layout_note = layout_boxes(
+                    wf, len(regions), full_prompt, negative, seed, args, vals, required,
+                    1 if args.get("seed") not in (None, "") else LAYOUT_TRIES)
+            except Exception as e:   # Entwurf oder Erkennung gescheitert: wie bisher mit Streifen weitermachen
+                warn("Layout-Durchgang:", e)
+                layout_note = "Layout-Durchgang gescheitert - feste Streifen"
+        region_texts, close = apply_regions(wf, regions, scene, ftags, layout, aspect)
+        if close and len(regions) == 2 and pair_available(r, wf):
+            pose = pair_pose(scene + " " + " ".join(g["text"] for g in regions))
+            if pose and not _exists(POSE_MODEL, ("controlnet",)) and os.path.isdir(os.path.join(COMFY_DIR, "models")):
+                args["_hints"] = args.get("_hints", []) + [
+                    f"ohne Posenvorlage: {POSE_MODEL} fehlt (models\\controlnet; laden: Local AI Manager)"]
+                pose = None
+            pair = (pose,)
+        else:
+            args["_hints"] = args.get("_hints", []) + [layout_note] * bool(layout_note) + [
+                f"{len(regions)} Figuren getrennt, Bereiche "
+                + ("nach den erkannten Personen" if layout else "von links nach rechts")
+                + (" (Beruehrung in der Szene)" if close else "")
+                + " - dauert laenger (je Figur mit LoRA ein eigener Rechengang)"]
+            args["_refine"] = {"recipe": r, "fname": fname, "figures": [g["key"] for g in regions], "scene": scene,
+                               "negative": negative, "seed": seed, "style_loras": loras, "close": close,
+                               "layout": layout}
     # Gesichter/Haende nachmalen (fix_faces): Figuren mit ihren Merkmalen (Haarfarbe zum Zuordnen, Augenfarbe zum Pruefen)
     if r.get("post_processing") != "icon":
         fig_names = character_names(args["character"]) if args.get("character") else []
@@ -2468,6 +2703,11 @@ def run_recipe(area, args):
         color = "blue" if re.search(r"\bgreen\b|gruen|grün", full_prompt, re.I) else "green"
         args["_background_value"] = BACKGROUNDS[color][1 if r.get("prompt_type") == "text" else 0]
     fill_workflow(wf, full_prompt, negative, seed, args, vals, required)
+    if pair:   # nach fill_workflow: die Posenvorlage braucht die Bildgroesse
+        pose = apply_pair(wf, pair[0])
+        args["_hints"] = args.get("_hints", []) + [
+            "Enge Szene zu zweit: Attention Couple" + (f", Posenvorlage '{pose}'" if pose else " ohne Posenvorlage")
+            + " (Figuren-LoRAs wirken auf das ganze Bild)"]
     # Eingaben fuers PNG (Text-Block "lokalki"): Rechtsklick "Prompt anzeigen" im Chat, auch fuer alte Bilder lesbar
     areas = load_areas()
     area = r.get("area") or area   # Werkzeug des Rezepts (der Aufruf kann aus einem anderen Bereich kommen)
