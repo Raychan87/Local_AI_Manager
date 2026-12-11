@@ -12,22 +12,24 @@ namespace Local_AI_Chat;
 /// </summary>
 internal static class LocalPorts
 {
-    public const int DefaultSwap = 9292, DefaultMcp = 9294;
+    public const int DefaultSwap = 9292, DefaultMcp = 9294, DefaultSearch = 9296;
 
     public static string FilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Config", "ports.json");
 
     private static readonly object gate = new();
-    private static (DateTime Stamp, int Swap, int Mcp) cache = (DateTime.MinValue, DefaultSwap, DefaultMcp);
+    private static (DateTime Stamp, int Swap, int Mcp, int Search) cache = (DateTime.MinValue, DefaultSwap, DefaultMcp, DefaultSearch);
 
     public static int Swap => Current().Swap;
     public static int Mcp => Current().Mcp;
+    /// <summary>Port von SearXNG (Suchdienst des Managers).</summary>
+    public static int Search => Current().Search;
 
     /// <summary>Ist der Server dieser PC? Dann gelten die Ports des Managers.</summary>
     public static bool IsLocal(string? server) =>
         (server ?? "").Trim().ToLowerInvariant() is "" or "127.0.0.1" or "localhost" or "::1" or "[::1]";
 
-    private static (DateTime Stamp, int Swap, int Mcp) Current()
+    private static (DateTime Stamp, int Swap, int Mcp, int Search) Current()
     {
         lock (gate)
         {
@@ -35,17 +37,18 @@ internal static class LocalPorts
             try { stamp = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath) : DateTime.MinValue; }
             catch { return cache; }
             if (stamp == cache.Stamp) return cache;
-            int swap = DefaultSwap, mcp = DefaultMcp;
+            int swap = DefaultSwap, mcp = DefaultMcp, search = DefaultSearch;
             try
             {
                 if (stamp != DateTime.MinValue && JsonNode.Parse(File.ReadAllText(FilePath)) is JsonObject o)
                 {
                     swap = Valid(o["swapPort"]) ?? DefaultSwap;
                     mcp = Valid(o["mcpPort"]) ?? DefaultMcp;
+                    search = Valid(o["searchPort"]) ?? DefaultSearch;
                 }
             }
             catch { return cache; }   // gerade im Schreiben: beim nächsten Mal noch einmal
-            cache = (stamp, swap, mcp);
+            cache = (stamp, swap, mcp, search);
             return cache;
         }
     }

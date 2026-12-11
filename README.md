@@ -57,6 +57,12 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 - **Characters and styles** as LoRA, also straight from Civitai
 - **VS Code configuration** with all set-up models, ready to copy
 
+### Web search (SearXNG)
+
+- Optional, installed like the other tools („Versionen“ (versions) in the status window), with update and rollback
+- Queries several search engines at once, no account; runs with the Manager (port 9296)
+- The chat searches through it automatically, otherwise through DuckDuckGo; the notebook uses it with the API key
+
 ## Local AI Chat
 
 <img src="docs/images/chat-table.png" alt="Chat with a table and a diagram" width="800">
@@ -92,7 +98,7 @@ Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI rea
 | Feature            | In short                                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark, progress bar while the prompt is read (local models)                                                                                          |
-| Tools              | web search, read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
+| Tools              | web search (the Manager's SearXNG, otherwise DuckDuckGo), read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
 | Protection         | Against hidden instructions on web pages: keys and passwords redacted as [GEHEIM], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |

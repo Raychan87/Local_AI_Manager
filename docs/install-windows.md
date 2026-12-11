@@ -56,6 +56,7 @@ The setup dialog offers:
 | **Strata** | | code and agent models |
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
+| **SearXNG** | | web search for the chat without an account (about 150 MB), runs with the Manager |
 
 The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm\models` (user variable `FLM_MODEL_PATH` = `Data\Models\flm`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
 Add them later: status window → **Versionen** (Versions) → "fehlt → installieren" (missing → install).
@@ -120,12 +121,14 @@ Once on the PC, as administrator (PowerShell):
 ```powershell
 netsh advfirewall firewall add rule name="Local_AI llama-swap" dir=in action=allow protocol=TCP localport=9292
 netsh advfirewall firewall add rule name="Local AI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
+netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow protocol=TCP localport=9296
 ```
 
 | Port | Service |
 |---|---|
 | 9292 | llama-swap (models) |
 | 9294 | image MCP |
+| 9296 | SearXNG (chat web search; from the notebook only with the API key) |
 
 Port in use? Manager → **Einstellungen** (settings) → **Ports**. Chat and Translate on the PC follow automatically; adjust VS Code, laptop and firewall rules by hand.
 

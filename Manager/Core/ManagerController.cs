@@ -57,6 +57,8 @@ internal sealed class ManagerController : IDisposable
 
     public SwapClient Swap { get; } = new();
     public ImageMcp ImageMcp { get; }
+    /// <summary>Suchdienst für den Chat; läuft, solange er installiert ist.</summary>
+    public SearXng SearXng { get; }
     public Updater Updater { get; } = new();
 
     private bool refreshing;
@@ -81,6 +83,7 @@ internal sealed class ManagerController : IDisposable
     {
         this.host = host;
         ImageMcp = new ImageMcp(Swap.Key);
+        SearXng = new SearXng(Swap.Key);
     }
 
     /// <summary>Statusfenster wurde geöffnet: Modellliste und Token-Werte gleich neu holen.</summary>
@@ -474,6 +477,11 @@ internal sealed class ManagerController : IDisposable
             z.McpServiceRunning = ImageMcp.Running;
             z.McpServiceReady = ImageMcp.Ready;
             z.McpServiceError = ImageMcp.Error;
+            // SearXNG läuft mit dem Manager, sobald installiert; während Update/Zurückspielen/Entfernen pausiert er
+            await SearXng.SyncAsync(Updater.Exists(Tool.SearXng) && Updater.Running != Tool.SearXng);
+            z.SearchRunning = SearXng.Running;
+            z.SearchReady = SearXng.Ready;
+            z.SearchError = SearXng.Error;
             z.Hidden = SwapClient.Hidden;
 
             (z.RamUsedGb, z.RamTotalGb) = SystemInfo.Ram();
@@ -712,6 +720,7 @@ internal sealed class ManagerController : IDisposable
                  : w == Tool.ExLlama ? "Alle Modelle werden dafür entladen. Der alte Stand bleibt als TabbyAPI_alt erhalten."
                  : w == Tool.Ffmpeg ? "Die alte Version bleibt als ffmpeg_alt erhalten."
                  : w == Tool.Flm ? "Die NPU-Modelle werden dafür entladen. Das Installationsprogramm fragt nach Administratorrechten."
+                 : w == Tool.SearXng ? "Die Websuche ist dafür kurz aus. Der alte Stand bleibt als SearXNG_alt erhalten."
                  : w == Tool.LlamaCpp && v?.IsNew is string n && Regex.IsMatch(n, @"\s(CUDA|Vulkan|CPU)") ?
                      $"Installiert wird die Variante für diesen Rechner ({Hardware.Summary()}).\nAlle Modelle werden entladen und llama-swap kurz beendet."
                  : "Alle Modelle werden entladen und llama-swap kurz beendet.")
@@ -726,6 +735,7 @@ internal sealed class ManagerController : IDisposable
         }
         host.Hint($"{name} wird {(updated ? "installiert" : "aktualisiert")} … (Fortschritt im Statusfenster)", HintKind.Info);
         host.ShowStatus();
+        if (w == Tool.SearXng) SearXng.Stop();   // Dateien freigeben; startet danach von selbst wieder
         string? error = await Updater.RefreshAsync(w, Swap);
         if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm))
             startingUntil = DateTime.Now.AddSeconds(30);
@@ -733,7 +743,8 @@ internal sealed class ManagerController : IDisposable
             host.Hint($"{name} ist {(updated ? "installiert" : "aktualisiert")}."
                       + (updated && w == Tool.Strata ? " Modell einrichten: docs/install-windows.de.md, Schritt 4." : "")
                       + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? " Modelle: Rechtsklick → Modelle … → Reiter exllamav3." : "")
-                      + (updated && w == Tool.Flm ? " Modelle laden: Menü → „NPU-Modelle …“." : ""), HintKind.Info);
+                      + (updated && w == Tool.Flm ? " Modelle laden: Menü → „NPU-Modelle …“." : "")
+                      + (updated && w == Tool.SearXng ? $" Der Chat sucht ab jetzt darüber; für das Notebook Port {SearXng.Port} in der Firewall freigeben." : ""), HintKind.Info);
         else
             await host.MessageAsync("Local AI Manager", $"{name}: {(updated ? "Die Installation" : "Das Update")} hat nicht geklappt.\n\n{error}",
                                     HintKind.Error);
@@ -793,6 +804,7 @@ internal sealed class ManagerController : IDisposable
         host.Hint($"{name} wird deinstalliert … (Fortschritt im Statusfenster)", HintKind.Info);
         host.ShowStatus();
         if (w == Tool.ComfyUI) ImageMcp.Stop();   // der Bild-MCP läuft mit dem Python von ComfyUI
+        if (w == Tool.SearXng) SearXng.Stop();
         string? error = await Updater.UninstallAsync(plan, models, entries, Swap);
         startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null) host.Hint($"{name} ist deinstalliert.", HintKind.Info);
@@ -836,6 +848,7 @@ internal sealed class ManagerController : IDisposable
             text.Append("Die aktuelle Version wird gelöscht:\n");
             if (w is Tool.ComfyUI) text.Append($"  {Updater.Rel(Paths.ComfyUI)} – Programm und Python\n");
             else if (w is Tool.ExLlama) text.Append($"  {Updater.Rel(Paths.TabbyApi)} – Quelltext (ohne venv)\n");
+            else if (w is Tool.SearXng) text.Append($"  {Updater.Rel(SearXng.Folder)} – Quelltext (ohne venv und settings.yml)\n");
             else foreach (string p in current) text.Append($"  {Updater.Rel(p)}\n");
             text.Append($"  zusammen {Updater.SizeText(bytes)}\n\n");
         }
@@ -844,6 +857,7 @@ internal sealed class ManagerController : IDisposable
             Tool.LlamaSwap or Tool.LlamaCpp => "Alle Modelle werden entladen und llama-swap kurz beendet.\n\n",
             Tool.ExLlama => $"Alle Modelle werden entladen. Die Python-Umgebung (venv) und config.yml bleiben; uv passt die Pakete im {terminal} an den alten Stand an (einige Minuten).\n\n",
             Tool.ComfyUI => "ComfyUI wird entladen. Modelle, eigene Knoten, Ausgabe und Einstellungen (models, custom_nodes, output, user) bleiben unverändert.\n\n",
+            Tool.SearXng => $"Die Websuche ist dafür kurz aus. Python-Umgebung (venv) und settings.yml bleiben; uv passt die Pakete im {terminal} an.\n\n",
             _ => "",
         });
         text.Append("Das lässt sich nicht rückgängig machen – zur neuen Version geht es danach nur mit einem neuen Update.");
@@ -853,6 +867,7 @@ internal sealed class ManagerController : IDisposable
         host.Hint($"{name} wird auf {to} zurückgesetzt … (Fortschritt im Statusfenster)", HintKind.Info);
         host.ShowStatus();
         if (w == Tool.ComfyUI) ImageMcp.Stop();   // der Bild-MCP läuft mit dem Python von ComfyUI; startet danach von selbst wieder
+        if (w == Tool.SearXng) SearXng.Stop();
         string? error = await Updater.RollbackAsync(w, Swap);
         if (w is Tool.LlamaSwap or Tool.LlamaCpp) startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null) host.Hint($"{name} ist auf {to} zurückgesetzt.", HintKind.Info);
@@ -938,6 +953,7 @@ internal sealed class ManagerController : IDisposable
             else if (Setup.StrataPresent())
                 await Task.Run(() => Platform.StopStrata(20000));
             ImageMcp.Stop();
+            SearXng.Stop();
         }
         catch { }
     }
@@ -949,6 +965,7 @@ internal sealed class ManagerController : IDisposable
         {
             SwapClient.Exit();   // Windows: samt aller Kindprozesse (kein cmd/PowerShell bleibt offen)
             ImageMcp.Stop();
+            SearXng.Stop();
             // Strata läuft als Kind von llama-swap und ist damit schon beendet; ein neues cmd zum Stoppen
             // würde beim Herunterfahren nur wieder eine Konsole öffnen. Unter Linux läuft der Dienst weiter.
             if (!OperatingSystem.IsWindows() && Setup.StrataPresent()) Platform.StopStrata(5000);
@@ -960,6 +977,7 @@ internal sealed class ManagerController : IDisposable
     {
         comfy.Dispose();
         ImageMcp.Dispose();
+        SearXng.Dispose();
         Swap.Dispose();
         textMonitor.Dispose();
         Updater.Dispose();

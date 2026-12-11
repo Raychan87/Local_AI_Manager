@@ -29,6 +29,9 @@ internal sealed class AppState
     public bool McpServiceRunning;        // Bild-MCP als Dauerdienst (Port 9294)
     public bool McpServiceReady;
     public string? McpServiceError;
+    /// <summary>SearXNG (Suchdienst für den Chat): Prozess läuft, antwortet, letzter Fehler.</summary>
+    public bool SearchRunning, SearchReady;
+    public string? SearchError;
     public bool McpMissing;               // Linux: Bild-MCP (ComfyUI-MCP) noch nicht eingerichtet
 
     public List<ModelEntry>? ModelList;   // Modelle für die Auswahl im Statusfenster (null = diesmal nicht abgefragt)

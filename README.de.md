@@ -55,6 +55,12 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 - **Figuren und Stile** als LoRA, auch direkt von Civitai
 - **VS-Code-Konfiguration** mit allen eingerichteten Modellen zum Kopieren
 
+### Websuche (SearXNG)
+
+- Optional installierbar wie die anderen Werkzeuge (Statusfenster → **Versionen**), mit Aktualisieren und Zurückspielen
+- Fragt mehrere Suchmaschinen zugleich ab, ohne Konto; läuft mit dem Manager (Port 9296)
+- Der Chat sucht automatisch darüber, sonst über DuckDuckGo; das Notebook nutzt es mit dem API-Key
+
 ## Local AI Chat
 
 <img src="docs/images/chat-table.png" alt="Chat mit Tabelle und Diagramm" width="800">
@@ -90,7 +96,7 @@ Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI 
 | Funktion         | Kurz                                                                                                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Darstellung      | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel, Balken beim Lesen des Prompts (lokale Modelle)                                                                                               |
-| Werkzeuge        | Web-Suche, Webseiten lesen (mit Links und Tabellen, lange Seiten in Teilen, PDFs, Seiten mit JavaScript über Edge/Chromium ohne Fenster), Bilder erzeugen |
+| Werkzeuge        | Web-Suche (SearXNG des Managers, sonst DuckDuckGo), Webseiten lesen (mit Links und Tabellen, lange Seiten in Teilen, PDFs, Seiten mit JavaScript über Edge/Chromium ohne Fenster), Bilder erzeugen |
 | Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, nach dem Lesen von Webseiten Rückfrage vor Befehlen und Änderungen (auch bei YOLO) |
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf |

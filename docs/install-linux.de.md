@@ -58,6 +58,7 @@ Der Einrichtungsdialog bietet an:
 | **Strata** | | Code- und Agenten-Modelle (über dessen `install.sh`) |
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |
+| **SearXNG** | | Websuche für den Chat ohne Konto (eigene Python-Umgebung per uv; unter Linux ungetestet) |
 
 Nachholen und aktualisieren: Statusfenster → **Versionen**.
 
@@ -106,6 +107,7 @@ Unterschiede zu Windows: Translate liest Bilder nur per **Strg+V** oder Ziehen i
 ```bash
 sudo ufw allow 9292/tcp   # llama-swap (Modelle)
 sudo ufw allow 9294/tcp   # Bild-MCP
+sudo ufw allow 9296/tcp   # SearXNG (Websuche des Chats)
 ```
 
 Auf dem anderen Rechner: Server = IP des PCs, Key = derselbe.

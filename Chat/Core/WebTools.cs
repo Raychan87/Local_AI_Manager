@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Local_AI_Chat;
 
 /// <summary>
-/// Werkzeuge "web_search" (DuckDuckGo, ohne Konto/Key) und "web_read" (Seite als Markdown mit Links und Tabellen) für das Modell.
+/// Werkzeuge "web_search" (SearXNG des Managers, sonst DuckDuckGo; ohne Konto) und "web_read" (Seite als Markdown mit Links und Tabellen) für das Modell.
 /// web_read liest lange Seiten in Teilen (start), PDFs und Office-Dokumente über <see cref="Documents"/>, GitHub-Dateien roh und
 /// Seiten, die erst mit JavaScript Inhalt bekommen, über einen unsichtbaren Browser (Edge/Chrome bzw. Chromium).
 /// Versteckter Text (display:none, hidden …) wird entfernt; die Markierung als Fremd-Inhalt übernimmt <see cref="Guard"/>.
@@ -81,12 +81,89 @@ internal static class WebTools
 
     // ------------------------------------------------------------------ Suche
 
+    // SearXNG des Managers (Entscheidung des Nutzers 11.12.2026): zuerst dort suchen, sonst DuckDuckGo.
+    // Eigener Client mit kurzer Verbindungszeit: Ist der PC mit dem Manager nicht erreichbar (Notebook unterwegs),
+    // soll die Suche nicht 20 s warten.
+    private static readonly HttpClient searx = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(3), AutomaticDecompression = DecompressionMethods.All })
+    { Timeout = TimeSpan.FromSeconds(25) };
+    private static string? searxBase, searxKey;
+    private static DateTime searxDownUntil = DateTime.MinValue;
+
+    /// <summary>Adresse von SearXNG (Server des Chats, Port des Managers) und API-Key – beim Verbinden gesetzt.</summary>
+    public static void Configure(string searchBase, string key)
+    {
+        if (searchBase != searxBase) searxDownUntil = DateTime.MinValue;
+        searxBase = searchBase.TrimEnd('/');
+        searxKey = key;
+    }
+
     private static async Task<string> SearchAsync(string query, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(query)) return "Keine Suchbegriffe angegeben.";
+        if (searxBase != null && DateTime.Now >= searxDownUntil)
+        {
+            string? result = await SearXngAsync(query, ct);
+            if (result != null) return result;
+            searxDownUntil = DateTime.Now.AddMinutes(1);   // nicht erreichbar: eine Minute lang gleich DuckDuckGo
+        }
+        return await DuckDuckGoAsync(query, ct);
+    }
+
+    /// <summary>Suche über SearXNG (JSON). null = nicht erreichbar oder abgelehnt (dann DuckDuckGo).</summary>
+    private static async Task<string?> SearXngAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"{searxBase}/search?format=json&language=de&safesearch=0&q={Uri.EscapeDataString(query)}");
+            if (!string.IsNullOrEmpty(searxKey)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", searxKey);
+            using HttpResponseMessage r = await searx.SendAsync(request, ct);
+            if (!r.IsSuccessStatusCode)
+            {
+                AppLog.Info($"SearXNG antwortet mit HTTP {(int)r.StatusCode} – Suche über DuckDuckGo.");
+                return null;
+            }
+            JsonNode? doc = JsonNode.Parse(await r.Content.ReadAsStringAsync(ct));
+            var hits = new StringBuilder();
+            int n = 0;
+            foreach (JsonNode? x in doc?["results"] as JsonArray ?? new JsonArray())
+            {
+                string url = x?["url"]?.ToString() ?? "";
+                if (url.Length == 0) continue;
+                hits.AppendLine($"{++n}. {PlainText(x?["title"]?.ToString() ?? "")}\n   {url}\n   {PlainText(x?["content"]?.ToString() ?? "")}");
+                if (n >= 8) break;
+            }
+            if (n > 0) return $"Suchergebnisse für „{query}“:\n" + hits;
+            // keine Treffer: Grund nennen, wenn alle Suchmaschinen ausgefallen sind
+            var down = (doc?["unresponsive_engines"] as JsonArray)?.Select(e => (e as JsonArray)?[0]?.ToString()).Where(e => e != null).ToList();
+            return down is { Count: > 0 }
+                ? $"Keine Treffer – diese Suchmaschinen antworteten nicht: {string.Join(", ", down)}. Andere Suchbegriffe versuchen oder später erneut."
+                : "Keine Treffer. Andere oder weniger Suchbegriffe versuchen (auch auf Englisch).";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            AppLog.Info("SearXNG nicht erreichbar (" + ex.Message + ") – Suche über DuckDuckGo.");
+            return null;
+        }
+    }
+
+    private static async Task<string> DuckDuckGoAsync(string query, CancellationToken ct)
+    {
         using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["q"] = query, ["kl"] = "de-de" });
-        using HttpResponseMessage r = await http.PostAsync("https://html.duckduckgo.com/html/", content, ct);
+        HttpResponseMessage r;
+        try { r = await http.PostAsync("https://html.duckduckgo.com/html/", content, ct); }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            // auch so sperrt DuckDuckGo (belegt 11.12.2026: Verbindung läuft in die Zeitüberschreitung)
+            return "Suche nicht möglich: DuckDuckGo antwortet nicht (vermutlich gesperrt). Weitere Suchen bringen jetzt nichts – arbeite mit " +
+                   "dem, was du hast, oder öffne bekannte Adressen mit web_read. Abhilfe für den Nutzer: SearXNG im Local AI Manager installieren.";
+        }
+        using HttpResponseMessage response = r;
         string html = await r.Content.ReadAsStringAsync(ct);
+        // Sperre (belegt 11.12.2026): HTTP 202 mit Captcha-Seite „anomaly“ – klar melden, damit die KI nicht endlos weitersucht
+        if ((int)r.StatusCode == 202 || html.Contains("anomaly", StringComparison.OrdinalIgnoreCase))
+            return "Suche gesperrt: DuckDuckGo hält die Anfragen gerade für einen Bot (Captcha). Weitere Suchen bringen jetzt nichts – " +
+                   "arbeite mit dem, was du hast, oder öffne bekannte Adressen mit web_read. Abhilfe für den Nutzer: SearXNG im Local AI Manager installieren.";
         var hits = new StringBuilder();
         int n = 0;
         foreach (Match m in Regex.Matches(html, @"<a[^>]+class=""result__a""[^>]+href=""([^""]+)""[^>]*>(.*?)</a>(.*?)(?=<a[^>]+class=""result__a""|$)", RegexOptions.Singleline))

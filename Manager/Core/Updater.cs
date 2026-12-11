@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Local_AI_Manager;
 
-internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm }
+internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm, SearXng }
 
 /// <summary>Previous = Version der alten Version (…_alt), die sich zurückspielen lässt; null = keine bzw. unbekannt.</summary>
 internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error, string? Previous = null);
@@ -37,6 +37,7 @@ internal sealed partial class Updater : IDisposable
         (Tool.Strata, "Strata", "Niko1221/Strata"),
         (Tool.ExLlama, "exllamav3", "theroyallab/tabbyAPI"),   // über TabbyAPI; Version = die von TabbyAPI vorgegebene exllamav3
         (Tool.Flm, "FastFlowLM", Flm.Repo),                      // NPU von AMD Ryzen AI (XDNA2)
+        (Tool.SearXng, "SearXNG", "searxng/searxng"),            // Websuche für den Chat; keine Releases, Stand = Commit
     };
 
     public static IEnumerable<Tool> All => Items.Select(x => x.W);
@@ -75,6 +76,7 @@ internal sealed partial class Updater : IDisposable
         Tool.Strata => Setup.StrataPresent(),
         Tool.ExLlama => Setup.TabbyPresent(),
         Tool.Flm => Flm.Present(),
+        Tool.SearXng => SearXng.Present(),
         _ => false,
     };
 
@@ -90,6 +92,7 @@ internal sealed partial class Updater : IDisposable
             Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Konsolenfenster, ca. 6 GB",
             Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – Installationsprogramm von FastFlowLM, fragt nach Administratorrechten; " +
                         "Modelle danach über „NPU-Modelle …“ laden",
+            Tool.SearXng => SearXngText,
             _ => "",
         }
         : w switch
@@ -102,8 +105,13 @@ internal sealed partial class Updater : IDisposable
             Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Terminalfenster, ca. 6 GB",
             Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – NPU-Treiber (amdxdna, XRT) und FastFlowLM per apt, Terminalfenster mit sudo; " +
                         "Modelle danach über „NPU-Modelle …“ laden",
+            Tool.SearXng => SearXngText,
             _ => "",
         };
+
+    private static string SearXngText =>
+        $"Websuche für den Local AI Chat (fragt mehrere Suchmaschinen ab, ohne Konto) – eigene Python-Umgebung per uv, läuft mit dem Manager " +
+        $"auf Port {SearXng.Port}; das Notebook nutzt es mit dem API-Key. Ca. 150 MB";
 
     /// <summary>„CUDA 13“, „CUDA 13 oder 12 je nach Treiber“, „Vulkan für AMD Radeon 860M“, „nur Prozessor“ – für den Einrichtungsdialog.</summary>
     private static string LlamaVariantText => Hardware.WantedBackend switch
@@ -167,10 +175,17 @@ internal sealed partial class Updater : IDisposable
                 {
                     // "latest" = stabiler Release (bei llama.cpp v1.x, nicht die taeglichen bNNNNN-Builds);
                     // exllamav3: die Version, die TabbyAPI gerade vorgibt (TabbyAPI selbst hat keine Releases)
-                    string? tag = w == Tool.ExLlama ? await ExLlama.LatestAsync(gh) : (await ReleaseAsync(repo))?.Tag;
+                    string? tag = w switch
+                    {
+                        Tool.ExLlama => await ExLlama.LatestAsync(gh),
+                        Tool.SearXng => (await SearXngLatestAsync()).Version,
+                        _ => (await ReleaseAsync(repo))?.Tag,
+                    };
                     latest = tag;
+                    // SearXNG: jeder neue Commit ist ein neuer Stand (Datum allein reicht nicht, es gibt mehrere am Tag)
                     bool oldBuild = w == Tool.LlamaCpp && inst != null && inst.StartsWith('b');
-                    if (tag != null && (inst == null || oldBuild || Compare(tag, inst) > 0)) updated = tag;
+                    if (w == Tool.SearXng) { if (tag != null && tag != inst) updated = tag; }
+                    else if (tag != null && (inst == null || oldBuild || Compare(tag, inst) > 0)) updated = tag;
                     // andere Variante nötig (z. B. CUDA installiert, aber nur AMD-Grafik da): als Update anbieten
                     if (w == Tool.LlamaCpp && tag != null && llamaWanted != null) updated = $"{tag} {VariantLabel(llamaWanted)}";
                 }
@@ -206,6 +221,9 @@ internal sealed partial class Updater : IDisposable
 
             case Tool.Flm:
                 return Flm.Present() ? await Flm.VersionAsync() ?? "?" : null;
+
+            case Tool.SearXng:
+                return SearXng.Present() ? SearXng.InstalledVersion() ?? "?" : null;
         }
         return null;
     }
@@ -307,6 +325,7 @@ internal sealed partial class Updater : IDisposable
                 case Tool.Strata: if (updated) await InstallStrataAsync(); else await StrataAsync(swap); break;
                 case Tool.ExLlama: await TabbyAsync(swap, updated); break;
                 case Tool.Flm: await FlmAsync(swap, updated); break;
+                case Tool.SearXng: await SearXngAsync(updated); break;
             }
             // Neu installiertes ComfyUI/Strata/exllamav3 (und llama.cpp ohne Neustart): llama-swap neu starten,
             // damit deren Modelle nicht mehr ausgeblendet sind
@@ -709,20 +728,7 @@ internal sealed partial class Updater : IDisposable
     private async Task TabbyAsync(SwapClient swap, bool install)
     {
         string extra = await TabbyExtraAsync();
-
-        // uv: klein, wird jedes Mal frisch geladen
-        Release uvRelease = await ReleaseAsync("astral-sh/uv") ?? throw new Exception("kein uv-Release gefunden");
-        string uvName = OperatingSystem.IsWindows() ? "uv-x86_64-pc-windows-msvc.zip" : "uv-x86_64-unknown-linux-gnu.tar.gz";
-        var uvFile = uvRelease.Files.FirstOrDefault(d => d.Name == uvName);
-        if (uvFile.Url == null) throw new Exception($"{uvName} fehlt im uv-Release {uvRelease.Tag}");
-        string uvTmp = Extract(await LoadAsync(uvFile.Url, uvFile.Name, uvFile.Size));
-        string uvExe = Platform.Exe("uv");
-        string uvSource = Directory.GetFiles(uvTmp, uvExe, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new Exception(uvExe + " nicht im uv-Archiv");
-        Directory.CreateDirectory(Paths.Uv);
-        foreach (string f in Directory.GetFiles(Path.GetDirectoryName(uvSource)!))   // uv und uvx
-            File.Copy(f, Path.Combine(Paths.Uv, Path.GetFileName(f)), true);
-        Directory.Delete(uvTmp, true);
+        await UvAsync();
 
         // TabbyAPI: Quelltext des Zweigs main
         ProgressInfo = "lade TabbyAPI …";
@@ -760,6 +766,121 @@ internal sealed partial class Updater : IDisposable
                                 (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
                                 (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\TabbyAPI_alt." : ""));
         Directory.CreateDirectory(Paths.Exl3Models);
+    }
+
+    /// <summary>uv (astral-sh/uv) nach Tools\uv – klein, wird bei jeder Installation frisch geladen. Gemeinsam für exllamav3 und SearXNG.</summary>
+    private async Task UvAsync()
+    {
+        ProgressInfo = "lade uv …";
+        Release uvRelease = await ReleaseAsync("astral-sh/uv") ?? throw new Exception("kein uv-Release gefunden");
+        string uvName = OperatingSystem.IsWindows() ? "uv-x86_64-pc-windows-msvc.zip" : "uv-x86_64-unknown-linux-gnu.tar.gz";
+        var uvFile = uvRelease.Files.FirstOrDefault(d => d.Name == uvName);
+        if (uvFile.Url == null) throw new Exception($"{uvName} fehlt im uv-Release {uvRelease.Tag}");
+        string uvTmp = Extract(await LoadAsync(uvFile.Url, uvFile.Name, uvFile.Size));
+        string uvExe = Platform.Exe("uv");
+        string uvSource = Directory.GetFiles(uvTmp, uvExe, SearchOption.AllDirectories).FirstOrDefault()
+                          ?? throw new Exception(uvExe + " nicht im uv-Archiv");
+        Directory.CreateDirectory(Paths.Uv);
+        foreach (string f in Directory.GetFiles(Path.GetDirectoryName(uvSource)!))   // uv und uvx
+            File.Copy(f, Path.Combine(Paths.Uv, Path.GetFileName(f)), true);
+        Directory.Delete(uvTmp, true);
+    }
+
+    /// <summary>Neuester Stand von SearXNG (Zweig master): Version „2026.12.11-810901e“ (Datum des Commits und Kurzform) und Commit.</summary>
+    private async Task<(string Version, string Sha)> SearXngLatestAsync()
+    {
+        using JsonDocument doc = JsonDocument.Parse(await gh.GetStringAsync("https://api.github.com/repos/searxng/searxng/commits/master"));
+        string sha = Json.Text(doc.RootElement, "sha") ?? throw new Exception("kein Commit von SearXNG gefunden");
+        string? date = doc.RootElement.TryGetProperty("commit", out JsonElement c) && c.TryGetProperty("committer", out JsonElement who)
+            ? Json.Text(who, "date") : null;
+        string day = DateTime.TryParse(date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out DateTime d)
+            ? d.ToString("yyyy.MM.dd") : "0000.00.00";
+        return ($"{day}-{sha[..7]}", sha);
+    }
+
+    /// <summary>
+    /// SearXNG installieren bzw. aktualisieren: uv, Quelltext des neuesten Commits nach Tools\SearXNG (nur das Paket searx),
+    /// Python-Umgebung per uv. Bei einem Update bleiben venv und settings.yml, der alte Stand liegt danach in SearXNG_alt.
+    /// Den Dienst beendet vorher der Aufrufer (ManagerController), er startet danach von selbst wieder.
+    /// </summary>
+    private async Task SearXngAsync(bool install)
+    {
+        await UvAsync();
+        (string version, string sha) = await SearXngLatestAsync();
+        ProgressInfo = "lade SearXNG …";
+        string zip = await LoadAsync($"https://api.github.com/repos/searxng/searxng/zipball/{sha}", "searxng.zip", 0);
+        string source = Path.Combine(WorkFolder, "searxng");
+        if (Directory.Exists(source)) Directory.Delete(source, true);
+        SearXng.ExtractSource(zip, source);
+        File.Delete(zip);
+        await File.WriteAllTextAsync(Path.Combine(source, "version.txt"), version);
+
+        string folder = SearXng.Folder, old = folder + "_alt";
+        if (Directory.Exists(folder))
+        {
+            if (Directory.Exists(old)) Directory.Delete(old, true);
+            Directory.Move(folder, old);
+        }
+        Directory.Move(source, folder);
+        foreach (string keep in SearXng.Kept)   // Umgebung und Einstellungen behalten
+        {
+            string from = Path.Combine(old, keep), to = Path.Combine(folder, keep);
+            if (Directory.Exists(from)) Directory.Move(from, to);
+            else if (File.Exists(from)) File.Copy(from, to, true);
+        }
+
+        ProgressInfo = (install ? "SearXNG wird installiert" : "SearXNG wird aktualisiert")
+                       + (OperatingSystem.IsWindows() ? " (Konsolenfenster, etwa eine Minute) …" : " (Terminalfenster, etwa eine Minute) …");
+        int code = await SearXngPackagesAsync(folder);
+        if (code != 0 || !SearXng.Present())
+            throw new Exception($"Die Installation endete mit Code {code}. Protokoll: Data/Logs/searxng-install.log." +
+                                (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\SearXNG_alt." : ""));
+    }
+
+    /// <summary>venv in &lt;folder&gt; anlegen (falls sie fehlt) und die Pakete aus requirements.txt per uv abgleichen. Rückgabe: Exit-Code.</summary>
+    private static async Task<int> SearXngPackagesAsync(string folder)
+    {
+        const string check = "import flask, lxml, curl_cffi, msgspec, babel; print(); print('SearXNG: Pakete vollständig')";
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(WorkFolder);
+            string script = Path.Combine(WorkFolder, "searxng-install.cmd");
+            string uv = Path.Combine(Paths.Uv, "uv.exe");
+            await File.WriteAllTextAsync(script,
+                "@echo off\r\nchcp 65001 >nul\r\n" +
+                $"set \"UV_PYTHON_INSTALL_DIR={Path.Combine(Paths.Uv, "python")}\"\r\n" +
+                $"set \"UV_CACHE_DIR={Path.Combine(Paths.Uv, "cache")}\"\r\n" +
+                "set \"UV_PYTHON_PREFERENCE=only-managed\"\r\n" +
+                $"cd /d \"{folder}\"\r\n" +
+                $"if not exist venv\\Scripts\\python.exe \"{uv}\" venv --python 3.12 venv || goto error\r\n" +
+                // bis zu drei Versuche wie bei exllamav3 (Virenscanner sperrt frisch entpackte Dateien kurz)
+                "set tries=0\r\n:install\r\nset /a tries+=1\r\n" +
+                $"\"{uv}\" pip install --python venv\\Scripts\\python.exe -r requirements.txt && goto installed\r\n" +
+                "if %tries% geq 3 goto error\r\n" +
+                "echo.\r\necho Fehler beim Installieren - neuer Versuch in 5 Sekunden (%tries% von 3 fehlgeschlagen) ...\r\n" +
+                "ping -n 6 127.0.0.1 >nul\r\ngoto install\r\n:installed\r\n" +
+                $"venv\\Scripts\\python.exe -c \"{check}\" || goto error\r\n" +
+                "exit /b 0\r\n" +
+                ":error\r\necho.\r\necho Installation fehlgeschlagen - Fenster schliesst nach Tastendruck.\r\npause >nul\r\nexit /b 1\r\n",
+                new UTF8Encoding(false));
+            int code = await Platform.TerminalAsync($"\"{script}\"", "SearXNG-Installation", folder, Paths.Log("searxng-install.log"));
+            try { File.Delete(script); } catch { }
+            return code;
+        }
+        string uvLinux = Platform.Quote(Path.Combine(Paths.Uv, "uv"));
+        return await Platform.TerminalAsync(
+            "set -e\n" +
+            $"export UV_PYTHON_INSTALL_DIR={Platform.Quote(Path.Combine(Paths.Uv, "python"))}\n" +
+            $"export UV_CACHE_DIR={Platform.Quote(Path.Combine(Paths.Uv, "cache"))}\n" +
+            "export UV_PYTHON_PREFERENCE=only-managed\n" +
+            $"[ -x venv/bin/python ] || {uvLinux} venv --python 3.12 venv\n" +
+            "for i in 1 2 3; do\n" +
+            $"  {uvLinux} pip install --python venv/bin/python -r requirements.txt && break\n" +
+            "  [ \"$i\" = 3 ] && exit 1\n" +
+            "  echo; echo \"Fehler beim Installieren - neuer Versuch in 5 Sekunden ($i von 3 fehlgeschlagen) ...\"; sleep 5\n" +
+            "done\n" +
+            $"venv/bin/python -c \"{check}\"",
+            "SearXNG-Installation", folder, Paths.Log("searxng-install.log"));
     }
 
     /// <summary>Paket-Variante für TabbyAPI nach dem NVIDIA-Treiber: „cu13“ bzw. „cu12“ (mindestens CUDA 12.8).</summary>

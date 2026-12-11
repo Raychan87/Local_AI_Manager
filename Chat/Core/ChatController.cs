@@ -193,6 +193,7 @@ internal sealed class ChatController : IDisposable
         configuredBases = (settings.SwapBase, settings.McpBase);
         llm.Configure(settings.SwapBase, settings.Key);
         mcp.Configure(settings.McpBase, settings.Key);
+        WebTools.Configure(settings.SearchBase, settings.Key);
         Task<List<ProviderResult>>? external = reloadProviders ? LoadProvidersAsync(providerMaxAge) : null;
         string? llmError = null;
         List<ModelInfo> local;

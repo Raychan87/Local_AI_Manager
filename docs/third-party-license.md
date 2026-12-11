@@ -70,7 +70,8 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [Bingsu/adetailer](https://huggingface.co/Bingsu/adetailer) `face_yolov8s.pt`, `hand_yolov8s.pt` | Erkennungsmodelle für Gesichter und Hände | Apache-2.0 (laut Modellkarte) |
 | [ffmpeg](https://ffmpeg.org) | Sticker-Formate | LGPL/GPL je Build (Windows: Gyan „essentials“) |
 | [Strata](https://github.com/Niko1221/Strata) | Code-/Agenten-Modelle | siehe Projekt |
-| [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI | Apache-2.0 **oder** MIT, © Astral |
+| [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI und SearXNG | Apache-2.0 **oder** MIT, © Astral |
+| [SearXNG](https://github.com/searxng/searxng) + Pakete aus dessen `requirements.txt` (u. a. Flask, lxml, curl_cffi) | Websuche für den Chat, vom Manager heruntergeladen, unverändert | SearXNG **AGPL-3.0**; Pakete je eigene Lizenz (BSD, MIT u. a.) |
 | [TabbyAPI](https://github.com/theroyallab/tabbyAPI) | Server für exllamav3 | AGPL-3.0, © theroyallab |
 | [exllamav3](https://github.com/turboderp-org/exllamav3) | EXL3-Modelle | MIT, © turboderp |
 | [FastFlowLM](https://github.com/ROCm/FastFlowLM) | Modelle auf der NPU (AMD Ryzen AI) – Powered by FastFlowLM | Programm und Werkzeuge MIT; NPU-Kernel nur als Binärdatei unter der FastFlowLM NPU Binary License (frei, auch kommerziell) |

@@ -365,6 +365,17 @@ internal sealed class StatusView : Control
         else
             TextLine("Bild-MCP aus (startet mit llama-swap)", null, Dimmed, FSmall);
 
+        // Suchdienst für den Chat (läuft mit dem Manager, sobald installiert)
+        if (Updater.Exists(Tool.SearXng))
+        {
+            if (z.SearchError != null)
+                TextLine($"SearXNG (Port {SearXng.Port}):  " + z.SearchError, null, Red, FSmall);
+            else if (z.SearchReady)
+                TextLine($"SearXNG bereit (Websuche)  ·  Port {SearXng.Port}", null, Dimmed, FSmall);
+            else
+                TextLine("SearXNG startet …", null, Yellow, FSmall);
+        }
+
         // Rezept aus comfy-mcp
         McpState? r = z.Mcp;
         if (r == null) return;

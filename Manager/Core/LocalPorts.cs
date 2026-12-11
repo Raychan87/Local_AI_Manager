@@ -14,7 +14,7 @@ namespace Local_AI_Manager;
 /// </summary>
 internal static class LocalPorts
 {
-    public const int DefaultSwap = 9292, DefaultMcp = 9294;
+    public const int DefaultSwap = 9292, DefaultMcp = 9294, DefaultSearch = 9296;
 
     public static string FilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", "Config", "ports.json");
@@ -25,6 +25,9 @@ internal static class LocalPorts
     /// <summary>Port des Bild-MCP.</summary>
     public static int Mcp { get; private set; } = DefaultMcp;
 
+    /// <summary>Port von SearXNG (Suchdienst für den Chat); nur in ports.json einstellbar, Standard 9296.</summary>
+    public static int Search { get; private set; } = DefaultSearch;
+
     static LocalPorts()
     {
         try
@@ -33,6 +36,7 @@ internal static class LocalPorts
             {
                 Swap = Valid(o["swapPort"]) ?? DefaultSwap;
                 Mcp = Valid(o["mcpPort"]) ?? DefaultMcp;
+                Search = Valid(o["searchPort"]) ?? DefaultSearch;
             }
         }
         catch { }
@@ -46,7 +50,7 @@ internal static class LocalPorts
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, new JsonObject { ["swapPort"] = swap, ["mcpPort"] = mcp }.ToJsonString(), new UTF8Encoding(false));
+        File.WriteAllText(tmp, new JsonObject { ["swapPort"] = swap, ["mcpPort"] = mcp, ["searchPort"] = Search }.ToJsonString(), new UTF8Encoding(false));
         File.Move(tmp, FilePath, true);
         Swap = swap;
         Mcp = mcp;

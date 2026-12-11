@@ -38,6 +38,8 @@ internal sealed class Settings
     public string Server { get; set; } = "127.0.0.1";
     public int SwapPort { get; set; } = 9292;
     public int McpPort { get; set; } = 9294;
+    /// <summary>Port von SearXNG (Suchdienst des Managers) auf einem anderen PC; ohne Bedienfeld, Standard 9296.</summary>
+    public int SearchPort { get; set; } = 9296;
     public string? EncryptedKey { get; set; }
     public string? LastModel { get; set; }
     /// <summary>Ordner der Zentrale (KI-OS, Einstieg AGENTS.md); leer = Unterordner „hub“ des Datenordners (<see cref="Central"/>).</summary>
@@ -83,6 +85,7 @@ internal sealed class Settings
     [JsonIgnore] public int ActiveMcpPort => LocalPorts.IsLocal(Server) ? LocalPorts.Mcp : McpPort;
     [JsonIgnore] public string SwapBase => $"http://{Server}:{ActiveSwapPort}";
     [JsonIgnore] public string McpBase => $"http://{Server}:{ActiveMcpPort}";
+    [JsonIgnore] public string SearchBase => $"http://{Server}:{(LocalPorts.IsLocal(Server) ? LocalPorts.Search : SearchPort)}";
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

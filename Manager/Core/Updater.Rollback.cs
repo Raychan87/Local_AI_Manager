@@ -34,6 +34,9 @@ internal sealed partial class Updater
                     return File.Exists(Path.Combine(tabby, "main.py")) ? tabby : null;
                 case Tool.ComfyUI:
                     return OldVersions(w).LastOrDefault(d => File.Exists(Path.Combine(d, "ComfyUI", "main.py")));
+                case Tool.SearXng:
+                    string searx = SearXng.Folder + "_alt";
+                    return File.Exists(Path.Combine(searx, "searx", "webapp.py")) ? searx : null;
             }
         }
         catch { }
@@ -54,6 +57,7 @@ internal sealed partial class Updater
                 case Tool.ExLlama:
                     string toml = Path.Combine(source, "pyproject.toml");
                     return File.Exists(toml) ? ExLlama.RequiredVersion(await File.ReadAllTextAsync(toml)) : null;
+                case Tool.SearXng: return SearXng.InstalledVersion(source);
             }
         }
         catch { }
@@ -81,6 +85,11 @@ internal sealed partial class Updater
                 break;
             case Tool.ComfyUI:   // nur Programm und Python, nicht models, custom_nodes, output, user
                 list.AddRange(Plan(w).Program);
+                break;
+            case Tool.SearXng:   // ohne venv und Einstellungen: die werden übernommen
+                if (Directory.Exists(SearXng.Folder))
+                    foreach (string e in Directory.EnumerateFileSystemEntries(SearXng.Folder))
+                        if (!SearXng.Kept.Contains(Path.GetFileName(e), StringComparer.OrdinalIgnoreCase)) list.Add(e);
                 break;
         }
         return list;
@@ -162,6 +171,22 @@ internal sealed partial class Updater
                     }
                     removeAside = true;
                     CustomNodes.Check();   // eigene Knoten wieder verknüpfen
+                    break;
+
+                case Tool.SearXng:
+                    aside = Exchange(SearXng.Folder, source);
+                    if (aside != null)
+                        foreach (string keep in SearXng.Kept)   // Umgebung und Einstellungen behalten
+                        {
+                            string from = Path.Combine(aside, keep), to = Path.Combine(SearXng.Folder, keep);
+                            if (Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to);
+                            else if (File.Exists(from)) File.Copy(from, to, true);
+                        }
+                    removeAside = true;
+                    ProgressInfo = "SearXNG wird zurückgesetzt" + (OperatingSystem.IsWindows() ? " (Konsolenfenster) …" : " (Terminalfenster) …");
+                    int searxCode = await SearXngPackagesAsync(SearXng.Folder);
+                    if (searxCode != 0 || !SearXng.Present())
+                        throw new Exception($"Der Abgleich der Python-Pakete endete mit Code {searxCode}. Abhilfe: SearXNG neu aktualisieren.");
                     break;
 
                 default:

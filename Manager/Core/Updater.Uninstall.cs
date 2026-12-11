@@ -44,6 +44,7 @@ internal sealed partial class Updater
                 case Tool.LlamaCpp: Folder(Paths.LlamaCpp + "_alt"); break;
                 case Tool.Ffmpeg: Folder(Path.Combine(ToolsFolder, "ffmpeg_alt")); break;
                 case Tool.ExLlama: Folder(Paths.TabbyApi + "_alt"); break;
+                case Tool.SearXng: Folder(SearXng.Folder + "_alt"); break;
                 case Tool.ComfyUI:
                     if (Directory.Exists(ToolsFolder))
                         list.AddRange(Directory.GetDirectories(ToolsFolder, "ComfyUI_alt*").OrderBy(d => d));
@@ -132,11 +133,16 @@ internal sealed partial class Updater
             case Tool.ExLlama:
                 kind = "exllamav3";
                 Add(program, Paths.TabbyApi);
-                Add(program, Paths.Uv);
+                if (!SearXng.Present()) Add(program, Paths.Uv);   // uv samt Python braucht auch SearXNG
                 if (Directory.Exists(Paths.Exl3Models))
                     models.AddRange(Directory.GetDirectories(Paths.Exl3Models));
                 modelCount = models.Count;
                 modelLabel = $"{Rel(Paths.Exl3Models)} – {modelCount} Modelle";
+                break;
+
+            case Tool.SearXng:
+                Add(program, SearXng.Folder);
+                if (!Setup.TabbyPresent()) Add(program, Paths.Uv);   // uv samt Python braucht auch exllamav3
                 break;
         }
 
@@ -175,8 +181,9 @@ internal sealed partial class Updater
         var errors = new List<string>();
         try
         {
-            ProgressInfo = "entlade Modelle …";
-            if (SwapClient.ProcessRunning()) await swap.UnloadAsync();
+            bool unload = plan.Tool != Tool.SearXng;   // SearXNG hat mit Modellen und llama-swap nichts zu tun
+            ProgressInfo = unload ? "entlade Modelle …" : "beende SearXNG …";
+            if (unload && SwapClient.ProcessRunning()) await swap.UnloadAsync();
             if (plan.Tool == Tool.Strata) await Task.Run(() => Platform.StopStrata(30000));
             await Task.Delay(2000);   // Prozesse Dateien freigeben lassen
 
@@ -208,7 +215,7 @@ internal sealed partial class Updater
             if (plan.Tool == Tool.Strata && OperatingSystem.IsWindows()) RemoveStrataFromPath();
 
             // llama-swap neu starten: Einträge des entfernten Werkzeugs werden dann ausgeblendet bzw. sind weg
-            if (File.Exists(SwapClient.Exe) && SwapClient.ProcessRunning())
+            if (unload && File.Exists(SwapClient.Exe) && SwapClient.ProcessRunning())
             {
                 ProgressInfo = "starte llama-swap neu …";
                 await StopAllAsync(swap);

@@ -257,7 +257,7 @@ internal sealed class SetupWindow : Window
             var box = new CheckBox
             {
                 Content = updater.GetName(w) + (required ? "  (Pflicht)" : "  (optional)"),
-                IsChecked = required || w is Tool.LlamaCpp or Tool.Flm, IsEnabled = !required, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0),
+                IsChecked = required || w is Tool.LlamaCpp or Tool.Flm or Tool.SearXng, IsEnabled = !required, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0),
             };
             panel.Children.Add(box);
             TextBlock d = Ui.Text(Updater.Description(w), "hint");

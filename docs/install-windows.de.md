@@ -54,6 +54,7 @@ Der Einrichtungsdialog bietet an:
 | **Strata** | | Code- und Agenten-Modelle |
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA (ca. 6 GB) |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |
+| **SearXNG** | | Websuche für den Chat ohne Konto (ca. 150 MB), läuft mit dem Manager |
 
 ComfyUI und exllamav3 bietet der Manager nur mit NVIDIA-Karte an, FastFlowLM nur mit passender NPU. GGUF-Modelle liegen je Modell in einem Ordner unter `Data\Models\llama.cpp` (ältere lose Dateien in `Data\Models` verschiebt der Manager beim Start dorthin), FastFlowLM-Modelle unter `Data\Models\flm\models` (Benutzervariable `FLM_MODEL_PATH` = `Data\Models\flm`); vorhandene Modelle aus `%USERPROFILE%\.flm\models` verschiebt der Manager nach Rückfrage.
 Später nachholen: Statusfenster → **Versionen** → „fehlt → installieren“.
@@ -118,12 +119,14 @@ Auf dem PC einmal als Administrator (PowerShell):
 ```powershell
 netsh advfirewall firewall add rule name="Local_AI llama-swap" dir=in action=allow protocol=TCP localport=9292
 netsh advfirewall firewall add rule name="Local AI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
+netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow protocol=TCP localport=9296
 ```
 
 | Port | Dienst |
 |---|---|
 | 9292 | llama-swap (Modelle) |
 | 9294 | Bild-MCP |
+| 9296 | SearXNG (Websuche des Chats; vom Notebook nur mit API-Key) |
 
 Port belegt? Manager → **Einstellungen** → **Ports**. Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
 
