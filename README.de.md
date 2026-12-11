@@ -66,7 +66,7 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 <img src="docs/images/chat-folders.png" alt="Ordner für diesen Chat" width="800">
 
 - **Nur lesen** oder **Vollzugriff** je Ordner
-- **Rückfrage:** bei Änderungen, nur beim Löschen, nur bei Befehlen oder nie (YOLO)
+- **Rückfrage:** bei Änderungen, nur beim Löschen, nur bei Befehlen oder nie (YOLO) – nach dem Lesen von Webseiten fragt der Chat vor Befehlen und Änderungen außerhalb „Ausgabe“ immer
 - **Befehle im Terminal erlauben** – Gelöschtes kommt in den Papierkorb
 
 ### Zentrale (KI-OS)
@@ -89,9 +89,12 @@ Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI 
 
 | Funktion         | Kurz                                                                                                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Darstellung      | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel                                                                                               |
-| Werkzeuge        | Web-Suche, Webseiten lesen, Bilder erzeugen                                                                                                                       |
+| Darstellung      | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel, Balken beim Lesen des Prompts (lokale Modelle)                                                                                               |
+| Werkzeuge        | Web-Suche, Webseiten lesen (mit Links und Tabellen, lange Seiten in Teilen, PDFs, Seiten mit JavaScript über Edge/Chromium ohne Fenster), Bilder erzeugen |
+| Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, nach dem Lesen von Webseiten Rückfrage vor Befehlen und Änderungen (auch bei YOLO) |
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
+| Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf |
+| Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |
 | Zentrale         | Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt                                                                                                          |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln                                                                                                |
 | Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor                                                                                                |

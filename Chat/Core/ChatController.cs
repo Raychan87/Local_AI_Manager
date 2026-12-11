@@ -494,6 +494,7 @@ internal sealed class ChatController : IDisposable
                 case "fileDelete": await DeleteUserFileAsync(m!); break;
                 case "fileAttach": AttachFile(m!); break;
                 case "fileSaveAs": await SaveFileAsAsync(m!); break;
+                case "fileReveal": RevealFile(m!); break;
                 case "fileImage": PostFileImage(m!); break;
                 case "capture": await CaptureAsync(m!); break;
                 case "pcImages": await PostPcImagesAsync(); break;
@@ -718,19 +719,56 @@ internal sealed class ChatController : IDisposable
         List<FolderGrant> folders = m["folders"] is JsonArray a
             ? a.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true }).ToList()
             : chat?.Folders ?? new();
-        return new FileTools(ChatGrants(folders, Projects.Load(chat?.ProjectId)), false, PermissionModes.Yolo, (_, _, _) => Task.FromResult(false));
+        return new FileTools(ChatGrants(folders, Projects.Load(chat?.ProjectId), chat), false, PermissionModes.Yolo, (_, _, _) => Task.FromResult(false));
     }
 
     /// <summary>
     /// Orte eines Chats: Zentrale und Projektordner (immer, vorn), dazu die gewählten Freigaben. Eine Freigabe mit dem Namen
     /// „Zentrale“ oder „Projekt“ (aus der Zeit vor dem Umbau) entfällt, damit die Pfade eindeutig bleiben.
     /// </summary>
-    private List<GrantedLocation> ChatGrants(IEnumerable<FolderGrant> folders, Project? project)
+    /// <param name="run">Für eine Antwort der KI: „Ausgabe“ immer anbieten (entsteht beim ersten Schreiben); sonst nur, wenn es den Ordner gibt.</param>
+    private List<GrantedLocation> ChatGrants(IEnumerable<FolderGrant> folders, Project? project, Conversation? forChat, bool newAttachments = false,
+                                             bool run = false)
     {
         List<GrantedLocation> list = Central.Grants(settings, project);
+        // Anhänge des Chats: nur lesen (personenbezogene Daten bleiben im Datenordner, die KI darf sie nur auswerten)
+        if (forChat != null && (newAttachments || forChat.Messages.Any(n => n.Attachments.Any(a => !a.Deleted))))
+        {
+            string root = AttachmentsFolder(forChat.Id);
+            list.Add(new GrantedLocation(new Location { Id = "attachments", Name = ChatRunner.AttachmentsName, Path = root }, false, root));
+        }
+        // Ausgabe des Chats: erzeugte Dateien, Vollzugriff ohne Rückfrage (gehört nur zu diesem Chat, wird mit ihm gelöscht)
+        if (forChat != null && (run || Directory.Exists(OutputFolder(forChat.Id))))
+        {
+            string root = OutputFolder(forChat.Id);
+            list.Add(new GrantedLocation(new Location { Id = FileTools.OutputLocationId, Name = ChatRunner.OutputName, Path = root }, true, root, Trusted: true));
+        }
         foreach (GrantedLocation g in FileTools.Grants(folders, settings.Locations))
             if (!list.Any(x => x.Location.Name.Equals(g.Location.Name, StringComparison.OrdinalIgnoreCase))) list.Add(g);
         return list;
+    }
+
+    private static string AttachmentsFolder(string chatId) => Path.Combine(History.ChatsFolder, chatId, "attachments");
+    private static string OutputFolder(string chatId) => Path.Combine(History.ChatsFolder, chatId, "output");
+
+    /// <summary>Anhänge eines Chats löschen (Werkzeug attachments_delete): Dateien weg, im Verlauf bleibt der Name mit „gelöscht“.</summary>
+    private Task<string> DeleteAttachmentsAsync(Conversation c)
+    {
+        string folder = AttachmentsFolder(c.Id);
+        var names = new List<string>();
+        foreach (Attachment a in c.Messages.SelectMany(n => n.Attachments).Where(a => !a.Deleted))
+        {
+            try { if (a.RelativePath != null) File.Delete(Path.Combine(Settings.DataFolder, a.RelativePath)); }
+            catch (Exception ex) { AppLog.Error(ex); return Task.FromResult($"Fehler: {a.Name} ließ sich nicht löschen ({ex.Message})."); }
+            a.Deleted = true;
+            names.Add(a.Name);
+        }
+        try { if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); } catch { }
+        Documents.Forget(folder);
+        History.Save(c);
+        Post(new JsonObject { ["type"] = "attachmentsDeleted", ["id"] = c.Id });
+        return Task.FromResult(names.Count == 0 ? "Es gab keine Anhänge mehr zum Löschen."
+            : $"Gelöscht: {string.Join(", ", names)}. Die Dateien sind entfernt; im Verlauf steht nur noch der Name.");
     }
 
     private static void OpenFolder(string folder)
@@ -878,6 +916,18 @@ internal sealed class ChatController : IDisposable
             Post(ChatRunner.Notice("Gespeichert: " + target));
         }
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gespeichert: " + ex.Message)); }
+    }
+
+    /// <summary>„Im Ordner zeigen“ (Dateikarte): Windows markiert die Datei im Explorer, Linux öffnet den Ordner.</summary>
+    private void RevealFile(JsonNode m)
+    {
+        try
+        {
+            string full = BrowseTools(m).FullPath(m["path"]?.GetValue<string>() ?? "");
+            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\"") { UseShellExecute = false });
+            else OpenFolder(Path.GetDirectoryName(full)!);
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Lässt sich nicht zeigen: " + ex.Message)); }
     }
 
     /// <summary>Bild für die fertige Ansicht von Markdown/AsciiDoc (relativer Pfad, schon zu „Ort/relativ“ aufgelöst).</summary>
@@ -1215,6 +1265,8 @@ internal sealed class ChatController : IDisposable
         string unique = name;
         // „Zentrale“ und „Projekt“ sind für Zentrale und Projektordner vergeben
         bool Taken(string n) => n.Equals(Central.CentralName, StringComparison.OrdinalIgnoreCase) || n.Equals(Central.ProjectName, StringComparison.OrdinalIgnoreCase)
+                              || n.Equals(ChatRunner.AttachmentsName, StringComparison.OrdinalIgnoreCase)
+                              || n.Equals(ChatRunner.OutputName, StringComparison.OrdinalIgnoreCase)
                                 || settings.Locations.Any(x => x != l && x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
         for (int i = 2; Taken(unique); i++) unique = $"{name} {i}";
         l.Name = unique;
@@ -1350,10 +1402,13 @@ internal sealed class ChatController : IDisposable
         var options = new RunOptions
         {
             Project = project, Web = webTools, Images = imageTools,
-            Files = new FileTools(ChatGrants(chat.Folders, project), chat.Commands, chat.Mode, ConfirmAsync, change => RecordChange(runChat, change)),
+            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true), chat.Commands, chat.Mode,
+                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
             Skills = Skills.For(settings, project),
             Helper = helper ? model : null,   // der Helfer nimmt das Modell des Chats
             Ask = AskAsync,
+            DeleteAttachments = runChat.Messages.Any(n => n.Attachments.Count > 0) || (m["attachments"] as JsonArray)?.Count > 0
+                ? _ => DeleteAttachmentsAsync(runChat) : null,
         };
 
         running = new CancellationTokenSource();

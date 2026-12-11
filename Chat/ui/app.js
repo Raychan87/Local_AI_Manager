@@ -39,11 +39,11 @@ const state = {
   locations: [], projects: [], skills: [], central: null,
   currentProject: null,                       // in der Seitenleiste gewähltes Projekt (Filter der Chatliste)
   chat: { projectId: null, folders: [], mode: "askChanges", commands: false, changes: [] },   // Einstellungen des offenen Chats
-  chatAttachments: [],                        // Anhänge des offenen Chats (Dateibereich → „Anhänge“)
   dragChat: null,                             // gerade gezogener Chat (Drag & Drop in Projekte)
 };
 /** Dateibereich: gewünscht offen, aufgeklappte Ordner, geöffnete Datei {source, path, editor, dirty, writable}. */
-const files = { wanted: false, expanded: new Set(), open: null, pending: new Map() };
+// fresh: von der KI erzeugte Dateien (im Baum markiert), scrollTo: einmal dorthin rollen
+const files = { wanted: false, expanded: new Set(), open: null, pending: new Map(), fresh: new Set(), scrollTo: null };
 
 // ------------------------------------------------------------------ Markdown
 
@@ -53,12 +53,48 @@ let mermaidLoading = null;
 function loadMermaid() {
   mermaidLoading ??= new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = "lib/mermaid/mermaid.min.js";
-    s.onload = () => { try { mermaid.initialize({ startOnLoad: false, theme: "default", securityLevel: "strict" }); ok(mermaid); } catch (e) { fail(e); } };
+    s.onload = () => ok(mermaid);
     s.onerror = () => fail(new Error("Mermaid nicht gefunden"));
     document.head.append(s);
   });
   return mermaidLoading;
 }
+// Linien-/Balkendiagramme (xychart): Die Standardpalette von „default“ beginnt mit fast Weiß (#ECECFF) – auf dem weißen
+// Diagrammgrund kaum lesbar. Feste, gut unterscheidbare Farben: hell = kräftige, dunkle Töne (kein Gelb, Hellblau oder
+// Hellbraun; weiße Schrift darauf), dunkel = kräftige, helle Töne (dunkle Schrift darauf). Jede Farbe mindestens 3:1
+// Kontrast zu ihrem Diagrammgrund. Vom Nutzer an einer Farbtafel ausgesucht (11.12.2026); hell kein Rot (neben Orange
+// nicht zu unterscheiden).
+const MERMAID_LIGHT = "#1F5FAD,#C2410C,#237A36,#C026D3,#0B7285,#495057,#B07800,#364FC7,#7A3E00,#862E9C,#323234";
+const MERMAID_DARK = "#6FA8DC,#FFA552,#2EB862,#FF5C5C,#76D7C4,#F7DC6F,#D5D8DC,#A9CCE3,#C5E17A,#B39DDB,#F062B8";
+const MERMAID_DARK_BG = "#2e2a38"; // = --surface2 im dunklen Design
+function mermaidConfig(dark) {
+  const palette = dark ? MERMAID_DARK : MERMAID_LIGHT, colors = palette.split(",");
+  const text = dark ? "#1c1a22" : "#ffffff"; // Schrift auf den farbigen Flächen
+  const pie = Object.fromEntries(colors.map((c, i) => ["pie" + (i + 1), c]));
+  // Mindmap und Zeitstrahl: je Ast eine Farbe (cScale); die Mitte der Mindmap nutzt git0
+  const scale = Object.fromEntries(colors.flatMap((c, i) => [["cScale" + i, c], ["cScaleLabel" + i, text]]));
+  const vars = { ...pie, ...scale, git0: colors[0], gitBranchLabel0: text, pieSectionTextColor: text, pieOpacity: "1", xyChart: { plotColorPalette: palette } };
+  if (dark) Object.assign(vars, { darkMode: true, background: MERMAID_DARK_BG, pieStrokeColor: MERMAID_DARK_BG, xyChart: { backgroundColor: MERMAID_DARK_BG, plotColorPalette: palette } });
+  else Object.assign(vars, { pieStrokeColor: "#ffffff" });
+  return { startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default", themeVariables: vars };
+}
+/** Diagramme aus ihrer Quelle (data-src) zeichnen, dunkel oder hell. Nacheinander, weil Mermaid eine gemeinsame Einstellung hat. */
+let mermaidQueue = Promise.resolve(), mermaidId = 0;
+function drawMermaid(nodes, dark = document.documentElement.dataset.theme === "dark") {
+  nodes = [...nodes].filter((x) => x.dataset.src != null);
+  if (!nodes.length) return Promise.resolve();
+  const fail = (x, e) => { x.className = "mermaidError"; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = "Diagramm-Fehler: " + (e?.message || e); };
+  mermaidQueue = mermaidQueue.then(() => loadMermaid()).then(async (m) => {
+    m.initialize(mermaidConfig(dark));
+    // jedes Diagramm einzeln mit eigener Kennung: gleiche Kennungen ließen Diagramme ineinander zeichnen
+    for (const x of nodes) {
+      try { const r = await m.render("mmd" + (++mermaidId), x.dataset.src); x.className = "mermaid"; x.innerHTML = r.svg; r.bindFunctions?.(x); }
+      catch (e) { fail(x, e); }
+    }
+  }).catch((e) => { for (const x of nodes) if (!x.querySelector("svg")) fail(x, e); });
+  return mermaidQueue;
+}
+
 /** Fertige Ansicht von Dokumenten: relative Bilder lädt C# aus dem Ordner (data-src statt src, siehe documentView). */
 let holdRelativeImages = false;
 DOMPurify.addHook("afterSanitizeAttributes", (n) => {
@@ -80,7 +116,7 @@ function decorateCode(target, finished) {
   for (const code of target.querySelectorAll("pre > code")) {
     const language = (code.className.match(/language-([\w-]+)/) || [])[1] || "";
     if (language === "mermaid" && finished) {
-      const d = el("div", "mermaid"); d.textContent = code.textContent;
+      const d = el("div", "mermaid"); d.dataset.src = d.textContent = code.textContent;
       code.parentElement.replaceWith(d);
       continue;
     }
@@ -92,10 +128,7 @@ function decorateCode(target, finished) {
     header.append(k);
     code.parentElement.append(header);
   }
-  if (finished) {
-    const d = target.querySelectorAll(".mermaid");
-    if (d.length) loadMermaid().then((m) => m.run({ nodes: d })).catch((e) => { for (const x of d) if (!x.querySelector("svg")) { x.className = ""; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = "Diagramm-Fehler: " + e.message; } });
-  }
+  if (finished) drawMermaid(target.querySelectorAll(".mermaid"));
 }
 
 // ------------------------------------------------------------------ Hilfen
@@ -128,16 +161,25 @@ function argSummary(json) {
 
 let current = null;   // laufende KI-Antwort {root, content, thoughts, text, thinkText, start}
 
+/** Anhang, den die KI auf Wunsch gelöscht hat (personenbezogene Daten): nur noch der Name. */
+function deletedChip(name) {
+  const c = el("span", "fileChip deleted", "🗑 " + name + " – gelöscht");
+  c.title = "Auf deinen Wunsch gelöscht – der Inhalt ist nicht mehr gespeichert";
+  return c;
+}
+
 function showUser(n) {
   $("#welcome")?.remove();
   const w = el("div", "message user");
-  const images = (n.attachments || []).filter((a) => a.kind === "image");
-  const files = (n.attachments || []).filter((a) => a.kind !== "image");
+  const images = (n.attachments || []).filter((a) => a.kind === "image" && !a.deleted);
+  const files = (n.attachments || []).filter((a) => a.kind !== "image" || a.deleted);
   if (images.length || files.length) {
     const l = el("div", "attachmentList");
-    for (const a of images) { const i = el("img"); i.src = a.url; i.alt = a.name; setupImage(i, null); l.append(i); }
+    for (const a of images) { const i = el("img"); i.src = a.url; i.alt = a.name; i.dataset.name = a.name; setupImage(i, null); l.append(i); }
     for (const a of files) {
+      if (a.deleted) { l.append(deletedChip(a.name)); continue; }
       const chip = el("span", "fileChip" + (a.url ? " open" : ""), "📄 " + a.name);
+      chip.dataset.name = a.name;
       if (a.url) { chip.title = "Anhang ansehen"; chip.onclick = () => openAttachment(a); }
       l.append(chip);
     }
@@ -145,7 +187,6 @@ function showUser(n) {
   }
   w.dataset.text = n.text || "";
   w.dataset.attachments = String((n.attachments || []).length);
-  for (const a of n.attachments || []) if (a.url) state.chatAttachments.push(a);
   if (n.index != null) w.dataset.index = n.index;
   if (n.text) w.append(el("div", "bubble", n.text));
   const actions = el("div", "userActions");
@@ -248,6 +289,15 @@ function showAi(n, root) {
   }
   if (n.index != null) { w.dataset.index = n.index; footer.append(deleteButton(n.index)); }
   if (footer.children.length) w.append(footer);
+  // Rundengrenze erreicht: die KI hat ohne Werkzeuge zusammengefasst; „Weiterarbeiten“ nur bei der letzten Antwort (regenerateButton)
+  if (n.limit) {
+    const note = el("div", "limitNote");
+    note.append(el("span", null, "⏸ Werkzeug-Grenze erreicht – die KI hat zusammengefasst, was sie bisher hat."));
+    const b = el("button", "btn small accent continueButton", "▶ Weiterarbeiten"); b.hidden = true;
+    b.onclick = () => { if (state.busy) return; input.value = "Mach weiter, wo du aufgehört hast."; resizeInput(); submit(); };
+    note.append(b);
+    w.append(note);
+  }
   return w;
 }
 
@@ -267,9 +317,10 @@ function toolCard(a) {
 // Anzeigenamen der Werkzeuge und Bereiche des Bild-MCP (unbekannte: Name mit Leerzeichen statt _)
 const TOOL_LABELS = { web_search: "🔎 Websuche", web_read: "🌐 Seite lesen",
   files_list: "📁 Ordner ansehen", files_read: "📄 Datei lesen", files_search: "🔎 Dateien suchen", files_write: "✏️ Datei schreiben",
+  files_create_document: "📄 Dokument erzeugen",
   files_replace: "✏️ Datei ändern", files_create_folder: "📁 Ordner anlegen", files_move: "↔️ Umbenennen/Verschieben", files_delete: "🗑 Löschen",
   run_command: "⌨️ Befehl", memory_save: "🧠 Gemerkt", memory_update: "🧠 Gedächtnis geändert", memory_delete: "🧠 Vergessen",
-  delegate_task: "🧭 Helfer", wait_for_agents: "📬 Bericht vom Helfer", ask_user: "❓ Rückfrage",
+  delegate_task: "🧭 Helfer", wait_for_agents: "📬 Bericht vom Helfer", ask_user: "❓ Rückfrage", files_view: "👁 Ansehen", attachments_delete: "🗑 Anhänge löschen",
   skill_load: "🧩 Skill laden", skill_read_file: "🧩 Skill-Datei lesen", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
   list_characters: "🖼 Figuren-Liste", list_recipes: "🖼 Rezepte-Liste" };
 const AREA_LABELS = { anime: "Anime", scene: "Szene", background: "Hintergrund", manga: "Manga", sticker: "Sticker", photo: "Foto",
@@ -325,19 +376,67 @@ function showToolResult(n) {
   }
 }
 
+// ------------------------------------------------------------------ Erzeugte Dateien: Karten unter der Antwort
+
+/** Dateien der laufenden Runde (aus Werkzeug-Ergebnissen); die Karten kommen ans Ende der Runde, unter die Antwort. */
+const turnFiles = [];
+function collectFiles(list) {
+  for (const f of list || []) {
+    const i = turnFiles.findIndex((x) => x.path === f.path);   // zweimal geschrieben: eine Karte, neueste Größe
+    if (i >= 0) turnFiles.splice(i, 1);
+    turnFiles.push(f);
+  }
+}
+function flushFiles() { if (turnFiles.length) $("#messages").append(outputCards(turnFiles.splice(0))); }
+
+function outputCards(list) {
+  const box = el("div", "outputFiles");
+  for (const f of list) {
+    const card = el("div", "outputFile"); card.dataset.path = f.path;
+    const info = el("div", "info"); info.title = f.path + " – im Dateibereich öffnen";
+    info.append(el("span", "name", fileIcon(f.name) + " " + f.name), el("span", "where", folderOf(f.path) + " · " + formatSize(f.size)));
+    info.onclick = () => revealFiles([f.path], true);
+    const open = el("button", "btn small", "Öffnen"); open.title = "Im Dateibereich ansehen";
+    open.onclick = () => revealFiles([f.path], true);
+    const save = el("button", "btn small accent", "💾 Speichern unter …");
+    save.onclick = () => post(fileMessage("fileSaveAs", { path: f.path }));
+    const reveal = el("button", "btn flat small", "📁"); reveal.title = "Im Ordner zeigen (Explorer)";
+    reveal.onclick = () => post(fileMessage("fileReveal", { path: f.path }));
+    card.append(info, open, save, reveal);
+    box.append(card);
+  }
+  return box;
+}
+
+/** Dateien im Dateibereich zeigen: Bereich auf, Reiter „Ordner“, Ordner aufklappen, Dateien markieren; open = die erste öffnen. */
+function revealFiles(paths, open = false) {
+  if (!paths.length) return;
+  for (const path of paths) {
+    files.fresh.add(path);
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) files.expanded.add(parts.slice(0, i).join("/"));
+  }
+  files.scrollTo = paths[paths.length - 1];
+  showFilePage("fileTree");
+  if (!files.wanted || $("#filePanel").hidden) setFilePanel(true);   // lädt den Baum neu
+  else loadFolder("", $("#fileTree"));
+  if (open) openFolderFile(paths[0]);
+}
+
 function showChat(c) {
   if (state.chatId !== c.id) closeViewerForChatSwitch();
   state.chatId = c.id;
-  state.chatAttachments = [];
   const v = $("#messages"); v.innerHTML = "";
   if (!c.messages.length) {
     v.innerHTML = `<div id="welcome"><h1>Local AI Chat</h1><p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p></div>`;
   }
+  turnFiles.length = 0; files.fresh.clear(); files.scrollTo = null;
   for (const n of c.messages) {
-    if (n.role === "user") showUser(n);
+    if (n.role === "user") { flushFiles(); showUser(n); }
     else if (n.role === "assistant") showAi(n);
-    else if (n.role === "tool") showToolResult(n);
+    else if (n.role === "tool") { showToolResult(n); collectFiles(n.files); }
   }
+  flushFiles();
   regenerateButton();
   if (c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
   // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
@@ -350,6 +449,7 @@ function showChat(c) {
 
 function regenerateButton() {
   editButton();
+  document.querySelectorAll(".continueButton").forEach((b) => b.hidden = true);
   document.querySelectorAll(".regenerateButton").forEach((b) => b.remove());
   const all = document.querySelectorAll(".message.ai");
   const last = all[all.length - 1];
@@ -359,6 +459,7 @@ function regenerateButton() {
   const b = el("button", "regenerateButton", "↻ Neu generieren");
   b.onclick = () => { if (!state.busy) { setBusy(true); post({ type: "regenerate", ...options() }); } };
   footer.append(b);
+  const go = last.querySelector(".continueButton"); if (go) go.hidden = false;
 }
 
 // ------------------------------------------------------------------ Streaming
@@ -374,6 +475,7 @@ function responseStart() {
 function stream(kind, t) {
   if (!current) responseStart();
   const a = current;
+  if (a.progress) { a.progress.remove(); a.progress = null; }   // erstes Wort: Prompt ist gelesen
   if (kind === "thinking") {
     a.thinkText += t;
     if (!a.thoughts) { a.thoughts = thoughtsBlock("", 0, true); a.root.insertBefore(a.thoughts, a.content); }
@@ -398,6 +500,34 @@ function responseEnd(n) {
   current = null;
   showAi(n, w);
   scrollDown();
+}
+
+/** Fortschritt beim Lesen des Prompts (llama.cpp/Strata, wie im Manager): Balken an der Stelle der wartenden Antwort. */
+function promptProgress(m) {
+  if (!current) responseStart();
+  const a = current;
+  if (!a.progress) { a.progress = el("div", "promptProgress"); a.root.insertBefore(a.progress, a.thoughts || a.content); }
+  const u = atBottom();
+  const n = (x) => x.toLocaleString("de-DE");
+  const share = m.total > 0 ? m.processed / m.total : 0;
+  a.progress.innerHTML = "";
+  const row = el("div", "progressRow"), bar = el("div", "progressBar"), fill = el("div");
+  fill.style.width = Math.max(0, Math.min(100, 100 * share)) + "%"; bar.append(fill);
+  // in Klammern: was danach im Kontext des Modells noch frei ist (für Antwort und weitere Runden)
+  const free = m.context > 0 ? ` (${n(Math.max(0, m.context - m.total))} frei)` : "";
+  row.append(el("span", "muted label", "Prompt"), bar, el("span", "value", `${n(m.processed)} / ${n(m.total)} Token${free}`));
+  // Tempo nur über die neu gelesenen Token (der Cache-Anteil ist sofort da)
+  const fresh = m.processed - m.cache, seconds = m.ms / 1000;
+  const info = ["liest den Prompt …"];
+  if (fresh > 0 && seconds > 0.3) {
+    const rate = fresh / seconds;
+    info.push(`${n(Math.round(rate))} Token/s`);
+    const rest = (m.total - m.processed) / rate;
+    if (rest >= 1) info.push(`noch ca. ${rest < 90 ? Math.round(rest) + " s" : Math.round(rest / 60) + " min"}`);
+  }
+  if (m.cache > 0) info.push(`${n(m.cache)} aus Cache`);
+  a.progress.append(row, el("div", "muted small", info.join(" · ")));
+  if (u) scrollDown(true);
 }
 
 // ------------------------------------------------------------------ Eingabe
@@ -462,7 +592,8 @@ function setBusy(on) {
   const b = $("#sendButton");
   b.textContent = on ? "■ Stopp" : "Senden";
   b.classList.toggle("accent", !on);
-  if (!on) regenerateButton(); else document.querySelectorAll(".regenerateButton, .editButton").forEach((x) => x.remove());
+  if (!on) regenerateButton();
+  else { document.querySelectorAll(".regenerateButton, .editButton").forEach((x) => x.remove()); document.querySelectorAll(".continueButton").forEach((b) => b.hidden = true); }
 }
 $("#sendButton").onclick = () => state.busy ? post({ type: "stop" }) : submit();
 for (const s of ["#toggleWeb", "#toggleImages", "#toggleHelper"])
@@ -1187,6 +1318,9 @@ function applyTheme() {
   document.documentElement.dataset.shape = look.shape === "square" ? "square" : "round";
   $("#codeDark").disabled = !dark; $("#codeLight").disabled = dark;
   applyAccent(look.accent);
+  // Diagramme passend zum Design neu zeichnen (nicht die Druckkopie, die bleibt hell)
+  if (applyTheme.dark !== undefined && applyTheme.dark !== dark) drawMermaid([...document.querySelectorAll(".mermaid[data-src], .mermaidError[data-src]")].filter((x) => !x.closest("#printArea")), dark);
+  applyTheme.dark = dark;
   post({ type: "theme", dark });
 }
 /** Akzentfarben als eigene Regeln für Dunkel und Hell – so stimmen sie auch beim Druck (immer hell) und beim Systemwechsel. */
@@ -2205,7 +2339,6 @@ function refreshFilePanel() {
   if ($("#filePanel").hidden) return;
   loadFolder("", $("#fileTree"));
   showChangeList();
-  showAttachmentList();
   if ($("#fileImages").classList.contains("active")) loadPcImages();
 }
 
@@ -2246,6 +2379,10 @@ function showFolder(m) {
       row.onclick = toggle;
       if (files.expanded.has(e.path)) { children.hidden = false; twisty.textContent = "▾"; loadFolder(e.path, children); }
     } else row.onclick = () => openFolderFile(e.path);
+    if (files.fresh.has(e.path)) {
+      row.classList.add("fresh"); row.title += " – von der KI erzeugt";
+      if (files.scrollTo === e.path) { files.scrollTo = null; requestAnimationFrame(() => row.scrollIntoView({ block: "nearest" })); }
+    }
   }
   markOpenFile();
 }
@@ -2357,7 +2494,7 @@ function runAfterOpen(m) {
 // ---------------- Drucken und Screenshot der Ansicht
 
 /** Druckt, was die Ansicht zeigt: fertiges Dokument, Code (ganz, mit Farben und Zeilennummern), Bild, Tabelle, Änderung. */
-function printView() {
+async function printView() {
   const o = files.open, body = $("#viewerBody");
   if (!o || $("#fileViewer").hidden) return;
   if (body.querySelector("iframe")) { toast("PDF: über das Drucker-Symbol in der PDF-Ansicht drucken.", 4000); return; }
@@ -2370,6 +2507,7 @@ function printView() {
     if (copy) { copy.removeAttribute("hidden"); copy.querySelectorAll(".codeHeader").forEach((x) => x.remove()); area.append(copy); }
   }
   document.body.append(area);
+  await drawMermaid(area.querySelectorAll(".mermaid[data-src]"), false); // Diagramme hell drucken
   window.print();
 }
 // Gedruckt wird immer hell (Farben und Code-Farben); danach wieder wie eingestellt
@@ -2733,18 +2871,6 @@ function showChangeList() {
   }
 }
 
-function showAttachmentList() {
-  const z = $("#fileAttachments"); z.innerHTML = "";
-  if (!state.chatAttachments.length) { z.append(el("div", "muted small", "In diesem Chat gibt es keine Anhänge.")); return; }
-  for (const a of state.chatAttachments) {
-    const row = el("div", "listRow");
-    row.append(el("span", "kind", a.kind === "image" ? "🖼" : "📄"), el("span", "name", a.name));
-    row.title = a.kind === "image" ? "Bild ansehen" : a.kind === "text" ? "Ansehen" : "Mit dem Standardprogramm öffnen";
-    row.onclick = () => openAttachment(a);
-    z.append(row);
-  }
-}
-
 // ---------------- Bilder des PCs (Bilder-Ordner von ComfyUI über den Bild-MCP; klappt auch vom Notebook)
 
 // selected: markierte Pfade (Mehrfachauswahl wie im Explorer: Strg = einzeln, Umschalt = Bereich ab anchor)
@@ -3000,6 +3126,13 @@ bridge.listen((m) => {
     case "chatProject": if (m.id === state.chatId) state.chat.projectId = m.projectId || null; break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
     case "ask": showAsk(m); break;
+    case "attachmentsDeleted":   // Anhänge dieses Chats gelöscht: Bilder und Datei-Chips durch „gelöscht“ ersetzen
+      if (m.id === state.chatId) {
+        for (const e of document.querySelectorAll("#messages .attachmentList img, #messages .attachmentList .fileChip:not(.deleted)"))
+          e.replaceWith(deletedChip(e.dataset.name || e.alt || "Anhang"));
+        refreshFilePanel();   // Ordner „Anhänge“ ist danach weg
+      }
+      break;
     case "askDone": document.querySelector(`.askCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
     case "providerModels": providerModels(m); break;
     case "chats": showChatList(m.list); break;
@@ -3011,6 +3144,7 @@ bridge.listen((m) => {
     case "user": state.chatId = m.id; showUser(m.message); scrollDown(true); break;
     case "responseStart": responseStart(); liveStart(); break;
     case "stream": stream(m.kind, m.t); liveToken(); break;
+    case "promptProgress": promptProgress(m); break;
     case "responseEnd": responseEnd(m.message); liveDone(); break;
     case "toolStart": liveTool(m.name); break;   // Karte entsteht mit responseEnd (enthält die Aufrufe)
     case "toolProgress": {
@@ -3025,7 +3159,10 @@ bridge.listen((m) => {
     }
     case "toolEnd":
       document.querySelector(`.toolProgress[data-id="${CSS.escape(m.message.toolCallId || "")}"]`)?.remove();
-      showToolResult(m.message); scrollDown(); break;
+      showToolResult(m.message); scrollDown();
+      // erzeugte Datei: Karte kommt ans Ende der Runde, der Dateibereich zeigt sie sofort
+      if (m.message.files?.length) { collectFiles(m.message.files); revealFiles(m.message.files.map((f) => f.path)); }
+      break;
     case "done":
       // Gestoppt mitten in der Antwort: kein responseEnd → Cursor weg; leere Antwort ganz entfernen, sonst als abgebrochen kennzeichnen
       if (current) {
@@ -3038,7 +3175,9 @@ bridge.listen((m) => {
           a.root.append(el("div", "muted small", "⏹ abgebrochen – nicht im Verlauf gespeichert"));
         }
       }
-      current = null; setBusy(false);
+      current = null;
+      { const u = atBottom(); flushFiles(); if (u) scrollDown(true); }
+      setBusy(false);
       document.querySelectorAll(".toolProgress").forEach((x) => x.remove());
       liveDone();
       break;

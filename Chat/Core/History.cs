@@ -10,6 +10,24 @@ internal sealed class Attachment
     public string? RelativePath { get; set; }           // relativ zum Datenordner
     public string? Upload { get; set; }                 // upload:… beim Bild-MCP (für Bild-Werkzeuge)
     public string? Mime { get; set; }
+    /// <summary>Datei auf Wunsch des Nutzers gelöscht (personenbezogene Daten); im Verlauf bleibt nur der Name.</summary>
+    public bool Deleted { get; set; }
+}
+
+/// <summary>Bild, das das Modell per files_view ansehen wollte: Datei (voller Pfad) und Nummer der Seite bzw. des Bildes.</summary>
+internal sealed class ViewImage
+{
+    public string Path { get; set; } = "";
+    public int Index { get; set; }
+    public string Label { get; set; } = "";
+}
+
+/// <summary>Datei, die die KI für den Nutzer erzeugt hat (Dateikarte im Chat: öffnen, speichern, im Ordner zeigen).</summary>
+internal sealed class OutputFile
+{
+    public string Path { get; set; } = "";              // „Ort/relativ“ wie bei den files_-Werkzeugen
+    public string Name { get; set; } = "";
+    public long Size { get; set; }
 }
 
 internal sealed class ToolCall
@@ -46,7 +64,11 @@ internal sealed class Message
     public string? ToolCallId { get; set; }             // tool: Antwort auf diesen Aufruf
     public string? ToolName { get; set; }
     public List<ChatImage> Images { get; set; } = new();
+    /// <summary>tool (files_view): Bilder, die das Modell sehen soll (werden bei jeder Anfrage frisch aus der Datei gelesen).</summary>
+    public List<ViewImage> Views { get; set; } = new();
+    public List<OutputFile> Files { get; set; } = new();   // tool: erzeugte Dateien (files_write, files_create_document)
     public Stats? Stats { get; set; }
+    public bool Limit { get; set; }                     // assistant: Antwort nach erreichter Rundengrenze (Knopf „Weiterarbeiten“)
     public bool Error { get; set; }
 }
 

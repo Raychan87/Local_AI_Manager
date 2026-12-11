@@ -71,6 +71,16 @@ internal sealed class FileTools
     private readonly string mode;
     private readonly Func<string, FileChange, CancellationToken, Task<bool>> confirm;
     private readonly Action<FileChange>? changed;
+    /// <summary>Wurden in diesem Chat Web-Inhalte gelesen? Geteilt mit den Kopien für Sub-Agenten (<see cref="ReadOnly"/>).</summary>
+    private WebMark web = new();
+
+    private sealed class WebMark { public volatile bool Read; }
+
+    /// <summary>
+    /// Web-Inhalte sind im Verlauf: ab jetzt fragt der Chat vor jedem Befehl und jeder Änderung außerhalb „Ausgabe“ nach,
+    /// auch im YOLO-Modus (Schutz vor versteckten Anweisungen, Entscheidung des Nutzers 11.12.2026).
+    /// </summary>
+    public void MarkWeb() => web.Read = true;
 
     /// <summary>Höchstens so viele Zeichen je Inhalt in Rückfrage und „Geändert“.</summary>
     public const int MaxPreviewChars = 1_000_000;
@@ -107,10 +117,27 @@ internal sealed class FileTools
 
     public bool Active => grants.Count > 0 || commands;
 
+    /// <summary>Gibt es einen Ort mit diesem Namen (z. B. „Ausgabe“)?</summary>
+    public bool HasLocation(string name) => grants.Any(g => g.Location.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Das Modell versteht Bilder: files_view anbieten (Seiten von PDFs, Bilder in Dokumenten, Bilddateien).</summary>
+    public bool Vision { get; set; }
+
+    /// <summary>Höchstens so viele Bilder je files_view.</summary>
+    public const int MaxViewImages = 10;
+
     /// <summary>Dieselben Ordner, nur lesend und ohne Befehle (für Sub-Agenten mit „nur lesen“).</summary>
-    public FileTools ReadOnly() => new(grants.Select(g => g with { Write = false }).ToList(), false, mode, confirm, changed);
+    public FileTools ReadOnly() => new(grants.Select(g => g with { Write = false }).ToList(), false, mode, confirm, changed) { Vision = Vision, web = web };
 
     // ------------------------------------------------------------------ Beschreibung für das Modell
+
+    public const string ViewTool = "files_view";
+    /// <summary>Id des Ortes „Ausgabe“ (vom Chat angelegt, siehe ChatController.ChatGrants).</summary>
+    public const string OutputLocationId = "output";
+    public const string DocumentTool = "files_create_document";
+
+    /// <summary>Werkzeuge, deren Datei als Dateikarte im Chat erscheint.</summary>
+    public static bool CreatesOutput(string name) => name is "files_write" or DocumentTool;
 
     public static bool Handles(string name) => name.StartsWith("files_", StringComparison.Ordinal) || name == "run_command";
 
@@ -122,17 +149,27 @@ internal sealed class FileTools
             Tool("files_list", "Listet Dateien und Ordner eines freigegebenen Ordners auf (mit Größe und Änderungsdatum).",
                  new() { ["path"] = Str("Ordner, beginnt mit dem Namen des Ortes, z. B. „Projekte“ oder „Projekte/src“"),
                          ["depth"] = Int("Wie tief in Unterordner (1–3, Standard 1)") }, "path"),
-            Tool("files_read", "Liest eine Textdatei (mit Zeilennummern). Lange Dateien abschnittsweise mit start_line lesen.",
+            Tool("files_read", "Liest eine Datei als Text mit Zeilennummern: Textdateien, dazu PDF (spaltentreu je Seite), Word, Excel, " +
+                 "PowerPoint, OpenDocument, RTF und HTML (Tabellen als Markdown). Lange Dateien abschnittsweise mit start_line lesen.",
                  new() { ["path"] = Str("Datei, z. B. „Projekte/README.md“"), ["start_line"] = Int("Erste Zeile (ab 1)"),
                          ["max_lines"] = Int("Höchstens so viele Zeilen (Standard 600)") }, "path"),
             Tool("files_search", "Sucht Dateien nach Namen (Muster wie *.cs) und/oder Inhalt (Text, ohne Groß-/Kleinschreibung).",
                  new() { ["path"] = Str("Ordner, in dem gesucht wird"), ["name"] = Str("Namensmuster, z. B. *.md (leer = alle)"),
                          ["text"] = Str("Text, der in der Datei vorkommen soll (leer = egal)") }, "path"),
         };
+        if (Vision)
+            list.Add(Tool(ViewTool, "Zeigt dir Seiten einer PDF, Bilder aus Word/PowerPoint/Excel/OpenDocument oder eine Bilddatei als Bild. " +
+                "Nutze es für Tabellen, Grafiken, Diagramme, Formulare, Scans und Fotos: Lies Zahlen am Bild ab und gleiche sie mit dem Text ab.",
+                new() { ["path"] = Str("Datei"), ["pages"] = Str($"Seiten bzw. Bilder, z. B. „1-3,5“ (höchstens {MaxViewImages}; leer = die ersten)") }, "path"));
         if (grants.Any(g => g.Write))
         {
             list.Add(Tool("files_write", "Schreibt eine Textdatei (legt sie samt Ordnern an oder überschreibt sie komplett).",
                 new() { ["path"] = Str("Datei"), ["content"] = Str("Vollständiger neuer Inhalt") }, "path", "content"));
+            list.Add(Tool(DocumentTool, "Erzeugt ein Word-, Excel- oder PDF-Dokument (Endung .docx, .xlsx oder .pdf) aus Markdown: " +
+                "Überschriften (#), Absätze, **fett**, *kursiv*, Listen (- bzw. 1.) und Tabellen (| … |). Excel: jede Tabelle wird ein " +
+                "Tabellenblatt (Name = Überschrift davor), Zahlen ohne Tausendertrennzeichen schreiben (12,5 oder 12.5; „€“ und „%“ erlaubt), " +
+                "dann rechnet Excel damit.",
+                new() { ["path"] = Str("Datei mit Endung .docx, .xlsx oder .pdf"), ["content"] = Str("Inhalt als Markdown") }, "path", "content"));
             list.Add(Tool("files_replace", "Ersetzt einen Textabschnitt in einer Datei (für kleine Änderungen statt die Datei neu zu schreiben). " +
                 "old_text muss genau einmal vorkommen (mit Leerzeichen und Einrückung), außer replace_all ist true.",
                 new() { ["path"] = Str("Datei"), ["old_text"] = Str("Bisheriger Text"), ["new_text"] = Str("Neuer Text"),
@@ -214,6 +251,7 @@ internal sealed class FileTools
                 "files_write" => await WriteAsync(Str(args, "path"), args["content"]?.ToString() ?? "", ct),
                 "files_replace" => await ReplaceAsync(Str(args, "path"), args["old_text"]?.ToString() ?? "", args["new_text"]?.ToString() ?? "",
                                                       args["replace_all"] is JsonValue v && v.TryGetValue(out bool all) && all, ct),
+                DocumentTool => await CreateDocumentAsync(Str(args, "path"), args["content"]?.ToString() ?? "", ct),
                 "files_create_folder" => await CreateFolderAsync(Str(args, "path"), ct),
                 "files_move" => await MoveAsync(Str(args, "from"), Str(args, "to"), ct),
                 "files_delete" => await DeleteAsync(Str(args, "path"), ct),
@@ -226,7 +264,7 @@ internal sealed class FileTools
         catch (Exception ex) { AppLog.Error(ex); return "Fehler: " + ex.Message; }
     }
 
-    private sealed class ToolException(string message) : Exception(message);
+    internal sealed class ToolException(string message) : Exception(message);
 
     /// <summary>
     /// Bestätigung je nach Modus (nach change.Kind: create/folder, write/move, delete, command). In vertrauenswürdigen Orten
@@ -234,6 +272,15 @@ internal sealed class FileTools
     /// </summary>
     private async Task Allow(string title, FileChange change, CancellationToken ct, params GrantedLocation[] places)
     {
+        // nach Web-Inhalten: Befehle und Änderungen außerhalb „Ausgabe“ immer bestätigen lassen, in jedem Modus
+        bool inOutput = places.Length > 0 && places.All(g => g.Location.Id == OutputLocationId);
+        if (web.Read && (change.Kind == "command" || !inOutput))
+        {
+            change.Detail = (change.Detail != null ? change.Detail + " · " : "") +
+                            "Rückfrage zum Schutz: In diesem Chat wurden Webseiten gelesen, die versteckte Anweisungen enthalten könnten.";
+            if (!await confirm(title, change, ct)) throw new ToolException("Der Nutzer hat das abgelehnt.");
+            return;
+        }
         if (places.Length > 0 && places.All(g => g.Trusted) && change.Kind is "create" or "write" or "folder" or "move") return;
         bool ask = mode switch
         {
@@ -464,12 +511,29 @@ internal sealed class FileTools
     {
         var (g, full) = Resolve(path, false);
         if (!File.Exists(full)) throw new ToolException($"Datei nicht gefunden: {path}");
-        string? text = ReadText(full, out long size);
-        if (text == null) return $"{Show(g, full)} ist keine Textdatei ({Size(size)}).";
+        string? text, kind = "";
+        long size = new FileInfo(full).Length;
+        if (Documents.Supports(full))
+        {
+            DocContent doc = Documents.Read(full);
+            text = doc.Text;
+            kind = $", {doc.Summary}" + (doc.Images.Count > 0 ? $", {doc.Images.Count} {(doc.Kind == "PDF" ? "Seitenbilder" : "Bilder")}" : "")
+                 + (doc.PagesWithoutText.Count > 0 ? $"; ohne Text (Scan/Grafik): Seite {string.Join(", ", doc.PagesWithoutText)}" : "")
+                 + (doc.Images.Count > 0 ? (Vision ? " – Tabellen/Grafiken mit files_view am Bild prüfen" : " – Bilder sieht dieses Modell nicht") : "");
+        }
+        else if (Documents.IsImageFile(full))
+            return $"{Show(g, full)} ist ein Bild ({Size(size)})" + (Vision ? " – mit files_view ansehen." : "; dieses Modell versteht keine Bilder.");
+        else if (Documents.IsOldOffice(full))
+            return $"{Show(g, full)} ist ein altes Office-Format ({Size(size)}). Bitte den Nutzer, es als PDF oder im neuen Format (docx/xlsx/pptx) zu speichern.";
+        else
+        {
+            text = ReadText(full, out size);
+            if (text == null) return $"{Show(g, full)} ist keine Textdatei ({Size(size)}).";
+        }
         string[] lines = text.Replace("\r\n", "\n").Split('\n');
         start = Math.Clamp(start, 1, Math.Max(1, lines.Length));
         maxLines = Math.Clamp(maxLines, 1, 5000);
-        var result = new StringBuilder($"{Show(g, full)} ({lines.Length} Zeilen)\n");
+        var result = new StringBuilder($"{Show(g, full)} ({lines.Length} Zeilen{kind})\n");
         int i = start - 1;
         for (; i < lines.Length && i < start - 1 + maxLines; i++)
         {
@@ -478,6 +542,32 @@ internal sealed class FileTools
         }
         if (i < lines.Length) result.Append($"… weiter ab Zeile {i + 1} (start_line={i + 1})");
         return result.ToString();
+    }
+
+    /// <summary>files_view: Seiten bzw. Bilder einer Datei für das Modell (die Bilder hängt der ChatRunner an die Anfrage).</summary>
+    public (string Text, List<ViewImage> Images) View(string path, string? pages)
+    {
+        var (g, full) = Resolve(path, false);
+        if (!File.Exists(full)) throw new ToolException($"Datei nicht gefunden: {path}");
+        List<string> labels;
+        if (Documents.IsImageFile(full)) labels = ["Bild"];
+        else if (Documents.Supports(full)) labels = Documents.Read(full).Images.ToList();
+        else throw new ToolException("Dieses Format lässt sich nicht als Bild ansehen (PDF, Office, OpenDocument oder Bilddateien).");
+        if (labels.Count == 0) return ($"{Show(g, full)} enthält keine Bilder, die sich ansehen lassen.", new());
+        List<int> wanted = Documents.ParsePages(pages, labels.Count, MaxViewImages).Take(MaxViewImages).ToList();
+        if (wanted.Count == 0) return ($"Keine passende Seite. {Show(g, full)} hat {labels.Count} Seiten/Bilder.", new());
+        var list = new List<ViewImage>();
+        var skipped = new List<string>();
+        foreach (int i in wanted)
+        {
+            byte[]? data = Documents.Image(full, i);
+            string label = labels[i].Split(" · ")[0];
+            if (data != null && Documents.IsReadableImage(data)) list.Add(new ViewImage { Path = full, Index = i, Label = $"{Show(g, full)}, {label}" });
+            else skipped.Add(label);
+        }
+        string text = $"{Show(g, full)}: {list.Count} Bild(er) folgen als Bild ({string.Join(", ", list.Select(v => v.Label.Split(", ")[^1]))}); insgesamt {labels.Count}."
+                      + (skipped.Count > 0 ? $" Nicht lesbar (Format): {string.Join(", ", skipped)}." : "");
+        return (text, list);
     }
 
     private string Search(string path, string pattern, string text, CancellationToken ct)
@@ -504,7 +594,10 @@ internal sealed class FileTools
                     if (text.Length > 0)
                     {
                         if (new FileInfo(f).LinkTarget != null) continue;   // Datei-Verknüpfung: Inhalt kann außerhalb liegen
-                        if (new FileInfo(f).Length > 2_000_000 || ReadText(f, out _) is not string content) continue;
+                        string? content = null;
+                        if (Documents.Supports(f)) { try { content = Documents.Read(f).Text; } catch { } }
+                        else if (new FileInfo(f).Length <= 2_000_000) content = ReadText(f, out _);
+                        if (content == null) continue;
                         int at = content.IndexOf(text, StringComparison.OrdinalIgnoreCase);
                         if (at < 0) continue;
                         int line = content.AsSpan(0, at).Count('\n') + 1;
@@ -533,6 +626,36 @@ internal sealed class FileTools
         await File.WriteAllTextAsync(full, content, new UTF8Encoding(false), ct);
         Done(change);
         return $"{(exists ? "Überschrieben" : "Angelegt")}: {Show(g, full)} ({Size(new FileInfo(full).Length)})";
+    }
+
+    private async Task<string> CreateDocumentAsync(string path, string content, CancellationToken ct)
+    {
+        var (g, full) = Resolve(path, true);
+        if (Directory.Exists(full)) throw new ToolException("Das ist ein Ordner.");
+        string ext = Path.GetExtension(full).ToLowerInvariant();
+        if (!DocumentWriter.Supports(ext)) throw new ToolException("Endung .docx (Word), .xlsx (Excel) oder .pdf angeben.");
+        if (content.Trim().Length == 0) throw new ToolException("content ist leer.");
+        bool exists = File.Exists(full);
+        var change = new FileChange { Kind = exists ? "write" : "create", Path = Show(g, full), Detail = DocumentWriter.KindName(ext) + " aus Markdown" };
+        change.After = Content(content, change);
+        await Allow((exists ? "Dokument überschreiben: " : "Dokument anlegen: ") + Show(g, full), change, ct, g);
+        var (bytes, summary) = DocumentWriter.Create(ext, content, Path.GetFileNameWithoutExtension(full));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllBytesAsync(full, bytes, ct);
+        Done(change);
+        return $"{(exists ? "Überschrieben" : "Angelegt")}: {Show(g, full)} ({Size(bytes.Length)}, {summary})";
+    }
+
+    /// <summary>Erzeugte Datei für die Dateikarte im Chat; null, wenn es sie nicht (mehr) gibt.</summary>
+    public OutputFile? Output(string path)
+    {
+        try
+        {
+            var (g, full) = Resolve(path, false);
+            var info = new FileInfo(full);
+            return info.Exists ? new OutputFile { Path = Show(g, full), Name = info.Name, Size = info.Length } : null;
+        }
+        catch { return null; }
     }
 
     private async Task<string> ReplaceAsync(string path, string oldText, string newText, bool all, CancellationToken ct)

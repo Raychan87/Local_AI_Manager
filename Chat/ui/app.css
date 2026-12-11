@@ -97,6 +97,7 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: h
 .progressBar > div { height: 100%; background: var(--blue); border-radius: var(--rs); transition: width .4s; }
 .progressRow .value { color: var(--text); min-width: 120px; text-align: right; white-space: nowrap; }
 .progressRow .label { min-width: 52px; }   /* Gesamt und Schritt: Balken gleich lang */
+.promptProgress { max-width: 520px; margin-bottom: 4px; }   /* Prompt lesen: Balken in der wartenden Antwort */
 .view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
 /* ---------------- Verlauf */
@@ -141,6 +142,8 @@ body.busy .deleteButton { display: none; }
 .content img { max-width: 100%; border-radius: var(--r); }
 .content hr { border: 0; border-top: 1px solid var(--line); }
 .mermaid { background: #f6f5fa; border-radius: var(--R); padding: 10px; margin: .7em 0; text-align: center; overflow-x: auto; }
+:root[data-theme="dark"] .mermaid { background: var(--surface2); } /* Diagramm dunkel (app.js zeichnet passend, Druck hell) */
+#printArea .mermaid { background: #f6f5fa; }
 .cursor::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
@@ -394,6 +397,16 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .confirmCard.askCard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); }
 /* #messages > * setzt padding 0 22px (für Text): Karten brauchen eigenen Innenabstand und die Breite der Eingabezeile */
 #messages > .confirmCard { padding: 10px 12px; width: calc(100% - 44px); box-sizing: border-box; }
+/* Antwort nach erreichter Werkzeug-Grenze: Hinweis, bei der letzten Antwort mit „Weiterarbeiten“ */
+.limitNote { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 7px 10px; border: 1px dashed var(--line); border-radius: var(--R); color: var(--muted); font-size: 13px; }
+.limitNote span { flex: 1; }
+/* Dateikarten: von der KI erzeugte Dateien unter der Antwort (öffnen, speichern, im Ordner zeigen) */
+#messages > .outputFiles { display: flex; flex-direction: column; gap: 6px; margin-top: -10px; margin-bottom: 20px; }
+.outputFile { display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 8px 10px; }
+.outputFile .info { flex: 1; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
+.outputFile .info:hover .name { color: var(--link); }
+.outputFile .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outputFile .where { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #messages > .confirmCard.askCard { padding: 10px; }
 .askCard:focus { outline: none; }
 .askCard .askTop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 4px; }
@@ -481,6 +494,10 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .treeRow, .listRow { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--r); cursor: pointer; white-space: nowrap; }
 .treeRow:hover, .listRow:hover { background: var(--surface); }
 .treeRow.active, .listRow.active { background: var(--entryActive); }
+/* von der KI erzeugte Datei (Dateikarte im Chat): im Baum markiert */
+.treeRow.fresh { background: color-mix(in srgb, var(--green) 16%, transparent); }
+.treeRow.fresh .name { font-weight: 600; }
+.treeRow.fresh.active { background: var(--entryActive); }
 .treeRow .name, .listRow .name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .treeRow .size, .listRow .time { color: var(--muted); font-size: 11.5px; flex: none; }
 .treeRow .twisty { width: 12px; flex: none; color: var(--muted); }
@@ -541,6 +558,7 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 #projectNone { display: none; color: var(--muted); }
 body.draggingChat #projectNone.visible { display: flex; }
 .chatEntry[draggable="true"] { -webkit-user-drag: element; }
+.fileChip.deleted { color: var(--muted); border-style: dashed; }
 .fileChip.open { cursor: pointer; } .fileChip.open:hover { text-decoration: underline; }
 
 /* Eingabeleiste: zwei Zeilen unter dem Text; alle Bedienelemente gleich hoch, gleich gerundet, gleicher Rahmen */

@@ -92,13 +92,15 @@ internal sealed class LlmClient : IDisposable
     /// Gestreamte Antwort. onText/onThinking: Teilstücke für die Anzeige. Eckdaten (Modell, Dauer, Token, Ergebnis) kommen
     /// ins Protokoll – der Inhalt nie.
     /// </summary>
-    public async Task<ResponseResult> StreamAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct)
+    /// <param name="onProgress">Fortschritt beim Lesen des Prompts (nur lokale Modelle: llama.cpp und Strata, über return_progress).</param>
+    public async Task<ResponseResult> StreamAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct,
+                                                  Action<PromptProgress>? onProgress = null)
     {
         string modelId = request["model"]?.GetValue<string>() ?? "?";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            ResponseResult result = await StreamCoreAsync(request, onText, onThinking, ct);
+            ResponseResult result = await StreamCoreAsync(request, onText, onThinking, ct, onProgress);
             AppLog.Info($"Anfrage {modelId}: ok, {clock.Elapsed.TotalSeconds:0.0} s, Token ein {result.Stats.TokensIn?.ToString() ?? "?"} / " +
                         $"aus {result.Stats.TokensOut?.ToString() ?? "?"}" + (result.Stats.TokPerSec is double tps ? $", {tps:0.0} t/s" : "") +
                         (result.ToolCalls.Count > 0 ? $", {result.ToolCalls.Count} Werkzeug-Aufruf(e)" : "") +
@@ -118,7 +120,8 @@ internal sealed class LlmClient : IDisposable
         }
     }
 
-    private async Task<ResponseResult> StreamCoreAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct)
+    private async Task<ResponseResult> StreamCoreAsync(JsonObject request, Action<string> onText, Action<string> onThinking, CancellationToken ct,
+                                                       Action<PromptProgress>? onProgress)
     {
         request["stream"] = true;
         request["stream_options"] = new JsonObject { ["include_usage"] = true };
@@ -132,7 +135,12 @@ internal sealed class LlmClient : IDisposable
             request["model"] = providerModel;
             req = Providers.Request(HttpMethod.Post, provider.Url.TrimEnd('/') + "/chat/completions", provider);
         }
-        else req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/v1/chat/completions");
+        else
+        {
+            // llama.cpp und Strata melden dann beim Lesen des Prompts prompt_progress im Stream (externe Anbieter könnten das Feld ablehnen)
+            if (onProgress != null) request["return_progress"] = true;
+            req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/v1/chat/completions");
+        }
         req.Content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         HttpResponseMessage response;
@@ -162,6 +170,10 @@ internal sealed class LlmClient : IDisposable
             JsonNode? j;
             try { j = JsonNode.Parse(data); } catch { continue; }
             if (j?["error"] is JsonNode err) throw new LlmException(500, err["message"]?.ToString() ?? err.ToJsonString());
+            // Prompt-Fortschritt (llama.cpp-Format, Strata gleich): processed zählt ab Token 0, cache = wiederverwendeter Anfang
+            if (onProgress != null && j?["prompt_progress"] is JsonNode pp && Number(pp["total"]) is double total && total > 0)
+                onProgress(new PromptProgress((int)total, (int)(Number(pp["cache"]) ?? 0), (int)(Number(pp["processed"]) ?? 0),
+                                              (int)(Number(pp["time_ms"]) ?? 0)));
 
             if (j?["choices"]?.AsArray() is JsonArray choices && choices.Count > 0)
             {
@@ -218,3 +230,6 @@ internal sealed class LlmException : Exception
     public int Status { get; }
     public LlmException(int status, string text) : base(text) => Status = status;
 }
+
+/// <summary>Fortschritt beim Lesen des Prompts: Token gesamt, davon aus dem Cache, bisher gelesen (ab 0), Zeit seit Beginn.</summary>
+internal sealed record PromptProgress(int Total, int Cache, int Processed, int TimeMs);

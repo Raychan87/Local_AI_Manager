@@ -78,7 +78,7 @@ internal static class FilePreview
     private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace Package = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    private static JsonArray ReadXlsx(string full)
+    public static JsonArray ReadXlsx(string full)
     {
         using ZipArchive zip = ZipFile.OpenRead(full);
         XDocument? Load(string name) => zip.GetEntry(name) is ZipArchiveEntry e ? XDocument.Load(e.Open()) : null;

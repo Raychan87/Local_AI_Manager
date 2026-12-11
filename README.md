@@ -68,7 +68,7 @@ Per chat you choose which folders the AI may access:
 <img src="docs/images/chat-folders.png" alt="Folders for this chat" width="800">
 
 - **Nur lesen** (read only) or **Vollzugriff** (full access) per folder
-- **Rückfrage** (confirmation): on changes, only on deletes, only on commands, or never (YOLO)
+- **Rückfrage** (confirmation): on changes, only on deletes, only on commands, or never (YOLO) – after reading web pages the chat always asks before commands and changes outside „Ausgabe“ (output)
 - **Befehle im Terminal erlauben** (allow terminal commands) – deleted files go to the recycle bin
 
 ### Zentrale (hub, AI OS)
@@ -91,9 +91,12 @@ Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI rea
 
 | Feature            | In short                                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark                                                                                          |
-| Tools              | web search, read web pages, create images                                                                                                                 |
+| Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark, progress bar while the prompt is read (local models)                                                                                          |
+| Tools              | web search, read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
+| Protection         | Against hidden instructions on web pages: keys and passwords redacted as [GEHEIM], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
+| Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
+| Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat („Öffnen“ (open), „Speichern unter“ (save as), „Im Ordner zeigen“ (show in folder)); stored in the chat's „Ausgabe“ (output) folder, deleted with the chat |
 | Zentrale (hub)     | knowledge as Markdown with `AGENTS.md`, maintained by the AI                                                                                              |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares                                                                                        |
 | Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor                                                                                             |

@@ -21,6 +21,10 @@ Alles, was der Manager erst auf Wunsch von den Anbietern lädt, steht in der let
 |---|---|---|
 | [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) 1.0.4370.26 | Webansicht (Windows; die Laufzeit gehört zu Windows/Edge) | BSD-3-Clause, © Microsoft (Text unten) |
 | [Avalonia.Controls.WebView](https://github.com/AvaloniaUI/Avalonia) 12.1.2 | Webansicht (Linux, mit WebKitGTK des Systems) | MIT, © The AvaloniaUI Project |
+| [Docnet.Core](https://github.com/GowenGit/docnet) 2.6.0 | angehängte PDFs lesen (Text, Seiten als Bild) | MIT |
+| [PDFium](https://pdfium.googlesource.com/pdfium/) (in Docnet.Core) | PDF-Text und -Seiten | BSD-3-Clause, © The PDFium Authors |
+| [PDFsharp-MigraDoc](https://github.com/empira/MigraDoc) 6.2.4 (mit PDFsharp 6.2.4) | PDF erzeugen (files_create_document; ab 6.5 AGPL – deshalb bei 6.2.4) | MIT, © empira Software |
+| [System.Security.Cryptography.Pkcs](https://github.com/dotnet/runtime) 10.0.16 | Abhängigkeit von PDFsharp (angehoben wegen Sicherheitslücken in 8.0.1) | MIT, © .NET Foundation |
 
 ### Translate
 

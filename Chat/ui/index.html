@@ -67,7 +67,7 @@
         <div id="live" class="small"></div>
         <span class="spacer"></span>
         <div id="modelStatus" class="muted"></div>
-        <button id="filesButton" class="toggle" title="Dateibereich: Ordner des Chats, Änderungen der KI, Anhänge, Bilder des PCs">🗂 Dateien</button>
+        <button id="filesButton" class="toggle" title="Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs">🗂 Dateien</button>
       </div>
     </section>
 
@@ -101,14 +101,13 @@
       </div>
     </section>
 
-    <!-- Dateibereich: Ordner des Chats, Änderungen der KI, Anhänge; darunter die geöffnete Datei -->
+    <!-- Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs; darunter die geöffnete Datei -->
     <aside id="filePanel" hidden>
       <div id="filePanelResize" title="Breite ziehen"></div>
       <div class="panelHead">
         <nav id="fileTabs">
           <button class="tab active" data-page="fileTree">Ordner</button>
           <button class="tab" data-page="fileChanges">Geändert</button>
-          <button class="tab" data-page="fileAttachments">Anhänge</button>
           <button class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)">ComfyUI Bilder</button>
         </nav>
         <span class="spacer"></span>
@@ -118,7 +117,6 @@
       <div id="fileLists">
         <div id="fileTree" class="filePage active"></div>
         <div id="fileChanges" class="filePage"></div>
-        <div id="fileAttachments" class="filePage"></div>
         <div id="fileImages" class="filePage"></div>
       </div>
       <div id="fileSplit" title="Höhe ziehen"></div>
