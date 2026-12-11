@@ -392,8 +392,9 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 /* Rückfrage mit Auswahl (ask_user): Fragen untereinander, Antworten als Zeilen zum Anklicken */
 /* Karte im Stil der Eingabezeile (#composer): gleiche Fläche, Rahmen, Rundung, Innenabstand; Reiter und Knöpfe sind .ctl */
 .confirmCard.askCard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); }
-/* #messages > * setzt padding 0 22px (für Text): die Karte braucht eigenen Innenabstand und die Breite der Eingabezeile */
-#messages > .askCard { padding: 10px; width: calc(100% - 44px); box-sizing: border-box; }
+/* #messages > * setzt padding 0 22px (für Text): Karten brauchen eigenen Innenabstand und die Breite der Eingabezeile */
+#messages > .confirmCard { padding: 10px 12px; width: calc(100% - 44px); box-sizing: border-box; }
+#messages > .confirmCard.askCard { padding: 10px; }
 .askCard:focus { outline: none; }
 .askCard .askTop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 4px; }
 .askCard .askTop .title { margin: 0; }
