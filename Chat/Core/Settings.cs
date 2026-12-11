@@ -35,35 +35,21 @@ internal sealed class Settings
 
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
-    public const string DefaultSystemPrompt =
-        "Du bist ein hilfreicher Assistent und läufst lokal auf dem PC des Nutzers. Antworte in der Sprache des Nutzers (meist Deutsch), " +
-        "klar und gut gegliedert mit Markdown (Überschriften, Listen, Tabellen, Codeblöcke mit Sprache). Diagramme als ```mermaid-Codeblock. " +
-        "Für aktuelle Fakten, Nachrichten oder wenn du unsicher bist: das Werkzeug web_search nutzen und danach wichtige Treffer mit " +
-        "web_read öffnen; nenne die Quellen als Links. Bilder erzeugst oder bearbeitest du mit den image_-Werkzeugen, animierte Sticker " +
-        "mit animation_sticker – sie erscheinen " +
-        "automatisch im Chat, beschreibe sie danach nur kurz (Rezept, Modell, Seed). Angehängte Bilder haben einen Wert upload:…, den du " +
-        "bei Bild-Werkzeugen als Parameter image angibst.";
-
     public string Server { get; set; } = "127.0.0.1";
     public int SwapPort { get; set; } = 9292;
     public int McpPort { get; set; } = 9294;
     public string? EncryptedKey { get; set; }
-    public string SystemPrompt { get; set; } = DefaultSystemPrompt;
     public string? LastModel { get; set; }
-    /// <summary>Zuletzt gewählter Agent (für neue Chats ohne Projekt-Vorgabe).</summary>
-    public string? LastAgent { get; set; }
+    /// <summary>Ordner der Zentrale (KI-OS, Einstieg AGENTS.md); leer = Unterordner „hub“ des Datenordners (<see cref="Central"/>).</summary>
+    public string CentralFolder { get; set; } = "";
     /// <summary>Ordner, die der Nutzer für Chats freigeben kann (je Chat gewählt).</summary>
     public List<Location> Locations { get; set; } = new();
-    /// <summary>KI-Gedächtnis an (Hauptschalter); je Chat zusätzlich über den Agenten bzw. den Schalter in der Eingabeleiste.</summary>
-    public bool MemoryEnabled { get; set; } = true;
-    /// <summary>Gedächtnis-Pflege im Hintergrund nach Chat-Ende (Chat wechseln, neuer Chat; Liegengebliebenes beim Start).</summary>
-    public bool MemoryCurate { get; set; } = true;
-    /// <summary>Modell der Gedächtnis-Pflege; leer = wie der Chat.</summary>
-    public string MemoryModel { get; set; } = "";
     /// <summary>Ausgeschaltete Skills (Ordnernamen).</summary>
     public List<string> DisabledSkills { get; set; } = new();
     public bool ImageToolsEnabled { get; set; } = true;
     public bool WebToolsEnabled { get; set; } = true;
+    /// <summary>Vorgabe für neue Chats: Sub-Agent „Helfer“ (nur lesen, Web und Dateien) darf beauftragt werden.</summary>
+    public bool HelperEnabled { get; set; } = true;
     /// <summary>
     /// Früheres Design dieses Programms ("system", "light", "dark"). Gilt jetzt gemeinsam für alle Programme in
     /// appearance.json (<see cref="Appearance"/>); hier nur noch als Vorgabe, solange es die Datei nicht gibt.

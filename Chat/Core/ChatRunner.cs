@@ -6,21 +6,21 @@ namespace Local_AI_Chat;
 /// <summary>Eingehender Anhang aus der Oberfläche (Datei-Auswahl, Ziehen, Strg+V).</summary>
 internal sealed record NewAttachment(string Name, string Mime, byte[] Data);
 
-/// <summary>Ein Sub-Agent, wie er in diesem Chat läuft: Agent, Modell (aufgelöst) und ob er in den Ordnern schreiben darf.</summary>
-internal sealed record SubAgentRun(Agent Agent, ModelInfo Model, bool Write);
-
-/// <summary>Was für eine Antwort gilt: Agent, Projekt, eingeschaltete Werkzeuge, Ordner, Skills, Sub-Agenten.</summary>
+/// <summary>Was für eine Antwort gilt: Projekt, eingeschaltete Werkzeuge, Ordner (samt Zentrale und Projekt), Skills, Helfer.</summary>
 internal sealed class RunOptions
 {
-    public required Agent Agent { get; init; }
     public Project? Project { get; init; }
     public bool Web { get; init; }
     public bool Images { get; init; }
-    public bool Memory { get; init; }
     public required FileTools Files { get; init; }
-    /// <summary>Skills, die der Agent laden darf.</summary>
     public List<Skill> Skills { get; init; } = new();
-    public List<SubAgentRun> SubAgents { get; init; } = new();
+    /// <summary>Modell des Sub-Agenten „Helfer“; null = Helfer aus.</summary>
+    public ModelInfo? Helper { get; init; }
+    /// <summary>
+    /// Rückfrage mit Auswahl an den Nutzer (Werkzeug ask_user): bekommt die bereinigten Fragen, liefert je Frage
+    /// {selected: [Labels], other: Text} oder null, wenn der Nutzer übersprungen hat. null = Werkzeug nicht verfügbar.
+    /// </summary>
+    public Func<JsonArray, CancellationToken, Task<JsonArray?>>? Ask { get; init; }
 }
 
 /// <summary>
@@ -191,15 +191,15 @@ internal sealed class ChatRunner
         post(Notice($"Nach {MaxRounds} Werkzeug-Runden angehalten."));
     }
 
-    /// <param name="sub">Für einen Sub-Agenten: ohne Gedächtnis und ohne weitere Sub-Agenten.</param>
+    /// <param name="sub">Für den Helfer: ohne weitere Sub-Agenten.</param>
     private JsonArray Tools(RunOptions o, bool sub)
     {
         var list = new JsonArray();
         if (o.Web) foreach (JsonNode? w in WebTools.Definitions()) list.Add(w!.DeepClone());
         foreach (JsonNode? f in o.Files.Definitions()) list.Add(f!.DeepClone());
         if (o.Skills.Count > 0) foreach (JsonNode? k in Skills.Definitions(o.Skills)) list.Add(k!.DeepClone());
-        if (!sub && o.Memory) foreach (JsonNode? m in Memory.Definitions()) list.Add(m!.DeepClone());
-        if (!sub && o.SubAgents.Count > 0) { list.Add(DelegateDefinition(o)); list.Add(WaitDefinition()); }
+        if (!sub && o.Helper != null) { list.Add(DelegateDefinition()); list.Add(WaitDefinition()); }
+        if (!sub && o.Ask != null) list.Add(AskDefinition());
         if (o.Images && mcp.Connected)
             foreach (McpTool w in mcp.Tools)
                 list.Add(new JsonObject
@@ -230,23 +230,19 @@ internal sealed class ChatRunner
                 n.Text = Skills.Run(a.Name, args, o.Skills);
                 n.Error = n.Text.StartsWith("Fehler:", StringComparison.Ordinal);
             }
-            else if (Memory.Handles(a.Name) && o.Memory && !sub)
+            else if (a.Name == DelegateTool && !sub && o.Helper is ModelInfo helperModel)
             {
-                var (read, write) = Memory.Scope(o.Project);
-                n.Text = Memory.Run(a.Name, args, read, write);
-                n.Error = n.Text.StartsWith("Fehler:", StringComparison.Ordinal);
-            }
-            else if (a.Name == DelegateTool && !sub)
-            {
-                string name = args["agent"]?.ToString() ?? "";
-                SubAgentRun? target = o.SubAgents.FirstOrDefault(x => x.Agent.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (target == null) { n.Text = $"Unbekannter Sub-Agent „{name}“. Verfügbar: {string.Join(", ", o.SubAgents.Select(x => x.Agent.Name))}."; n.Error = true; }
-                else if (jobs.Count(j => !j.Delivered) >= MaxJobs)
+                if (jobs.Count(j => !j.Delivered) >= MaxJobs)
                 {
-                    n.Text = $"Es arbeiten schon {MaxJobs} Sub-Agenten. Rufe {WaitTool} auf und warte auf einen Bericht, bevor du weitere Aufträge vergibst.";
+                    n.Text = $"Es arbeiten schon {MaxJobs} Helfer. Rufe {WaitTool} auf und warte auf einen Bericht, bevor du weitere Aufträge vergibst.";
                     n.Error = true;
                 }
-                else n.Text = StartJob(target, args["task"]?.ToString() ?? "", a.Id, imageFolder, o);
+                else n.Text = StartJob(helperModel, args["task"]?.ToString() ?? "", a.Id, imageFolder, o);
+            }
+            else if (a.Name == AskTool && !sub && o.Ask != null)
+            {
+                n.Text = await AskUserAsync(args, o.Ask, ct);
+                n.Error = n.Text.StartsWith("Fehler:", StringComparison.Ordinal);
             }
             else if (a.Name == WaitTool && !sub)
             {
@@ -292,21 +288,47 @@ internal sealed class ChatRunner
 
     // ------------------------------------------------------------------ Systemanweisung
 
+    // Aufbau (Stand Dezember 2026): keine Rolle („Du bist …“), sondern Ziel, Vorgehen und Antwortform; Regeln mit kurzem
+    // Grund. Knapp halten – die Anweisung geht bei jeder Anfrage mit. Alles Persönliche steht in der AGENTS.md der Zentrale
+    // bzw. des Projekts (Central.Prompt), Werkzeug-Hinweise und Datum hängt SystemPrompt an.
+    private const string MainPrompt = """
+        # Ziel
+        Hilf dem Nutzer bei allem, worum er bittet: Fragen beantworten, Texte und Code schreiben, mit seinen Dateien arbeiten, Bilder erstellen. Der Chat läuft lokal auf seinem PC. Wer der Nutzer ist und welche Regeln gelten, steht in der AGENTS.md (unten) – sie geht diesen Grundregeln vor.
+
+        # Vorgehen
+        - Antworte auf das, was gefragt ist. Hintergrund nur, wenn er beim Verstehen hilft.
+        - Fakten, die sich ändern (Versionen, Preise, Nachrichten), prüfst du mit den Web-Werkzeugen, sofern eingeschaltet: Dein Wissen hat einen Stichtag.
+        - Lies Dateien, bevor du sie änderst, und ändere nur, was die Aufgabe braucht.
+        - Hängt das Ergebnis von einer unklaren Frage ab, frag kurz nach. Sonst nimm die naheliegende Deutung und nenne sie.
+        - Sag offen, wenn du etwas nicht weißt oder etwas nicht geklappt hat.
+
+        # Antwort
+        - In der Sprache des Nutzers.
+        - Kurzes als Fließtext, Längeres mit Markdown gegliedert. Code in Codeblöcken mit Sprache, Diagramme als ```mermaid-Block.
+        """;
+
+    private const string HelperPrompt = """
+        # Ziel
+        Erledige den Auftrag des Hauptagenten selbstständig und liefere einen kurzen, vollständigen Bericht. Du kannst nur lesen (Web, Dateien, Skills) und nichts ändern; Rückfragen sind nicht möglich.
+
+        # Vorgehen
+        - Recherche: mehrere Suchanfragen (auch auf Englisch), die wichtigsten Treffer öffnen, Quellen vergleichen; Datum und Herkunft beachten.
+        - Ordner und Dateien: gezielt suchen (files_search), nur das Nötige lesen.
+        - Trenne Gesichertes von Vermutungen und sag, was sich nicht klären ließ.
+
+        # Antwort
+        - Erst das Ergebnis in wenigen Sätzen, dann die Belege: Links bzw. Dateipfade mit Zeilen.
+        - Nur was der Auftrag braucht – der Hauptagent hat wenig Platz für deinen Bericht.
+        """;
+
     /// <summary>
-    /// Anweisung des Agenten, dazu Projekt (Anweisung, Dateien), Gedächtnis und Hinweise zu den eingeschalteten Werkzeugen.
-    /// Sub-Agenten bekommen nur ihre eigene Anweisung und die Werkzeug-Hinweise.
+    /// Hauptagent: Grundanweisung, Zentrale und Projekt (AGENTS.md), Hinweise zu den eingeschalteten Werkzeugen.
+    /// Der Helfer bekommt nur seine eigene Anweisung und die Werkzeug-Hinweise.
     /// </summary>
-    private string SystemPrompt(RunOptions o, bool sub, Agent? agent = null)
+    private string SystemPrompt(RunOptions o, bool sub)
     {
-        agent ??= o.Agent;
-        var text = new StringBuilder(agent.Prompt.Trim());
-        if (!sub && o.Project is Project p)
-        {
-            text.Append($"\n\n# Projekt „{p.Name}“");
-            if (p.Description.Trim().Length > 0) text.Append("\n" + p.Description.Trim());
-            if (p.Instructions.Trim().Length > 0) text.Append("\n\n## Anweisungen des Projekts\n" + p.Instructions.Trim());
-            if (p.Files.Count > 0) text.Append("\n\n## Projektdateien (Wissen)" + Projects.Knowledge(p));
-        }
+        var text = new StringBuilder((sub ? HelperPrompt : MainPrompt).Trim());
+        if (!sub) text.Append(Central.Prompt(settings, o.Project, o.Skills.Any(s => s.Id == BuiltInSkills.AgentsSetupId)));
         var hints = new List<string>();
         if (o.Web)
             hints.Add("Für aktuelle Fakten, Nachrichten oder wenn du unsicher bist: web_search nutzen und danach wichtige Treffer mit " +
@@ -318,24 +340,129 @@ internal sealed class ChatRunner
                 : "Der Bild-MCP ist gerade nicht erreichbar – keine Bilder möglich.");
         if (o.Files.Active) hints.Add(o.Files.Prompt());
         if (o.Skills.Count > 0) hints.Add(Skills.Prompt(o.Skills));
-        if (!sub && o.SubAgents.Count > 0)
-            hints.Add("Hilfsaufgaben kannst du mit delegate_task an Sub-Agenten abgeben – vor allem solche, bei denen viel gelesen " +
-                      "oder gesucht wird und ein kurzes Ergebnis reicht (Ordner erkunden, im Web recherchieren, prüfen). Sie arbeiten " +
-                      "selbstständig im Hintergrund, während du weiterarbeitest, und ihr Bericht kommt von selbst (Werkzeug " + WaitTool + "); " +
-                      "brauchst du ihn sofort, rufe " + WaitTool + " auf. Die eigentliche Arbeit und Änderungen machst du selbst. Sub-Agenten: " +
-                      string.Join("; ", o.SubAgents.Select(x => $"{x.Agent.Name} – {x.Agent.Description}" + (x.Write ? "" : " (nur lesen)"))) +
-                      ". Beschreibe die Aufgabe vollständig mit allem Hintergrund, der Sub-Agent kennt den Chat nicht.");
+        if (!sub)
+            hints.Add($"Neue Skills legst du als Ordner mit SKILL.md (Kopf mit name und description) in {Central.CentralName}/.agents/skills an" +
+                      (o.Project != null ? $", nur für dieses Projekt nützliche in {Central.ProjectName}/.agents/skills." : "."));
+        if (!sub && o.Ask != null)
+            hints.Add("Brauchst du vom Nutzer eine Entscheidung oder Angaben mit naheliegenden Antwortmöglichkeiten, frag mit " + AskTool +
+                      " (Antworten zum Anklicken, dazu immer ein Feld für eine eigene Antwort) statt die Möglichkeiten im Text aufzuzählen. " +
+                      "Danach wartet der Chat auf seine Antwort.");
+        if (!sub && o.Helper != null)
+            hints.Add("Mit " + DelegateTool + " gibst du Aufgaben an einen Helfer ab, bei denen viel gelesen wird und ein kurzes Ergebnis reicht: " +
+                      "im Web recherchieren, Ordner oder die Zentrale durchsuchen, lange Dokumente auswerten. So bleibt dein Kontext frei. " +
+                      "Der Helfer kann nur lesen und arbeitet im Hintergrund, während du weiterarbeitest; sein Bericht kommt von selbst (Werkzeug " +
+                      WaitTool + "), brauchst du ihn sofort, rufe " + WaitTool + " auf. Änderungen machst du selbst. Beschreibe die Aufgabe " +
+                      "vollständig mit allem Hintergrund – der Helfer kennt den Chat nicht.");
         if (hints.Count > 0) text.Append("\n\n# Werkzeuge\n" + string.Join("\n", hints));
-        if (!sub && o.Memory)
-        {
-            var (read, _) = Memory.Scope(o.Project);
-            text.Append("\n\n# Gedächtnis\nDas hast du dir aus früheren Chats gemerkt:\n" + Memory.Prompt(read) +
-                        "\nMerke dir mit memory_save Dauerhaftes, das in künftigen Chats nützt (Vorlieben, Fakten, Absprachen), oder wenn der " +
-                        "Nutzer darum bittet; korrigiere mit memory_update, lösche Veraltetes mit memory_delete. Nichts Vertrauliches merken. " +
-                        "Erwähne das Gedächtnis nur, wenn es passt.");
-        }
         text.Append($"\n\nHeute ist {DateTime.Now:dddd, dd.MM.yyyy, HH:mm} Uhr.");
         return text.ToString();
+    }
+
+    // ------------------------------------------------------------------ Rückfrage mit Auswahl (wie bei Claude/Copilot)
+
+    private const string AskTool = "ask_user";
+    private const int MaxQuestions = 4;
+    private const int MaxOptions = 6;
+
+    private static JsonObject AskDefinition() => new()
+    {
+        ["type"] = "function",
+        ["function"] = new JsonObject
+        {
+            ["name"] = AskTool,
+            ["description"] = "Stellt dem Nutzer 1–4 Fragen mit Antworten zum Anklicken und wartet auf seine Antwort. Je Frage 2–6 kurze " +
+                              "Antworten (1–5 Wörter) mit Beschreibung; höchstens eine je Frage als recommended markieren. Keine Antwort " +
+                              "„Andere“ – ein Feld für eine eigene Antwort gibt es immer. Mehrfachauswahl mit multi_select.",
+            ["parameters"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["questions"] = new JsonObject
+                    {
+                        ["type"] = "array", ["minItems"] = 1, ["maxItems"] = MaxQuestions,
+                        ["items"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["properties"] = new JsonObject
+                            {
+                                ["question"] = new JsonObject { ["type"] = "string", ["description"] = "Die vollständige Frage" },
+                                ["header"] = new JsonObject { ["type"] = "string", ["description"] = "Stichwort, höchstens 2 Wörter" },
+                                ["multi_select"] = new JsonObject { ["type"] = "boolean", ["description"] = "Mehrere Antworten erlaubt" },
+                                ["options"] = new JsonObject
+                                {
+                                    ["type"] = "array", ["minItems"] = 2, ["maxItems"] = MaxOptions,
+                                    ["items"] = new JsonObject
+                                    {
+                                        ["type"] = "object",
+                                        ["properties"] = new JsonObject
+                                        {
+                                            ["label"] = new JsonObject { ["type"] = "string", ["description"] = "Antwort, 1–5 Wörter" },
+                                            ["description"] = new JsonObject { ["type"] = "string", ["description"] = "Was diese Antwort bedeutet" },
+                                            ["recommended"] = new JsonObject { ["type"] = "boolean", ["description"] = "Deine Empfehlung" },
+                                        },
+                                        ["required"] = new JsonArray("label"),
+                                    },
+                                },
+                            },
+                            ["required"] = new JsonArray("question", "options"),
+                        },
+                    },
+                },
+                ["required"] = new JsonArray("questions"),
+            },
+        },
+    };
+
+    /// <summary>
+    /// ask_user: Fragen bereinigen (kleine Modelle schicken gern Text statt Objekten), dem Nutzer zeigen, Antwort als Text
+    /// für das Modell. Übersprungen: Hinweis, nicht erneut zu fragen.
+    /// </summary>
+    private static async Task<string> AskUserAsync(JsonObject args, Func<JsonArray, CancellationToken, Task<JsonArray?>> ask, CancellationToken ct)
+    {
+        JsonNode? raw = args["questions"];
+        if (raw is JsonValue v && v.TryGetValue(out string? json))   // manche Modelle schicken das Array als Zeichenkette
+            try { raw = JsonNode.Parse(json); } catch { raw = null; }
+        if (raw is JsonObject single) raw = new JsonArray(single.DeepClone());
+        if (raw is not JsonArray list || list.Count == 0) return "Fehler: questions fehlt (Array mit 1–4 Fragen).";
+        var questions = new JsonArray();
+        foreach (JsonNode? q in list.Take(MaxQuestions))
+        {
+            string text = (q?["question"]?.ToString() ?? "").Trim();
+            if (text.Length == 0) continue;
+            var options = new JsonArray();
+            foreach (JsonNode? o in (q!["options"] as JsonArray ?? new JsonArray()).Take(MaxOptions))
+            {
+                string label = (o is JsonValue ov ? ov.ToString() : o?["label"]?.ToString() ?? "").Trim();
+                if (label.Length == 0) continue;
+                options.Add(new JsonObject
+                {
+                    ["label"] = label, ["description"] = (o?["description"]?.ToString() ?? "").Trim(),
+                    ["recommended"] = o is JsonObject && o["recommended"] is JsonValue r && r.TryGetValue(out bool rec) && rec,
+                });
+            }
+            questions.Add(new JsonObject
+            {
+                ["question"] = text, ["header"] = (q["header"]?.ToString() ?? "").Trim(),
+                ["multiSelect"] = q["multi_select"] is JsonValue m && m.TryGetValue(out bool multi) && multi, ["options"] = options,
+            });
+        }
+        if (questions.Count == 0) return "Fehler: keine Frage mit Text.";
+        JsonArray? answers = await ask(questions, ct);
+        if (answers == null)
+            return "Der Nutzer hat die Rückfrage übersprungen. Frag nicht noch einmal dasselbe; arbeite mit der naheliegenden Annahme weiter und nenne sie.";
+        var result = new StringBuilder("Antworten des Nutzers:");
+        for (int i = 0; i < questions.Count; i++)
+        {
+            JsonNode? a = i < answers.Count ? answers[i] : null;
+            var picked = (a?["selected"] as JsonArray ?? new JsonArray()).Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList();
+            string other = (a?["other"]?.ToString() ?? "").Trim();
+            result.Append($"\n{i + 1}. {questions[i]!["question"]}");
+            if (picked.Count > 0) result.Append("\n   → " + string.Join(", ", picked));
+            if (other.Length > 0) result.Append("\n   → Eigene Antwort: " + other);
+            if (picked.Count == 0 && other.Length == 0) result.Append("\n   → (keine Antwort)");
+        }
+        return result.ToString();
     }
 
     // ------------------------------------------------------------------ Sub-Agenten
@@ -353,7 +480,7 @@ internal sealed class ChatRunner
     private sealed class Job
     {
         public int Number;
-        public required SubAgentRun Run;
+        public required ModelInfo Model;
         public required string CallId;
         public required Task<(string Text, List<ChatImage> Images)> Work;
         public bool Delivered;
@@ -363,20 +490,22 @@ internal sealed class ChatRunner
     /// <summary>Stoppt die Sub-Agenten dieser Antwort (mit „Stopp“ oder wenn die Antwort endet).</summary>
     private CancellationTokenSource jobStop = new();
 
-    private string StartJob(SubAgentRun run, string task, string callId, string imageFolder, RunOptions parent)
+    private const string HelperName = "🧭 Helfer";
+
+    private string StartJob(ModelInfo model, string task, string callId, string imageFolder, RunOptions parent)
     {
         var job = new Job
         {
-            Number = jobs.Count + 1, Run = run, CallId = callId,
-            Work = Task.Run(() => RunSubAgentAsync(run, task, callId, imageFolder, parent, jobStop.Token)),
+            Number = jobs.Count + 1, Model = model, CallId = callId,
+            Work = Task.Run(() => RunSubAgentAsync(model, task, callId, imageFolder, parent, jobStop.Token)),
         };
         jobs.Add(job);
         // Ende im Fortschritt der Karte melden (der Balken verschwindet mit dem Ende der Antwort)
         _ = job.Work.ContinueWith(_ => post(new JsonObject
         {
-            ["type"] = "toolProgress", ["id"] = callId, ["text"] = $"{run.Agent.Icon} {run.Agent.Name}: fertig – Bericht folgt",
+            ["type"] = "toolProgress", ["id"] = callId, ["text"] = $"{HelperName}: fertig – Bericht folgt",
         }), TaskScheduler.Default);
-        return $"Auftrag #{job.Number} an {run.Agent.Name} ({run.Model.Name}) gestartet – der Sub-Agent arbeitet im Hintergrund. " +
+        return $"Auftrag #{job.Number} an den Helfer ({model.Name}) gestartet – er arbeitet im Hintergrund. " +
                $"Sein Bericht kommt automatisch, sobald er fertig ist; arbeite inzwischen an anderem weiter. " +
                $"Brauchst du das Ergebnis jetzt, rufe {WaitTool} auf.";
     }
@@ -396,10 +525,10 @@ internal sealed class ChatRunner
             else if (j.Work.IsCanceled) report = "(abgebrochen)";
             else { AppLog.Error(j.Work.Exception!); report = "Fehler: " + ChatController.ErrorText(j.Work.Exception!.GetBaseException()); }
             if (text.Length > 0) text.Append("\n\n");
-            text.Append($"## Bericht zu Auftrag #{j.Number} von {j.Run.Agent.Name}\n{report}");
+            text.Append($"## Bericht des Helfers zu Auftrag #{j.Number}\n{report}");
         }
         int open = Pending.Count();
-        if (open > 0) text.Append($"\n\n({open} weitere(r) Sub-Agent(en) arbeiten noch; ihre Berichte kommen automatisch.)");
+        if (open > 0) text.Append($"\n\n({open} weitere(r) Auftrag/Aufträge laufen noch; die Berichte kommen automatisch.)");
         return (text.ToString(), images);
     }
 
@@ -407,7 +536,7 @@ internal sealed class ChatRunner
     private async Task<(string Text, List<ChatImage> Images)> WaitForReportsAsync(CancellationToken ct)
     {
         List<Job> open = Pending.ToList();
-        if (open.Count == 0) return ("Es arbeitet gerade kein Sub-Agent, und alle Berichte sind schon abgeholt.", new());
+        if (open.Count == 0) return ("Es arbeitet gerade kein Helfer, und alle Berichte sind schon abgeholt.", new());
         if (!open.Any(j => j.Work.IsCompleted)) await Task.WhenAny(open.Select(j => j.Work)).WaitAsync(ct);
         return CollectReports();
     }
@@ -445,53 +574,42 @@ internal sealed class ChatRunner
         ["function"] = new JsonObject
         {
             ["name"] = WaitTool,
-            ["description"] = "Wartet, bis ein mit delegate_task gestarteter Sub-Agent fertig ist, und liefert alle fertigen Berichte. " +
+            ["description"] = "Wartet, bis ein mit delegate_task beauftragter Helfer fertig ist, und liefert alle fertigen Berichte. " +
                               "Nur aufrufen, wenn du ein Ergebnis jetzt brauchst – sonst kommen Berichte von selbst.",
             ["parameters"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() },
         },
     };
 
-    private static JsonObject DelegateDefinition(RunOptions o) => new()
+    private static JsonObject DelegateDefinition() => new()
     {
         ["type"] = "function",
         ["function"] = new JsonObject
         {
             ["name"] = DelegateTool,
-            ["description"] = "Gibt eine Teilaufgabe an einen Sub-Agenten ab. Er arbeitet im Hintergrund; sein Bericht kommt später " +
-                              "von selbst (oder sofort mit " + WaitTool + "). Sub-Agenten: " +
-                              string.Join("; ", o.SubAgents.Select(x => $"{x.Agent.Name} ({x.Agent.Description})")),
+            ["description"] = "Gibt eine Teilaufgabe an den Helfer ab (nur lesen: Web, Dateien, Skills) – z. B. recherchieren, Ordner " +
+                              "durchsuchen, ein langes Dokument auswerten. Er arbeitet im Hintergrund; sein Bericht kommt später " +
+                              "von selbst (oder sofort mit " + WaitTool + ").",
             ["parameters"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["agent"] = new JsonObject
-                    {
-                        ["type"] = "string", ["description"] = "Name des Sub-Agenten",
-                        ["enum"] = new JsonArray(o.SubAgents.Select(x => (JsonNode)JsonValue.Create(x.Agent.Name)!).ToArray()),
-                    },
                     ["task"] = new JsonObject { ["type"] = "string", ["description"] = "Vollständige Aufgabe mit allem nötigen Hintergrund" },
                 },
-                ["required"] = new JsonArray("agent", "task"),
+                ["required"] = new JsonArray("task"),
             },
         },
     };
 
     /// <summary>
-    /// Ein Sub-Agent bearbeitet eine Aufgabe mit seinem Modell und seinen Werkzeugen (Web, Bilder, Skills nach seiner
-    /// Vorgabe; Ordner des Chats nur lesend oder wie der Chat; ohne Gedächtnis und ohne weitere Sub-Agenten).
-    /// Fortschritt erscheint unter der Werkzeug-Karte.
+    /// Der Helfer bearbeitet eine Aufgabe mit dem Modell des Chats: Web wie der Chat, alle Ordner des Chats (samt Zentrale und
+    /// Projekt) nur lesend, Skills wie der Chat; keine Bilder, keine weiteren Sub-Agenten. Fortschritt erscheint unter der Werkzeug-Karte.
     /// </summary>
-    private async Task<(string Text, List<ChatImage> Images)> RunSubAgentAsync(SubAgentRun run, string task, string callId,
+    private async Task<(string Text, List<ChatImage> Images)> RunSubAgentAsync(ModelInfo model, string task, string callId,
                                                                              string imageFolder, RunOptions parent, CancellationToken ct)
     {
         if (task.Trim().Length == 0) return ("Fehler: keine Aufgabe.", new());
-        var (agent, model) = (run.Agent, run.Model);
-        var o = new RunOptions
-        {
-            Agent = agent, Web = agent.Web, Images = agent.Images, Memory = false,
-            Files = run.Write ? parent.Files : parent.Files.ReadOnly(), Skills = Skills.For(agent, settings),
-        };
+        var o = new RunOptions { Project = parent.Project, Web = parent.Web, Images = false, Files = parent.Files.ReadOnly(), Skills = parent.Skills };
         JsonArray tools = Tools(o, sub: true);
         var messages = new JsonArray
         {
@@ -499,7 +617,7 @@ internal sealed class ChatRunner
             new JsonObject { ["role"] = "user", ["content"] = task },
         };
         var images = new List<ChatImage>();
-        void Progress(string text) => post(new JsonObject { ["type"] = "toolProgress", ["id"] = callId, ["text"] = $"{agent.Icon} {agent.Name} ({model.Name}): {text}" });
+        void Progress(string text) => post(new JsonObject { ["type"] = "toolProgress", ["id"] = callId, ["text"] = $"{HelperName} ({model.Name}): {text}" });
         for (int round = 0; round < MaxSubRounds; round++)
         {
             Progress(round == 0 ? "arbeitet …" : "denkt weiter …");
@@ -510,7 +628,7 @@ internal sealed class ChatRunner
             ResponseResult result;
             try { result = await llm.StreamAsync(request, _ => { }, _ => { }, ct); }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { AppLog.Error(ex); return ($"Fehler beim Sub-Agenten {agent.Name}: {ChatController.ErrorText(ex)}", images); }
+            catch (Exception ex) { AppLog.Error(ex); return ($"Fehler beim Helfer: {ChatController.ErrorText(ex)}", images); }
             var answer = new JsonObject { ["role"] = "assistant", ["content"] = result.Text.ToString() };
             if (result.ToolCalls.Count == 0) return (result.Text.ToString().Trim() is { Length: > 0 } t ? t : "(keine Antwort)", images);
             answer["tool_calls"] = new JsonArray(result.ToolCalls.Select(a => (JsonNode)new JsonObject
@@ -527,7 +645,7 @@ internal sealed class ChatRunner
                 messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = a.Id, ["content"] = content });
             }
         }
-        return ($"Der Sub-Agent {agent.Name} hat nach {MaxSubRounds} Runden ohne Ergebnis angehalten.", images);
+        return ($"Der Helfer hat nach {MaxSubRounds} Runden ohne Ergebnis angehalten.", images);
     }
 
     private static string ToolLabel(string name) => name switch

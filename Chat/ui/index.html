@@ -48,9 +48,8 @@
         <div id="folderPanel" hidden></div>
       <div id="attachments"></div>
         <textarea id="messageInput" rows="1" placeholder="Nachricht … (Enter senden · Umschalt+Enter neue Zeile)"></textarea>
-        <!-- Zeile 1: Agent und Modell teilen sich die Breite; Zeile 2: Anhang und Schalter links, Senden rechts -->
+        <!-- Zeile 1: Modell; Zeile 2: Anhang und Schalter links, Senden rechts -->
         <div class="bar selects">
-          <select id="agentSelect" class="ctl" title="Agent"></select>
           <select id="modelSelect" class="ctl" title="Modell"></select>
         </div>
         <div class="bar actions">
@@ -58,7 +57,7 @@
           <button id="folderButton" class="ctl toggle" title="Ordner, auf die die KI in diesem Chat zugreifen darf">📁 Ordner</button>
           <button id="toggleWeb" class="ctl toggle on" title="Websuche erlauben">🌐 Web</button>
           <button id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben">🖼 Bilder</button>
-          <button id="toggleMemory" class="ctl toggle on" title="Gedächtnis nutzen (lesen und sich etwas merken)">🧠 Gedächtnis</button>
+          <button id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)">🧭 Helfer</button>
           <span class="spacer"></span>
           <button id="sendButton" class="ctl accent" title="Senden (Enter)">Senden</button>
         </div>
@@ -149,10 +148,9 @@
     <nav id="settingsTabs">
       <button class="tab active" data-page="settingsConnection">Verbindung</button>
       <button class="tab" data-page="settingsProviders">Anbieter</button>
-      <button class="tab" data-page="settingsAgents">Agenten</button>
+      <button class="tab" data-page="settingsCentral">Zentrale</button>
       <button class="tab" data-page="settingsSkills">Skills</button>
       <button class="tab" data-page="settingsFolders">Ordner</button>
-      <button class="tab" data-page="settingsMemory">Gedächtnis</button>
       <button class="tab" data-page="settingsGeneral">Allgemein</button>
     </nav>
     <div id="settingsPages">
@@ -171,13 +169,15 @@
         <div id="providerList"></div>
         <div><button id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
       </section>
-      <section id="settingsAgents" class="settingsPage">
-        <p class="muted small">Hauptagenten wählst du im Chat neben dem Modell; sie machen die eigentliche Arbeit. Hilfsagenten (Erkunder, Recherche, Prüfer) übernehmen als Sub-Agenten Teilaufgaben, bei denen viel gelesen wird und ein kurzer Bericht reicht – mit dem Modell des Chats oder einem eigenen (z. B. ein kleines CPU-Modell oder ein externer Anbieter).</p>
-        <div id="agentList" class="entryList"></div>
-        <div class="bar"><button id="agentAdd" class="btn">＋ Agent anlegen</button><button id="agentsRestore" class="btn flat">Fehlende Standard-Agenten wiederherstellen</button></div>
+      <section id="settingsCentral" class="settingsPage">
+        <p class="muted small">Die Zentrale (KI-OS) ist der Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md: Sie geht jedem Chat mit. Skills liegen darin unter .agents\skills. Ohne Angabe liegt sie im Datenordner des Chats im Unterordner „hub“ (Einstellungen und Verläufe bleiben für die KI tabu). In Projekten lässt sich die Zentrale abschalten.</p>
+        <label>Ordner der Zentrale<input id="settingsCentralFolder" placeholder="leer = Unterordner hub im Datenordner, z. B. K:\.KI_Zentrale"></label>
+        <div class="bar"><button id="centralPick" class="btn">Durchsuchen …</button><span class="spacer"></span><button id="centralOpen" class="btn flat">Zentrale öffnen</button></div>
+        <p id="centralStatus" class="muted small"></p>
+        <div class="bar"><button id="centralSetup" class="btn" title="Neuer Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button></div>
       </section>
       <section id="settingsSkills" class="settingsPage">
-        <p class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (Format wie bei Claude und Copilot: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Welche Skills ein Agent nutzen darf, stellst du beim Agenten ein.</p>
+        <p class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Gelesen werden .agents\skills und .claude\skills im Projekt, in der Zentrale und im Benutzerordner; neue Skills kommen in die Zentrale.</p>
         <div id="skillList" class="entryList"></div>
         <div class="bar"><button id="skillAdd" class="btn">＋ Skill anlegen</button><button id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button id="skillsOpenFolder" class="btn flat">Skills-Ordner öffnen</button></div>
       </section>
@@ -189,16 +189,6 @@
           <label class="grow">Pfad<input id="locationPath" placeholder="C:\Users\…\Projekte"></label>
         </div>
         <div class="bar"><button id="locationPick" class="btn">Durchsuchen …</button><button id="locationAdd" class="btn">＋ Ordner hinzufügen</button></div>
-      </section>
-      <section id="settingsMemory" class="settingsPage">
-        <label class="small"><span><input id="settingsMemoryEnabled" type="checkbox"> Gedächtnis verwenden (Hauptschalter; je Chat zusätzlich 🧠 in der Eingabeleiste)</span></label>
-        <div class="row">
-          <label class="small grow"><span><input id="settingsMemoryCurate" type="checkbox"> Im Hintergrund pflegen: nach Chat-Ende (Chat wechseln, neuer Chat; nach dem Schließen beim nächsten Start) liest ein Modell die neuen Nachrichten und ergänzt, korrigiert oder löscht Einträge</span></label>
-          <label>Modell der Pflege<select id="settingsMemoryModel"></select></label>
-        </div>
-        <p class="muted small">Was sich die KI gemerkt hat (globales Gedächtnis; Projekte können ein eigenes haben – siehe Projekt). Die KI legt Einträge selbst an, wenn sie etwas Dauerhaftes erfährt oder du sagst „merk dir …“.</p>
-        <div id="memoryList" class="entryList"></div>
-        <div class="bar"><input id="memoryNew" class="grow" placeholder="Eintrag hinzufügen …"><button id="memoryAdd" class="btn">Hinzufügen</button></div>
       </section>
       <section id="settingsGeneral" class="settingsPage">
         <p class="muted small">Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate) und werden in den anderen sofort übernommen.</p>
@@ -214,37 +204,6 @@
       <span class="spacer"></span>
       <button id="settingsCancel" class="btn flat">Abbrechen</button>
       <button id="settingsSave" class="btn accent">Speichern &amp; verbinden</button>
-    </div>
-  </div>
-</div>
-
-<div id="agentDialog" class="modal" hidden>
-  <div class="modalContent">
-    <h2 id="agentTitle">Agent</h2>
-    <div class="row">
-      <label>Symbol<input id="agentIcon" maxlength="4" class="iconInput"></label>
-      <label class="grow">Name<input id="agentName"></label>
-    </div>
-    <label>Kurzbeschreibung (sehen auch andere Agenten, die ihn als Sub-Agent nutzen)<input id="agentDescription"></label>
-    <label>Anweisung<textarea id="agentPrompt" rows="9"></textarea></label>
-    <div class="checks">
-      <label><span><input id="agentWeb" type="checkbox"> 🌐 Web</span></label>
-      <label><span><input id="agentImages" type="checkbox"> 🖼 Bilder</span></label>
-      <label><span><input id="agentMemory" type="checkbox"> 🧠 Gedächtnis</span></label>
-      <span class="muted small">Vorgaben beim Wählen, im Chat änderbar</span>
-    </div>
-    <label class="small"><span><input id="agentHelper" type="checkbox"> Hilfsagent – nur als Sub-Agent, steht nicht in der Auswahl im Chat</span></label>
-    <h3>Skills</h3>
-    <div class="row"><label>Darf nutzen<select id="agentSkillMode"><option value="all">Alle Skills</option><option value="some">Ausgewählte</option><option value="none">Keine</option></select></label></div>
-    <div id="agentSkills" class="checks"></div>
-    <h3>Sub-Agenten</h3>
-    <p class="muted small">Agenten, an die dieser Teilaufgaben abgeben darf. Modell: „Wie der Chat“ oder ein eigenes. Ordner: „Nur lesen“ oder „Wie der Chat“ (darf dann schreiben und Befehle ausführen, mit denselben Rückfragen).</p>
-    <div id="agentSubs" class="entryList"></div>
-    <div class="bar">
-      <button id="agentDelete" class="btn flat danger">Löschen</button>
-      <span class="spacer"></span>
-      <button id="agentCancel" class="btn flat">Abbrechen</button>
-      <button id="agentSave" class="btn accent">Speichern</button>
     </div>
   </div>
 </div>
@@ -270,25 +229,16 @@
     <h2 id="projectTitle">Projekt</h2>
     <div class="columns">
       <div class="column">
-        <label>Name<input id="projectName"></label>
-        <label>Beschreibung<input id="projectDescription"></label>
-        <label>Anweisungen für alle Chats im Projekt<textarea id="projectInstructions" rows="8"></textarea></label>
-        <label>Agent für neue Chats<select id="projectAgent"></select></label>
-        <label>Gedächtnis<select id="projectMemoryScope">
-          <option value="both">Beides – liest globales und Projekt-Gedächtnis, merkt sich im Projekt</option>
-          <option value="project">Nur Projekt – eigenes Gedächtnis</option>
-          <option value="global">Global – wie Chats ohne Projekt</option>
-        </select></label>
+        <label>Name<input id="projectName" placeholder="leer = Name des Ordners"></label>
+        <label>Projektordner<input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt"></label>
+        <div class="bar"><button id="projectPick" class="btn">Durchsuchen …</button></div>
+        <label class="small"><span><input id="projectUseCentral" type="checkbox"> Zentrale zusätzlich verwenden (bei Widersprüchen gilt das Projekt)</span></label>
+        <p id="projectStatus" class="muted small"></p>
+        <div class="bar"><button id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt">AGENTS.md einrichten …</button></div>
       </div>
       <div class="column">
         <h3>Ordner für neue Chats</h3>
         <div id="projectFolders" class="entryList"></div>
-        <h3>Dateien (Wissen für jeden Chat)</h3>
-        <div id="projectFiles" class="entryList"></div>
-        <div class="bar"><label class="btn">＋ Dateien hinzufügen<input id="projectFileInput" type="file" multiple hidden></label><span id="projectFileHint" class="muted small"></span></div>
-        <h3>Gedächtnis des Projekts</h3>
-        <div id="projectMemory" class="entryList"></div>
-        <div class="bar"><input id="projectMemoryNew" class="grow" placeholder="Eintrag hinzufügen …"><button id="projectMemoryAdd" class="btn">Hinzufügen</button></div>
       </div>
     </div>
     <div class="bar">

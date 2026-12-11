@@ -57,7 +57,7 @@ internal sealed class Conversation
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime Modified { get; set; } = DateTime.Now;
     public string? Model { get; set; }
-    public string? AgentId { get; set; }
+    /// <summary>Projekt des Chats; IDs früherer Projekte (vor dem Umbau 11.12.2026) passen zu keinem Projekt mehr.</summary>
     public string? ProjectId { get; set; }
     /// <summary>Freigegebene Ordner dieses Chats.</summary>
     public List<FolderGrant> Folders { get; set; } = new();
@@ -65,10 +65,6 @@ internal sealed class Conversation
     public string Mode { get; set; } = PermissionModes.AskChanges;
     /// <summary>Befehle ausführen erlaubt.</summary>
     public bool Commands { get; set; }
-    /// <summary>Gedächtnis war beim letzten Senden an (nur dann pflegt die Gedächtnis-Pflege aus diesem Chat).</summary>
-    public bool Memory { get; set; }
-    /// <summary>So viele Nachrichten hat die Gedächtnis-Pflege schon gelesen.</summary>
-    public int MemoryDone { get; set; }
     /// <summary>Datei-Aktionen der KI in diesem Chat (Inhalte in chats/&lt;id&gt;/changes/&lt;Änderung&gt;.json).</summary>
     public List<ChangeSummary> Changes { get; set; } = new();
     public List<Message> Messages { get; set; } = new();

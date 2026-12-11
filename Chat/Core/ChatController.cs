@@ -56,9 +56,10 @@ internal sealed class ChatController : IDisposable
     private readonly LlmClient llm = new();
     private readonly McpClient mcp = new();
     private List<ModelInfo> models = new();
-    private AgentStore agents = null!;
     /// <summary>Offene Rückfragen an den Nutzer (Datei-Werkzeuge, Befehle): ID → Antwort.</summary>
     private readonly Dictionary<string, TaskCompletionSource<bool>> confirmations = new();
+    /// <summary>Offene Rückfragen mit Auswahl (ask_user): ID → Antworten je Frage, null = übersprungen.</summary>
+    private readonly Dictionary<string, TaskCompletionSource<JsonArray?>> questions = new();
     /// <summary>Letzter Abruf der externen Anbieter (alle Modelle samt Erkennung, Fehler).</summary>
     private List<ProviderResult> providerResults = new();
     private bool providersLoaded;
@@ -74,7 +75,6 @@ internal sealed class ChatController : IDisposable
     {
         this.host = host;
         this.settings = settings;
-        agents = AgentStore.Load(settings.SystemPrompt);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
         Appearance.Load(Appearance.ParseTheme(settings.Theme));
         Appearance.Watch();
@@ -127,7 +127,6 @@ internal sealed class ChatController : IDisposable
     {
         running?.Cancel();
         imageRunning?.Cancel();
-        curateStop.Cancel();
     }
 
     public void Dispose()
@@ -173,9 +172,6 @@ internal sealed class ChatController : IDisposable
     private bool connecting;
     private DateTime nextMcpAttempt = DateTime.MinValue;
 
-    /// <summary>Gedächtnis-Pflege: immer nur eine zur Zeit; beim Schließen abbrechen.</summary>
-    private readonly SemaphoreSlim curateGate = new(1, 1);
-    private readonly CancellationTokenSource curateStop = new();
 
     /// <summary>Letzte Abrufe aus dem Anbieter-Editor je Anbieter-ID (für „Speichern“).</summary>
     private readonly Dictionary<string, ProviderCache> detectedCaches = new();
@@ -316,26 +312,22 @@ internal sealed class ChatController : IDisposable
                         ["settings"] = new JsonObject
                         {
                             ["server"] = settings.Server, ["swapPort"] = settings.SwapPort, ["mcpPort"] = settings.McpPort,
-                            ["keySet"] = settings.Key.Length > 0, ["systemPrompt"] = settings.SystemPrompt,
-                            ["defaultSystemPrompt"] = Settings.DefaultSystemPrompt,
+                            ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled,
-                            ["memoryEnabled"] = settings.MemoryEnabled, ["lastAgent"] = settings.LastAgent,
-                            ["memoryCurate"] = settings.MemoryCurate, ["memoryModel"] = settings.MemoryModel,
+                            ["helper"] = settings.HelperEnabled,
                         },
                     });
                     Post(AppearanceMessage());
-                    PostAgents();
+                    PostCentral();
                     PostSkills();
                     PostLocations();
                     PostProjects();
-                    PostMemory(null);
                     PostChatList();
                     NewChat();
                     PostGallery();
-                    StartupTimes.Mark("Agenten, Chats, Galerie");
+                    StartupTimes.Mark("Zentrale, Chats, Galerie");
                     await ConnectAsync();
                     StartupTimes.Finish();
-                    QueueLeftoverCuration();
                     break;
                 case "saveSettings":
                     settings.Server = (m!["server"]?.GetValue<string>() ?? "127.0.0.1").Trim();
@@ -343,10 +335,10 @@ internal sealed class ChatController : IDisposable
                     settings.McpPort = m["mcpPort"]?.GetValue<int>() ?? 9294;
                     if (m["key"]?.GetValue<string>() is string k && k.Length > 0) settings.Key = k;
                     if (m["deleteKey"]?.GetValue<bool>() == true) settings.EncryptedKey = null;
-                    if (m["memoryEnabled"] is JsonValue me && me.TryGetValue(out bool memoryOn)) settings.MemoryEnabled = memoryOn;
-                    if (m["memoryCurate"] is JsonValue mc && mc.TryGetValue(out bool curateOn)) settings.MemoryCurate = curateOn;
-                    if (m["memoryModel"] is JsonValue mm && mm.TryGetValue(out string? memoryModel)) settings.MemoryModel = memoryModel ?? "";
+                    if (m["centralFolder"] is JsonValue cf && cf.TryGetValue(out string? central)) settings.CentralFolder = (central ?? "").Trim();
                     settings.Save();
+                    PostCentral();
+                    PostSkills();
                     // Design, Form und Akzent gelten für alle Local-AI-Programme
                     Appearance.Save(Appearance.ParseTheme(m["theme"]?.GetValue<string>()), Appearance.ParseShape(m["shape"]?.GetValue<string>()),
                                     m["accent"]?.GetValue<string>() ?? Appearance.Accent);
@@ -374,44 +366,30 @@ internal sealed class ChatController : IDisposable
                 case "toolToggles":
                     settings.ImageToolsEnabled = m!["images"]?.GetValue<bool>() ?? true;
                     settings.WebToolsEnabled = m["web"]?.GetValue<bool>() ?? true;
+                    settings.HelperEnabled = m["helper"]?.GetValue<bool>() ?? true;
                     settings.Save();
                     break;
                 case "newChat": NewChat(m!["projectId"]?.GetValue<string>()); break;
+                case "askAnswer":
+                    if (questions.Remove(m!["id"]?.GetValue<string>() ?? "", out var asked))
+                        asked.TrySetResult(m["skipped"]?.GetValue<bool>() == true ? null : (m["answers"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray());
+                    break;
                 case "confirmAnswer":
                     if (confirmations.Remove(m!["id"]?.GetValue<string>() ?? "", out var waiting)) waiting.TrySetResult(m["allow"]?.GetValue<bool>() == true);
-                    break;
-                // Agenten
-                case "agentSave": SaveAgent(m!["agent"]!); break;
-                case "agentDelete":
-                {
-                    string? id = m!["id"]?.GetValue<string>();
-                    // mindestens ein Hauptagent bleibt
-                    if (agents.Agents.Count(a => !a.Helper && a.Id != id) > 0) agents.Agents.RemoveAll(a => a.Id == id);
-                    else Post(ChatRunner.Notice("Der letzte Hauptagent lässt sich nicht löschen."));
-                    foreach (Agent a in agents.Agents) a.SubAgents.RemoveAll(x => agents.Find(x.AgentId) == null);
-                    agents.Save();
-                    PostAgents();
-                    break;
-                }
-                case "agentsRestore":
-                    foreach (Agent d in AgentStore.Defaults())
-                        if (agents.Find(d.Id) == null) agents.Agents.Add(d);
-                    agents.Save();
-                    PostAgents();
                     break;
                 // Skills
                 case "skillSave":
                 {
                     string? id = m!["id"]?.GetValue<string>();
-                    string saved = Skills.Save(id, m["name"]?.GetValue<string>() ?? "", m["description"]?.GetValue<string>() ?? "", m["body"]?.GetValue<string>() ?? "");
+                    string saved = Skills.Save(settings, id, m["name"]?.GetValue<string>() ?? "", m["description"]?.GetValue<string>() ?? "", m["body"]?.GetValue<string>() ?? "");
                     PostSkills();
-                    Post(ChatRunner.Notice($"Skill „{Skills.Find(saved)?.Name ?? saved}“ gespeichert."));
+                    Post(ChatRunner.Notice($"Skill „{Skills.Find(settings, saved)?.Name ?? saved}“ gespeichert."));
                     break;
                 }
                 case "skillDelete":
                 {
                     string id = m!["id"]?.GetValue<string>() ?? "";
-                    await Skills.DeleteAsync(id);
+                    await Skills.DeleteAsync(settings, id);
                     settings.DisabledSkills.Remove(id);
                     settings.Save();
                     PostSkills();
@@ -430,16 +408,16 @@ internal sealed class ChatController : IDisposable
                 {
                     string? folder = await host.PickFolderAsync("Skill-Ordner übernehmen (Ordner mit SKILL.md oder Ordner mit mehreren Skills)");
                     if (folder == null) break;
-                    int count = Skills.Import(folder);
+                    int count = Skills.Import(settings, folder);
                     PostSkills();
                     Post(ChatRunner.Notice(count == 0 ? "Keine SKILL.md gefunden – weder im Ordner noch in seinen Unterordnern."
                                                       : count == 1 ? "1 Skill übernommen." : $"{count} Skills übernommen."));
                     break;
                 }
-                case "skillsOpenFolder":
-                    Directory.CreateDirectory(Skills.Folder);
-                    try { Process.Start(new ProcessStartInfo(Skills.Folder) { UseShellExecute = true }); } catch { }
-                    break;
+                case "skillsOpenFolder": OpenFolder(Skills.Folder(settings)); break;
+                // Zentrale
+                case "centralOpen": OpenFolder(Central.Root(settings)); break;
+                case "centralCheck": PostCentral(); break;
                 // Ordner
                 case "locationSave": SaveLocation(m!["location"]!); break;
                 case "locationDelete":
@@ -449,44 +427,25 @@ internal sealed class ChatController : IDisposable
                     break;
                 case "pickFolder":
                 {
-                    string? folder = await host.PickFolderAsync("Ordner freigeben");
-                    if (folder != null) Post(new JsonObject { ["type"] = "folderPicked", ["path"] = folder });
-                    break;
-                }
-                // Gedächtnis
-                case "memoryLoad": PostMemory(m!["projectId"]?.GetValue<string>()); break;
-                case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp }); break;
-                case "memorySave":
-                {
-                    string? project = m!["projectId"]?.GetValue<string>();
-                    string text = (m["text"]?.GetValue<string>() ?? "").Trim();
-                    List<MemoryEntry> list = Memory.Load(project);
-                    if (m["id"]?.GetValue<string>() is string id && list.FirstOrDefault(e => e.Id == id) is MemoryEntry entry)
+                    // purpose: wofür die Oberfläche den Ordner braucht (Freigabe, Zentrale, Projekt)
+                    string purpose = m!["purpose"]?.GetValue<string>() ?? "location";
+                    string? folder = await host.PickFolderAsync(purpose switch
                     {
-                        if (text.Length == 0) list.Remove(entry);
-                        else { entry.Text = text; entry.Updated = DateTime.Now; }
-                    }
-                    else if (text.Length > 0) list.Add(new MemoryEntry { Text = text });
-                    Memory.Save(project, list);
-                    PostMemory(project);
+                        "central" => "Ordner der Zentrale (KI-OS) wählen",
+                        "project" => "Projektordner wählen",
+                        _ => "Ordner freigeben",
+                    });
+                    if (folder != null) Post(new JsonObject { ["type"] = "folderPicked", ["path"] = folder, ["purpose"] = purpose });
                     break;
                 }
-                case "memoryDelete":
-                {
-                    string? project = m!["projectId"]?.GetValue<string>();
-                    List<MemoryEntry> list = Memory.Load(project);
-                    list.RemoveAll(e => e.Id == m["id"]?.GetValue<string>());
-                    Memory.Save(project, list);
-                    PostMemory(project);
-                    break;
-                }
+                case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp }); break;
                 // Projekte
                 case "projectSave": SaveProject(m!["project"]!); break;
                 case "projectDelete":
                 {
                     string id = m!["id"]!.GetValue<string>();
                     Projects.Delete(id);
-                    // Chats bleiben, ohne Projekt
+                    // Chats bleiben, ohne Projekt; der Ordner bleibt unangetastet
                     foreach (ChatSummary c in History.List().Where(c => c.ProjectId == id))
                         if (History.Load(c.Id) is Conversation conv) { conv.ProjectId = null; History.Save(conv); }
                     if (chat?.ProjectId == id) chat.ProjectId = null;
@@ -494,28 +453,11 @@ internal sealed class ChatController : IDisposable
                     PostChatList();
                     break;
                 }
-                case "projectFileAdd":
-                {
-                    if (Projects.Load(m!["projectId"]?.GetValue<string>()) is not Project p) break;
-                    Projects.AddFile(p, m["name"]!.GetValue<string>(), Convert.FromBase64String(m["data"]!.GetValue<string>()));
-                    Projects.Save(p);
-                    PostProjects();
-                    break;
-                }
-                case "projectFileDelete":
-                {
-                    if (Projects.Load(m!["projectId"]?.GetValue<string>()) is not Project p) break;
-                    Projects.DeleteFile(p, m["name"]!.GetValue<string>());
-                    Projects.Save(p);
-                    PostProjects();
-                    break;
-                }
                 case "openChat":
                 {
                     if (running != null) break;
                     Conversation? left = chat;
                     chat = History.Load(m!["id"]!.GetValue<string>()) ?? chat;
-                    if (left != null && left.Id != chat?.Id) QueueCuration(left.Id);
                     PostChat();
                     break;
                 }
@@ -716,6 +658,24 @@ internal sealed class ChatController : IDisposable
         }
     }
 
+    /// <summary>Rückfrage mit Auswahl (ask_user) als Karte über der Eingabe zeigen und auf die Antwort warten.</summary>
+    private async Task<JsonArray?> AskAsync(JsonArray list, CancellationToken ct)
+    {
+        string id = Guid.NewGuid().ToString("N")[..10];
+        var answer = new TaskCompletionSource<JsonArray?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        questions[id] = answer;
+        Post(new JsonObject { ["type"] = "ask", ["id"] = id, ["questions"] = list.DeepClone() });
+        using (ct.Register(() => answer.TrySetCanceled()))
+        {
+            try { return await answer.Task; }
+            finally
+            {
+                questions.Remove(id);
+                Post(new JsonObject { ["type"] = "askDone", ["id"] = id });
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ Geändert (Datei-Aktionen der KI je Chat)
 
     private static string ChangesFolder(string chatId) => Path.Combine(History.FilesFolder(chatId), "changes");
@@ -758,7 +718,29 @@ internal sealed class ChatController : IDisposable
         List<FolderGrant> folders = m["folders"] is JsonArray a
             ? a.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true }).ToList()
             : chat?.Folders ?? new();
-        return new FileTools(FileTools.Grants(folders, settings.Locations), false, PermissionModes.Yolo, (_, _, _) => Task.FromResult(false));
+        return new FileTools(ChatGrants(folders, Projects.Load(chat?.ProjectId)), false, PermissionModes.Yolo, (_, _, _) => Task.FromResult(false));
+    }
+
+    /// <summary>
+    /// Orte eines Chats: Zentrale und Projektordner (immer, vorn), dazu die gewählten Freigaben. Eine Freigabe mit dem Namen
+    /// „Zentrale“ oder „Projekt“ (aus der Zeit vor dem Umbau) entfällt, damit die Pfade eindeutig bleiben.
+    /// </summary>
+    private List<GrantedLocation> ChatGrants(IEnumerable<FolderGrant> folders, Project? project)
+    {
+        List<GrantedLocation> list = Central.Grants(settings, project);
+        foreach (GrantedLocation g in FileTools.Grants(folders, settings.Locations))
+            if (!list.Any(x => x.Location.Name.Equals(g.Location.Name, StringComparison.OrdinalIgnoreCase))) list.Add(g);
+        return list;
+    }
+
+    private static void OpenFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
     }
 
     private void PostFolder(JsonNode m)
@@ -1212,51 +1194,6 @@ internal sealed class ChatController : IDisposable
 
     // ------------------------------------------------------------------ Agenten, Ordner, Projekte, Gedächtnis
 
-    private void PostAgents() => Post(new JsonObject
-    {
-        ["type"] = "agents",
-        ["list"] = new JsonArray(agents.Agents.Select(a => (JsonNode)new JsonObject
-        {
-            ["id"] = a.Id, ["name"] = a.Name, ["icon"] = a.Icon, ["description"] = a.Description, ["prompt"] = a.Prompt,
-            ["web"] = a.Web, ["images"] = a.Images, ["memory"] = a.Memory, ["helper"] = a.Helper,
-            ["skills"] = a.Skills == null ? null : new JsonArray(a.Skills.Select(k => (JsonNode)JsonValue.Create(k)!).ToArray()),
-            ["subAgents"] = new JsonArray(a.SubAgents.Select(s => (JsonNode)new JsonObject
-            {
-                ["agentId"] = s.AgentId, ["model"] = s.Model, ["write"] = s.Write,
-            }).ToArray()),
-        }).ToArray()),
-        ["defaultIds"] = new JsonArray(AgentStore.Defaults().Select(d => (JsonNode)JsonValue.Create(d.Id)!).ToArray()),
-    });
-
-    private void SaveAgent(JsonNode e)
-    {
-        string? id = e["id"]?.GetValue<string>();
-        Agent a = agents.Find(id) ?? new Agent();
-        a.Name = (e["name"]?.GetValue<string>() ?? "").Trim();
-        if (a.Name.Length == 0) a.Name = "Agent";
-        a.Icon = (e["icon"]?.GetValue<string>() ?? "").Trim() is { Length: > 0 } icon ? icon : "🤖";
-        a.Description = (e["description"]?.GetValue<string>() ?? "").Trim();
-        a.Prompt = e["prompt"]?.GetValue<string>() ?? "";
-        a.Web = e["web"]?.GetValue<bool>() ?? true;
-        a.Images = e["images"]?.GetValue<bool>() ?? false;
-        a.Memory = e["memory"]?.GetValue<bool>() ?? true;
-        bool helper = e["helper"]?.GetValue<bool>() == true;
-        // mindestens ein Hauptagent bleibt
-        if (helper && !agents.Agents.Any(x => x != a && !x.Helper)) { helper = false; Post(ChatRunner.Notice("Mindestens ein Agent muss Hauptagent bleiben.")); }
-        a.Helper = helper;
-        a.Skills = e["skills"] is JsonArray skills ? skills.Select(k => k?.GetValue<string>() ?? "").Where(k => k.Length > 0).ToList() : null;
-        a.SubAgents = (e["subAgents"] as JsonArray ?? new JsonArray())
-            .Select(s => new SubAgentRef
-            {
-                AgentId = s?["agentId"]?.GetValue<string>() ?? "", Model = s?["model"]?.GetValue<string>() ?? "", Write = s?["write"]?.GetValue<bool>() == true,
-            })
-            .Where(s => s.AgentId != a.Id && agents.Find(s.AgentId) != null).ToList();
-        if (!agents.Agents.Contains(a)) agents.Agents.Add(a);
-        agents.Save();
-        PostAgents();
-        Post(ChatRunner.Notice($"Agent „{a.Name}“ gespeichert."));
-    }
-
     private void PostLocations() => Post(new JsonObject
     {
         ["type"] = "locations",
@@ -1276,7 +1213,10 @@ internal sealed class ChatController : IDisposable
         string? id = e["id"]?.GetValue<string>();
         Location l = settings.Locations.FirstOrDefault(x => x.Id == id) ?? new Location();
         string unique = name;
-        for (int i = 2; settings.Locations.Any(x => x != l && x.Name.Equals(unique, StringComparison.OrdinalIgnoreCase)); i++) unique = $"{name} {i}";
+        // „Zentrale“ und „Projekt“ sind für Zentrale und Projektordner vergeben
+        bool Taken(string n) => n.Equals(Central.CentralName, StringComparison.OrdinalIgnoreCase) || n.Equals(Central.ProjectName, StringComparison.OrdinalIgnoreCase)
+                                || settings.Locations.Any(x => x != l && x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
+        for (int i = 2; Taken(unique); i++) unique = $"{name} {i}";
         l.Name = unique;
         l.Path = path;
         if (!settings.Locations.Contains(l)) settings.Locations.Add(l);
@@ -1292,20 +1232,20 @@ internal sealed class ChatController : IDisposable
         ["type"] = "projects",
         ["list"] = new JsonArray(Projects.List().Select(p => (JsonNode)new JsonObject
         {
-            ["id"] = p.Id, ["name"] = p.Name, ["description"] = p.Description, ["instructions"] = p.Instructions,
-            ["agentId"] = p.AgentId, ["folders"] = FoldersJson(p.Folders), ["memoryScope"] = p.MemoryScope,
-            ["files"] = new JsonArray(p.Files.Select(f => (JsonNode)new JsonObject { ["name"] = f.Name, ["size"] = f.Size }).ToArray()),
+            ["id"] = p.Id, ["name"] = p.Name, ["path"] = p.Path, ["useCentral"] = p.UseCentral, ["folders"] = FoldersJson(p.Folders),
+            ["exists"] = Projects.RootOf(p) != null, ["hasEntry"] = Projects.RootOf(p) is string root && Central.EntryPath(root) != null,
         }).ToArray()),
     });
 
     private void SaveProject(JsonNode e)
     {
+        string path = (e["path"]?.GetValue<string>() ?? "").Trim();
+        if (path.Length == 0 || !Directory.Exists(path)) { Post(ChatRunner.Notice("Projektordner nicht gefunden: " + path)); return; }
         Project p = Projects.Load(e["id"]?.GetValue<string>()) ?? new Project();
-        p.Name = (e["name"]?.GetValue<string>() ?? "").Trim() is { Length: > 0 } name ? name : "Projekt";
-        p.Description = (e["description"]?.GetValue<string>() ?? "").Trim();
-        p.Instructions = e["instructions"]?.GetValue<string>() ?? "";
-        p.AgentId = agents.Find(e["agentId"]?.GetValue<string>())?.Id;
-        p.MemoryScope = e["memoryScope"]?.GetValue<string>() is "global" or "project" ? e["memoryScope"]!.GetValue<string>() : "both";
+        p.Path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        p.Name = (e["name"]?.GetValue<string>() ?? "").Trim() is { Length: > 0 } name ? name
+               : Path.GetFileName(p.Path) is { Length: > 0 } folderName ? folderName : "Projekt";
+        p.UseCentral = e["useCentral"]?.GetValue<bool>() ?? true;
         p.Folders = (e["folders"] as JsonArray ?? new JsonArray())
             .Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
             .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
@@ -1314,96 +1254,39 @@ internal sealed class ChatController : IDisposable
         Post(new JsonObject { ["type"] = "projectSaved", ["id"] = p.Id });
     }
 
-    private void PostMemory(string? projectId) => Post(new JsonObject
+    /// <summary>Zentrale für die Oberfläche: eingestellter Pfad, tatsächlicher Ordner, ob es die AGENTS.md gibt.</summary>
+    private void PostCentral()
     {
-        ["type"] = "memory", ["projectId"] = projectId,
-        ["entries"] = new JsonArray(Memory.Load(projectId).Select(e => (JsonNode)new JsonObject
+        string root = Central.Root(settings);
+        Post(new JsonObject
         {
-            ["id"] = e.Id, ["text"] = e.Text, ["updated"] = e.Updated.ToString("o"),
-        }).ToArray()),
-    });
+            ["type"] = "central", ["folder"] = settings.CentralFolder, ["root"] = root, ["isDataFolder"] = Central.IsDataFolder(settings),
+            ["exists"] = Directory.Exists(root), ["hasEntry"] = Central.EntryPath(root) != null,
+        });
+    }
 
     private void PostSkills() => Post(new JsonObject
     {
-        ["type"] = "skills", ["folder"] = Skills.Folder,
-        ["list"] = new JsonArray(Skills.List().Select(k => (JsonNode)new JsonObject
+        ["type"] = "skills", ["folder"] = Skills.Folder(settings),
+        ["list"] = new JsonArray(Skills.List(settings).Select(k => (JsonNode)new JsonObject
         {
             ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description, ["body"] = k.Body,
+            ["source"] = k.Source, ["editable"] = k.Editable, ["folderPath"] = k.Folder,
             ["enabled"] = !settings.DisabledSkills.Contains(k.Id),
-            ["files"] = Directory.EnumerateFiles(k.Folder, "*", SearchOption.AllDirectories).Count() - 1,
+            ["files"] = k.Folder.Length == 0 ? 0 : Directory.EnumerateFiles(k.Folder, "*", SearchOption.AllDirectories).Count() - 1,
         }).ToArray()),
     });
 
-    // ------------------------------------------------------------------ Gedächtnis-Pflege
-
-    /// <summary>Beim Start: Chats der letzten 14 Tage mit ungelesenen Nachrichten nachholen (z. B. weil das Programm geschlossen wurde).</summary>
-    private void QueueLeftoverCuration()
-    {
-        if (!settings.MemoryEnabled || !settings.MemoryCurate) return;
-        foreach (ChatSummary c in History.List().Where(c => c.Id != chat?.Id && c.Modified > DateTime.Now.AddDays(-14)).Take(10))
-            if (History.Load(c.Id) is { Memory: true } conv && conv.MemoryDone < conv.Messages.Count) QueueCuration(conv.Id);
-    }
-
-    /// <summary>Gedächtnis-Pflege für einen verlassenen Chat anstoßen (läuft im Hintergrund, eine nach der anderen).</summary>
-    private void QueueCuration(string chatId) => _ = CurateAsync(chatId);
-
-    private async Task CurateAsync(string chatId)
-    {
-        try
-        {
-            await curateGate.WaitAsync(curateStop.Token);
-            try
-            {
-                // nicht gleichzeitig mit einer Antwort (sonst ggf. Modelltausch hin und her)
-                while (running != null) await Task.Delay(2000, curateStop.Token);
-                if (!settings.MemoryEnabled || !settings.MemoryCurate) return;
-                Conversation? c = chat?.Id == chatId ? chat : History.Load(chatId);
-                if (c == null || !c.Memory || c.MemoryDone >= c.Messages.Count) return;
-                string modelId = settings.MemoryModel.Length > 0 ? settings.MemoryModel : c.Model ?? "";
-                ModelInfo? model = models.FirstOrDefault(x => x.Id == modelId);
-                if (model == null)
-                {
-                    Post(ChatRunner.Notice($"Gedächtnis-Pflege übersprungen: Modell „{modelId}“ ist nicht verfügbar (Einstellungen → Gedächtnis)."));
-                    return;
-                }
-                int to = c.Messages.Count;
-                MemoryCurator.Result? r = await MemoryCurator.RunAsync(llm, c, c.MemoryDone, to, model, curateStop.Token);
-                // Stand merken – im offenen Chat-Objekt, sonst frisch von der Platte (damit nichts Neueres überschrieben wird)
-                Conversation? target = chat?.Id == chatId ? chat : History.Load(chatId);
-                if (target != null)
-                {
-                    target.MemoryDone = Math.Max(target.MemoryDone, to);
-                    if (target != chat || running == null) History.Save(target, touch: false);
-                }
-                if (r is { Any: true })
-                {
-                    var parts = new List<string>();
-                    if (r.Added > 0) parts.Add($"{r.Added} neu");
-                    if (r.Updated > 0) parts.Add($"{r.Updated} geändert");
-                    if (r.Deleted > 0) parts.Add($"{r.Deleted} gelöscht");
-                    Post(ChatRunner.Notice($"🧠 Gedächtnis gepflegt aus „{c.Title}“: {string.Join(", ", parts)}."));
-                    var (read, _) = Memory.Scope(Projects.Load(c.ProjectId));
-                    foreach (string? scope in read) PostMemory(scope);
-                }
-            }
-            finally { curateGate.Release(); }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Gedächtnis-Pflege fehlgeschlagen: " + ErrorText(ex))); }
-    }
-
     // ------------------------------------------------------------------ Chats
 
-    /// <summary>Neuer Chat, ggf. im Projekt: dessen Vorgaben (Agent, Ordner) gelten, sonst der zuletzt gewählte Agent.</summary>
+    /// <summary>Neuer Chat, ggf. im Projekt: dessen Ordner-Vorgaben gelten.</summary>
     private void NewChat(string? projectId = null)
     {
         if (running != null) return;
-        if (chat != null) QueueCuration(chat.Id);
         Project? p = Projects.Load(projectId);
         chat = new Conversation
         {
             ProjectId = p?.Id,
-            AgentId = agents.Find(p?.AgentId) is { Helper: false } projectAgent ? projectAgent.Id : agents.Get(settings.LastAgent).Id,
             Folders = p?.Folders.Select(f => new FolderGrant { LocationId = f.LocationId, Write = f.Write }).ToList() ?? new(),
         };
         PostChat();
@@ -1415,7 +1298,7 @@ internal sealed class ChatController : IDisposable
         Post(new JsonObject
         {
             ["type"] = "chat", ["id"] = chat.Id, ["title"] = chat.Title, ["model"] = chat.Model,
-            ["agentId"] = chat.AgentId ?? agents.Get(settings.LastAgent).Id, ["projectId"] = chat.ProjectId,
+            ["projectId"] = Projects.Load(chat.ProjectId)?.Id,
             ["folders"] = FoldersJson(chat.Folders), ["mode"] = chat.Mode, ["commands"] = chat.Commands,
             ["changes"] = new JsonArray(chat.Changes.Select(c => (JsonNode)new JsonObject
             {
@@ -1425,14 +1308,20 @@ internal sealed class ChatController : IDisposable
         });
     }
 
-    private void PostChatList() => Post(new JsonObject
+    private void PostChatList()
     {
-        ["type"] = "chats",
-        ["list"] = new JsonArray(History.List().Select(c => (JsonNode)new JsonObject
+        // IDs früherer Projekte (vor dem Umbau) passen zu keinem Projekt: diese Chats stehen in der normalen Liste
+        var projectIds = Projects.List().Select(p => p.Id).ToHashSet();
+        Post(new JsonObject
         {
-            ["id"] = c.Id, ["title"] = c.Title, ["modified"] = c.Modified.ToString("o"), ["projectId"] = c.ProjectId,
-        }).ToArray()),
-    });
+            ["type"] = "chats",
+            ["list"] = new JsonArray(History.List().Select(c => (JsonNode)new JsonObject
+            {
+                ["id"] = c.Id, ["title"] = c.Title, ["modified"] = c.Modified.ToString("o"),
+                ["projectId"] = c.ProjectId != null && projectIds.Contains(c.ProjectId) ? c.ProjectId : null,
+            }).ToArray()),
+        });
+    }
 
     private enum SendMode { Send, Regenerate, Edit }
 
@@ -1449,28 +1338,22 @@ internal sealed class ChatController : IDisposable
         settings.LastModel = model.Id;
         bool imageTools = m["images"]?.GetValue<bool>() ?? settings.ImageToolsEnabled;
         bool webTools = m["web"]?.GetValue<bool>() ?? settings.WebToolsEnabled;
-        bool memory = (m["memory"]?.GetValue<bool>() ?? true) && settings.MemoryEnabled;
+        bool helper = m["helper"]?.GetValue<bool>() ?? settings.HelperEnabled;
         // Einstellungen des Chats aus der Eingabeleiste übernehmen (werden mit dem Chat gespeichert)
-        Agent agent = agents.Get(m["agent"]?.GetValue<string>() ?? chat.AgentId);
-        chat.AgentId = agent.Id;
-        settings.LastAgent = agent.Id;
         if (m["folders"] is JsonArray folders)
             chat.Folders = folders.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
                                   .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
         if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
         if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
-        chat.Memory = memory;
         Conversation runChat = chat;
+        Project? project = Projects.Load(chat.ProjectId);
         var options = new RunOptions
         {
-            Agent = agent, Project = Projects.Load(chat.ProjectId), Web = webTools, Images = imageTools, Memory = memory,
-            Files = new FileTools(FileTools.Grants(chat.Folders, settings.Locations), chat.Commands, chat.Mode, ConfirmAsync, change => RecordChange(runChat, change)),
-            Skills = Skills.For(agent, settings),
-            // Sub-Agenten ohne eigenes Modell nehmen das des Chats; nicht (mehr) vorhandene Modelle fallen weg
-            SubAgents = agent.SubAgents
-                .Select(s => (Agent: agents.Find(s.AgentId), Model: s.Model.Length == 0 ? model : models.FirstOrDefault(x => x.Id == s.Model), s.Write))
-                .Where(s => s.Agent != null && s.Agent.Id != agent.Id && s.Model != null)
-                .Select(s => new SubAgentRun(s.Agent!, s.Model!, s.Write)).ToList(),
+            Project = project, Web = webTools, Images = imageTools,
+            Files = new FileTools(ChatGrants(chat.Folders, project), chat.Commands, chat.Mode, ConfirmAsync, change => RecordChange(runChat, change)),
+            Skills = Skills.For(settings, project),
+            Helper = helper ? model : null,   // der Helfer nimmt das Modell des Chats
+            Ask = AskAsync,
         };
 
         running = new CancellationTokenSource();

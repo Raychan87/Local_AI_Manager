@@ -36,7 +36,7 @@ window.addEventListener("unhandledrejection", (e) => {
 const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],
-  agents: [], defaultAgentIds: [], locations: [], projects: [], memory: [], skills: [],
+  locations: [], projects: [], skills: [], central: null,
   currentProject: null,                       // in der Seitenleiste gewähltes Projekt (Filter der Chatliste)
   chat: { projectId: null, folders: [], mode: "askChanges", commands: false, changes: [] },   // Einstellungen des offenen Chats
   chatAttachments: [],                        // Anhänge des offenen Chats (Dateibereich → „Anhänge“)
@@ -254,9 +254,12 @@ function showAi(n, root) {
 function toolCard(a) {
   const d = el("details", "tool"); d.dataset.id = a.id;
   const s = el("summary");
-  s.append(el("span", "spinner"), el("span", "name", toolLabel(a.name)), el("span", "arg", argSummary(a.arguments)));
+  const ask = a.name === "ask_user" ? askQuestions(a.arguments) : null;
+  s.append(el("span", "spinner"), el("span", "name", toolLabel(a.name)),
+           el("span", "arg", ask ? ask.map((q) => q.header || q.question).join(" · ") : argSummary(a.arguments)));
   const k = el("div", "toolBody");
-  k.append(el("div", "muted small", "Argumente"), el("pre", null, formatJson(a.arguments)));
+  // Rückfrage: Fragen lesbar statt JSON (die Antworten stehen im Ergebnis)
+  if (!ask) k.append(el("div", "muted small", "Argumente"), el("pre", null, formatJson(a.arguments)));
   d.append(s, k);
   return d;
 }
@@ -266,7 +269,8 @@ const TOOL_LABELS = { web_search: "🔎 Websuche", web_read: "🌐 Seite lesen",
   files_list: "📁 Ordner ansehen", files_read: "📄 Datei lesen", files_search: "🔎 Dateien suchen", files_write: "✏️ Datei schreiben",
   files_replace: "✏️ Datei ändern", files_create_folder: "📁 Ordner anlegen", files_move: "↔️ Umbenennen/Verschieben", files_delete: "🗑 Löschen",
   run_command: "⌨️ Befehl", memory_save: "🧠 Gemerkt", memory_update: "🧠 Gedächtnis geändert", memory_delete: "🧠 Vergessen",
-  delegate_task: "🤝 Sub-Agent", wait_for_agents: "📬 Bericht vom Sub-Agenten", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
+  delegate_task: "🧭 Helfer", wait_for_agents: "📬 Bericht vom Helfer", ask_user: "❓ Rückfrage",
+  skill_load: "🧩 Skill laden", skill_read_file: "🧩 Skill-Datei lesen", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
   list_characters: "🖼 Figuren-Liste", list_recipes: "🖼 Rezepte-Liste" };
 const AREA_LABELS = { anime: "Anime", scene: "Szene", background: "Hintergrund", manga: "Manga", sticker: "Sticker", photo: "Foto",
   gui_text: "GUI-Text", edit: "Bearbeiten", paint_by_numbers: "Malen nach Zahlen", nsfw: "NSFW" };
@@ -279,6 +283,16 @@ function toolLabel(n) {
   return "🖼 " + (area ? "Bild: " + (AREA_LABELS[area] || area.replace(/_/g, " ")) : n.replace(/_/g, " "));
 }
 function formatJson(j) { try { return JSON.stringify(JSON.parse(j), null, 2); } catch { return j; } }
+
+/** Fragen aus den Argumenten von ask_user (auch als Zeichenkette geschickt); null, wenn nicht lesbar. */
+function askQuestions(json) {
+  try {
+    let q = JSON.parse(json || "{}").questions;
+    if (typeof q === "string") q = JSON.parse(q);
+    if (q && !Array.isArray(q)) q = [q];
+    return Array.isArray(q) && q.length ? q : null;
+  } catch { return null; }
+}
 
 /** Kurzinfo unter einem erzeugten Bild aus der Antwort des Bild-MCP: Rezept · Modell · LoRA · Stil · Figur · Seed. */
 function imageInfo(text) {
@@ -326,14 +340,9 @@ function showChat(c) {
   }
   regenerateButton();
   if (c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
-  // Einstellungen dieses Chats: Agent, Projekt, Ordner, Modus, Befehle
+  // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
   state.chat = { projectId: c.projectId || null, folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, changes: c.changes || [] };
   refreshFilePanel();
-  if (c.agentId && state.agents.some((a) => a.id === c.agentId)) {
-    const changed = $("#agentSelect").value !== c.agentId;
-    $("#agentSelect").value = c.agentId;
-    if (changed && !c.messages.length) applyAgentToggles();
-  }
   showFolderButton(); $("#folderPanel").hidden = true;
   markChatList();
   scrollDown(true);
@@ -402,7 +411,7 @@ input.addEventListener("keydown", (e) => {
 
 function options() {
   return { model: $("#modelSelect").value, web: $("#toggleWeb").classList.contains("on"), images: $("#toggleImages").classList.contains("on"),
-           memory: $("#toggleMemory").classList.contains("on"), agent: $("#agentSelect").value,
+           helper: $("#toggleHelper").classList.contains("on"),
            folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands };
 }
 
@@ -456,9 +465,8 @@ function setBusy(on) {
   if (!on) regenerateButton(); else document.querySelectorAll(".regenerateButton, .editButton").forEach((x) => x.remove());
 }
 $("#sendButton").onclick = () => state.busy ? post({ type: "stop" }) : submit();
-$("#toggleMemory").onclick = (e) => e.currentTarget.classList.toggle("on");
-for (const s of ["#toggleWeb", "#toggleImages"])
-  $(s).onclick = (e) => { e.currentTarget.classList.toggle("on"); const o = options(); post({ type: "toolToggles", web: o.web, images: o.images }); };
+for (const s of ["#toggleWeb", "#toggleImages", "#toggleHelper"])
+  $(s).onclick = (e) => { e.currentTarget.classList.toggle("on"); const o = options(); post({ type: "toolToggles", web: o.web, images: o.images, helper: o.helper }); };
 $("#modelSelect").onchange = () => showStatus();
 
 // ------------------------------------------------------------------ Anhänge (Datei-Auswahl, Ziehen, Strg+V)
@@ -929,7 +937,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#imageInfoDialog").hidden) { $("#imageInfoDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#imagePropsDialog").hidden) { $("#imagePropsDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#providerDialog").hidden) { $("#providerDialog").hidden = true; providerEdit = null; return; }
-  if (e.key === "Escape" && !$("#agentDialog").hidden) { $("#agentDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#skillDialog").hidden) { $("#skillDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#projectDialog").hidden) { $("#projectDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#folderPanel").hidden) { $("#folderPanel").hidden = true; return; }
@@ -1112,7 +1119,6 @@ function setImagesOff(reason) {
   if (reason && page.classList.contains("active")) showFilePage("fileTree");
   if (reason) $("#toggleImages").disabled = true;   // wieder frei gibt ihn showConnection (je nach Bild-MCP)
   tip($("#toggleImages"), reason);
-  $("#agentImages").disabled = !!reason; tip($("#agentImages").closest("label"), reason);
   if (reason) { $("#imageInfoApply").disabled = true; tip($("#imageInfoApply"), reason); }
   else tip($("#imageInfoApply"), null);
 }
@@ -1151,10 +1157,9 @@ function openSettings() {
   state.ownPorts = { swap: e.swapPort || 9292, mcp: e.mcpPort || 9294 };
   updatePortFields(); post({ type: "localPorts" });
   $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "Key aus der Datei config.yaml bzw. LLAMA_SWAP_KEY";
-  $("#settingsDeleteKey").checked = false; $("#settingsMemoryEnabled").checked = e.memoryEnabled !== false;
-  $("#settingsMemoryCurate").checked = e.memoryCurate !== false;
-  fillModelSelect($("#settingsMemoryModel"), e.memoryModel || "", "Wie der Chat");
-  post({ type: "memoryLoad" });
+  $("#settingsDeleteKey").checked = false;
+  $("#settingsCentralFolder").value = state.central?.folder || "";
+  post({ type: "centralCheck" });
   const a = state.appearance || {};
   $("#settingsTheme").value = a.theme || "system"; $("#settingsShape").value = a.shape || "round";
   state.preview = { theme: a.theme || "system", shape: a.shape || "round", accent: a.accent || "purple" };
@@ -1222,10 +1227,8 @@ $("#settingsSave").onclick = () => {
   const e = { type: "saveSettings", server: $("#settingsServer").value.trim() || "127.0.0.1",
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
-    memoryEnabled: $("#settingsMemoryEnabled").checked, memoryCurate: $("#settingsMemoryCurate").checked,
-    memoryModel: $("#settingsMemoryModel").value, theme: look.theme, shape: look.shape, accent: look.accent };
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, memoryEnabled: e.memoryEnabled, memoryCurate: e.memoryCurate,
-    memoryModel: e.memoryModel, keySet: state.settings.keySet || !!e.key });
+    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent };
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, keySet: state.settings.keySet || !!e.key });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
@@ -1669,7 +1672,7 @@ $("#gallery").addEventListener("keydown", (e) => {
   else if (e.key === "Escape" && gallerySel.urls.size) { e.preventDefault(); selectGallery([], null); }
 });
 
-// ------------------------------------------------------------------ Agenten
+// ------------------------------------------------------------------ Hilfen für Einstellungen und Dialoge
 
 /** Knopf mit Rückfrage per zweitem Klick (wie „Löschen“ an Nachrichten). */
 function confirmButton(text, cls, action) {
@@ -1682,10 +1685,6 @@ function confirmButton(text, cls, action) {
   return b;
 }
 
-/** Hauptagenten: im Chat wählbar (Hilfsagenten nur als Sub-Agenten). */
-const mainAgents = () => state.agents.filter((a) => !a.helper);
-const currentAgent = () => state.agents.find((a) => a.id === $("#agentSelect").value) || mainAgents()[0];
-
 /** Modellauswahl füllen; empty = Text der Option mit leerem Wert (z. B. „Wie der Chat“). Unbekannte Werte bleiben sichtbar. */
 function fillModelSelect(s, value, empty) {
   s.innerHTML = "";
@@ -1696,107 +1695,39 @@ function fillModelSelect(s, value, empty) {
   const tip = () => s.title = s.selectedOptions[0]?.textContent || ""; tip(); s.onchange = tip;   // gekürzter Name: vollständig als Tooltip
 }
 
-function showAgents() {
-  // Auswahl in der Eingabeleiste: nur Hauptagenten
-  const s = $("#agentSelect"); const previous = s.value || state.settings.lastAgent; s.innerHTML = "";
-  for (const a of mainAgents()) { const o = el("option", null, `${a.icon} ${a.name}`); o.value = a.id; o.title = a.description; s.append(o); }
-  s.value = mainAgents().some((a) => a.id === previous) ? previous : (mainAgents()[0]?.id || "");
-  // Liste in den Einstellungen: erst Haupt-, dann Hilfsagenten
-  const z = $("#agentList"); z.innerHTML = "";
-  for (const helper of [false, true]) {
-    const group = state.agents.filter((a) => !!a.helper === helper);
-    if (!group.length) continue;
-    z.append(el("div", "muted small", helper ? "Hilfsagenten (nur als Sub-Agenten)" : "Hauptagenten (Auswahl im Chat)"));
-    for (const a of group) {
-      const e = el("div", "entry");
-      const info = el("div", "info");
-      const tools = [a.web && "🌐", a.images && "🖼", a.memory && !helper && "🧠"].filter(Boolean).join(" ");
-      const subs = a.subAgents.map((x) => state.agents.find((b) => b.id === x.agentId)?.name).filter(Boolean);
-      const skills = a.skills == null ? "" : a.skills.length ? ` · Skills: ${a.skills.length}` : " · ohne Skills";
-      // eine Zeile je Agent: Name und Beschreibung (gekürzt), Werkzeuge als Symbole; alles ausführlich im Tooltip
-      info.append(el("span", null, a.name), el("span", "muted small", a.description || "—"));
-      e.title = `${a.name}
-${a.description || "—"}
-` + (tools ? "Werkzeuge: " + tools : "ohne Web/Bilder") + skills
-              + (subs.length ? " · Sub-Agenten: " + subs.join(", ") : "");
-      const edit = el("button", "btn flat", "Bearbeiten …"); edit.onclick = () => openAgent(a);
-      e.append(el("span", "icon", a.icon), info, el("span", "tools", tools), edit);
-      z.append(e);
-    }
-  }
-  // Höhe der Liste: so viele Zeilen wie Standard-Agenten – mit ihnen keine Scrollleiste, erst mit weiteren
-  z.style.setProperty("--agentRows", Math.max(1, state.defaultAgentIds.length));
-  $("#agentsRestore").hidden = state.defaultAgentIds.every((id) => state.agents.some((a) => a.id === id));
-  fillProjectAgents();
-}
+// ------------------------------------------------------------------ Zentrale
 
-/** Werkzeug-Schalter auf die Vorgaben des gewählten Agenten setzen. */
-function applyAgentToggles() {
-  const a = currentAgent(); if (!a) return;
-  $("#toggleWeb").classList.toggle("on", a.web);
-  $("#toggleImages").classList.toggle("on", a.images);
-  $("#toggleMemory").classList.toggle("on", a.memory);
+function showCentral(m) {
+  state.central = m;
+  const z = $("#centralStatus"); z.innerHTML = "";
+  const where = m.isDataFolder ? `Standard im Datenordner: ${m.root}` : m.root;
+  z.append(el("span", null, (m.exists ? "📂 " : "⚠ ") + where + (m.exists ? "" : " – Ordner nicht gefunden")), el("br"),
+           el("span", null, m.hasEntry ? "✔ AGENTS.md vorhanden – sie geht jedem Chat mit." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat an, sie mit dir einzurichten."));
+  $("#centralSetup").textContent = m.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
 }
-$("#agentSelect").onchange = applyAgentToggles;
+$("#centralPick").onclick = () => post({ type: "pickFolder", purpose: "central" });
+$("#centralSetup").onclick = () => {
+  if ($("#settingsCentralFolder").value.trim() !== (state.central?.folder || "")) { toast("Bitte erst „Speichern & verbinden“ – der Ordner der Zentrale wurde geändert."); return; }
+  startAgentsSetup(null);
+};
 
-let agentEdit = null;
-function openAgent(a) {
-  agentEdit = a ? structuredClone(a) : { id: null, name: "", icon: "🤖", description: "", prompt: "", web: true, images: false, memory: true, helper: false, skills: null, subAgents: [] };
-  $("#agentTitle").textContent = a ? "Agent bearbeiten" : "Agent anlegen";
-  $("#agentIcon").value = agentEdit.icon; $("#agentName").value = agentEdit.name; $("#agentDescription").value = agentEdit.description;
-  $("#agentPrompt").value = agentEdit.prompt;
-  $("#agentWeb").checked = agentEdit.web; $("#agentImages").checked = agentEdit.images; $("#agentMemory").checked = agentEdit.memory;
-  $("#agentHelper").checked = !!agentEdit.helper;
-  // Skills: alle (null), keine ([]) oder ausgewählte
-  $("#agentSkillMode").value = agentEdit.skills == null ? "all" : agentEdit.skills.length ? "some" : "none";
-  const ks = $("#agentSkills"); ks.innerHTML = "";
-  for (const k of state.skills) {
-    const c = el("input"); c.type = "checkbox"; c.value = k.id; c.checked = agentEdit.skills == null || agentEdit.skills.includes(k.id);
-    const l = el("label"); const span = el("span"); span.append(c, " " + k.name + (k.enabled ? "" : " (aus)")); span.title = k.description; l.append(span); ks.append(l);
-  }
-  if (!state.skills.length) ks.append(el("span", "muted small", "Noch keine Skills – siehe Reiter „Skills“."));
-  const skillMode = () => ks.hidden = $("#agentSkillMode").value !== "some" || !state.skills.length;
-  $("#agentSkillMode").onchange = skillMode; skillMode();
-  // Sub-Agenten: alle anderen Agenten, je mit Modell
-  const z = $("#agentSubs"); z.innerHTML = "";
-  for (const other of state.agents.filter((x) => x.id !== agentEdit.id)) {
-    const current = agentEdit.subAgents.find((x) => x.agentId === other.id);
-    const e = el("div", "entry"); e.dataset.id = other.id;
-    const check = el("input"); check.type = "checkbox"; check.checked = !!current;
-    const model = el("select"); model.className = "subModel"; fillModelSelect(model, current?.model || "", "Wie der Chat");
-    const write = el("select"); write.className = "subWrite";
-    for (const [v, t] of [["", "Nur lesen"], ["1", "Wie der Chat"]]) { const o = el("option", null, t); o.value = v; write.append(o); }
-    write.value = current?.write ? "1" : ""; write.title = "Zugriff auf die Ordner des Chats";
-    const enable = () => { model.disabled = write.disabled = !check.checked; }; enable(); check.onchange = enable;
-    const name = el("span", "text", other.name); name.title = other.description + (other.helper ? " (Hilfsagent)" : "");
-    e.append(check, el("span", "icon", other.icon), name, model, write);
-    z.append(e);
-  }
-  if (!z.children.length) z.append(el("div", "muted small", "Keine anderen Agenten."));
-  $("#agentDelete").hidden = !a || (!a.helper && mainAgents().length <= 1);
-  $("#agentDelete").textContent = "Löschen"; $("#agentDelete").classList.remove("confirm");
-  $("#agentDialog").hidden = false; $("#agentName").focus();
+/**
+ * Knopf „AGENTS.md einrichten/anpassen“: neuer Chat (im Projekt bzw. ohne), darin die Bitte an die KI, den eingebauten
+ * Skill zu nutzen. Gesendet wird, sobald der neue Chat da ist (case "chat").
+ */
+function startAgentsSetup(project) {
+  if (state.busy) { toast("Bitte warten, bis die Antwort fertig ist."); return; }
+  const has = project ? project.hasEntry : state.central?.hasEntry;
+  const where = project ? `des Projekts „${project.name}“ (Projekt/AGENTS.md)` : "der Zentrale (Zentrale/AGENTS.md)";
+  state.pendingSend = `Ich möchte die AGENTS.md ${where} ${has ? "anpassen" : "einrichten"}. Nutze dazu den Skill „AGENTS.md einrichten“.`;
+  if (!$("#settings").hidden) $("#settingsCancel").click();
+  $("#projectDialog").hidden = true; projectEdit = null;
+  state.currentProject = project ? project.id : null;
+  showProjects(); if (state.chatList) showChatList(state.chatList);
+  showTab("chatView");
+  post({ type: "newChat", projectId: state.currentProject });
 }
-$("#agentAdd").onclick = () => openAgent(null);
-$("#agentsRestore").onclick = () => post({ type: "agentsRestore" });
-$("#agentCancel").onclick = () => $("#agentDialog").hidden = true;
-$("#agentDelete").onclick = () => {
-  const b = $("#agentDelete");
-  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich löschen?"; return; }
-  post({ type: "agentDelete", id: agentEdit.id }); $("#agentDialog").hidden = true;
-};
-$("#agentSave").onclick = () => {
-  if (!$("#agentName").value.trim()) { toast("Bitte einen Namen angeben."); $("#agentName").focus(); return; }
-  const subAgents = [...document.querySelectorAll("#agentSubs .entry")]
-    .filter((e) => e.querySelector("input").checked)
-    .map((e) => ({ agentId: e.dataset.id, model: e.querySelector(".subModel").value, write: e.querySelector(".subWrite").value === "1" }));
-  const mode = $("#agentSkillMode").value;
-  const skills = mode === "all" ? null : mode === "none" ? [] : [...document.querySelectorAll("#agentSkills input:checked")].map((c) => c.value);
-  post({ type: "agentSave", agent: { id: agentEdit.id, name: $("#agentName").value.trim(), icon: $("#agentIcon").value.trim(),
-    description: $("#agentDescription").value.trim(), prompt: $("#agentPrompt").value, web: $("#agentWeb").checked,
-    images: $("#agentImages").checked, memory: $("#agentMemory").checked, helper: $("#agentHelper").checked, skills, subAgents } });
-  $("#agentDialog").hidden = true;
-};
+$("#centralOpen").onclick = () => post({ type: "centralOpen" });
 
 // ------------------------------------------------------------------ Ordner (Einstellungen und Eingabeleiste)
 
@@ -1899,6 +1830,137 @@ function showConfirm(m) {
   yes.focus();
 }
 
+// ------------------------------------------------------------------ Rückfrage mit Auswahl (ask_user, wie bei Claude/Copilot)
+
+/**
+ * Karte über der Eingabe, wie bei Claude: je Frage ein Reiter (✓, sobald beantwortet), dazu bei mehreren Fragen der Reiter
+ * „Absenden“ mit allen Antworten. Ein Klick wählt nur (erneuter Klick hebt auf); weiter geht es mit „Weiter →“ bzw. Enter
+ * im Feld „Eigene Antwort“. ←/→ wechseln die Reiter. „Überspringen“ geht jederzeit.
+ */
+function showAsk(m) {
+  $("#welcome")?.remove();
+  const qs = m.questions, many = qs.length > 1;
+  const card = el("div", "confirmCard askCard"); card.dataset.id = m.id; card.tabIndex = -1;
+  const picks = qs.map(() => ({ selected: new Set(), other: "" }));
+  const answered = (i) => picks[i].selected.size > 0 || picks[i].other.trim() !== "";
+  const ready = () => picks.every((_, i) => answered(i));
+  let page = 0;   // Reiter: 0 … n-1 Fragen, n = Absenden
+
+  const head = el("div", "askTop");
+  head.append(el("span", "title", "❓ Rückfrage"));
+  const tabs = el("div", "askTabs");
+  if (many) head.append(tabs);
+  card.append(head);
+  const pages = el("div", "askPages");
+  card.append(pages);
+  const bar = el("div", "bar");
+  card.append(bar);
+
+  const done = (answer) => { post({ type: "askAnswer", id: m.id, ...answer }); card.remove(); };
+  const submit = () => { if (ready()) done({ answers: picks.map((p) => ({ selected: [...p.selected], other: p.other.trim() })) }); };
+  /** Nach einer Antwort: nächste offene Frage, sonst „Absenden“ (bei einer Frage: gleich absenden). */
+  const next = () => {
+    if (!many) { submit(); return; }
+    const open = qs.findIndex((_, i) => i > page && !answered(i));
+    const before = qs.findIndex((_, i) => !answered(i));
+    show(open >= 0 ? open : before >= 0 && before !== page ? before : qs.length);
+  };
+
+  // eine Seite je Frage
+  const questionPages = qs.map((q, i) => {
+    const box = el("div", "askQuestion");
+    const top = el("div", "askHead");
+    top.append(el("span", "askText", q.question));
+    if (q.multiSelect) top.append(el("span", "askHint", "mehrere möglich"));
+    box.append(top);
+    const list = el("div", "askOptions");
+    for (const o of q.options) {
+      const b = el("button", "askOption"); b.type = "button"; b.dataset.label = o.label;
+      b.setAttribute("role", q.multiSelect ? "checkbox" : "radio"); b.setAttribute("aria-checked", "false");
+      const label = el("span", "askLabel", o.label);
+      if (o.recommended) label.append(el("span", "askRecommended", "Empfohlen"));
+      const body = el("span", "askBody"); body.append(label);
+      if (o.description) body.append(el("span", "askDescription", o.description));
+      b.append(el("span", "askMark" + (q.multiSelect ? " multi" : "")), body);   // Kästchen bzw. Kreis per CSS
+      b.onclick = () => {
+        const p = picks[i];
+        // erneuter Klick auf die gewählte Antwort hebt sie auf (auch bei Einfachauswahl); dann kein Sprung weiter
+        const wasOn = p.selected.has(o.label);
+        if (!q.multiSelect) p.selected.clear();
+        if (wasOn) p.selected.delete(o.label); else p.selected.add(o.label);
+        for (const x of list.children) {
+          const on = p.selected.has(x.dataset.label);
+          x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on));
+        }
+        refresh();   // kein Sprung: weiter geht es nur mit „Weiter →“ (Wunsch des Nutzers 11.12.2026)
+      };
+      list.append(b);
+    }
+    box.append(list);
+    const other = el("input", "askOther"); other.type = "text"; other.placeholder = "Eigene Antwort …";
+    other.oninput = () => { picks[i].other = other.value; refresh(); };
+    other.onkeydown = (e) => { if (e.key === "Enter" && answered(i)) { e.preventDefault(); next(); } };
+    box.append(other);
+    pages.append(box);
+    return box;
+  });
+  // Seite „Absenden“: alle Antworten, offene Fragen anklickbar
+  const review = el("div", "askReview");
+  if (many) pages.append(review);
+
+  function refresh() {
+    if (many) {
+      tabs.innerHTML = "";
+      qs.forEach((q, i) => {
+        // Reiter im Stil der Schalter der Eingabezeile (.ctl.toggle, aktiv = .on)
+        const t = el("button", "ctl toggle askTab" + (i === page ? " on" : "") + (answered(i) ? " done" : ""), (answered(i) ? "✓ " : "") + (q.header || "Frage " + (i + 1)));
+        t.type = "button"; t.title = q.question; t.onclick = () => show(i);
+        tabs.append(t);
+      });
+      const s = el("button", "ctl toggle askTab" + (page === qs.length ? " on" : ""), "Absenden"); s.type = "button"; s.onclick = () => show(qs.length);
+      tabs.append(s);
+      review.innerHTML = "";
+      review.append(el("div", "askText", ready() ? "Deine Antworten:" : "Noch nicht alles beantwortet:"));
+      qs.forEach((q, i) => {
+        const r = el("button", "askReviewRow" + (answered(i) ? "" : " missing")); r.type = "button"; r.onclick = () => show(i);
+        const p = picks[i];
+        const a = [...p.selected, ...(p.other.trim() ? ["„" + p.other.trim() + "“"] : [])].join(", ");
+        r.append(el("span", "askReviewQ", q.question), el("span", "askReviewA", a || "– offen –"));
+        review.append(r);
+      });
+    }
+    // Leiste je Seite
+    bar.innerHTML = "";
+    // Knöpfe wie in der Eingabezeile: .ctl, Hauptknopf .ctl.accent
+    const skip = el("button", "ctl toggle", "Überspringen"); skip.onclick = () => done({ skipped: true });
+    bar.append(skip, el("span", "spacer"));
+    if (many && page > 0) { const back = el("button", "ctl toggle", "← Zurück"); back.onclick = () => show(page - 1); bar.append(back); }
+    if (!many || page === qs.length) {
+      const send = el("button", "ctl accent", "Antworten"); send.disabled = !ready(); send.onclick = submit; bar.append(send);
+    } else {
+      const go = el("button", "ctl accent", "Weiter →"); go.disabled = !answered(page); go.onclick = next; bar.append(go);
+    }
+  }
+
+  function show(i) {
+    page = i;
+    questionPages.forEach((b, k) => b.hidden = k !== i);
+    review.hidden = i !== qs.length;
+    refresh();
+    // Fokus auf die Karte (für ←/→ und Tab), nicht auf eine Antwort – deren Fokusrahmen sähe wie eine Auswahl aus
+    card.focus({ preventScroll: true });
+  }
+
+  card.addEventListener("keydown", (e) => {
+    if (!many || e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowRight" && page < qs.length) { e.preventDefault(); show(page + 1); }
+    if (e.key === "ArrowLeft" && page > 0) { e.preventDefault(); show(page - 1); }
+  });
+  $("#messages").append(card);
+  show(0);
+  scrollDown(true);
+}
+
 // ------------------------------------------------------------------ Projekte
 
 function showProjects() {
@@ -1906,7 +1968,7 @@ function showProjects() {
   const z = $("#projectList"); z.innerHTML = "";
   for (const p of state.projects) {
     const e = el("div", "projectEntry" + (p.id === state.currentProject ? " active" : ""));
-    const t = el("span", "title", "📚 " + p.name); e.title = p.description || p.name;
+    const t = el("span", "title", "📚 " + p.name); e.title = p.path + (p.exists ? "" : " – nicht gefunden");
     const edit = el("button", "action", "⚙"); edit.title = "Projekt bearbeiten";
     edit.onclick = (ev) => { ev.stopPropagation(); openProject(p); };
     e.onclick = () => {
@@ -1921,7 +1983,6 @@ function showProjects() {
   }
   if (!state.projects.length) z.append(el("div", "muted small projectHint", "Noch keine Projekte."));
   $("#newChat").textContent = state.currentProject ? "＋ Neuer Chat im Projekt" : "＋ Neuer Chat";
-  fillProjectAgents();
 }
 $("#projectAdd").onclick = () => openProject(null);
 
@@ -1938,25 +1999,17 @@ function dropTarget(e, projectId) {
 }
 dropTarget($("#projectNone"), null);
 
-function fillProjectAgents() {
-  const s = $("#projectAgent"); const previous = s.value; s.innerHTML = "";
-  const none = el("option", null, "Wie zuletzt gewählt"); none.value = ""; s.append(none);
-  for (const a of mainAgents()) { const o = el("option", null, `${a.icon} ${a.name}`); o.value = a.id; s.append(o); }
-  s.value = [...s.options].some((o) => o.value === previous) ? previous : "";
-}
-
 let projectEdit = null;
 function openProject(p) {
   projectEdit = p ? { id: p.id, folders: structuredClone(p.folders) } : { id: null, folders: [] };
-  $("#projectName").value = p?.name || ""; $("#projectDescription").value = p?.description || "";
-  $("#projectInstructions").value = p?.instructions || ""; $("#projectAgent").value = p?.agentId || "";
-  $("#projectMemoryScope").value = p?.memoryScope || "both";
-  $("#projectDelete").textContent = "Projekt löschen"; $("#projectDelete").classList.remove("confirm");
+  $("#projectName").value = p?.name || ""; $("#projectPath").value = p?.path || "";
+  $("#projectUseCentral").checked = p ? p.useCentral : true;
+  $("#projectDelete").textContent = "Aus der Liste nehmen"; $("#projectDelete").classList.remove("confirm");
   fillProjectDialog();
   $("#projectDialog").hidden = false; $("#projectName").focus();
 }
 
-/** Teile des Projektdialogs, die vom gespeicherten Projekt abhängen (Ordner, Dateien, Gedächtnis). */
+/** Teile des Projektdialogs, die vom gespeicherten Projekt abhängen (Ordner-Vorgaben, Zustand des Ordners). */
 function fillProjectDialog() {
   const p = state.projects.find((x) => x.id === projectEdit.id);
   $("#projectTitle").textContent = projectEdit.id ? "Projekt bearbeiten" : "Neues Projekt";
@@ -1980,43 +2033,27 @@ function fillProjectDialog() {
     f.append(e);
   }
   if (!state.locations.length) f.append(el("div", "muted small", "Keine Ordner freigegeben (Einstellungen → Ordner)."));
-  // Dateien
-  const files = $("#projectFiles"); files.innerHTML = "";
-  for (const file of p?.files || []) {
-    const e = el("div", "entry");
-    e.append(el("span", "text", "📄 " + file.name), el("span", "muted small", fileSize(file.size)),
-             confirmButton("Entfernen", "btn flat", () => post({ type: "projectFileDelete", projectId: projectEdit.id, name: file.name })));
-    files.append(e);
-  }
-  $("#projectFileInput").disabled = !projectEdit.id;
-  $("#projectFileHint").textContent = projectEdit.id ? "Textdateien (Markdown, Code, CSV …) gehen jedem Chat des Projekts mit." : "Erst speichern, dann Dateien hinzufügen.";
-  $("#projectMemoryNew").disabled = $("#projectMemoryAdd").disabled = !projectEdit.id;
-  $("#projectMemory").innerHTML = "";
-  if (projectEdit.id) post({ type: "memoryLoad", projectId: projectEdit.id });
+  $("#projectStatus").textContent = !p ? "Der Ordner bleibt deiner: Der Chat merkt sich nur den Pfad. Seine AGENTS.md geht jedem Chat im Projekt mit."
+    : !p.exists ? "⚠ Ordner nicht gefunden." : p.hasEntry ? "✔ AGENTS.md vorhanden." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat an, sie mit dir einzurichten.";
+  // erst für ein gespeichertes Projekt mit vorhandenem Ordner
+  $("#projectSetup").hidden = !p || !p.exists;
+  $("#projectSetup").textContent = p?.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
 }
 const fileSize = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
 
-$("#projectFileInput").onchange = async (e) => {
-  for (const file of e.target.files) {
-    try { const r = await readFileRaw(file); post({ type: "projectFileAdd", projectId: projectEdit.id, name: r.name, data: r.data }); }
-    catch (err) { toast(err.message); }
-  }
-  e.target.value = "";
-};
+$("#projectPick").onclick = () => post({ type: "pickFolder", purpose: "project" });
+$("#projectSetup").onclick = () => { const p = state.projects.find((x) => x.id === projectEdit?.id); if (p) startAgentsSetup(p); };
 $("#projectCancel").onclick = () => { $("#projectDialog").hidden = true; projectEdit = null; };
 $("#projectDelete").onclick = () => {
   const b = $("#projectDelete");
-  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich löschen? Die Chats bleiben (ohne Projekt)."; return; }
+  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich? Ordner und Chats bleiben (ohne Projekt)."; return; }
   post({ type: "projectDelete", id: projectEdit.id }); $("#projectDialog").hidden = true; projectEdit = null;
 };
 $("#projectSave").onclick = () => {
-  if (!$("#projectName").value.trim()) { toast("Bitte einen Namen angeben."); $("#projectName").focus(); return; }
-  const isNew = !projectEdit.id;
-  post({ type: "projectSave", project: { id: projectEdit.id, name: $("#projectName").value.trim(), description: $("#projectDescription").value.trim(),
-    instructions: $("#projectInstructions").value, agentId: $("#projectAgent").value || null, memoryScope: $("#projectMemoryScope").value,
-    folders: projectEdit.folders } });
-  if (isNew) toast("Projekt angelegt – jetzt kannst du Dateien hinzufügen.");
-  else { $("#projectDialog").hidden = true; projectEdit = null; }
+  if (!$("#projectPath").value.trim()) { toast("Bitte den Projektordner angeben oder „Durchsuchen …“."); $("#projectPath").focus(); return; }
+  post({ type: "projectSave", project: { id: projectEdit.id, name: $("#projectName").value.trim(), path: $("#projectPath").value.trim(),
+    useCentral: $("#projectUseCentral").checked, folders: projectEdit.folders } });
+  $("#projectDialog").hidden = true; projectEdit = null;
 };
 
 // ------------------------------------------------------------------ Skills
@@ -2028,23 +2065,28 @@ function showSkills() {
     const on = el("input"); on.type = "checkbox"; on.checked = k.enabled; on.title = "Eingeschaltet";
     on.onchange = () => post({ type: "skillToggle", id: k.id, enabled: on.checked });
     const info = el("div", "info");
-    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? ` · ${k.files} weitere Datei(en)` : "")));
-    const edit = el("button", "btn flat", "Bearbeiten …"); edit.onclick = () => openSkill(k);
+    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? ` · ${k.files} weitere Datei(en)` : "") + ` · ${k.source}`));
+    info.title = k.folderPath;
+    const edit = el("button", "btn flat", k.editable ? "Bearbeiten …" : "Ansehen …"); edit.onclick = () => openSkill(k);
     e.append(on, info, edit);
     z.append(e);
   }
-  if (!state.skills.length) z.append(el("div", "muted small", "Noch keine Skills. Lege einen an oder übernimm einen Ordner mit SKILL.md."));
+  if (!state.skills.length) z.append(el("div", "muted small", "Noch keine Skills. Lege einen an, übernimm einen Ordner mit SKILL.md oder lege Skills in .agents\\skills bzw. .claude\\skills ab."));
 }
 
 let skillEdit = null;
 function openSkill(k) {
   skillEdit = k;
-  $("#skillTitle").textContent = k ? "Skill bearbeiten" : "Skill anlegen";
+  // Skills aus Benutzerordner (andere Tools) nur ansehen; ändern lassen sich die der Zentrale
+  const readOnly = !!k && !k.editable;
+  $("#skillTitle").textContent = !k ? "Skill anlegen" : readOnly ? `Skill (${k.source}, nur ansehen)` : "Skill bearbeiten";
   $("#skillName").value = k?.name || ""; $("#skillDescription").value = k?.description || ""; $("#skillBody").value = k?.body || "";
+  for (const f of ["#skillName", "#skillDescription", "#skillBody"]) $(f).readOnly = readOnly;
   $("#skillFilesHint").textContent = k
-    ? `Ordner: ${state.skillsFolder}${state.skillsFolder.includes("/") ? "/" : "\\"}${k.id}` + (k.files > 0 ? ` – dazu ${k.files} weitere Datei(en) (Vorlagen, Beispiele), die die KI bei Bedarf liest.` : " – weitere Dateien (Vorlagen, Beispiele) kannst du dort ablegen.")
-    : "Weitere Dateien (Vorlagen, Beispiele) kannst du nach dem Speichern im Skills-Ordner ablegen.";
-  $("#skillDelete").hidden = !k; $("#skillDelete").textContent = "Löschen"; $("#skillDelete").classList.remove("confirm");
+    ? `Ordner: ${k.folderPath}` + (k.files > 0 ? ` – dazu ${k.files} weitere Datei(en) (Vorlagen, Beispiele), die die KI bei Bedarf liest.` : readOnly ? "" : " – weitere Dateien (Vorlagen, Beispiele) kannst du dort ablegen.")
+    : `Kommt nach ${state.skillsFolder}. Weitere Dateien (Vorlagen, Beispiele) kannst du nach dem Speichern dort ablegen.`;
+  $("#skillSave").hidden = readOnly;
+  $("#skillDelete").hidden = !k || readOnly; $("#skillDelete").textContent = "Löschen"; $("#skillDelete").classList.remove("confirm");
   $("#skillDialog").hidden = false; $("#skillName").focus();
 }
 $("#skillAdd").onclick = () => openSkill(null);
@@ -2062,38 +2104,6 @@ $("#skillSave").onclick = () => {
   post({ type: "skillSave", id: skillEdit?.id || null, name: $("#skillName").value.trim(), description: $("#skillDescription").value.trim(), body: $("#skillBody").value });
   $("#skillDialog").hidden = true;
 };
-
-// ------------------------------------------------------------------ Gedächtnis
-
-function showMemory(m) {
-  let target, projectId = m.projectId || null;
-  if (!projectId) target = $("#memoryList");
-  else if (projectEdit && projectEdit.id === projectId) target = $("#projectMemory");
-  else return;
-  target.innerHTML = "";
-  for (const entry of m.entries) {
-    const e = el("div", "entry");
-    const text = el("span", "text", entry.text);
-    const edit = el("button", "btn flat", "✎"); edit.title = "Ändern";
-    edit.onclick = () => {
-      const i = el("input"); i.type = "text"; i.value = entry.text; text.replaceWith(i); i.focus();
-      const done = (ok) => { if (ok && i.value.trim() !== entry.text) post({ type: "memorySave", projectId, id: entry.id, text: i.value.trim() }); else i.replaceWith(text); };
-      i.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") { k.stopPropagation(); done(false); } };
-      i.onblur = () => done(true);
-    };
-    e.append(text, edit, confirmButton("🗑", "btn flat", () => post({ type: "memoryDelete", projectId, id: entry.id })));
-    target.append(e);
-  }
-  if (!m.entries.length) target.append(el("div", "muted small", "Noch nichts gemerkt."));
-}
-function addMemory(inputId, projectId) {
-  const i = $(inputId); const t = i.value.trim(); if (!t) return;
-  post({ type: "memorySave", projectId, text: t }); i.value = "";
-}
-$("#memoryAdd").onclick = () => addMemory("#memoryNew", null);
-$("#memoryNew").onkeydown = (e) => { if (e.key === "Enter") addMemory("#memoryNew", null); };
-$("#projectMemoryAdd").onclick = () => addMemory("#projectMemoryNew", projectEdit?.id);
-$("#projectMemoryNew").onkeydown = (e) => { if (e.key === "Enter") addMemory("#projectMemoryNew", projectEdit?.id); };
 
 // ------------------------------------------------------------------ Dateibereich (rechts)
 
@@ -2934,7 +2944,8 @@ bridge.listen((m) => {
   switch (m.type) {
     case "init": state.settings = m.settings; applyTheme();
       $("#toggleWeb").classList.toggle("on", m.settings.webTools);
-      $("#toggleImages").classList.toggle("on", m.settings.imageTools); break;
+      $("#toggleImages").classList.toggle("on", m.settings.imageTools);
+      $("#toggleHelper").classList.toggle("on", m.settings.helper !== false); break;
     case "localPorts":   // Ports des Managers auf diesem PC (für die ausgegrauten Felder)
       state.localPorts = { swap: m.swap, mcp: m.mcp };
       if ($("#settingsSwapPort").disabled) { $("#settingsSwapPort").value = m.swap; $("#settingsMcpPort").value = m.mcp; }
@@ -2962,16 +2973,19 @@ bridge.listen((m) => {
       }
       showStatus(); break;
     case "providers": showProviders(m.list); break;
-    case "agents": state.agents = m.list; state.defaultAgentIds = m.defaultIds; showAgents(); break;
+    case "central": showCentral(m); break;
     case "skills": state.skills = m.list; state.skillsFolder = m.folder; showSkills(); break;
     case "locations": state.locations = m.list; showLocations(); break;
-    case "folderPicked": $("#locationPath").value = m.path; if (!$("#locationName").value.trim()) $("#locationName").value = m.path.split(/[\\/]/).filter(Boolean).pop() || ""; break;
+    case "folderPicked":   // purpose: Freigabe (Standard), Zentrale oder Projekt
+      if (m.purpose === "central") $("#settingsCentralFolder").value = m.path;
+      else if (m.purpose === "project") $("#projectPath").value = m.path;
+      else { $("#locationPath").value = m.path; if (!$("#locationName").value.trim()) $("#locationName").value = m.path.split(/[\\/]/).filter(Boolean).pop() || ""; }
+      break;
     case "projects":
       state.projects = m.list; showProjects(); if (state.chatList) showChatList(state.chatList);
-      if (projectEdit?.id && !$("#projectDialog").hidden) fillProjectDialog();   // z. B. Datei hinzugefügt
+      if (projectEdit?.id && !$("#projectDialog").hidden) fillProjectDialog();
       break;
-    case "projectSaved": if (projectEdit && !projectEdit.id) { projectEdit.id = m.id; fillProjectDialog(); } break;
-    case "memory": showMemory(m); break;
+    case "projectSaved": break;
     case "confirm": showConfirm(m); break;
     case "folder": showFolder(m); break;
     case "file": showFile(m); break;
@@ -2985,9 +2999,15 @@ bridge.listen((m) => {
       break;
     case "chatProject": if (m.id === state.chatId) state.chat.projectId = m.projectId || null; break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
+    case "ask": showAsk(m); break;
+    case "askDone": document.querySelector(`.askCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
     case "providerModels": providerModels(m); break;
     case "chats": showChatList(m.list); break;
-    case "chat": showChat(m); break;
+    case "chat":
+      showChat(m);
+      // Knopf „AGENTS.md einrichten/anpassen“: Bitte in den neuen, leeren Chat schreiben und senden
+      if (state.pendingSend && !m.messages.length) { input.value = state.pendingSend; state.pendingSend = null; resizeInput(); submit(); }
+      break;
     case "user": state.chatId = m.id; showUser(m.message); scrollDown(true); break;
     case "responseStart": responseStart(); liveStart(); break;
     case "stream": stream(m.kind, m.t); liveToken(); break;

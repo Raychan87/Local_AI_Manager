@@ -14,7 +14,7 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 | Programm                     | Wofür                                                      | Windows | Linux |
 | ---------------------------- | ----------------------------------------------------------- | :-----: | :---: |
 | **Local AI Manager**   | Zentrale im Tray: installiert, startet und überwacht alles |   ✅   |  ✅   |
-| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Agenten            |   ✅   |  🧪  |
+| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Zentrale (KI-OS)   |   ✅   |  🧪  |
 | **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente      |   ✅   |  🧪  |
 | **ComfyUI-MCP**        | Bild-Werkzeuge für Chat und VS Code (58 Rezepte)           |   ✅   |  🧪  |
 
@@ -69,6 +69,22 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 - **Rückfrage:** bei Änderungen, nur beim Löschen, nur bei Befehlen oder nie (YOLO)
 - **Befehle im Terminal erlauben** – Gelöschtes kommt in den Papierkorb
 
+### Zentrale (KI-OS)
+
+Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI liest und pflegt ihn selbst.
+
+| Ort                     | Inhalt                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `AGENTS.md`             | Einstieg: Regeln und Wissen über dich, geht jedem Chat mit                               |
+| weitere `.md`-Dateien   | Details, die die KI bei Bedarf liest und ergänzt                                         |
+| `.agents\skills`        | Skills (gelesen auch `.claude\skills`, im Projekt und im Benutzerordner)                  |
+| Projekt                 | beliebiger Ordner mit eigener `AGENTS.md`; Projekt geht vor, Zentrale abschaltbar        |
+
+- Ohne Angabe: Unterordner `hub` im Datenordner des Chats
+- Fehlt die `AGENTS.md`, bietet die KI an, sie mit dir einzurichten – per **Rückfrage** zum Anklicken:
+
+<img src="docs/images/chat-ask.png" alt="Rückfrage mit Auswahl" width="800">
+
 ### Funktionen
 
 | Funktion         | Kurz                                                                                                                                                              |
@@ -76,9 +92,11 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 | Darstellung      | Markdown, Tabellen, Code mit Farben, Mermaid-Diagramme, Hell/Dunkel                                                                                               |
 | Werkzeuge        | Web-Suche, Webseiten lesen, Bilder erzeugen                                                                                                                       |
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
-| Agenten          | Haupt- und Sub-Agenten mit eigener Anweisung, Skills; Sub-Agenten arbeiten im Hintergrund, z. B. auf der NPU, während das Hauptmodell auf der GPU weiterarbeitet |
-| Gedächtnis      | merkt sich Vorlieben, global oder je Projekt                                                                                                                      |
-| Projekte         | Chats, Wissen und Einstellungen bündeln                                                                                                                          |
+| Zentrale         | Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt                                                                                                          |
+| Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln                                                                                                |
+| Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor                                                                                                |
+| Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus                                                                 |
+| Rückfragen       | bis zu 4 Fragen mit Auswahl, Empfehlung und eigener Antwort                                                                                                       |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |
 | Netz             | läuft auch allein auf dem Notebook (nur die eine exe)                                                                                                            |
 

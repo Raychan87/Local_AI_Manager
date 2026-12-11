@@ -20,8 +20,11 @@ internal static class PermissionModes
     public static string Normalize(string? mode) => mode is AskDelete or AskCommands or Yolo ? mode : AskChanges;
 }
 
-/// <summary>Ein für den Chat freigegebener Ort mit vollem Pfad.</summary>
-internal sealed record GrantedLocation(Location Location, bool Write, string Root);
+/// <summary>
+/// Ein für den Chat freigegebener Ort mit vollem Pfad. Trusted: Zentrale bzw. Projektordner – Anlegen, Ändern und Verschieben
+/// ohne Rückfrage (Löschen und Befehle folgen weiter dem Modus des Chats).
+/// </summary>
+internal sealed record GrantedLocation(Location Location, bool Write, string Root, bool Trusted = false);
 
 /// <summary>
 /// Eine Datei-Aktion der KI: für die Rückfrage (was sie vorhat) und für „Geändert“ im Dateibereich (was sie getan hat).
@@ -168,9 +171,18 @@ internal sealed class FileTools
     {
         if (grants.Count == 0) return CommandPrompt().Trim();
         var text = new StringBuilder("Du hast Zugriff auf diese Ordner des Nutzers (Pfade in den files_-Werkzeugen beginnen mit dem Namen):");
+        // Freigaben mit eigener AGENTS.md (Zentrale und Projekt stehen schon in der Systemanweisung): die KI liest sie selbst,
+        // bevor sie dort arbeitet – sichtbar als Karte, Token nur bei Bedarf (Entscheidung des Nutzers 11.12.2026)
+        var withEntry = new List<string>();
         foreach (GrantedLocation g in grants)
+        {
             text.Append($"\n- {g.Location.Name}: {(g.Write ? "Vollzugriff" : "nur lesen")} ({g.Root})");
+            if (!g.Trusted && Central.EntryPath(g.Root) is string entry) withEntry.Add($"{g.Location.Name}/{Path.GetFileName(entry)}");
+        }
         text.Append("\nLies Dateien, bevor du sie änderst. Für kleine Änderungen files_replace statt files_write.");
+        if (withEntry.Count > 0)
+            text.Append($"\nDiese Ordner haben eigene Regeln: {string.Join(", ", withEntry)}. Lies die Datei mit files_read, bevor du in " +
+                        "diesem Ordner etwas untersuchst oder änderst, und halte dich daran.");
         text.Append(CommandPrompt());
         return text.ToString();
     }
@@ -216,9 +228,13 @@ internal sealed class FileTools
 
     private sealed class ToolException(string message) : Exception(message);
 
-    /// <summary>Bestätigung je nach Modus (nach change.Kind: create/folder, write/move, delete, command).</summary>
-    private async Task Allow(string title, FileChange change, CancellationToken ct)
+    /// <summary>
+    /// Bestätigung je nach Modus (nach change.Kind: create/folder, write/move, delete, command). In vertrauenswürdigen Orten
+    /// (alle beteiligten <paramref name="places"/>) ohne Rückfrage außer beim Löschen.
+    /// </summary>
+    private async Task Allow(string title, FileChange change, CancellationToken ct, params GrantedLocation[] places)
     {
+        if (places.Length > 0 && places.All(g => g.Trusted) && change.Kind is "create" or "write" or "folder" or "move") return;
         bool ask = mode switch
         {
             PermissionModes.Yolo => false,
@@ -512,7 +528,7 @@ internal sealed class FileTools
         var change = new FileChange { Kind = exists ? "write" : "create", Path = Show(g, full) };
         change.Before = exists ? Content(ReadText(full, out _), change) : null;
         change.After = Content(content, change);
-        await Allow((exists ? "Datei überschreiben: " : "Datei anlegen: ") + Show(g, full), change, ct);
+        await Allow((exists ? "Datei überschreiben: " : "Datei anlegen: ") + Show(g, full), change, ct, g);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllTextAsync(full, content, new UTF8Encoding(false), ct);
         Done(change);
@@ -536,7 +552,7 @@ internal sealed class FileTools
         var change = new FileChange { Kind = "write", Path = Show(g, full) };
         change.Before = Content(content, change);
         change.After = Content(updated, change);
-        await Allow("Datei ändern: " + Show(g, full), change, ct);
+        await Allow("Datei ändern: " + Show(g, full), change, ct, g);
         Encoding encoding = DetectEncoding(full);
         await File.WriteAllTextAsync(full, updated, encoding, ct);
         Done(change);
@@ -548,7 +564,7 @@ internal sealed class FileTools
         var (g, full) = Resolve(path, true);
         if (Directory.Exists(full)) return $"Gibt es schon: {Show(g, full)}";
         var change = new FileChange { Kind = "folder", Path = Show(g, full) };
-        await Allow("Ordner anlegen: " + Show(g, full), change, ct);
+        await Allow("Ordner anlegen: " + Show(g, full), change, ct, g);
         Directory.CreateDirectory(full);
         Done(change);
         return $"Angelegt: {Show(g, full)}/";
@@ -563,7 +579,7 @@ internal sealed class FileTools
         if (source.Equals(gFrom.Root, PathComparison)) throw new ToolException("Der freigegebene Ordner selbst lässt sich nicht verschieben.");
         if (File.Exists(target) || Directory.Exists(target)) throw new ToolException($"Ziel gibt es schon: {to}");
         var change = new FileChange { Kind = "move", Path = Show(gFrom, source), Target = Show(gTo, target), Detail = folder ? "Ordner" : null };
-        await Allow("Umbenennen/verschieben: " + Show(gFrom, source), change, ct);
+        await Allow("Umbenennen/verschieben: " + Show(gFrom, source), change, ct, gFrom, gTo);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (folder) Directory.Move(source, target);
         else File.Move(source, target);

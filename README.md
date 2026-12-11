@@ -16,7 +16,7 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 | Program                      | Purpose                                            | Windows | Linux |
 | ---------------------------- | -------------------------------------------------- | :-----: | :---: |
 | **Local AI Manager**   | Tray hub: installs, starts and monitors everything |   ✅   |  ✅   |
-| **Local AI Chat**      | Chat with web search, files, images and agents     |   ✅   |  🧪  |
+| **Local AI Chat**      | Chat with web search, files, images and an AI OS   |   ✅   |  🧪  |
 | **Local AI Translate** | Translator for selected text, images and documents |   ✅   |  🧪  |
 | **ComfyUI-MCP**        | Image tools for the chat and VS Code (58 recipes)  |   ✅   |  🧪  |
 
@@ -71,6 +71,22 @@ Per chat you choose which folders the AI may access:
 - **Rückfrage** (confirmation): on changes, only on deletes, only on commands, or never (YOLO)
 - **Befehle im Terminal erlauben** (allow terminal commands) – deleted files go to the recycle bin
 
+### Zentrale (hub, AI OS)
+
+Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI reads and maintains it itself.
+
+| Location              | Contents                                                                         |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `AGENTS.md`           | entry point: rules and knowledge about you, sent with every chat                 |
+| more `.md` files      | details the AI reads and extends when needed                                     |
+| `.agents\skills`      | skills (also read: `.claude\skills`, in the project and in the user folder)       |
+| Project               | any folder with its own `AGENTS.md`; the project wins, the Zentrale can be off   |
+
+- Not set: subfolder `hub` in the chat's data folder
+- If `AGENTS.md` is missing, the AI offers to set it up with you – with a **Rückfrage** (question) to click:
+
+<img src="docs/images/chat-ask.png" alt="Question with choices" width="800">
+
 ### Features
 
 | Feature            | In short                                                                                                                                                  |
@@ -78,9 +94,11 @@ Per chat you choose which folders the AI may access:
 | Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark                                                                                          |
 | Tools              | web search, read web pages, create images                                                                                                                 |
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
-| Agents             | main and sub-agents with their own instructions, skills; sub-agents work in the background, e.g. on the NPU while the main model keeps working on the GPU |
-| Memory             | remembers preferences, global or per project                                                                                                              |
-| Projects           | bundle chats, knowledge and settings                                                                                                                      |
+| Zentrale (hub)     | knowledge as Markdown with `AGENTS.md`, maintained by the AI                                                                                              |
+| Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares                                                                                        |
+| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor                                                                                             |
+| Helfer (helper)    | sub-agent in the background (read only): researches, searches folders, evaluates long documents                                                           |
+| Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
 | Network            | also runs alone on a laptop (just the one exe)                                                                                                            |
 

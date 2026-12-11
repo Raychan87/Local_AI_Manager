@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Local_AI_Chat;
@@ -19,117 +18,75 @@ internal sealed class FolderGrant
     public bool Write { get; set; }
 }
 
-/// <summary>Datei im Projekt (Wissen für jeden Chat des Projekts).</summary>
-internal sealed class ProjectFile
-{
-    public string Name { get; set; } = "";
-    public long Size { get; set; }
-}
-
 /// <summary>
-/// Projekt wie bei Claude: Chats darin teilen Anweisung, Dateien und Vorgaben für neue Chats (Agent, Ordner) und ggf.
-/// ein eigenes Gedächtnis. Gespeichert in &lt;Datenordner&gt;/projects/&lt;id&gt;/project.json, Dateien in …/files/.
+/// Projekt: ein beliebiger Ordner mit eigener AGENTS.md (und eigenem Wissen und Skills darin). Mit <see cref="UseCentral"/>
+/// gilt zusätzlich die Zentrale, das Projekt hat dann Vorrang. Der Chat merkt sich nur die Liste (projects.json im
+/// Einstellungsordner); der Ordner selbst gehört dem Nutzer.
 /// </summary>
 internal sealed class Project
 {
-    public string Id { get; set; } = DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6];
+    public string Id { get; set; } = "p" + Guid.NewGuid().ToString("N")[..10];
     public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string Instructions { get; set; } = "";
-    public string? AgentId { get; set; }
+    public string Path { get; set; } = "";
+    public bool UseCentral { get; set; } = true;
+    /// <summary>Weitere freigegebene Ordner als Vorgabe für neue Chats im Projekt.</summary>
     public List<FolderGrant> Folders { get; set; } = new();
-    /// <summary>"global" (globales Gedächtnis), "project" (nur das des Projekts), "both" (liest beide, schreibt ins Projekt).</summary>
-    public string MemoryScope { get; set; } = "both";
-    public List<ProjectFile> Files { get; set; } = new();
-    public DateTime Created { get; set; } = DateTime.Now;
 }
 
+/// <summary>
+/// Liste der Projekte in projects.json. Die früheren Projekte (Ordner projects/ im Datenordner) werden nicht übernommen und
+/// bleiben unangetastet liegen; Chats mit deren IDs erscheinen in der normalen Liste (Entscheidung des Nutzers 11.12.2026).
+/// </summary>
 internal static class Projects
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    /// <summary>Höchstens so viel Text aus Projektdateien geht an das Modell (alle Dateien zusammen, Zeichen).</summary>
-    private const int MaxKnowledgeChars = 120_000;
-
-    public static string Root => Path.Combine(Settings.DataFolder, "projects");
-    public static string Folder(string id) => Path.Combine(Root, Safe(id));
-    public static string FilesFolder(string id) => Path.Combine(Folder(id), "files");
-
-    /// <summary>IDs ohne Pfadzeichen (sie kommen aus der Oberfläche).</summary>
-    private static string Safe(string id) => id.Contains('/') || id.Contains('\\') || id.Contains("..") || id.Length == 0
-        ? throw new ArgumentException("Ungültige Projekt-ID") : id;
+    private static string FilePath => System.IO.Path.Combine(Settings.Folder, "projects.json");
 
     public static List<Project> List()
     {
-        var list = new List<Project>();
-        if (!Directory.Exists(Root)) return list;
-        foreach (string d in Directory.GetDirectories(Root))
-            if (Load(System.IO.Path.GetFileName(d)) is Project p) list.Add(p);
-        return list.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        try
+        {
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<List<Project>>(File.ReadAllText(FilePath), Options) is List<Project> list)
+                return list.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
+        return new();
     }
 
-    public static Project? Load(string? id)
+    public static Project? Load(string? id) => string.IsNullOrEmpty(id) ? null : List().FirstOrDefault(p => p.Id == id);
+
+    private static void Write(List<Project> list)
     {
-        if (string.IsNullOrEmpty(id)) return null;
-        try { return JsonSerializer.Deserialize<Project>(File.ReadAllText(Path.Combine(Folder(id), "project.json")), Options); }
-        catch { return null; }
+        Directory.CreateDirectory(Settings.Folder);
+        File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(list, Options));
+        File.Move(FilePath + ".tmp", FilePath, true);
     }
 
     public static void Save(Project p)
     {
-        string folder = Folder(p.Id);
-        Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, "project.json");
-        File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(p, Options));
-        File.Move(file + ".tmp", file, true);
+        List<Project> list = List();
+        list.RemoveAll(x => x.Id == p.Id);
+        list.Add(p);
+        Write(list);
     }
 
-    /// <summary>Projekt samt Dateien und Gedächtnis löschen (die Chats bleiben, ohne Projekt).</summary>
+    /// <summary>Projekt aus der Liste nehmen; der Ordner bleibt, die Chats bleiben (ohne Projekt).</summary>
     public static void Delete(string id)
     {
-        try { Directory.Delete(Folder(id), true); } catch { }
+        List<Project> list = List();
+        if (list.RemoveAll(x => x.Id == id) > 0) Write(list);
     }
 
-    /// <summary>Dateiname ohne Pfad und ohne verbotene Zeichen.</summary>
-    public static string SafeFileName(string name)
+    /// <summary>Voller Pfad des Projektordners, null wenn er fehlt oder nicht erreichbar ist.</summary>
+    public static string? RootOf(Project p)
     {
-        string n = Path.GetFileName(name.Replace('\\', '/').Split('/')[^1]);
-        n = string.Concat(n.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
-        return n.Length == 0 || n is "." or ".." ? "datei" : n;
-    }
-
-    public static void AddFile(Project p, string name, byte[] data)
-    {
-        name = SafeFileName(name);
-        Directory.CreateDirectory(FilesFolder(p.Id));
-        File.WriteAllBytes(Path.Combine(FilesFolder(p.Id), name), data);
-        p.Files.RemoveAll(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        p.Files.Add(new ProjectFile { Name = name, Size = data.Length });
-        p.Files.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
-    }
-
-    public static void DeleteFile(Project p, string name)
-    {
-        name = SafeFileName(name);
-        try { File.Delete(Path.Combine(FilesFolder(p.Id), name)); } catch { }
-        p.Files.RemoveAll(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>Projektdateien als Text für die Systemanweisung (nur lesbare Textdateien, gekürzt).</summary>
-    public static string Knowledge(Project p)
-    {
-        var text = new StringBuilder();
-        int left = MaxKnowledgeChars;
-        foreach (ProjectFile f in p.Files)
+        try
         {
-            string path = Path.Combine(FilesFolder(p.Id), f.Name);
-            if (left <= 0) { text.Append($"\n[{f.Name}: weggelassen, das Projektwissen ist zu groß]"); continue; }
-            string? content = FileTools.ReadText(path, out _);
-            if (content == null) { text.Append($"\n[{f.Name}: keine Textdatei, Inhalt nicht verfügbar]"); continue; }
-            if (content.Length > left) content = content[..left] + "\n… (gekürzt)";
-            left -= content.Length;
-            text.Append($"\n\n<datei name=\"{f.Name}\">\n{content}\n</datei>");
+            if (p.Path.Trim().Length == 0) return null;
+            string root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(p.Path.Trim()));
+            return Directory.Exists(root) ? root : null;
         }
-        return text.ToString();
+        catch { return null; }
     }
 }
