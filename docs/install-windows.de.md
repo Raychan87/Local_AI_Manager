@@ -128,7 +128,7 @@ netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow 
 | 9294 | Bild-MCP |
 | 9296 | SearXNG (Websuche des Chats; vom Notebook nur mit API-Key) |
 
-Port belegt? Manager → **Einstellungen** → **Ports**. Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
+Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, SearXNG). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
 
 Fragt Windows nach `python.exe`, nur **Private Netzwerke** erlauben.
 Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselbe wie auf dem PC (`LLAMA_SWAP_KEY`).

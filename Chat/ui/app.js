@@ -1271,21 +1271,22 @@ function showConnection(v) {
 // Server ist dieser PC: die Ports kommen aus dem Manager (ports.json), Felder ausgegraut; die eigenen bleiben für einen anderen PC
 function isLocalServer(s) { return ["", "127.0.0.1", "localhost", "::1", "[::1]"].includes(s.trim().toLowerCase()); }
 function updatePortFields() {
-  const sp = $("#settingsSwapPort"), mp = $("#settingsMcpPort"), local = isLocalServer($("#settingsServer").value);
-  const lp = state.localPorts || { swap: 9292, mcp: 9294 };
-  if (local && !sp.disabled) state.ownPorts = { swap: Number(sp.value) || 9292, mcp: Number(mp.value) || 9294 };
-  if (local) { sp.value = lp.swap; mp.value = lp.mcp; }
-  else if (sp.disabled) { sp.value = state.ownPorts.swap; mp.value = state.ownPorts.mcp; }
-  sp.disabled = mp.disabled = local;
-  sp.title = mp.title = local ? "Dieser PC: Port aus den Einstellungen des Managers" : "";
+  const sp = $("#settingsSwapPort"), mp = $("#settingsMcpPort"), qp = $("#settingsSearchPort"), local = isLocalServer($("#settingsServer").value);
+  const lp = state.localPorts || { swap: 9292, mcp: 9294, search: 9296 };
+  if (local && !sp.disabled) state.ownPorts = { swap: Number(sp.value) || 9292, mcp: Number(mp.value) || 9294, search: Number(qp.value) || 9296 };
+  if (local) { sp.value = lp.swap; mp.value = lp.mcp; qp.value = lp.search; }
+  else if (sp.disabled) { sp.value = state.ownPorts.swap; mp.value = state.ownPorts.mcp; qp.value = state.ownPorts.search; }
+  sp.disabled = mp.disabled = qp.disabled = local;
+  sp.title = mp.title = qp.title = local ? "Dieser PC: Port aus den Einstellungen des Managers" : "";
 }
 $("#settingsServer").addEventListener("input", updatePortFields);
 
 function openSettings() {
   const e = state.settings;
   $("#settingsServer").value = e.server || "127.0.0.1"; $("#settingsSwapPort").value = e.swapPort || 9292; $("#settingsMcpPort").value = e.mcpPort || 9294;
-  $("#settingsSwapPort").disabled = $("#settingsMcpPort").disabled = false;
-  state.ownPorts = { swap: e.swapPort || 9292, mcp: e.mcpPort || 9294 };
+  $("#settingsSearchPort").value = e.searchPort || 9296;
+  $("#settingsSwapPort").disabled = $("#settingsMcpPort").disabled = $("#settingsSearchPort").disabled = false;
+  state.ownPorts = { swap: e.swapPort || 9292, mcp: e.mcpPort || 9294, search: e.searchPort || 9296 };
   updatePortFields(); post({ type: "localPorts" });
   $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "Key aus der Datei config.yaml bzw. LLAMA_SWAP_KEY";
   $("#settingsDeleteKey").checked = false;
@@ -1360,9 +1361,10 @@ $("#settingsSave").onclick = () => {
   const portsLocked = $("#settingsSwapPort").disabled;   // dieser PC: eigene Ports behalten, es gelten die des Managers
   const e = { type: "saveSettings", server: $("#settingsServer").value.trim() || "127.0.0.1",
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
-    mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
+    mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
+    searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
     centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent };
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, keySet: state.settings.keySet || !!e.key });
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
@@ -3073,8 +3075,8 @@ bridge.listen((m) => {
       $("#toggleImages").classList.toggle("on", m.settings.imageTools);
       $("#toggleHelper").classList.toggle("on", m.settings.helper !== false); break;
     case "localPorts":   // Ports des Managers auf diesem PC (für die ausgegrauten Felder)
-      state.localPorts = { swap: m.swap, mcp: m.mcp };
-      if ($("#settingsSwapPort").disabled) { $("#settingsSwapPort").value = m.swap; $("#settingsMcpPort").value = m.mcp; }
+      state.localPorts = { swap: m.swap, mcp: m.mcp, search: m.search };
+      if ($("#settingsSwapPort").disabled) { $("#settingsSwapPort").value = m.swap; $("#settingsMcpPort").value = m.mcp; $("#settingsSearchPort").value = m.search; }
       break;
     case "appearance":   // auch, wenn ein anderes Local-AI-Programm das Aussehen ändert
       state.appearance = m; applyTheme(); if (state.preview) buildSwatches(); break;

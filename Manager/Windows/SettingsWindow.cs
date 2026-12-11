@@ -5,7 +5,7 @@ namespace Local_AI_Manager;
 ///   Allgemein        – Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle Local-AI-Programme), mit Windows starten,
 ///                      Verknüpfung auf dem Desktop
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen, LLAMA_SWAP_KEY anzeigen/kopieren
-///   Ports            – Ports von llama-swap und Bild-MCP (ports.json, gemeinsam mit Chat und Translate)
+///   Ports            – Ports von llama-swap, Bild-MCP und SearXNG (ports.json, gemeinsam mit Chat und Translate)
 /// Ein „Speichern“ unten gilt für alle Reiter; die Desktop-Verknüpfung wirkt sofort.
 /// </summary>
 internal sealed class SettingsWindow : WindowBase
@@ -20,15 +20,15 @@ internal sealed class SettingsWindow : WindowBase
     private readonly AccentPicker accent;
     private readonly CheckBox autostart;
     private readonly List<(string Name, TextBox Field)> keyFields = new();
-    private readonly NumberBox swapPort, mcpPort;
-    private readonly Func<int, int, Task<string?>>? changePorts;
+    private readonly NumberBox swapPort, mcpPort, searchPort;
+    private readonly Func<int, int, int, Task<string?>>? changePorts;
     private readonly Label status;
     private int activeTab;
 
     /// <param name="changePorts">Neue Ports übernehmen (llama-swap und Bild-MCP neu starten); Fehlertext oder null.
     /// null (z. B. aus dem Civitai-Fenster): Ports nur anzeigen.</param>
     /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
-    public SettingsWindow(Icon icon, string swapKey, Func<int, int, Task<string?>>? changePorts = null, int startTab = 0)
+    public SettingsWindow(Icon icon, string swapKey, Func<int, int, int, Task<string?>>? changePorts = null, int startTab = 0)
         : base("Local AI Manager – Einstellungen", icon)
     {
         this.changePorts = changePorts;
@@ -95,14 +95,16 @@ internal sealed class SettingsWindow : WindowBase
         var ports = NewPage();
         swapPort = PortBox();
         mcpPort = PortBox();
-        swapPort.ReadOnly = mcpPort.ReadOnly = changePorts == null;
-        int portCaption = new[] { "llama-swap", "Bild-MCP" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
+        searchPort = PortBox();
+        swapPort.ReadOnly = mcpPort.ReadOnly = searchPort.ReadOnly = changePorts == null;
+        int portCaption = new[] { "llama-swap", "Bild-MCP", "SearXNG" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
         Label PortCaption(string text) => new() { Text = text, AutoSize = false, Width = portCaption, Height = S(32), TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
         ports.Controls.Add(Section("Ports"));
         ports.Controls.Add(TextLine(PortCaption("llama-swap"), swapPort, PortDefault($"Standard {LocalPorts.DefaultSwap}")));
         ports.Controls.Add(TextLine(PortCaption("Bild-MCP"), mcpPort, PortDefault($"Standard {LocalPorts.DefaultMcp}")));
-        ports.Controls.Add(HintLabel("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten llama-swap und der Bild-MCP " +
-            "auf den neuen Ports neu (geladene Modelle werden entladen).", width));
+        ports.Controls.Add(TextLine(PortCaption("SearXNG"), searchPort, PortDefault($"Standard {LocalPorts.DefaultSearch}")));
+        ports.Controls.Add(HintLabel("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten die Dienste " +
+            "auf den neuen Ports neu; bei llama-swap und Bild-MCP werden geladene Modelle entladen, SearXNG startet allein neu.", width));
         ports.Controls.Add(HintLabel("Chat und Translate auf diesem PC übernehmen die Ports von selbst. Von Hand anpassen: VS Code " +
             "(Menü → „VS-Code-Konfiguration …“), Chat und Translate auf dem Notebook, Firewall-Regeln.", width));
 
@@ -236,6 +238,7 @@ internal sealed class SettingsWindow : WindowBase
         foreach (var (name, field) in keyFields) field.Text = AccessKeys.Read(name) ?? "";
         swapPort.Value = LocalPorts.Swap;
         mcpPort.Value = LocalPorts.Mcp;
+        searchPort.Value = LocalPorts.Search;
     }
 
     private async void Save()
@@ -257,18 +260,20 @@ internal sealed class SettingsWindow : WindowBase
             foreach (var (name, field) in keyFields) AccessKeys.Set(name, field.Text);
         }
         catch (Exception ex) { problems.Add("Zugangsschlüssel: " + ex.Message); }
-        bool portsChanged = changePorts != null && ((int)swapPort.Value != LocalPorts.Swap || (int)mcpPort.Value != LocalPorts.Mcp);
+        bool portsChanged = changePorts != null && ((int)swapPort.Value != LocalPorts.Swap || (int)mcpPort.Value != LocalPorts.Mcp
+                                                    || (int)searchPort.Value != LocalPorts.Search);
         if (portsChanged)
         {
-            ShowStatus("Ports werden geändert – llama-swap und Bild-MCP starten neu …", ThemeColors.Dimmed);
-            if (await changePorts!((int)swapPort.Value, (int)mcpPort.Value) is string e) problems.Add("Ports: " + e);
+            ShowStatus("Ports werden geändert – die Dienste starten neu …", ThemeColors.Dimmed);
+            if (await changePorts!((int)swapPort.Value, (int)mcpPort.Value, (int)searchPort.Value) is string e) problems.Add("Ports: " + e);
             if (IsDisposed) return;
             swapPort.Value = LocalPorts.Swap;   // bei einem Fehler die gültigen Werte zeigen
             mcpPort.Value = LocalPorts.Mcp;
+            searchPort.Value = LocalPorts.Search;
         }
 
         if (problems.Count == 0)
-            ShowStatus(portsChanged ? $"Gespeichert. llama-swap läuft jetzt auf Port {LocalPorts.Swap}, der Bild-MCP auf {LocalPorts.Mcp}."
+            ShowStatus(portsChanged ? $"Gespeichert. Ports: llama-swap {LocalPorts.Swap}, Bild-MCP {LocalPorts.Mcp}, SearXNG {LocalPorts.Search}."
                                     : "Gespeichert. Neue Schlüssel gelten sofort für den Manager; schon laufende Programme sehen sie erst nach ihrem Neustart.", ThemeColors.Green);
         else
             ShowStatus("Nicht alles gespeichert – " + string.Join(" · ", problems), ThemeColors.Red);

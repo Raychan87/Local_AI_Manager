@@ -877,20 +877,23 @@ internal sealed class ManagerController : IDisposable
     }
 
     /// <summary>
-    /// Neue Ports aus den Einstellungen übernehmen: speichern (ports.json, Chat und Translate auf diesem PC folgen),
-    /// llama-swap und den Bild-MCP auf den neuen Ports neu starten. Rückgabe: Fehlertext oder null.
+    /// Neue Ports aus den Einstellungen übernehmen: speichern (ports.json, Chat und Translate auf diesem PC folgen) und die
+    /// betroffenen Dienste auf den neuen Ports neu starten – llama-swap und Bild-MCP nur, wenn sich ihr Port ändert (Modelle
+    /// werden dann entladen), SearXNG allein, wenn nur sein Port neu ist. Rückgabe: Fehlertext oder null.
     /// </summary>
-    public async Task<string?> ChangePortsAsync(int swapPort, int mcpPort)
+    public async Task<string?> ChangePortsAsync(int swapPort, int mcpPort, int searchPort)
     {
-        if (swapPort == SwapClient.Port && mcpPort == ImageMcp.Port) return null;
-        if (swapPort == mcpPort) return "llama-swap und Bild-MCP brauchen verschiedene Ports.";
+        bool swapChanged = swapPort != SwapClient.Port || mcpPort != ImageMcp.Port, searchChanged = searchPort != SearXng.Port;
+        if (!swapChanged && !searchChanged) return null;
+        if (new[] { swapPort, mcpPort, searchPort }.Distinct().Count() < 3) return "llama-swap, Bild-MCP und SearXNG brauchen verschiedene Ports.";
         if (Updater.Running != null) return "Es läuft gerade ein Update – bitte danach noch einmal speichern.";
-        bool swapRunning = SwapClient.ProcessRunning();
         // Neue Ports müssen frei sein (die eigenen alten Ports zählen nicht, sie werden gleich frei)
-        if (swapPort != SwapClient.Port && !LocalPorts.IsFree(swapPort)) return $"Port {swapPort} ist belegt.";
-        if (mcpPort != ImageMcp.Port && !LocalPorts.IsFree(mcpPort)) return $"Port {mcpPort} ist belegt.";
+        int[] own = { SwapClient.Port, ImageMcp.Port, SearXng.Port };
+        foreach (int p in new[] { swapPort, mcpPort, searchPort })
+            if (!own.Contains(p) && !LocalPorts.IsFree(p)) return $"Port {p} ist belegt.";
 
-        host.Hint("Ports werden geändert – llama-swap und Bild-MCP starten neu …", HintKind.Info);
+        bool swapRunning = swapChanged && SwapClient.ProcessRunning();
+        host.Hint(swapChanged ? "Ports werden geändert – llama-swap und Bild-MCP starten neu …" : "Port wird geändert – SearXNG startet neu …", HintKind.Info);
         if (swapRunning)
         {
             await Swap.UnloadAsync();
@@ -898,13 +901,15 @@ internal sealed class ManagerController : IDisposable
             SwapClient.Exit();
             for (int i = 0; i < 20 && SwapClient.ProcessRunning(); i++) await Task.Delay(250);
         }
-        ImageMcp.Stop();
-        try { LocalPorts.Save(swapPort, mcpPort); }
+        if (swapChanged) ImageMcp.Stop();
+        if (searchChanged) SearXng.Stop();
+        try { LocalPorts.Save(swapPort, mcpPort, searchPort); }
         catch (Exception ex) { return "ports.json: " + ex.Message; }
-        ManagerLog.Info($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}");
-        ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
+        ManagerLog.Info($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}, SearXNG {searchPort}");
+        if (swapChanged) ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
+        if (searchChanged) SearXng.Restart();  // startet beim nächsten Takt auf dem neuen Port
         if (swapRunning) await StartSwapAsync();
-        host.Hint($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}. Chat und Translate auf diesem PC übernehmen sie; "
+        host.Hint($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}, SearXNG {searchPort}. Chat und Translate auf diesem PC übernehmen sie; "
                   + "VS Code, Notebook und Firewall-Regeln bitte anpassen (Menü → VS-Code-Konfiguration …).", HintKind.Info);
         await host.RefreshDisplayAsync();
         return null;

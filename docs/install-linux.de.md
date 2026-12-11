@@ -112,7 +112,7 @@ sudo ufw allow 9296/tcp   # SearXNG (Websuche des Chats)
 
 Auf dem anderen Rechner: Server = IP des PCs, Key = derselbe.
 
-Port belegt? Manager → **Einstellungen** → **Ports** (ungetestet). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, andere Rechner und `ufw` von Hand anpassen.
+Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, SearXNG; ungetestet). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, andere Rechner und `ufw` von Hand anpassen.
 
 ## 8. Test
 

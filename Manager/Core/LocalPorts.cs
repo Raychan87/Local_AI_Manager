@@ -25,7 +25,7 @@ internal static class LocalPorts
     /// <summary>Port des Bild-MCP.</summary>
     public static int Mcp { get; private set; } = DefaultMcp;
 
-    /// <summary>Port von SearXNG (Suchdienst für den Chat); nur in ports.json einstellbar, Standard 9296.</summary>
+    /// <summary>Port von SearXNG (Suchdienst für den Chat), Standard 9296.</summary>
     public static int Search { get; private set; } = DefaultSearch;
 
     static LocalPorts()
@@ -46,14 +46,15 @@ internal static class LocalPorts
         n is JsonValue v && v.TryGetValue(out int p) && p is >= 1 and <= 65535 ? p : null;
 
     /// <summary>Neue Ports speichern (Datei für Chat und Translate) und ab sofort verwenden.</summary>
-    public static void Save(int swap, int mcp)
+    public static void Save(int swap, int mcp, int search)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, new JsonObject { ["swapPort"] = swap, ["mcpPort"] = mcp, ["searchPort"] = Search }.ToJsonString(), new UTF8Encoding(false));
+        File.WriteAllText(tmp, new JsonObject { ["swapPort"] = swap, ["mcpPort"] = mcp, ["searchPort"] = search }.ToJsonString(), new UTF8Encoding(false));
         File.Move(tmp, FilePath, true);
         Swap = swap;
         Mcp = mcp;
+        Search = search;
     }
 
     /// <summary>Ist der Port frei (lässt sich auf allen Netzwerkkarten belegen)?</summary>

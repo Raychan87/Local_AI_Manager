@@ -145,6 +145,15 @@ internal sealed class SearXng : IDisposable
         catch (Exception ex) { Error = "startet nicht: " + ex.Message; }
     }
 
+    /// <summary>Neu starten (z. B. nach einem Portwechsel): beenden und sofort wieder erlauben.</summary>
+    public void Restart()
+    {
+        Stop();
+        failedStarts = 0;
+        Error = null;
+        nextAttempt = DateTime.MinValue;
+    }
+
     public void Stop()
     {
         Ready = false;

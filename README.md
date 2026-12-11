@@ -60,7 +60,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 ### Web search (SearXNG)
 
 - Optional, installed like the other tools („Versionen“ (versions) in the status window), with update and rollback
-- Queries several search engines at once, no account; runs with the Manager (port 9296)
+- Queries several search engines at once, no account; runs with the Manager (port 9296, changeable under **Einstellungen** (settings) → **Ports**)
 - The chat searches through it automatically, otherwise through DuckDuckGo; the notebook uses it with the API key
 
 ## Local AI Chat

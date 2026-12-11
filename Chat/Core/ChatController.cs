@@ -190,7 +190,7 @@ internal sealed class ChatController : IDisposable
 
     private async Task ConnectInnerAsync(bool reloadProviders, TimeSpan? providerMaxAge)
     {
-        configuredBases = (settings.SwapBase, settings.McpBase);
+        configuredBases = (settings.SwapBase, settings.McpBase, settings.SearchBase);
         llm.Configure(settings.SwapBase, settings.Key);
         mcp.Configure(settings.McpBase, settings.Key);
         WebTools.Configure(settings.SearchBase, settings.Key);
@@ -256,12 +256,12 @@ internal sealed class ChatController : IDisposable
     /// Bild-MCP (startet etwas nach llama-swap), alle 10 s erneut versuchen.
     /// </summary>
     /// <summary>Adressen der letzten Verbindung; ändern sich die Ports im Manager (ports.json), wird neu verbunden.</summary>
-    private (string Swap, string Mcp) configuredBases;
+    private (string Swap, string Mcp, string Search) configuredBases;
 
     public async Task TickAsync()
     {
         if (!ready || connecting) return;
-        if (configuredBases != (settings.SwapBase, settings.McpBase)) { await ConnectAsync(reloadProviders: false); return; }
+        if (configuredBases != (settings.SwapBase, settings.McpBase, settings.SearchBase)) { await ConnectAsync(reloadProviders: false); return; }
         try
         {
             List<RunningModel> l = await llm.GetRunningAsync();
@@ -312,7 +312,7 @@ internal sealed class ChatController : IDisposable
                         ["type"] = "init",
                         ["settings"] = new JsonObject
                         {
-                            ["server"] = settings.Server, ["swapPort"] = settings.SwapPort, ["mcpPort"] = settings.McpPort,
+                            ["server"] = settings.Server, ["swapPort"] = settings.SwapPort, ["mcpPort"] = settings.McpPort, ["searchPort"] = settings.SearchPort,
                             ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled,
                             ["helper"] = settings.HelperEnabled,
@@ -334,6 +334,7 @@ internal sealed class ChatController : IDisposable
                     settings.Server = (m!["server"]?.GetValue<string>() ?? "127.0.0.1").Trim();
                     settings.SwapPort = m["swapPort"]?.GetValue<int>() ?? 9292;
                     settings.McpPort = m["mcpPort"]?.GetValue<int>() ?? 9294;
+                    settings.SearchPort = m["searchPort"]?.GetValue<int>() ?? 9296;
                     if (m["key"]?.GetValue<string>() is string k && k.Length > 0) settings.Key = k;
                     if (m["deleteKey"]?.GetValue<bool>() == true) settings.EncryptedKey = null;
                     if (m["centralFolder"] is JsonValue cf && cf.TryGetValue(out string? central)) settings.CentralFolder = (central ?? "").Trim();
@@ -439,7 +440,7 @@ internal sealed class ChatController : IDisposable
                     if (folder != null) Post(new JsonObject { ["type"] = "folderPicked", ["path"] = folder, ["purpose"] = purpose });
                     break;
                 }
-                case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp }); break;
+                case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp, ["search"] = LocalPorts.Search }); break;
                 // Projekte
                 case "projectSave": SaveProject(m!["project"]!); break;
                 case "projectDelete":

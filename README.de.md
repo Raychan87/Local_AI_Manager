@@ -58,7 +58,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 ### Websuche (SearXNG)
 
 - Optional installierbar wie die anderen Werkzeuge (Statusfenster → **Versionen**), mit Aktualisieren und Zurückspielen
-- Fragt mehrere Suchmaschinen zugleich ab, ohne Konto; läuft mit dem Manager (Port 9296)
+- Fragt mehrere Suchmaschinen zugleich ab, ohne Konto; läuft mit dem Manager (Port 9296, unter **Einstellungen** → **Ports** änderbar)
 - Der Chat sucht automatisch darüber, sonst über DuckDuckGo; das Notebook nutzt es mit dem API-Key
 
 ## Local AI Chat
