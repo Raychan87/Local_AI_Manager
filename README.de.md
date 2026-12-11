@@ -105,7 +105,7 @@ Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI 
 | Zentrale         | Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt                                                                                                          |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln                                                                                                |
 | Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor                                                                                                |
-| Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus                                                                 |
+| Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus; eigenes Modell (auch externer Anbieter) unter **Einstellungen → Sub-Agent** |
 | Rückfragen       | bis zu 4 Fragen mit Auswahl, Empfehlung und eigener Antwort                                                                                                       |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |
 | Netz             | läuft auch allein auf dem Notebook (nur die eine exe)                                                                                                            |

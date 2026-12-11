@@ -327,6 +327,7 @@ internal sealed class ChatController : IDisposable
                             ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
                             ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
+                            ["helperModel"] = settings.HelperModel,
                         },
                     });
                     // Hinweis auf eine veraltete Browser-Engine (nur Windows, einmal je Start)
@@ -352,6 +353,7 @@ internal sealed class ChatController : IDisposable
                     if (m["key"]?.GetValue<string>() is string k && k.Length > 0) settings.Key = k;
                     if (m["deleteKey"]?.GetValue<bool>() == true) settings.EncryptedKey = null;
                     if (m["centralFolder"] is JsonValue cf && cf.TryGetValue(out string? central)) settings.CentralFolder = (central ?? "").Trim();
+                    if (m["helperModel"] is JsonValue hm && hm.TryGetValue(out string? helperModel)) settings.HelperModel = helperModel ?? "";
                     if (m["adBlock"]?.GetValue<bool>() is bool adBlock && adBlock != settings.AdBlockEnabled)
                     {
                         settings.AdBlockEnabled = adBlock;
@@ -1444,6 +1446,13 @@ internal sealed class ChatController : IDisposable
                                   .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
         if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
         if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
+        // Modell des Helfers: eigenes aus den Einstellungen, sonst (leer oder nicht erreichbar) das des Chats
+        ModelInfo helperModel = model;
+        if (helper && settings.HelperModel.Length > 0)
+        {
+            if (models.FirstOrDefault(x => x.Id == settings.HelperModel) is ModelInfo own) helperModel = own;
+            else Post(ChatRunner.Notice($"Modell des Helfers „{settings.HelperModel}“ ist nicht verfügbar – er nimmt das Modell des Chats."));
+        }
         Conversation runChat = chat;
         Project? project = Projects.Load(chat.ProjectId);
         var options = new RunOptions
@@ -1452,7 +1461,7 @@ internal sealed class ChatController : IDisposable
             Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true), chat.Commands, chat.Mode,
                                   ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
             Skills = Skills.For(settings, project),
-            Helper = helper ? model : null,   // der Helfer nimmt das Modell des Chats
+            Helper = helper ? helperModel : null,
             Ask = AskAsync,
             Browser = browserTools ? browser : null,
             Confirm = ConfirmAsync,

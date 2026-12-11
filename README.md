@@ -107,7 +107,7 @@ Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI rea
 | Zentrale (hub)     | knowledge as Markdown with `AGENTS.md`, maintained by the AI                                                                                              |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares                                                                                        |
 | Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor                                                                                             |
-| Helfer (helper)    | sub-agent in the background (read only): researches, searches folders, evaluates long documents                                                           |
+| Helfer (helper)    | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Einstellungen → Sub-Agent** (Settings → Sub-agent) |
 | Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
 | Network            | also runs alone on a laptop (just the one exe)                                                                                                            |

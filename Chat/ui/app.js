@@ -1293,6 +1293,7 @@ function openSettings() {
   $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "Key aus der Datei config.yaml bzw. LLAMA_SWAP_KEY";
   $("#settingsDeleteKey").checked = false;
   $("#settingsAdBlock").checked = e.adBlock !== false;
+  fillHelperModels(e.helperModel || "");
   $("#settingsCentralFolder").value = state.central?.folder || "";
   post({ type: "centralCheck" });
   const a = state.appearance || {};
@@ -1301,6 +1302,23 @@ function openSettings() {
   buildSwatches();
   showSettingsPage("settingsConnection");
   $("#settings").hidden = false; $("#settingsServer").focus();
+}
+/** Auswahl „Modell des Helfers“: „Wie der Chat“, dann alle Modelle (gruppiert nach Anbieter wie die Auswahl im Chat). */
+function fillHelperModels(value) {
+  const s = $("#settingsHelperModel"); s.innerHTML = "";
+  const first = el("option", null, "Wie der Chat (Modell der Unterhaltung)"); first.value = ""; s.append(first);
+  const groups = new Map();
+  for (const m of (state.models || []).filter((x) => x.id !== "comfyui_auto")) { const g = m.provider || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(m); }
+  const grouped = [...groups.keys()].some((g) => g);
+  for (const [g, models] of groups) {
+    let parent = s;
+    if (grouped) { parent = el("optgroup"); parent.label = g || "Local AI Manager"; s.append(parent); }
+    for (const m of models) {
+      const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : "")); o.value = m.id; parent.append(o);
+    }
+  }
+  if (value && !(state.models || []).some((m) => m.id === value)) { const o = el("option", null, value + " (nicht verfügbar)"); o.value = value; s.append(o); }
+  s.value = value;
 }
 function showSettingsPage(id) {
   for (const t of document.querySelectorAll("#settingsTabs .tab")) t.classList.toggle("active", t.dataset.page === id);
@@ -1368,8 +1386,9 @@ $("#settingsSave").onclick = () => {
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
-    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked };
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock });
+    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
+    helperModel: $("#settingsHelperModel").value };
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();

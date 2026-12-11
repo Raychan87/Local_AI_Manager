@@ -150,6 +150,7 @@
       <button class="tab" data-page="settingsCentral">Zentrale</button>
       <button class="tab" data-page="settingsSkills">Skills</button>
       <button class="tab" data-page="settingsFolders">Ordner</button>
+      <button class="tab" data-page="settingsHelper">Sub-Agent</button>
       <button class="tab" data-page="settingsBrowser">Browser</button>
       <button class="tab" data-page="settingsGeneral">Allgemein</button>
     </nav>
@@ -199,6 +200,10 @@
         </div>
         <label>Akzentfarbe</label>
         <div id="settingsAccent" class="swatches" role="radiogroup" aria-label="Akzentfarbe"></div>
+      </section>
+      <section id="settingsHelper" class="settingsPage">
+        <p class="muted small">Der Helfer (Knopf „Helfer“) übernimmt als Sub-Agent Teilaufgaben im Hintergrund: Web und Dateien lesen, dann ein kurzer Bericht an den Chat. Ein eigenes Modell entlastet das Modell des Chats – z. B. ein kleines schnelles Modell oder das eines externen Anbieters.</p>
+        <label>Modell des Helfers<select id="settingsHelperModel"></select></label>
       </section>
       <section id="settingsBrowser" class="settingsPage">
         <p class="muted small">Browser der KI (Knopf „Browser“): eigenes Fenster mit eigenem Profil, getrennt von deinem normalen Browser.</p>

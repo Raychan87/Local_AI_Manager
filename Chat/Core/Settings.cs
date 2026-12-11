@@ -52,6 +52,8 @@ internal sealed class Settings
     public bool WebToolsEnabled { get; set; } = true;
     /// <summary>Vorgabe für neue Chats: Sub-Agent „Helfer“ (nur lesen, Web und Dateien) darf beauftragt werden.</summary>
     public bool HelperEnabled { get; set; } = true;
+    /// <summary>Modell des Helfers (Sub-Agent), auch eines externen Anbieters; leer = wie der Chat.</summary>
+    public string HelperModel { get; set; } = "";
     /// <summary>Knopf „Browser“: echter Browser für die KI (sichtbares Fenster); Standard aus.</summary>
     public bool BrowserToolsEnabled { get; set; }
     /// <summary>Werbeblocker (uBlock Origin Lite) im Browser der KI; Standard an. Gilt beim nächsten Öffnen des Fensters.</summary>
