@@ -153,7 +153,7 @@ function statsText(s) {
 }
 
 function argSummary(json) {
-  try { const a = JSON.parse(json || "{}"); const w = a.query || a.url || a.prompt || Object.values(a)[0]; return w == null ? "" : String(w); }
+  try { const a = JSON.parse(json || "{}"); const w = a.query || a.url || a.prompt || (a.element != null ? `[#${a.element}]` + (a.text != null ? " " + a.text : "") : Object.values(a)[0]); return w == null ? "" : String(w); }
   catch { return json; }
 }
 
@@ -316,6 +316,8 @@ function toolCard(a) {
 
 // Anzeigenamen der Werkzeuge und Bereiche des Bild-MCP (unbekannte: Name mit Leerzeichen statt _)
 const TOOL_LABELS = { web_search: "🔎 Websuche", web_read: "🌐 Seite lesen",
+  browser_open: "🖥 Browser: öffnen", browser_read: "🖥 Browser: lesen", browser_click: "🖥 Browser: klicken", browser_type: "🖥 Browser: eingeben",
+  browser_scroll: "🖥 Browser: blättern", browser_back: "🖥 Browser: zurück", browser_screenshot: "🖥 Browser: Bildschirmfoto",
   files_list: "📁 Ordner ansehen", files_read: "📄 Datei lesen", files_search: "🔎 Dateien suchen", files_write: "✏️ Datei schreiben",
   files_create_document: "📄 Dokument erzeugen",
   files_replace: "✏️ Datei ändern", files_create_folder: "📁 Ordner anlegen", files_move: "↔️ Umbenennen/Verschieben", files_delete: "🗑 Löschen",
@@ -540,7 +542,7 @@ input.addEventListener("keydown", (e) => {
 });
 
 function options() {
-  return { model: $("#modelSelect").value, web: $("#toggleWeb").classList.contains("on"), images: $("#toggleImages").classList.contains("on"),
+  return { model: $("#modelSelect").value, web: $("#toggleWeb").classList.contains("on"), browser: $("#toggleBrowser").classList.contains("on"), images: $("#toggleImages").classList.contains("on"),
            helper: $("#toggleHelper").classList.contains("on"),
            folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands };
 }
@@ -596,8 +598,8 @@ function setBusy(on) {
   else { document.querySelectorAll(".regenerateButton, .editButton").forEach((x) => x.remove()); document.querySelectorAll(".continueButton").forEach((b) => b.hidden = true); }
 }
 $("#sendButton").onclick = () => state.busy ? post({ type: "stop" }) : submit();
-for (const s of ["#toggleWeb", "#toggleImages", "#toggleHelper"])
-  $(s).onclick = (e) => { e.currentTarget.classList.toggle("on"); const o = options(); post({ type: "toolToggles", web: o.web, images: o.images, helper: o.helper }); };
+for (const s of ["#toggleWeb", "#toggleBrowser", "#toggleImages", "#toggleHelper"])
+  $(s).onclick = (e) => { e.currentTarget.classList.toggle("on"); const o = options(); post({ type: "toolToggles", web: o.web, browser: o.browser, images: o.images, helper: o.helper }); };
 $("#modelSelect").onchange = () => showStatus();
 
 // ------------------------------------------------------------------ Anhänge (Datei-Auswahl, Ziehen, Strg+V)
@@ -1290,6 +1292,7 @@ function openSettings() {
   updatePortFields(); post({ type: "localPorts" });
   $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "Key aus der Datei config.yaml bzw. LLAMA_SWAP_KEY";
   $("#settingsDeleteKey").checked = false;
+  $("#settingsAdBlock").checked = e.adBlock !== false;
   $("#settingsCentralFolder").value = state.central?.folder || "";
   post({ type: "centralCheck" });
   const a = state.appearance || {};
@@ -1355,6 +1358,8 @@ function buildSwatches() {
 $("#settingsTheme").onchange = () => { state.preview.theme = $("#settingsTheme").value; applyTheme(); buildSwatches(); };
 $("#settingsShape").onchange = () => { state.preview.shape = $("#settingsShape").value; applyTheme(); };
 systemDark.addEventListener("change", () => { if (currentLook().theme === "system") { applyTheme(); if (state.preview) buildSwatches(); } });
+$("#settingsBrowserClear").onclick = () => post({ type: "browserClear" });
+$("#settingsAdBlockOpen").onclick = () => post({ type: "adBlockSettings" });   // öffnet die Seite von uBlock im Browserfenster
 $("#settingsCancel").onclick = () => { $("#settings").hidden = true; state.preview = null; applyTheme(); };
 $("#settingsSave").onclick = () => {
   const look = state.preview || currentLook();
@@ -1363,8 +1368,8 @@ $("#settingsSave").onclick = () => {
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
-    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent };
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key });
+    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked };
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
@@ -1966,6 +1971,18 @@ function showConfirm(m) {
   yes.focus();
 }
 
+/** Hinweis auf eine veraltete WebView2-Laufzeit (einmal je Start), über der Eingabe, damit ein neuer Chat ihn nicht wegräumt. */
+function showEngineWarning(m) {
+  $("#engineWarning")?.remove();
+  const card = el("div", "confirmCard"); card.id = "engineWarning";
+  card.append(el("div", "title", "⚠️ WebView2 veraltet"), el("p", null, m.text), el("pre", null, m.command));
+  const bar = el("div", "bar"), copy = el("button", "btn", "Befehl kopieren"), ok = el("button", "btn accent", "Verstanden");
+  copy.onclick = () => { post({ type: "copyText", text: m.command }); toast("Befehl kopiert."); };
+  ok.onclick = () => card.remove();
+  bar.append(copy, ok); card.append(bar);
+  $("#composer").before(card);
+}
+
 // ------------------------------------------------------------------ Rückfrage mit Auswahl (ask_user, wie bei Claude/Copilot)
 
 /**
@@ -2245,7 +2262,7 @@ $("#skillSave").onclick = () => {
 
 const CHANGE_KINDS = {
   create: ["➕", "angelegt"], write: ["✎", "geändert"], folder: ["📁", "Ordner angelegt"], move: ["↪", "verschoben"],
-  delete: ["🗑", "gelöscht"], command: ["⌘", "Befehl"],
+  delete: ["🗑", "gelöscht"], command: ["⌘", "Befehl"], browser: ["🖥", "Browser"],
 };
 
 function setFilePanel(show) {
@@ -2822,6 +2839,7 @@ function changeView(c, compact) {
   const lang = c.kind === "command" ? ({ bash: "bash", cmd: "dos" }[c.shell] || "powershell") : langFor(c.path);
   const info = (html) => { const d = el("div", "changeInfo"); d.innerHTML = html; box.append(d); };
   if (c.kind === "move") info(`<b>${escapeHtml(c.path)}</b> → <b>${escapeHtml(c.target || "")}</b>${c.detail ? " (" + escapeHtml(c.detail) + ")" : ""}`);
+  else if (c.kind === "browser") info(`<b>${escapeHtml(c.path)}</b>${c.detail ? " · " + escapeHtml(c.detail) : ""}`);
   else if (c.kind === "command") info(`in <b>${escapeHtml(c.path)}</b> · ${{ bash: "bash", cmd: "cmd" }[c.shell] || "PowerShell"}`);
   else if (c.detail) info(escapeHtml(c.detail));
   const limit = compact ? 400 : 0;
@@ -2836,6 +2854,7 @@ function changeView(c, compact) {
     sw.append(bDiff, bWhole, stat);
     box.append(sw, d.element, whole);
   } else if ((c.kind === "create" || c.kind === "command") && c.after != null) box.append(renderCode(c.after, lang, limit));
+  else if (c.kind === "browser" && c.after != null) box.append(renderCode(c.after, "plaintext", limit));
   else if (c.kind === "delete" && c.before != null) {
     if (compact) { const det = el("details"); det.append(el("summary", null, "Inhalt anzeigen"), renderCode(c.before, lang, limit)); box.append(det); }
     else box.append(renderCode(c.before, lang));
@@ -3072,6 +3091,7 @@ bridge.listen((m) => {
   switch (m.type) {
     case "init": state.settings = m.settings; applyTheme();
       $("#toggleWeb").classList.toggle("on", m.settings.webTools);
+      $("#toggleBrowser").classList.toggle("on", !!m.settings.browserTools);
       $("#toggleImages").classList.toggle("on", m.settings.imageTools);
       $("#toggleHelper").classList.toggle("on", m.settings.helper !== false); break;
     case "localPorts":   // Ports des Managers auf diesem PC (für die ausgegrauten Felder)
@@ -3126,6 +3146,9 @@ bridge.listen((m) => {
       if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; openFolderFile(m.change.path); }
       break;
     case "chatProject": if (m.id === state.chatId) state.chat.projectId = m.projectId || null; break;
+    case "toast": toast(m.text, m.error ? 6000 : 2600); break;
+    case "engineWarning": showEngineWarning(m); break;
+    case "browserCleared": toast(m.ok ? "Browser-Daten gelöscht." : "Browser-Daten ließen sich nicht ganz löschen – bitte später noch einmal."); break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
     case "ask": showAsk(m); break;
     case "attachmentsDeleted":   // Anhänge dieses Chats gelöscht: Bilder und Datei-Chips durch „gelöscht“ ersetzen

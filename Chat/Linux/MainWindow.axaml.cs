@@ -179,6 +179,10 @@ public partial class MainWindow : Window, IChatHost
     /// <summary>Mindestbreite aus MainWindow.axaml, bis die Oberfläche ihre eigene meldet.</summary>
     private const double BaseMinimumWidth = 760;
 
+    /// <summary>Browser der KI: installiertes Chromium (bzw. Chrome/Edge) als eigenes Fenster mit eigenem Profil (ungetestet).</summary>
+    async Task<IBrowserPage> IChatHost.OpenBrowserAsync(string? adBlock, CancellationToken ct) =>
+        await ChromiumPage.StartAsync(BrowserTools.ProfileFolder, adBlock, ct);
+
     /// <summary>Fensterecken bestimmt unter Linux der Fenstermanager.</summary>
     public void SetSquareCorners(bool square) { }
 

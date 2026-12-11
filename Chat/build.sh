@@ -56,7 +56,7 @@ Maintainer: Local AI Manager
 Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libfontconfig1, libx11-6, libice6, libsm6, libgtk-3-0 | libgtk-3-0t64,
  libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37,
  libicu78 | libicu76 | libicu74 | libicu72 | libicu70
-Recommends: fonts-noto-cjk, fonts-noto-color-emoji
+Recommends: fonts-noto-cjk, fonts-noto-color-emoji, chromium | chromium-browser | google-chrome-stable
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Description: Chat mit lokaler KI (Local AI Manager / llama-swap)
  Chat-Programm für die Sprachmodelle des Local AI Managers, mit Bildern über den

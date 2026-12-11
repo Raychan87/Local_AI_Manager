@@ -72,6 +72,7 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [Strata](https://github.com/Niko1221/Strata) | Code-/Agenten-Modelle | siehe Projekt |
 | [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI und SearXNG | Apache-2.0 **oder** MIT, © Astral |
 | [SearXNG](https://github.com/searxng/searxng) + Pakete aus dessen `requirements.txt` (u. a. Flask, lxml, curl_cffi) | Websuche für den Chat, vom Manager heruntergeladen, unverändert | SearXNG **AGPL-3.0**; Pakete je eigene Lizenz (BSD, MIT u. a.) |
+| [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) mit seinen Filterlisten (u. a. EasyList, EasyPrivacy, URLhaus) | Werbeblocker im Browser der KI, vom Chat heruntergeladen (höchstens einmal am Tag), unverändert | **GPL-3.0**, © Raymond Hill; Filterlisten je eigene Lizenz (u. a. CC BY-SA 3.0, GPL-3.0, CC0) |
 | [TabbyAPI](https://github.com/theroyallab/tabbyAPI) | Server für exllamav3 | AGPL-3.0, © theroyallab |
 | [exllamav3](https://github.com/turboderp-org/exllamav3) | EXL3-Modelle | MIT, © turboderp |
 | [FastFlowLM](https://github.com/ROCm/FastFlowLM) | Modelle auf der NPU (AMD Ryzen AI) – Powered by FastFlowLM | Programm und Werkzeuge MIT; NPU-Kernel nur als Binärdatei unter der FastFlowLM NPU Binary License (frei, auch kommerziell) |

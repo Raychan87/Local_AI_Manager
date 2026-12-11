@@ -40,6 +40,12 @@ internal interface IChatHost
     /// (Bildschirmskalierung und Zoom). Das Fenster wird nicht schmaler und ggf. verbreitert.
     /// </summary>
     void SetMinWidth(double width, double scale);
+
+    /// <summary>
+    /// Neues Browserfenster für die KI öffnen (Windows: WebView2, Linux: Chromium), mit Werbeblocker aus dem Ordner
+    /// <paramref name="adBlock"/> (null = ohne). Fehler → Ausnahme mit Text für die KI.
+    /// </summary>
+    Task<IBrowserPage> OpenBrowserAsync(string? adBlock, CancellationToken ct);
 }
 
 /// <summary>
@@ -75,6 +81,7 @@ internal sealed class ChatController : IDisposable
     {
         this.host = host;
         this.settings = settings;
+        browser = new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
         Appearance.Load(Appearance.ParseTheme(settings.Theme));
         Appearance.Watch();
@@ -134,7 +141,11 @@ internal sealed class ChatController : IDisposable
         Appearance.Changed -= OnAppearanceChanged;
         llm.Dispose();
         mcp.Dispose();
+        browser.Dispose();
     }
+
+    /// <summary>Browser der KI (ein Fenster für alle Chats, Knopf „Browser“).</summary>
+    private readonly BrowserTools browser;
 
     /// <summary>
     /// Eingebettete Oberfläche (ui\…) entpacken, nur wenn sie nicht zu diesem Build passt: Kennung (Version + ModuleVersionId,
@@ -314,10 +325,13 @@ internal sealed class ChatController : IDisposable
                         {
                             ["server"] = settings.Server, ["swapPort"] = settings.SwapPort, ["mcpPort"] = settings.McpPort, ["searchPort"] = settings.SearchPort,
                             ["keySet"] = settings.Key.Length > 0,
-                            ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled,
-                            ["helper"] = settings.HelperEnabled,
+                            ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
+                            ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
                         },
                     });
+                    // Hinweis auf eine veraltete Browser-Engine (nur Windows, einmal je Start)
+                    if (EngineCheck.Warning is string engineWarning)
+                        Post(new JsonObject { ["type"] = "engineWarning", ["text"] = engineWarning, ["command"] = EngineCheck.UpdateCommand });
                     Post(AppearanceMessage());
                     PostCentral();
                     PostSkills();
@@ -338,6 +352,11 @@ internal sealed class ChatController : IDisposable
                     if (m["key"]?.GetValue<string>() is string k && k.Length > 0) settings.Key = k;
                     if (m["deleteKey"]?.GetValue<bool>() == true) settings.EncryptedKey = null;
                     if (m["centralFolder"] is JsonValue cf && cf.TryGetValue(out string? central)) settings.CentralFolder = (central ?? "").Trim();
+                    if (m["adBlock"]?.GetValue<bool>() is bool adBlock && adBlock != settings.AdBlockEnabled)
+                    {
+                        settings.AdBlockEnabled = adBlock;
+                        browser.Close();   // gilt beim nächsten Öffnen des Browserfensters
+                    }
                     settings.Save();
                     PostCentral();
                     PostSkills();
@@ -369,7 +388,13 @@ internal sealed class ChatController : IDisposable
                     settings.ImageToolsEnabled = m!["images"]?.GetValue<bool>() ?? true;
                     settings.WebToolsEnabled = m["web"]?.GetValue<bool>() ?? true;
                     settings.HelperEnabled = m["helper"]?.GetValue<bool>() ?? true;
+                    settings.BrowserToolsEnabled = m["browser"]?.GetValue<bool>() ?? false;
                     settings.Save();
+                    break;
+                case "browserClear": await ClearBrowserAsync(); break;
+                case "adBlockSettings":
+                    if (await browser.OpenAdBlockSettingsAsync(CancellationToken.None) is string adBlockError)
+                        Post(new JsonObject { ["type"] = "toast", ["text"] = adBlockError, ["error"] = true });
                     break;
                 case "newChat": NewChat(m!["projectId"]?.GetValue<string>()); break;
                 case "askAnswer":
@@ -659,6 +684,25 @@ internal sealed class ChatController : IDisposable
                 Post(new JsonObject { ["type"] = "confirmDone", ["id"] = id });
             }
         }
+    }
+
+    /// <summary>
+    /// „Browser-Daten löschen“: Fenster schließen, dann das Profil (Cookies, Anmeldungen, Verlauf) löschen. WebView2 bzw.
+    /// Chromium geben die Dateien erst kurz nach dem Schließen frei – daher mehrere Versuche.
+    /// </summary>
+    private async Task ClearBrowserAsync()
+    {
+        if (running != null) { Post(ChatRunner.Notice("Bitte warten, bis die Antwort fertig ist.")); return; }
+        browser.Close();
+        string folder = BrowserTools.ProfileFolder;
+        string? error = null;
+        for (int i = 0; i < 10; i++)
+        {
+            try { if (Directory.Exists(folder)) Directory.Delete(folder, true); error = null; break; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; await Task.Delay(500); }
+        }
+        if (error != null) AppLog.Info("Browser-Daten löschen: " + error);
+        Post(new JsonObject { ["type"] = "browserCleared", ["ok"] = error == null });
     }
 
     /// <summary>Rückfrage mit Auswahl (ask_user) als Karte über der Eingabe zeigen und auf die Antwort warten.</summary>
@@ -1393,6 +1437,7 @@ internal sealed class ChatController : IDisposable
         bool imageTools = m["images"]?.GetValue<bool>() ?? settings.ImageToolsEnabled;
         bool webTools = m["web"]?.GetValue<bool>() ?? settings.WebToolsEnabled;
         bool helper = m["helper"]?.GetValue<bool>() ?? settings.HelperEnabled;
+        bool browserTools = m["browser"]?.GetValue<bool>() ?? settings.BrowserToolsEnabled;
         // Einstellungen des Chats aus der Eingabeleiste übernehmen (werden mit dem Chat gespeichert)
         if (m["folders"] is JsonArray folders)
             chat.Folders = folders.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
@@ -1409,6 +1454,8 @@ internal sealed class ChatController : IDisposable
             Skills = Skills.For(settings, project),
             Helper = helper ? model : null,   // der Helfer nimmt das Modell des Chats
             Ask = AskAsync,
+            Browser = browserTools ? browser : null,
+            Confirm = ConfirmAsync,
             DeleteAttachments = runChat.Messages.Any(n => n.Attachments.Count > 0) || (m["attachments"] as JsonArray)?.Count > 0
                 ? _ => DeleteAttachmentsAsync(runChat) : null,
         };

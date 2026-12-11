@@ -56,6 +56,7 @@
           <label class="ctl" title="Datei oder Bild anhängen">📎 Anhänge<input id="fileInput" type="file" multiple hidden></label>
           <button id="folderButton" class="ctl toggle" title="Ordner, auf die die KI in diesem Chat zugreifen darf">📁 Ordner</button>
           <button id="toggleWeb" class="ctl toggle on" title="Websuche erlauben">🌐 Web</button>
+          <button id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen">🖥 Browser</button>
           <button id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben">🖼 Bilder</button>
           <button id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)">🧭 Helfer</button>
           <span class="spacer"></span>
@@ -149,6 +150,7 @@
       <button class="tab" data-page="settingsCentral">Zentrale</button>
       <button class="tab" data-page="settingsSkills">Skills</button>
       <button class="tab" data-page="settingsFolders">Ordner</button>
+      <button class="tab" data-page="settingsBrowser">Browser</button>
       <button class="tab" data-page="settingsGeneral">Allgemein</button>
     </nav>
     <div id="settingsPages">
@@ -197,6 +199,19 @@
         </div>
         <label>Akzentfarbe</label>
         <div id="settingsAccent" class="swatches" role="radiogroup" aria-label="Akzentfarbe"></div>
+      </section>
+      <section id="settingsBrowser" class="settingsPage">
+        <p class="muted small">Browser der KI (Knopf „Browser“): eigenes Fenster mit eigenem Profil, getrennt von deinem normalen Browser.</p>
+        <label>Werbeblocker</label>
+        <div class="row">
+          <label class="small grow"><span><input id="settingsAdBlock" type="checkbox"> uBlock Origin Lite – schützt vor Schadsoftware in Werbung (gilt beim nächsten Öffnen des Fensters)</span></label>
+          <button id="settingsAdBlockOpen" class="btn">uBlock einstellen</button>
+        </div>
+        <label>Browser-Daten</label>
+        <div class="row">
+          <p class="muted small grow">Löschen meldet alle Seiten ab, setzt die Einstellungen von uBlock zurück und schließt das Fenster.</p>
+          <button id="settingsBrowserClear" class="btn">Browser-Daten löschen</button>
+        </div>
       </section>
     </div>
     <div class="bar">

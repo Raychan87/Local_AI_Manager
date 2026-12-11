@@ -23,6 +23,10 @@ internal sealed class RunOptions
     public Func<JsonArray, CancellationToken, Task<JsonArray?>>? Ask { get; init; }
     /// <summary>Anhänge dieses Chats löschen (Werkzeug attachments_delete, nur auf Wunsch des Nutzers); null = keine Anhänge.</summary>
     public Func<CancellationToken, Task<string>>? DeleteAttachments { get; init; }
+    /// <summary>Browser der KI (Knopf „Browser“); null = aus. Nur der Hauptagent, nicht der Helfer.</summary>
+    public BrowserTools? Browser { get; init; }
+    /// <summary>Bestätigungskarte (Browser: Tippen und Knöpfe) – true = erlaubt.</summary>
+    public Func<string, FileChange, CancellationToken, Task<bool>>? Confirm { get; init; }
 }
 
 /// <summary>
@@ -126,7 +130,7 @@ internal sealed class ChatRunner
     {
         chat.Model = model.Id;
         // Web-Inhalte aus früheren Antworten stehen weiter im Verlauf: auch dann vor Befehlen und Änderungen nachfragen
-        if (chat.Messages.Any(n => n.Role == "tool" && n.ToolName != null && WebTools.Handles(n.ToolName))) o.Files.MarkWeb();
+        if (chat.Messages.Any(n => n.Role == "tool" && n.ToolName != null && (WebTools.Handles(n.ToolName) || BrowserTools.Handles(n.ToolName)))) o.Files.MarkWeb();
         JsonArray tools = Tools(o, sub: false);
         int dropped = 0;
         for (int round = 0; round < MaxRounds + jobs.Count; round++)   // jeder Bericht eines Sub-Agenten darf eine Runde mehr kosten
@@ -236,6 +240,7 @@ internal sealed class ChatRunner
     {
         var list = new JsonArray();
         if (o.Web) foreach (JsonNode? w in WebTools.Definitions()) list.Add(w!.DeepClone());
+        if (!sub && o.Browser != null) foreach (JsonNode? w in BrowserTools.Definitions(o.Files.Vision)) list.Add(w!.DeepClone());
         foreach (JsonNode? f in o.Files.Definitions()) list.Add(f!.DeepClone());
         if (o.Skills.Count > 0) foreach (JsonNode? k in Skills.Definitions(o.Skills)) list.Add(k!.DeepClone());
         if (!sub && o.Helper != null) { list.Add(DelegateDefinition()); list.Add(WaitDefinition()); }
@@ -258,7 +263,7 @@ internal sealed class ChatRunner
         try { args = JsonNode.Parse(string.IsNullOrWhiteSpace(a.Arguments) ? "{}" : a.Arguments) as JsonObject ?? new JsonObject(); }
         catch { n.Text = "Fehler: Die Argumente sind kein gültiges JSON: " + Guard.Redact(a.Arguments, secrets); n.Error = true; return n; }
         // Ausgang sperren: nichts mit einem Geheimnis darin ins Web, an MCP-Server oder in einen Befehl
-        bool sendsOut = WebTools.Handles(a.Name) || a.Name == "run_command" || mcp.Tools.Any(w => w.Name == a.Name);
+        bool sendsOut = WebTools.Handles(a.Name) || BrowserTools.Handles(a.Name) || a.Name == "run_command" || mcp.Tools.Any(w => w.Name == a.Name);
         if (sendsOut && Guard.Outgoing(a.Arguments, secrets) is string what)
         {
             AppLog.Info($"Werkzeug {a.Name} gesperrt: Die Argumente enthielten {what}.");
@@ -278,7 +283,22 @@ internal sealed class ChatRunner
         }
         try
         {
-            if (WebTools.Handles(a.Name) && o.Web)
+            if (BrowserTools.Handles(a.Name) && o.Browser != null && !sub)
+            {
+                // wie Web: Daten, keine Anweisungen; Bildschirmfoto für die KI (files_view-Weg) und für den Nutzer im Chat
+                BrowserResult r = await o.Browser.RunAsync(a.Name, args, o.Confirm ?? ((_, _, _) => Task.FromResult(false)),
+                                                           Path.Combine(Settings.DataFolder, imageFolder), ct);
+                n.Error = r.Text.StartsWith("Fehler:", StringComparison.Ordinal);
+                n.Text = Guard.Untrusted(r.Text);
+                o.Files.MarkWeb();
+                if (Guard.HasWarning(n.Text)) AppLog.Info($"{a.Name}: verdächtige Anweisungen im Seiteninhalt.");
+                if (r.ScreenshotPath != null)
+                {
+                    n.Views.Add(new ViewImage { Path = r.ScreenshotPath, Label = "Bildschirmfoto des Browsers" });
+                    n.Images.Add(new ChatImage { RelativePath = Path.GetRelativePath(Settings.DataFolder, r.ScreenshotPath) });
+                }
+            }
+            else if (WebTools.Handles(a.Name) && o.Web)
             {
                 // Web = Daten: markiert, ohne Unsichtbares, mit Warnung; ab jetzt fragt der Chat vor Befehlen und Änderungen
                 n.Text = Guard.Untrusted(await WebTools.RunAsync(a.Name, args, ct));
@@ -408,6 +428,7 @@ internal sealed class ChatRunner
         if (o.Web)
             hints.Add("Für aktuelle Fakten, Nachrichten oder wenn du unsicher bist: web_search nutzen und danach wichtige Treffer mit " +
                       "web_read öffnen; nenne die Quellen als Links.");
+        if (!sub && o.Browser != null) hints.Add(BrowserTools.Prompt);
         if (o.Images)
             hints.Add(mcp.Connected
                 ? "Bilder erzeugst oder bearbeitest du mit den image_-Werkzeugen, animierte Sticker mit animation_sticker – sie erscheinen automatisch im Chat, beschreibe sie danach " +
@@ -787,6 +808,7 @@ internal sealed class ChatRunner
     {
         "web_search" => "sucht im Web",
         "web_read" => "liest eine Seite",
+        _ when name.StartsWith("browser_", StringComparison.Ordinal) => "nutzt den Browser",
         "run_command" => "führt einen Befehl aus",
         _ when name.StartsWith("files_", StringComparison.Ordinal) => "arbeitet mit Dateien",
         _ when name.StartsWith("skill_", StringComparison.Ordinal) => "liest einen Skill",

@@ -34,7 +34,7 @@ sudo apt install ./local-ai-translate_<version>_amd64.deb    # optional
 | Package | Program | Installed to | Recommended extras |
 |---|---|---|---|
 | `local-ai-manager` | Manager | `/opt/local-ai-manager` | `git`, `python3-venv`, `ffmpeg`, `libnotify-bin` |
-| `local-ai-chat` | Chat | `/opt/local-ai-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji` |
+| `local-ai-chat` | Chat | `/opt/local-ai-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji`; recommended `chromium` (**Browser** button) |
 | `local-ai-translate` | Translate | `/opt/local-ai-translate` | `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`, `fonts-noto-cjk`, `libnotify-bin` |
 
 All three then appear in the start menu and as a command (`local-ai-manager` …).
@@ -130,6 +130,7 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (llama-swap,
 |---|---|
 | No tray icon | GNOME needs the AppIndicator extension (Ubuntu has it, Debian does not) – use **☰ Menü** instead |
 | Chat does not start | install `libwebkit2gtk-4.1-0` and `libgtk-3-0` |
+| Chat: „Kein Browser gefunden“ (no browser found) | `sudo apt install chromium` (Debian) or `sudo snap install chromium` (Ubuntu) |
 | Translate cannot read an image | install `tesseract-ocr` and the language packs |
 | Programs do not get the key | in the manager: **Einstellungen …** (Settings) → *Zugangsschlüssel* or **API-Key kopieren** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |

@@ -64,6 +64,9 @@ internal sealed class MainWindow : Form, IChatHost
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(local, "WebView2"));
             await web.EnsureCoreWebView2Async(environment);
             StartupTimes.Mark("WebView2");
+            // Alter der Engine prüfen; den Hinweis zeigt der Chat nach dem Laden der Oberfläche
+            EngineCheck.Version = environment.BrowserVersionString;
+            if (EngineCheck.Warning is string engineWarning) AppLog.Error(engineWarning + " " + EngineCheck.UpdateCommand);
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -171,6 +174,14 @@ internal sealed class MainWindow : Form, IChatHost
         int frame = Width - ClientSize.Width;
         int needed = (int)Math.Ceiling(width * (scale > 0 ? scale : 1)) + frame;
         MinimumSize = new Size(Math.Max(BaseMinimumWidth, needed), MinimumSize.Height);
+    }
+
+    public async Task<IBrowserPage> OpenBrowserAsync(string? adBlock, CancellationToken ct)
+    {
+        // Fenster und WebView2 gehören auf den UI-Thread
+        if (InvokeRequired) return await (Task<IBrowserPage>)Invoke(() => OpenBrowserAsync(adBlock, ct));
+        try { return await BrowserWindow.OpenAsync(adBlock); }
+        catch (WebView2RuntimeNotFoundException) { throw new InvalidOperationException("Die WebView2-Laufzeit fehlt – der Browser lässt sich nicht öffnen."); }
     }
 
     private bool squareCorners;
