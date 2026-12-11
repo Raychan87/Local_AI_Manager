@@ -515,6 +515,8 @@ internal sealed class ManagerController : IDisposable
             // Versionen: 20 s nach dem Programmstart, danach alle VersionCheckInterval (läuft der Manager tagelang, kämen
             // neue Versionen sonst nie an); außerdem von Hand über das Menü und nach einem Update
             z.Versions = Updater.Lines;
+            z.Programs = Updater.ProgramLines;
+            z.ProgramsError = Updater.ProgramError;
             z.VersionsChecked = Updater.CheckedAt;
             z.UpdateRunning = Updater.Running;
             z.UpdateText = Updater.ProgressInfo;

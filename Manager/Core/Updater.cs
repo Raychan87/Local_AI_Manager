@@ -195,6 +195,7 @@ internal sealed partial class Updater : IDisposable
                 (error != null ? (Action<string>)ManagerLog.Write : ManagerLog.Info)($"Versionen: {name} installiert {inst ?? "–"}, GitHub {latest ?? "–"}" +
                                  (updated != null ? $" → Update {updated}" : "") + (error != null ? $" – Fehler: {error}" : ""));
             }
+            await CheckProgramsAsync();   // eigene Programme (Manager, Chat, Translate)
             CheckedAt = DateTime.Now;
         }
         finally { checking = false; }

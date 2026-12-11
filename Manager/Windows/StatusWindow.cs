@@ -55,6 +55,8 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf „→ … (Downgrade)“: alte Version zurückspielen.</summary>
     public event Action<Tool>? RollbackClicked;
     private readonly List<(Rectangle Field, Tool W, ToolAction A)> updateFields = new();
+    private readonly List<Rectangle> releaseFields = new();   // Zeilen der eigenen Programme: Klick öffnet die Release-Seite
+    private bool overRelease;
     private readonly ToolTip tip = new();
     private (Tool W, ToolAction A)? hover;
     private bool overImages;
@@ -511,6 +513,7 @@ internal sealed class StatusWindow : Form
     {
         Section("Versionen");
         updateFields.Clear();
+        releaseFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
         {
             // llama-swap mit Zustand auch während der Prüfung zeigen
@@ -521,6 +524,7 @@ internal sealed class StatusWindow : Form
             TextLine("wird geprüft …", null, ThemeColors.Dimmed, fSmall);
             return;
         }
+        ProgramVersions();
         foreach (VersionRow v in z.Versions)
         {
             int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
@@ -599,12 +603,52 @@ internal sealed class StatusWindow : Form
         }
     }
 
+    /// <summary>
+    /// Eigene Programme (Manager, Chat, Translate) über den Werkzeugen: installierte Version, bei neuer Version im Release
+    /// „→ Version (Release)“. Ein Klick auf die Zeile öffnet die Release-Seite auf GitHub.
+    /// </summary>
+    private void ProgramVersions()
+    {
+        if (z.Programs.Count == 0 && z.ProgramsError == null) return;
+        int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
+        foreach (ProgramRow p in z.Programs)
+        {
+            int rightX = width - S(16);
+            if (p.Newer != null)
+            {
+                string t = "→ " + p.Newer + " (Release)";
+                Size gr = TextRenderer.MeasureText(t, fText);
+                var f = new Rectangle(rightX - gr.Width, y, gr.Width, h);
+                TextRenderer.DrawText(g!, t, fText, f, ThemeColors.Red, AlignRight);
+                using (var pen = new Pen(ThemeColors.Red, 1))
+                    g!.DrawLine(pen, f.Left, f.Bottom - S(3), f.Right, f.Bottom - S(3));
+                rightX -= gr.Width + S(10);
+            }
+            string inst = p.Installed ?? "?";
+            Size gi = TextRenderer.MeasureText(inst, fText);
+            TextRenderer.DrawText(g!, inst, fText, new Rectangle(rightX - gi.Width, y, gi.Width, h),
+                                  p.Newer == null && z.ProgramsError == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
+            TextRenderer.DrawText(g!, p.Name, fText, new Rectangle(S(16), y, rightX - S(26), h), ThemeColors.Text, AlignLeft);
+            releaseFields.Add(new Rectangle(S(16), y, width - S(32), h));
+            y += h;
+        }
+        if (z.ProgramsError != null) TextLine(z.ProgramsError, null, ThemeColors.Dimmed, fSmall);
+        y += S(6);   // Abstand zu den Werkzeugen
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         var hit = updateFields.Where(f => f.Field.Contains(e.Location)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
         bool onRestart = restartLink.Contains(e.Location);
-        Cursor = hit != null || onRestart ? Cursors.Hand : Cursors.Default;
+        bool onRelease = hit == null && releaseFields.Any(f => f.Contains(e.Location));
+        Cursor = hit != null || onRestart || onRelease ? Cursors.Hand : Cursors.Default;
+        if (onRelease != overRelease)
+        {
+            overRelease = onRelease;
+            tip.SetToolTip(this, onRelease ? "Neueste Release auf GitHub öffnen" : null);
+        }
+        if (onRelease) return;
         if (onRestart != overRestart)
         {
             overRestart = onRestart;
@@ -650,6 +694,12 @@ internal sealed class StatusWindow : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (restartLink.Contains(e.Location)) { RestartSwapClicked?.Invoke(); return; }
+        if (releaseFields.Any(f => f.Contains(e.Location)))
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleaseUrl) { UseShellExecute = true }); }
+            catch { }
+            return;
+        }
         foreach (var (fieldControl, w, a) in updateFields)
             if (fieldControl.Contains(e.Location))
             {

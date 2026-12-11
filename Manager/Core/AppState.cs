@@ -41,6 +41,8 @@ internal sealed class AppState
     public bool TokenUnavailable;
 
     public IReadOnlyList<VersionRow> Versions = Array.Empty<VersionRow>();
+    public IReadOnlyList<ProgramRow> Programs = Array.Empty<ProgramRow>();   // eigene Programme mit neuer Version aus dem Release
+    public string? ProgramsError;
     public Tool? UpdateRunning;
     public string? UpdateText;
     public DateTime VersionsChecked;

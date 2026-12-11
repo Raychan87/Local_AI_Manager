@@ -22,7 +22,7 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 
 ✅ works · 🧪 built, not tested yet
 
-Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0").
+Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0"). When a release has a newer version, the Manager shows it for all three in the status window under **Versionen** (versions); a click opens the release.
 
 ## Local AI Manager
 

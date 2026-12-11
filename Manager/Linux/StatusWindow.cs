@@ -202,6 +202,8 @@ internal sealed class StatusView : Control
     private double y, width;
     private double contentHeight = 300;
     private readonly List<(Rect Field, Tool W, ToolAction A)> updateFields = new();
+    private readonly List<Rect> releaseFields = new();   // Zeilen der eigenen Programme: Klick öffnet die Release-Seite
+    private bool overRelease;
     private (Tool W, ToolAction A)? hover;
     private Rect restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
     private bool overRestart;
@@ -479,6 +481,7 @@ internal sealed class StatusView : Control
     {
         Section("Versionen");
         updateFields.Clear();
+        releaseFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
         {
             // llama-swap mit Zustand auch während der Prüfung zeigen
@@ -490,6 +493,7 @@ internal sealed class StatusView : Control
             TextLine("wird geprüft …", null, Dimmed, FSmall);
             return;
         }
+        ProgramVersions();
         foreach (VersionRow v in z.Versions)
         {
             double h = LineHeight(FText) + 2;
@@ -569,6 +573,36 @@ internal sealed class StatusView : Control
         }
     }
 
+    /// <summary>
+    /// Eigene Programme (Manager, Chat, Translate) über den Werkzeugen: installierte Version, bei neuer Version im Release
+    /// „→ Version (Release)“. Ein Klick auf die Zeile öffnet die Release-Seite auf GitHub.
+    /// </summary>
+    private void ProgramVersions()
+    {
+        if (z.Programs.Count == 0 && z.ProgramsError == null) return;
+        double h = LineHeight(FText) + 2;
+        foreach (ProgramRow p in z.Programs)
+        {
+            double rightX = width - 16;
+            if (p.Newer != null)
+            {
+                FormattedText ft = Format("→ " + p.Newer + " (Release)", FText, Red);
+                var field = new Rect(rightX - ft.Width, y, ft.Width, h);
+                g!.DrawText(ft, new Point(field.X, y + (h - ft.Height) / 2));
+                g.DrawLine(new Pen(Red, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
+                rightX -= ft.Width + 10;
+            }
+            FormattedText fi = Format(p.Installed ?? "?", FText, p.Newer == null && z.ProgramsError == null ? Green : TextBrush);
+            g!.DrawText(fi, new Point(rightX - fi.Width, y + (h - fi.Height) / 2));
+            FormattedText fn = Format(p.Name, FText, TextBrush, Math.Max(40, rightX - fi.Width - 26));
+            g.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
+            releaseFields.Add(new Rect(16, y, width - 32, h));
+            y += h;
+        }
+        if (z.ProgramsError != null) TextLine(z.ProgramsError, null, Dimmed, FSmall);
+        y += 6;   // Abstand zu den Werkzeugen
+    }
+
     // ------------------------------------------------------------------ Klicks auf "→ installieren / Update"
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -584,7 +618,15 @@ internal sealed class StatusView : Control
         Point p = e.GetPosition(this);
         var hit = updateFields.Where(f => f.Field.Contains(p)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
         bool onRestart = restartLink.Contains(p);
-        Cursor = hit != null || onRestart ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        bool onRelease = hit == null && releaseFields.Any(f => f.Contains(p));
+        Cursor = hit != null || onRestart || onRelease ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        if (onRelease != overRelease)
+        {
+            overRelease = onRelease;
+            ToolTip.SetTip(this, onRelease ? "Neueste Release auf GitHub öffnen" : null);
+            ToolTip.SetIsOpen(this, onRelease);
+        }
+        if (onRelease) return;
         if (onRestart != overRestart)
         {
             overRestart = onRestart;
@@ -618,6 +660,7 @@ internal sealed class StatusView : Control
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         Point p = e.GetPosition(this);
         if (restartLink.Contains(p)) { RestartSwapClicked?.Invoke(); return; }
+        if (releaseFields.Any(f => f.Contains(p))) { Shell.Open(Updater.ReleaseUrl); return; }
         foreach (var (field, w, a) in updateFields)
             if (field.Contains(p))
             {

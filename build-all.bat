@@ -21,6 +21,11 @@ for %%A in (Manager Chat Translate) do (
     exit /b 1
   )
 )
+rem versions.json fuer das Release (der Manager liest daraus, ob es neue Versionen gibt; mit den exe hochladen)
+powershell -NoProfile -Command "$v = [ordered]@{}; foreach ($a in 'Manager','Chat','Translate') { $v[$a.ToLower()] = ([xml](Get-Content \"$a\Directory.Build.props\")).Project.PropertyGroup.Version }; $v | ConvertTo-Json -Compress | Set-Content -Encoding ascii versions.json"
+echo.
+echo versions.json fuer das Release:
+type versions.json
 echo.
 echo Alle drei Programme sind gebaut. Starte den Manager ...
 start "" "%~dp0Local_AI_Manager.exe"

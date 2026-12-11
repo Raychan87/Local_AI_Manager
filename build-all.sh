@@ -16,6 +16,11 @@ for app in Manager Chat Translate; do
   fi
 done
 
+# versions.json für das Release (der Manager liest daraus, ob es neue Versionen gibt; mit den Paketen hochladen)
+ver() { sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$1/Directory.Build.props" | head -n1; }
+printf '{"manager":"%s","chat":"%s","translate":"%s"}\n' "$(ver Manager)" "$(ver Chat)" "$(ver Translate)" > versions.json
+
 echo
 echo "Alle drei Programme sind gebaut:"
 ls -1 local-ai-*_amd64.deb
+echo "versions.json: $(cat versions.json)"
