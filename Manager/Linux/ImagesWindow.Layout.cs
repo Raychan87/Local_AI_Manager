@@ -354,7 +354,6 @@ internal sealed partial class ImagesWindow
     {
         private RecipeEstimate? e;
         private string gpuName = "";
-        private static readonly IBrush VaeColor = new SolidColorBrush(Color.FromRgb(0x8A, 0x84, 0x99));
         private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
         public RecipeMemoryView() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
@@ -398,7 +397,7 @@ internal sealed partial class ImagesWindow
                 double x = track.X;
                 using (g.PushClip(rounded))
                 {
-                    foreach (var (bytes, color) in new[] { (p.Weights, Ui.Brush(K.Accent)), (p.Vae, VaeColor), (p.Work, Ui.Brush(K.Blue)) })
+                    foreach (var (bytes, color) in new[] { (p.Weights, Ui.Brush(K.Purple)), (p.Vae, Ui.Brush(K.Yellow)), (p.Work, Ui.Brush(K.Blue)) })
                     {
                         double w = bytes / scale * track.Width;
                         if (w <= 0) continue;
@@ -422,7 +421,7 @@ internal sealed partial class ImagesWindow
 
             // Legende
             double lx = labelW, ly = 52;
-            foreach (var (name, bytes, color) in new[] { ("Modell", p.Weights, Ui.Brush(K.Accent)), ("VAE", p.Vae, VaeColor), ("Rechnen", p.Work, Ui.Brush(K.Blue)) })
+            foreach (var (name, bytes, color) in new[] { ("Modell", p.Weights, Ui.Brush(K.Purple)), ("VAE", p.Vae, Ui.Brush(K.Yellow)), ("Rechnen", p.Work, Ui.Brush(K.Blue)) })
             {
                 g.DrawRectangle(color, null, new Rect(lx, ly + 4, 10, 10), 3, 3);
                 string t = $"{name} {G(bytes)}";

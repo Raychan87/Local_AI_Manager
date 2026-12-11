@@ -375,7 +375,6 @@ internal sealed partial class ImagesWindow
         }
 
         private int S(int px) => (int)Math.Round(px * DeviceDpi / 96f);
-        private static readonly Color VaeColor = Color.FromArgb(0x8A, 0x84, 0x99);
         private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
         private static string G(long b) => (b / 1073741824.0).ToString("0.0", De);
 
@@ -411,7 +410,7 @@ internal sealed partial class ImagesWindow
             {
                 g.SetClip(trackPath);
                 float x = track.X;
-                foreach (var (bytes, color) in new[] { (p.Weights, ThemeColors.Accent), (p.Vae, VaeColor), (p.Work, ThemeColors.Blue) })
+                foreach (var (bytes, color) in new[] { (p.Weights, ThemeColors.Purple), (p.Vae, ThemeColors.Yellow), (p.Work, ThemeColors.Blue) })
                 {
                     float w = (float)(bytes / scale * track.Width);
                     using var b = new SolidBrush(color);
@@ -438,7 +437,7 @@ internal sealed partial class ImagesWindow
 
             // Legende
             int lx = labelW, ly = S(52);
-            foreach (var (name, bytes, color) in new[] { ("Modell", p.Weights, ThemeColors.Accent), ("VAE", p.Vae, VaeColor), ("Rechnen", p.Work, ThemeColors.Blue) })
+            foreach (var (name, bytes, color) in new[] { ("Modell", p.Weights, ThemeColors.Purple), ("VAE", p.Vae, ThemeColors.Yellow), ("Rechnen", p.Work, ThemeColors.Blue) })
             {
                 using var b = new SolidBrush(color);
                 using var dot = Skin.RoundedRect(new RectangleF(lx, ly + S(4), S(10), S(10)), Skin.ControlRadius(this) > 0 ? S(3) : 0);

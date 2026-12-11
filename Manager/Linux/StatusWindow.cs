@@ -672,7 +672,7 @@ internal sealed class StatusView : Control
 
         double x0 = 16 + nameWidth, x1 = width - 16 - valueWidth - 10;
         double bh = 8, by = y + (h - bh) / 2;
-        IBrush c = color ?? (share >= 0.92 ? Red : share >= 0.75 ? Yellow : Accent);
+        IBrush c = color ?? (share >= 0.92 ? Red : share >= 0.75 ? Yellow : Green);   // Ampel, unabhängig vom Akzent
         IBrush track = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light ? Border : Surface;   // hell: Surface wäre weiß auf hellem Grund
         g.DrawRectangle(track, null, new Rect(x0, by, Math.Max(0, x1 - x0), bh));
         g.DrawRectangle(c, null, new Rect(x0, by, Math.Max(0, (x1 - x0) * share), bh));

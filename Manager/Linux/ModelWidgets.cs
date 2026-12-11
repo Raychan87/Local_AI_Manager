@@ -15,7 +15,8 @@ internal static class K
 {
     public const string Background = "LkBackground", Surface = "LkSurface", Border = "LkBorder", Text = "LkText", Dimmed = "LkDimmed",
                         Accent = "LkAccent", AccentDark = "LkAccentDark", AccentHover = "LkAccentHover",
-                        Red = "LkRed", Yellow = "LkYellow", Green = "LkGreen", Blue = "LkBlue";
+                        Red = "LkRed", Yellow = "LkYellow", Green = "LkGreen", Blue = "LkBlue",
+                        Purple = "LkPurple";   // festes Lila für Diagramme (folgt nicht dem Akzent)
 
     /// <summary>Vordergrund an eine Theme-Farbe binden (folgt dem Wechsel Hell/Dunkel).</summary>
     public static T Fg<T>(this T c, string key) where T : Control
@@ -218,7 +219,6 @@ internal sealed class MemoryBar : Control
     private Estimate? s;
     private long gpuTotal, ramTotal, ramFree;
     private long? measuredGpu, measuredRam;
-    private static readonly IBrush BufferColor = new SolidColorBrush(Color.FromRgb(0x8A, 0x84, 0x99));
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private static readonly DashStyle Dashes = new(new double[] { 3, 3 }, 0);
 
@@ -258,8 +258,8 @@ internal sealed class MemoryBar : Control
 
         var vram = s == null ? Array.Empty<(string, long, IBrush)>() : new (string Name, long Bytes, IBrush Color)[]
         {
-            ("Gewichte", s.Weights, Ui.Brush(K.Accent)), ("Kontext", s.Context, Ui.Brush(K.Blue)),
-            ("Puffer", s.Buffer, BufferColor), ("Bild", s.Image, Ui.Brush(K.Green)),
+            ("Gewichte", s.Weights, Ui.Brush(K.Purple)), ("Kontext", s.Context, Ui.Brush(K.Blue)),
+            ("Puffer", s.Buffer, Ui.Brush(K.Yellow)), ("Bild", s.Image, Ui.Brush(K.Green)),
         };
         long gpuUse = s?.Gpu ?? 0;
         Row(0, "VRAM", vram, gpuUse, gpuTotal, gpuTotal > 0 ? gpuTotal - LlamaModels.Reserve : 0, measuredGpu,
@@ -267,7 +267,7 @@ internal sealed class MemoryBar : Control
 
         var ram = s == null ? Array.Empty<(string, long, IBrush)>() : new (string Name, long Bytes, IBrush Color)[]
         {
-            ("Gewichte", s.WeightsRam, Ui.Brush(K.Accent)), ("Kontext", s.ContextRam, Ui.Brush(K.Blue)),
+            ("Gewichte", s.WeightsRam, Ui.Brush(K.Purple)), ("Kontext", s.ContextRam, Ui.Brush(K.Blue)),
         };
         long ramUse = s?.Ram ?? 0;
         Row(32, "RAM", ram, ramUse, ramTotal, ramTotal > 0 ? ramFree : 0, measuredRam,
@@ -295,13 +295,13 @@ internal sealed class MemoryBar : Control
         if (s != null)
         {
             Lead("VRAM");
-            Dot(Ui.Brush(K.Accent), "Gewichte", s.Weights);
+            Dot(Ui.Brush(K.Purple), "Gewichte", s.Weights);
             Dot(Ui.Brush(K.Blue), "Kontext", s.Context);
-            Dot(BufferColor, "Puffer", s.Buffer);
+            Dot(Ui.Brush(K.Yellow), "Puffer", s.Buffer);
             if (s.Image > 0) Dot(Ui.Brush(K.Green), "Bild", s.Image);
             ly += lineH;
             Lead("RAM");
-            Dot(Ui.Brush(K.Accent), "Gewichte", s.WeightsRam);
+            Dot(Ui.Brush(K.Purple), "Gewichte", s.WeightsRam);
             Dot(Ui.Brush(K.Blue), "Kontext", s.ContextRam);
             if (ramTotal > 0)
                 Item(x => g.DrawLine(new Pen(Ui.Brush(K.Dimmed), 1) { DashStyle = Dashes }, new Point(x + 5, ly + 3), new Point(x + 5, ly + 16)), "frei jetzt");

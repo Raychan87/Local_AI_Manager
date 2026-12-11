@@ -57,6 +57,8 @@ internal static class ThemeColors
     public static Color Yellow => Current.Yellow;
     public static Color Green => Current.Green;
     public static Color Blue => Current.Blue;
+    /// <summary>Festes Lila (Grund-Akzent) für Diagramme: Balken sehen bei jeder Akzentwahl gleich aus.</summary>
+    public static Color Purple => IsDark ? DarkScheme.Accent : LightScheme.Accent;
 
     public static Color From(Led led) => led switch
     {

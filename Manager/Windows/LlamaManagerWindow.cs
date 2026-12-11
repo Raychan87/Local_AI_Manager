@@ -1804,7 +1804,6 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         }
 
         private int S(int px) => (int)Math.Round(px * DeviceDpi / 96f);
-        private static readonly Color BufferColor = Color.FromArgb(0x8A, 0x84, 0x99);
         private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
         private static string G(long b) => (b / 1073741824.0).ToString("0.0", De);
 
@@ -1819,8 +1818,8 @@ internal sealed partial class LlamaManagerWindow : WindowBase
 
             var vram = s == null ? Array.Empty<(string, long, Color)>() : new (string Name, long Bytes, Color Color)[]
             {
-                ("Gewichte", s.Weights, ThemeColors.Accent), ("Kontext", s.Context, ThemeColors.Blue),
-                ("Puffer", s.Buffer, BufferColor), ("Bild", s.Image, ThemeColors.Green),
+                ("Gewichte", s.Weights, ThemeColors.Purple), ("Kontext", s.Context, ThemeColors.Blue),
+                ("Puffer", s.Buffer, ThemeColors.Yellow), ("Bild", s.Image, ThemeColors.Green),
             };
             long gpuUse = s?.Gpu ?? 0;
             Row(0, "VRAM", vram, gpuUse, gpuTotal, gpuTotal > 0 ? gpuTotal - Reserve : 0, measuredGpu,
@@ -1828,7 +1827,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
 
             var ram = s == null ? Array.Empty<(string, long, Color)>() : new (string Name, long Bytes, Color Color)[]
             {
-                ("Gewichte", s.WeightsRam, ThemeColors.Accent), ("Kontext", s.ContextRam, ThemeColors.Blue),
+                ("Gewichte", s.WeightsRam, ThemeColors.Purple), ("Kontext", s.ContextRam, ThemeColors.Blue),
             };
             long ramUse = s?.Ram ?? 0;
             Row(S(32), "RAM", ram, ramUse, ramTotal, ramTotal > 0 ? ramFree : 0, measuredRam,
@@ -1860,13 +1859,13 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             if (s != null)
             {
                 Lead("VRAM");
-                Dot(ThemeColors.Accent, "Gewichte", s.Weights);
+                Dot(ThemeColors.Purple, "Gewichte", s.Weights);
                 Dot(ThemeColors.Blue, "Kontext", s.Context);
-                Dot(BufferColor, "Puffer", s.Buffer);
+                Dot(ThemeColors.Yellow, "Puffer", s.Buffer);
                 if (s.Image > 0) Dot(ThemeColors.Green, "Bild", s.Image);
                 ly += lineH;
                 Lead("RAM");
-                Dot(ThemeColors.Accent, "Gewichte", s.WeightsRam);
+                Dot(ThemeColors.Purple, "Gewichte", s.WeightsRam);
                 Dot(ThemeColors.Blue, "Kontext", s.ContextRam);
                 if (ramTotal > 0)
                     Item(x =>

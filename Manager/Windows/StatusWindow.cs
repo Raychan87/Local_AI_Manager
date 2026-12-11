@@ -700,7 +700,7 @@ internal sealed class StatusWindow : Form
 
         int x0 = S(16) + nameWidth, x1 = width - S(16) - valueWidth - S(10);
         int bh = S(8), by = y + (h - bh) / 2;
-        Color c = color ?? (share >= 0.92 ? ThemeColors.Red : share >= 0.75 ? ThemeColors.Yellow : ThemeColors.Accent);
+        Color c = color ?? (share >= 0.92 ? ThemeColors.Red : share >= 0.75 ? ThemeColors.Yellow : ThemeColors.Green);   // Ampel, unabhängig vom Akzent
         // Spur und Füllung: rund = Pille, eckig = Rechteck (wie ProgressLine)
         int radius = Appearance.Shape == AppShape.Square ? 0 : bh / 2;
         Skin.FillFrame(g!, new Rectangle(x0, by, x1 - x0, bh), radius, ThemeColors.Background,
