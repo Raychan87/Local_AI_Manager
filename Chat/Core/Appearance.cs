@@ -173,16 +173,16 @@ internal static class Appearance
     /// <summary>Die zehn festen Farbsätze; der erste (Lila) ist die Vorgabe. Dunkel: hell genug auf dunklem Grund, Hell: kräftig genug auf Weiß.</summary>
     public static readonly AccentPreset[] Presets =
     {
-        new("purple", "Lila", Rgb.Parse("#A66BFF"), Rgb.Parse("#7B3FE4")),
-        new("indigo", "Indigo", Rgb.Parse("#8E8CFF"), Rgb.Parse("#4F46E5")),
-        new("blue", "Blau", Rgb.Parse("#5FA8FF"), Rgb.Parse("#1D66C8")),
-        new("teal", "Türkis", Rgb.Parse("#33C3C3"), Rgb.Parse("#0E7C84")),
-        new("green", "Grün", Rgb.Parse("#55C98F"), Rgb.Parse("#1B7D4D")),
-        new("gold", "Gold", Rgb.Parse("#E4B440"), Rgb.Parse("#8F6000")),
-        new("orange", "Orange", Rgb.Parse("#FF9550"), Rgb.Parse("#C0520A")),
-        new("pink", "Rosa", Rgb.Parse("#FF7DB8"), Rgb.Parse("#C02F78")),
-        new("berry", "Beere", Rgb.Parse("#DC72E6"), Rgb.Parse("#9E2499")),
-        new("graphite", "Graphit", Rgb.Parse("#ABA6B6"), Rgb.Parse("#57515F")),
+        new("purple", Lang.T("accent.purple"), Rgb.Parse("#A66BFF"), Rgb.Parse("#7B3FE4")),
+        new("indigo", Lang.T("accent.indigo"), Rgb.Parse("#8E8CFF"), Rgb.Parse("#4F46E5")),
+        new("blue", Lang.T("accent.blue"), Rgb.Parse("#5FA8FF"), Rgb.Parse("#1D66C8")),
+        new("teal", Lang.T("accent.teal"), Rgb.Parse("#33C3C3"), Rgb.Parse("#0E7C84")),
+        new("green", Lang.T("accent.green"), Rgb.Parse("#55C98F"), Rgb.Parse("#1B7D4D")),
+        new("gold", Lang.T("accent.gold"), Rgb.Parse("#E4B440"), Rgb.Parse("#8F6000")),
+        new("orange", Lang.T("accent.orange"), Rgb.Parse("#FF9550"), Rgb.Parse("#C0520A")),
+        new("pink", Lang.T("accent.pink"), Rgb.Parse("#FF7DB8"), Rgb.Parse("#C02F78")),
+        new("berry", Lang.T("accent.berry"), Rgb.Parse("#DC72E6"), Rgb.Parse("#9E2499")),
+        new("graphite", Lang.T("accent.graphite"), Rgb.Parse("#ABA6B6"), Rgb.Parse("#57515F")),
     };
 
     /// <summary>„Wie Windows“ gibt es nur unter Windows; unter Linux gilt dann Lila.</summary>

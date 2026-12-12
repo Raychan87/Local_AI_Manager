@@ -6,17 +6,15 @@ namespace Local_AI_Chat;
 /// </summary>
 internal static class BuiltInSkills
 {
-    public const string Source = "Eingebaut";
+    public static string Source => Lang.T("skills.source.builtIn");
 
     /// <summary>Ersteinrichtung und Anpassen der AGENTS.md (Entscheidung des Nutzers 11.12.2026: Skill + Knopf).</summary>
     public const string AgentsSetupId = "agents-md-setup";
 
     public static IEnumerable<Skill> All()
     {
-        yield return new Skill(AgentsSetupId, "AGENTS.md einrichten",
-            "Richtet die AGENTS.md der Zentrale oder eines Projekts ein oder passt sie an: fragt den Nutzer Schritt für Schritt aus " +
-            "und schreibt die Datei. Nutzen, wenn eine AGENTS.md fehlt oder der Nutzer sie ändern will.",
-            AgentsSetupBody.Trim(), "", Source);
+        yield return new Skill(AgentsSetupId, Lang.T("skill.agentsSetup.name"), Lang.T("skill.agentsSetup.description"),
+            (Lang.IsGerman ? AgentsSetupBody : AgentsSetupBodyEnglish).Trim(), "", Source);
     }
 
     // Stand Dezember 2026: AGENTS.md als offener Standard (Codex, Cursor, Copilot u. a.), kurz, Stichpunkte, Details in
@@ -74,6 +72,64 @@ internal static class BuiltInSkills
         - Bauen: `…` · Testen: `…`
 
         ## Regeln
+        - …
+        ```
+        """;
+
+    /// <summary>Englische Fassung von <see cref="AgentsSetupBody"/> (Oberfläche auf Englisch).</summary>
+    private const string AgentsSetupBodyEnglish = """
+        # Goal
+        An AGENTS.md that tells the AI in every chat who the user is, what they expect and where things are – short enough to be sent with every request.
+
+        # Steps
+        1. **Which file?** The hub of the chat (`work/AGENTS.md` or `private/AGENTS.md`, applies to all chats of this area) or the project (`Project/AGENTS.md`, only for this project). If it is unclear, ask. If the file already exists, read it first; when adjusting, change only what the user wants and ask specifically about what should change.
+        2. **Interview:** in small rounds, at most two or three questions at once. If the ask_user tool exists, ask with it (answer suggestions to click, multiple choice where several fit; an own answer is always possible) – otherwise in the text with examples. "Don't know", "doesn't matter" or skipping is fine – then the point is dropped. Briefly summarize in between what you have understood.
+           - Hub: Who is the user (role, job, skills; name and form of address only if they want)? What do they use the AI for? Language, tone, length and form of answers? Rules – what always, what never (e.g. ask first, delete nothing, name sources)? How should knowledge be stored (suggest subfolders and file names)?
+           - Project: Look at the folder first (files_list, read important files such as README) and make suggestions. Then: purpose and goal, structure (important folders and files), commands (build, test, run), rules and conventions, what must not be touched.
+        3. **Show a draft:** the whole file as a Markdown code block, then ask whether it fits (with ask_user e.g. "Fits – write it" / "Change").
+        4. **Write** as soon as the user agrees: files_write (new) or files_replace (adjustment). Create the folders the file names for storage. Briefly confirm what is where and that the file applies from the next chat on.
+
+        # A good AGENTS.md
+        - Short: aim for under about 100 lines. Longer things (background, lists, knowledge) go into separate files that the AGENTS.md refers to ("More: `knowledge/job.md`").
+        - Bullet points instead of prose, instructions instead of descriptions ("Answer in English"), with a short reason where it helps to apply them.
+        - Only lasting things. Nothing confidential (passwords, keys, account data).
+        - In the project only what depends on the project; do not repeat what is already in the hub. If something contradicts the hub, say so explicitly ("Unlike the hub: …").
+
+        # Template hub
+        ```markdown
+        # AGENTS.md – Hub
+
+        ## About me
+        - …
+
+        ## What I use the AI for
+        - …
+
+        ## Answers
+        - Language: … · Tone: … · Length: …
+
+        ## Rules
+        - …
+
+        ## Storage
+        - `knowledge/` – facts about me and my topics, one file per topic
+        - The AI stores new knowledge there and adds a reference here.
+        ```
+
+        # Template project
+        ```markdown
+        # AGENTS.md – <project name>
+
+        ## Purpose
+        - …
+
+        ## Structure
+        - `…/` – …
+
+        ## Commands
+        - Build: `…` · Test: `…`
+
+        ## Rules
         - …
         ```
         """;

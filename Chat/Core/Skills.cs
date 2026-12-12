@@ -36,7 +36,7 @@ internal static class Skills
         ? Central.SharedSkillsRoot(settings)
         : Path.Combine(Central.Root(settings, scope)!, Central.SkillFolders[0]);
 
-    private static string ScopeLabel(string scope) => scope == Shared ? "Allgemein" : Central.Label(scope);
+    private static string ScopeLabel(string scope) => scope == Shared ? Lang.T("skills.source.shared") : Central.Label(scope);
 
     /// <summary>Skill-Ordner einer bearbeitbaren Art (allgemein: nur der eingestellte Ordner, Zentrale: beide Skill-Ordner).</summary>
     private static IEnumerable<(string Dir, string Source, string? Scope)> ScopeSources(Settings settings, string scope)
@@ -50,7 +50,7 @@ internal static class Skills
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length > 0)
-            foreach (string f in Central.SkillFolders) yield return (Path.Combine(home, f), "Benutzerordner", null);
+            foreach (string f in Central.SkillFolders) yield return (Path.Combine(home, f), Lang.T("skills.source.home"), null);
     }
 
     /// <summary>Skill-Ordner eines Chats mit Herkunft, in der Reihenfolge ihres Vorrangs.</summary>
@@ -168,12 +168,12 @@ internal static class Skills
     public static string Save(Settings settings, string scope, string? id, string name, string description, string body)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new Exception("Bitte einen Namen angeben.");
+        if (name.Length == 0) throw new Exception(Lang.T("skill.needName"));
         string folder = Folder(settings, scope);
         string dir;
         if (id != null && Find(settings, scope, id) is Skill existing)
         {
-            if (!existing.Editable) throw new Exception($"„{existing.Name}“ liegt im {existing.Source} und wird hier nicht geändert.");
+            if (!existing.Editable) throw new Exception(Lang.T("skill.notEditable", existing.Name, existing.Source));
             dir = existing.Folder;
         }
         else
@@ -236,27 +236,26 @@ internal static class Skills
 
     public static JsonArray Definitions(List<Skill> skills) => new()
     {
-        Tool("skill_load", "Lädt die Anleitung eines Skills (siehe Liste in der Systemanweisung) samt Liste seiner weiteren Dateien. " +
-             "Lade einen Skill, bevor du eine Aufgabe erledigst, zu der er passt.",
-             new JsonObject { ["name"] = Enum("Name des Skills", skills) }, "name"),
-        Tool("skill_read_file", "Liest eine weitere Datei eines Skills (Vorlage, Beispiel, Referenz), wie sie skill_load auflistet.",
+        Tool("skill_load", Lang.T("skills.tool.load"),
+             new JsonObject { ["name"] = Enum(Lang.T("skills.arg.name"), skills) }, "name"),
+        Tool("skill_read_file", Lang.T("skills.tool.readFile"),
              new JsonObject
              {
-                 ["name"] = Enum("Name des Skills", skills),
-                 ["path"] = new JsonObject { ["type"] = "string", ["description"] = "Pfad der Datei im Skill, z. B. templates/brief.md" },
+                 ["name"] = Enum(Lang.T("skills.arg.name"), skills),
+                 ["path"] = new JsonObject { ["type"] = "string", ["description"] = Lang.T("skills.arg.path") },
              }, "name", "path"),
     };
 
     /// <summary>Abschnitt für die Systemanweisung: Name und Beschreibung je Skill.</summary>
     public static string Prompt(List<Skill> skills) =>
-        "Skills sind Anleitungen für bestimmte Aufgaben. Passt einer zur Aufgabe, lade ihn zuerst mit skill_load und folge ihm:\n" +
+        Lang.T("skills.prompt") + "\n" +
         string.Join("\n", skills.Select(s => $"- {s.Name}: {s.Description}"));
 
     public static string Run(string name, JsonObject args, List<Skill> skills)
     {
         string wanted = (args["name"]?.ToString() ?? "").Trim();
         Skill? s = skills.FirstOrDefault(x => x.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase) || x.Id.Equals(wanted, StringComparison.OrdinalIgnoreCase));
-        if (s == null) return $"Fehler: Kein Skill „{wanted}“. Verfügbar: {string.Join(", ", skills.Select(x => x.Name))}.";
+        if (s == null) return Lang.T("skills.notFound", wanted, string.Join(", ", skills.Select(x => x.Name)));
         if (name == "skill_load")
         {
             if (s.Folder.Length == 0) return $"# Skill „{s.Name}“\n\n{s.Body}";   // eingebaut, ohne weitere Dateien
@@ -265,21 +264,21 @@ internal static class Skills
                 .Where(f => !f.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase)).Take(MaxListedFiles + 1).ToList();
             var text = new StringBuilder($"# Skill „{s.Name}“\n\n{s.Body}");
             if (files.Count > 0)
-                text.Append("\n\n## Weitere Dateien (mit skill_read_file lesen)\n" + string.Join("\n", files.Take(MaxListedFiles).Select(f => "- " + f))
+                text.Append("\n\n" + Lang.T("skills.moreFiles") + "\n" + string.Join("\n", files.Take(MaxListedFiles).Select(f => "- " + f))
                             + (files.Count > MaxListedFiles ? "\n- …" : ""));
             return text.ToString();
         }
         string rel = (args["path"]?.ToString() ?? "").Trim();
-        if (s.Folder.Length == 0) return "Fehler: Dieser Skill hat keine weiteren Dateien.";
+        if (s.Folder.Length == 0) return Lang.T("skills.noFiles");
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(s.Folder));
         string full = Path.GetFullPath(Path.Combine(root, rel));
         StringComparison cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!full.StartsWith(root + Path.DirectorySeparatorChar, cmp)) return "Fehler: Der Pfad liegt außerhalb des Skills.";
-        if (!File.Exists(full)) return $"Fehler: Datei nicht gefunden: {rel}";
-        if (new FileInfo(full).LinkTarget != null) return "Fehler: Verknüpfungen werden nicht gelesen.";
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, cmp)) return Lang.T("skills.outside");
+        if (!File.Exists(full)) return ChatRunner.ToolError(Lang.T("files.notFound", rel));
+        if (new FileInfo(full).LinkTarget != null) return Lang.T("skills.noLinks");
         string? content = FileTools.ReadText(full, out long size);
-        if (content == null) return $"{rel} ist keine Textdatei ({FileTools.Size(size)}).";
-        return content.Length > MaxFileChars ? content[..MaxFileChars] + "\n… (gekürzt)" : content;
+        if (content == null) return Lang.T("skills.notText", rel, FileTools.Size(size));
+        return content.Length > MaxFileChars ? content[..MaxFileChars] + "\n" + Lang.T("common.shortened") : content;
     }
 
     private static JsonObject Enum(string description, List<Skill> skills) => new()

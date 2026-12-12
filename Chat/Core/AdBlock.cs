@@ -98,16 +98,16 @@ internal static class AdBlock
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Local-AI-Chat/" + AppInfo.Version);
-        var release = JsonNode.Parse(await http.GetStringAsync(Releases, ct)) as JsonObject ?? throw new InvalidOperationException("Antwort von GitHub unlesbar");
+        var release = JsonNode.Parse(await http.GetStringAsync(Releases, ct)) as JsonObject ?? throw new InvalidOperationException(Lang.T("adblock.badResponse"));
         string version = release["tag_name"]?.ToString() ?? "";
         if (version.Length == 0 || version.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || version.Contains(".."))
-            throw new InvalidOperationException("unbekannte Version");
+            throw new InvalidOperationException(Lang.T("adblock.unknownVersion"));
         if (CurrentVersion() == version) return;
         string? url = (release["assets"] as JsonArray)?
             .Select(a => a?["browser_download_url"]?.ToString())
             .FirstOrDefault(u => u != null && u.EndsWith(".chromium.zip", StringComparison.OrdinalIgnoreCase)
                                  && u.StartsWith("https://github.com/uBlockOrigin/uBOL-home/releases/download/", StringComparison.Ordinal));
-        if (url == null) throw new InvalidOperationException("kein Paket für Chromium in der neuesten Version");
+        if (url == null) throw new InvalidOperationException(Lang.T("adblock.noPackage"));
 
         Directory.CreateDirectory(Folder);
         string target = Path.Combine(Folder, version), temp = target + ".neu";
@@ -123,7 +123,7 @@ internal static class AdBlock
             {
                 // nur innerhalb des Zielordners entpacken
                 string path = Path.GetFullPath(Path.Combine(temp, entry.FullName));
-                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("ungültiger Pfad im Paket");
+                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(Lang.T("adblock.badPath"));
                 if (entry.FullName.EndsWith('/')) { Directory.CreateDirectory(path); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 entry.ExtractToFile(path, true);
@@ -132,7 +132,7 @@ internal static class AdBlock
         // Prüfen: Manifest V3 von uBlock Origin Lite
         var manifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(temp, "manifest.json"), ct));
         if (manifest?["manifest_version"]?.GetValue<int>() != 3 || manifest["declarative_net_request"] == null)
-            throw new InvalidOperationException("Paket ist keine uBlock-Origin-Lite-Erweiterung (Manifest V3)");
+            throw new InvalidOperationException(Lang.T("adblock.notUbol"));
         if (Directory.Exists(target)) Directory.Delete(target, true);
         Directory.Move(temp, target);
 

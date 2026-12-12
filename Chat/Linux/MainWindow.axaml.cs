@@ -96,7 +96,7 @@ public partial class MainWindow : Window, IChatHost
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            ShowError("Der Chat konnte nicht starten: " + ex.Message);
+            ShowError(Lang.T("chat.startFailed", ex.Message));
             return;
         }
         loaded = true;
@@ -127,7 +127,7 @@ public partial class MainWindow : Window, IChatHost
     {
         string pattern = "*" + extension;
         bool image = FilePreview.IsImage(extension);
-        var all = new FilePickerFileType("Alle Dateien") { Patterns = new[] { "*" } };
+        var all = new FilePickerFileType(Lang.T("pick.allFiles")) { Patterns = new[] { "*" } };
         IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
@@ -135,7 +135,7 @@ public partial class MainWindow : Window, IChatHost
             DefaultExtension = extension.Length > 0 ? extension.TrimStart('.') : null,
             SuggestedStartLocation = await StorageProvider.TryGetWellKnownFolderAsync(image ? WellKnownFolder.Pictures : WellKnownFolder.Documents),
             FileTypeChoices = extension.Length > 0
-                ? new[] { new FilePickerFileType((image ? "Bild (" : "Datei (") + pattern + ")") { Patterns = new[] { pattern } }, all }
+                ? new[] { new FilePickerFileType(Lang.T(image ? "pick.image" : "pick.file") + " (" + pattern + ")") { Patterns = new[] { pattern } }, all }
                 : new[] { all },
         });
         return file?.TryGetLocalPath();

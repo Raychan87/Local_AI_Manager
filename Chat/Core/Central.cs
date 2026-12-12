@@ -20,7 +20,7 @@ internal static class Central
     public const string Anonymous = "anonymous";
 
     /// <summary>Name des Projektordners in den Datei-Werkzeugen (Pfade beginnen damit).</summary>
-    public const string ProjectName = "Projekt";
+    public static string ProjectName => Lang.T("location.project");
     /// <summary>Höchstens so viele Zeichen je AGENTS.md in der Systemanweisung.</summary>
     private const int MaxInstructionChars = 40_000;
 
@@ -34,7 +34,10 @@ internal static class Central
     public static string Normalize(string? hub) => hub is Work or Private ? hub : Anonymous;
 
     /// <summary>Bezeichnung für die Oberfläche und die Skill-Herkunft.</summary>
-    public static string Label(string hub) => hub switch { Work => "Work", Private => "Privat", _ => "Anonym" };
+    public static string Label(string hub) => Lang.T(hub switch { Work => "hub.work", Private => "hub.private", _ => "hub.anonymous" });
+
+    /// <summary>Name des eingebauten Skills zum Einrichten der AGENTS.md (je Sprache).</summary>
+    public static string SetupSkillName => Lang.T("skill.agentsSetup.name");
 
     /// <summary>Name der Zentrale in den Datei-Werkzeugen (Pfade beginnen damit): „work“ bzw. „private“.</summary>
     public static string Name(string hub) => hub;
@@ -124,7 +127,7 @@ internal static class Central
         try
         {
             string text = File.ReadAllText(file).Trim();
-            return text.Length > MaxInstructionChars ? text[..MaxInstructionChars] + "\n… (gekürzt)" : text;
+            return text.Length > MaxInstructionChars ? text[..MaxInstructionChars] + "\n" + Lang.T("common.shortened") : text;
         }
         catch (Exception ex) { AppLog.Error(ex); return null; }
     }
@@ -160,35 +163,29 @@ internal static class Central
         if (root != null)
         {
             string name = Name(hub);
-            text.Append($"\n\n# Zentrale „{Label(hub)}“\nDie Zentrale ist der Ordner, in dem das Wissen des Nutzers für diesen Bereich als Markdown liegt (Pfade beginnen mit „{name}/“, {root}). ");
+            text.Append("\n\n" + Lang.T("central.hub", Label(hub), name, root) + " ");
             if (ReadEntry(root) is string central)
-                text.Append($"Ihre {EntryFile}:\n\n<agents_md ort=\"{name}\">\n{central}\n</agents_md>");
-            else { text.Append($"Eine {EntryFile} gibt es dort noch nicht."); missing.Add($"{name}/{EntryFile}"); }
+                text.Append(Lang.T("central.entry", EntryFile) + $"\n\n<agents_md ort=\"{name}\">\n{central}\n</agents_md>");
+            else { text.Append(Lang.T("central.noEntry", EntryFile)); missing.Add($"{name}/{EntryFile}"); }
         }
         if (project != null)
         {
-            text.Append($"\n\n# Projekt „{project.Name}“\nDer Projektordner (Pfade beginnen mit „{ProjectName}/“, {project.Path}). ");
-            if (Projects.RootOf(project) == null) text.Append("Der Ordner ist gerade nicht erreichbar.");
+            text.Append("\n\n" + Lang.T("central.project", project.Name, ProjectName, project.Path) + " ");
+            if (Projects.RootOf(project) == null) text.Append(Lang.T("central.projectOffline"));
             else if (ReadEntry(project.Path) is string own)
-                text.Append($"Seine {EntryFile}:\n\n<agents_md ort=\"{ProjectName}\">\n{own}\n</agents_md>");
-            else { text.Append($"Eine {EntryFile} gibt es dort noch nicht."); missing.Add($"{ProjectName}/{EntryFile}"); }
-            if (root != null) text.Append("\n\nWidersprechen sich Projekt und Zentrale, gilt das Projekt.");
+                text.Append(Lang.T("central.projectEntry", EntryFile) + $"\n\n<agents_md ort=\"{ProjectName}\">\n{own}\n</agents_md>");
+            else { text.Append(Lang.T("central.noEntry", EntryFile)); missing.Add($"{ProjectName}/{EntryFile}"); }
+            if (root != null) text.Append("\n\n" + Lang.T("central.projectWins"));
         }
         if (root == null && project == null)
-            return "\n\n# Anonymer Chat\nDieser Chat hat keine Zentrale: Über den Nutzer ist nichts bekannt, und du speicherst nichts über ihn.";
-        string where = root != null && project != null ? "das Projekt bzw. die Zentrale" : root != null ? "die Zentrale" : "das Projekt";
-        text.Append("\n\n# Wissen pflegen\nWas in künftigen Chats nützt (Vorlieben, Fakten über den Nutzer und seine Vorhaben, Absprachen), " +
-                    $"schreibst du mit den files_-Werkzeugen als Markdown in {where}" +
-                    $" – so, wie es die {EntryFile} vorgibt; ohne Vorgabe in einen passenden Unterordner und mit einem Verweis in der {EntryFile}. " +
-                    "Lies weitere Dateien erst, wenn du sie brauchst. Nichts Vertrauliches (Passwörter, Schlüssel) ablegen.");
-        string how = setupSkill
-            ? "lade den Skill „AGENTS.md einrichten“ und folge ihm"
-            : "frag ihn Schritt für Schritt aus (wer er ist, wofür er die KI nutzt, Regeln und Vorlieben, wo was abgelegt wird) und schreibe danach die Datei";
+            return "\n\n" + Lang.T("central.anonymous");
+        string where = Lang.T(root != null && project != null ? "central.where.both" : root != null ? "central.where.hub" : "central.where.project");
+        text.Append("\n\n" + Lang.T("central.knowledge", where, EntryFile));
+        string how = setupSkill ? Lang.T("central.how.skill", SetupSkillName) : Lang.T("central.how.ask");
         if (missing.Count > 0)
-            text.Append($"\n\nEs fehlt: {string.Join(", ", missing)}. Biete dem Nutzer in deiner ersten Antwort kurz an, sie gemeinsam einzurichten. " +
-                        $"Will er das, {how}. Will er nicht, frag in diesem Chat nicht erneut.");
+            text.Append("\n\n" + Lang.T("central.missing", string.Join(", ", missing), how));
         else if (setupSkill)
-            text.Append($"\n\nWill der Nutzer eine {EntryFile} ändern, lade den Skill „AGENTS.md einrichten“.");
+            text.Append("\n\n" + Lang.T("central.change", EntryFile, SetupSkillName));
         return text.ToString();
     }
 }

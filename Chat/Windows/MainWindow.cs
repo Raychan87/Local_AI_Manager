@@ -70,8 +70,7 @@ internal sealed class MainWindow : Form, IChatHost
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            MessageBox.Show("Für den Chat wird die Microsoft Edge WebView2-Laufzeit benötigt (bei Windows 11 normalerweise vorhanden).\n\n" +
-                            "Download: https://developer.microsoft.com/microsoft-edge/webview2/", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Lang.T("engine.missing"), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Close();
             return;
         }
@@ -121,7 +120,7 @@ internal sealed class MainWindow : Form, IChatHost
         {
             Title = title,
             FileName = fileName,
-            Filter = extension.Length > 0 ? $"{(image ? "Bild" : "Datei")} (*{extension})|*{extension}|Alle Dateien (*.*)|*.*" : "Alle Dateien (*.*)|*.*",
+            Filter = extension.Length > 0 ? $"{Lang.T(image ? "pick.image" : "pick.file")} (*{extension})|*{extension}|{Lang.T("pick.allFiles")} (*.*)|*.*" : $"{Lang.T("pick.allFiles")} (*.*)|*.*",
             InitialDirectory = Environment.GetFolderPath(image ? Environment.SpecialFolder.MyPictures : Environment.SpecialFolder.MyDocuments),
         };
         return Task.FromResult(d.ShowDialog(this) == DialogResult.OK ? d.FileName : null);
@@ -181,7 +180,7 @@ internal sealed class MainWindow : Form, IChatHost
         // Fenster und WebView2 gehören auf den UI-Thread
         if (InvokeRequired) return await (Task<IBrowserPage>)Invoke(() => OpenBrowserAsync(adBlock, ct));
         try { return await BrowserWindow.OpenAsync(adBlock); }
-        catch (WebView2RuntimeNotFoundException) { throw new InvalidOperationException("Die WebView2-Laufzeit fehlt – der Browser lässt sich nicht öffnen."); }
+        catch (WebView2RuntimeNotFoundException) { throw new InvalidOperationException(Lang.T("engine.missingBrowser")); }
     }
 
     private bool squareCorners;

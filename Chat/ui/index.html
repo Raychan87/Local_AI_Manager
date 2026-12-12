@@ -13,22 +13,22 @@
 <body>
 <div id="app">
   <aside id="sidebar">
-    <div id="sidebarResize" title="Breite ziehen"></div>
+    <div id="sidebarResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
     <!-- Griff am Rand: Seitenleiste ein- und ausklappen (wie ☰ und Strg+B) -->
-    <button id="sidebarHandle" class="edgeHandle left" title="Seitenleiste einklappen (Strg+B)"></button>
+    <button id="sidebarHandle" class="edgeHandle left" title="Seitenleiste einklappen (Strg+B)" data-t-title="ui.sidebar.collapse"></button>
     <div class="sidebarTop">
-      <button id="sidebarToggle" class="btn flat icon" title="Seitenleiste ein-/ausklappen (Strg+B)">☰</button>
+      <button id="sidebarToggle" class="btn flat icon" title="Seitenleiste ein-/ausklappen (Strg+B)" data-t-title="ui.sidebar.toggle">☰</button>
       <nav id="tabs">
-        <button class="tab active" data-target="chatView" title="Chat"><span class="icon">💬</span><span class="label">Chat</span></button>
-        <button class="tab" data-target="imageView" title="Bilder erzeugen"><span class="icon">🎨</span><span class="label">Bilder</span></button>
+        <button class="tab active" data-target="chatView" title="Chat" data-t-title="ui.tab.chat"><span class="icon">💬</span><span data-t="ui.tab.chat" class="label">Chat</span></button>
+        <button class="tab" data-target="imageView" title="Bilder erzeugen" data-t-title="ui.tab.images.title"><span class="icon">🎨</span><span data-t="ui.tab.images" class="label">Bilder</span></button>
       </nav>
     </div>
-    <button id="newChat" class="btn wide" title="Neuer Chat (Strg+N)">＋ Neuer Chat</button>
+    <button data-t="ui.newChat" id="newChat" class="btn wide" title="Neuer Chat (Strg+N)" data-t-title="ui.newChat.title">＋ Neuer Chat</button>
     <!-- Chats nach Projekten und Bereichen (Work, Privat, Anonym), je aufklappbar, darin nach Datum -->
     <div id="chatList"></div>
     <div id="sidebarBottom">
-      <div id="connection" class="muted"><span class="dot"></span><span id="connectionText">verbinde …</span></div>
-      <button id="settingsButton" class="btn flat wide" title="Einstellungen"><span class="icon">⚙</span><span class="label"> Einstellungen</span></button>
+      <div id="connection" class="muted"><span class="dot"></span><span data-t="ui.connecting" id="connectionText">verbinde …</span></div>
+      <button id="settingsButton" class="btn flat wide" title="Einstellungen" data-t-title="ui.settings"><span class="icon">⚙</span><span data-t="ui.settings.label" class="label"> Einstellungen</span></button>
     </div>
   </aside>
 
@@ -37,33 +37,33 @@
 
     <section id="chatView" class="view">
       <!-- Griff am rechten Rand bei geschlossenem Dateibereich: öffnen (wie „Dateien“) -->
-      <button id="filePanelOpen" class="edgeHandle left" title="Dateibereich öffnen"></button>
+      <button id="filePanelOpen" class="edgeHandle left" title="Dateibereich öffnen" data-t-title="ui.filePanel.open"></button>
       <div id="messages">
         <div id="welcome">
           <h1>Local AI Chat</h1>
-          <p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p>
+          <p data-t="ui.welcome" class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p>
         </div>
       </div>
       <div id="composer">
         <div id="folderPanel" hidden></div>
       <div id="attachments"></div>
-        <textarea id="messageInput" rows="1" placeholder="Nachricht … (Enter senden · Umschalt+Enter neue Zeile)"></textarea>
+        <textarea id="messageInput" rows="1" placeholder="Nachricht … (Enter senden · Umschalt+Enter neue Zeile)" data-t-placeholder="ui.input.placeholder"></textarea>
         <!-- Zeile 1: Modell; Zeile 2: Anhang und Schalter links, Senden rechts -->
         <div class="bar selects">
-          <select id="modelSelect" class="ctl" title="Modell"></select>
+          <select id="modelSelect" class="ctl" title="Modell" data-t-title="ui.model"></select>
         </div>
         <div class="bar actions">
-          <label class="ctl" title="Datei oder Bild anhängen">📎 Anhänge<input id="fileInput" type="file" multiple hidden></label>
-          <button id="folderButton" class="ctl toggle" title="Ordner, auf die die KI in diesem Chat zugreifen darf">📁 Ordner</button>
-          <button id="toggleWeb" class="ctl toggle on" title="Websuche erlauben">🌐 Web</button>
-          <button id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen">🖥 Browser</button>
-          <button id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben">🖼 Bilder</button>
-          <button id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)">🧭 Helfer</button>
-          <select id="hubSelect" class="ctl" title="Bereich: welche Zentrale die KI in diesem Chat sieht. Nach der ersten Nachricht fest; im Projekt legt ihn das Projekt fest.">
-            <option value="anonymous">🔒 Anonym</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option>
+          <label class="ctl" title="Datei oder Bild anhängen" data-t-title="ui.attach.title"><span data-t="ui.attach">📎 Anhänge</span><input id="fileInput" type="file" multiple hidden></label>
+          <button data-t="ui.folders" id="folderButton" class="ctl toggle" title="Ordner, auf die die KI in diesem Chat zugreifen darf" data-t-title="ui.folders.title">📁 Ordner</button>
+          <button data-t="ui.web" id="toggleWeb" class="ctl toggle on" title="Websuche erlauben" data-t-title="ui.web.title">🌐 Web</button>
+          <button data-t="ui.browser" id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen" data-t-title="ui.browser.title">🖥 Browser</button>
+          <button data-t="ui.images" id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben" data-t-title="ui.images.title">🖼 Bilder</button>
+          <button data-t="ui.helper" id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)" data-t-title="ui.helper.title">🧭 Helfer</button>
+          <select id="hubSelect" class="ctl" title="Bereich: welche Zentrale die KI in diesem Chat sieht. Nach der ersten Nachricht fest; im Projekt legt ihn das Projekt fest." data-t-title="ui.hub.title">
+            <option data-t="ui.hub.anonymous" value="anonymous">🔒 Anonym</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option>
           </select>
           <span class="spacer"></span>
-          <button id="sendButton" class="ctl accent" title="Senden (Enter)">Senden</button>
+          <button data-t="ui.send" id="sendButton" class="ctl accent" title="Senden (Enter)" data-t-title="ui.send.title">Senden</button>
         </div>
       </div>
       <!-- Statuszeile: live Token/s links, geladene Modelle und Dateibereich rechts -->
@@ -71,7 +71,7 @@
         <div id="live" class="small"></div>
         <span class="spacer"></span>
         <div id="modelStatus" class="muted"></div>
-        <button id="filesButton" class="toggle" title="Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs">🗂 Dateien</button>
+        <button data-t="ui.files" id="filesButton" class="toggle" title="Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs" data-t-title="ui.files.title">🗂 Dateien</button>
       </div>
     </section>
 
@@ -80,8 +80,8 @@
       <div id="imageLeft">
         <div id="cardTabs"></div>
         <div id="cardTools" class="bar">
-          <input id="cardSearch" type="search" placeholder="Karten suchen – deutsch oder englisch …">
-          <label class="check small" title="Zeigt die Kategorie NSFW und freizügige Karten. Nur mit Erwachsenen."><input id="cardNsfw" type="checkbox">NSFW zeigen</label>
+          <input id="cardSearch" type="search" placeholder="Karten suchen – deutsch oder englisch …" data-t-placeholder="ui.cards.search">
+          <label class="check small" title="Zeigt die Kategorie NSFW und freizügige Karten. Nur mit Erwachsenen." data-t-title="ui.cards.nsfw.title"><input id="cardNsfw" type="checkbox"><span data-t="ui.cards.nsfw">NSFW zeigen</span></label>
         </div>
         <div id="cardArtNote" hidden></div>
         <div id="cardGrid"></div>
@@ -91,47 +91,47 @@
       <div id="imageForm">
         <div class="bar">
           <span class="spacer"></span>
-          <button id="imageRun" class="btn accent">Erzeugen</button>
+          <button data-t="ui.image.run" id="imageRun" class="btn accent">Erzeugen</button>
         </div>
         <div id="imageStatus" class="muted small"></div>
-        <label>Werkzeug<select id="imageTool"></select></label>
+        <label><span data-t="ui.image.tool">Werkzeug</span><select id="imageTool"></select></label>
         <p id="imageToolDescription" class="muted small"></p>
         <div id="scene" hidden>
-          <div class="sceneHead"><span>Szene</span><span class="spacer"></span><button id="sceneClear" class="btn flat small" title="Alle Karten aus der Szene nehmen">leeren</button></div>
+          <div class="sceneHead"><span data-t="ui.scene">Szene</span><span class="spacer"></span><button data-t="ui.scene.clear" id="sceneClear" class="btn flat small" title="Alle Karten aus der Szene nehmen" data-t-title="ui.scene.clear.title">leeren</button></div>
           <div id="sceneChips"></div>
         </div>
         <div id="imageFields"></div>
-        <details id="imageDetails" hidden><summary class="muted small">Details zum letzten Bild</summary><pre></pre></details>
+        <details id="imageDetails" hidden><summary data-t="ui.image.details" class="muted small">Details zum letzten Bild</summary><pre></pre></details>
       </div>
     </section>
 
     <!-- Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs; darunter die geöffnete Datei -->
     <aside id="filePanel" hidden>
-      <div id="filePanelResize" title="Breite ziehen"></div>
-      <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen"></button>
+      <div id="filePanelResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
+      <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen" data-t-title="ui.filePanel.close"></button>
       <div class="panelHead">
         <nav id="fileTabs">
-          <button class="tab active" data-page="fileTree">Ordner</button>
-          <button class="tab" data-page="fileChanges">Geändert</button>
-          <button class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)">ComfyUI Bilder</button>
+          <button data-t="ui.files.tree" class="tab active" data-page="fileTree">Ordner</button>
+          <button data-t="ui.files.changes" class="tab" data-page="fileChanges">Geändert</button>
+          <button data-t="ui.files.images" class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)" data-t-title="ui.files.images.title">ComfyUI Bilder</button>
         </nav>
         <span class="spacer"></span>
-        <button id="fileRefresh" class="btn flat small" title="Neu einlesen">⟳</button>
-        <button id="filePanelClose" class="btn flat small" title="Schließen">✕</button>
+        <button id="fileRefresh" class="btn flat small" title="Neu einlesen" data-t-title="ui.refresh">⟳</button>
+        <button id="filePanelClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
       </div>
       <div id="fileLists">
         <div id="fileTree" class="filePage active"></div>
         <div id="fileChanges" class="filePage"></div>
         <div id="fileImages" class="filePage"></div>
       </div>
-      <div id="fileSplit" title="Höhe ziehen"></div>
+      <div id="fileSplit" title="Höhe ziehen" data-t-title="ui.dragHeight"></div>
       <div id="fileViewer" hidden>
         <div class="viewerHead">
           <span id="viewerTitle"></span>
           <span id="viewerInfo" class="muted small"></span>
           <span class="spacer"></span>
           <span id="viewerActions"></span>
-          <button id="viewerClose" class="btn flat small" title="Schließen">✕</button>
+          <button id="viewerClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
         </div>
         <div id="viewerBody"></div>
       </div>
@@ -141,116 +141,118 @@
 </div>
 
 <div id="contextMenu" hidden></div>
-<div id="lightbox" hidden><img alt=""><button id="lightboxPrev" class="lightboxNav prev" title="Vorheriges Bild (←)">‹</button><button id="lightboxNext" class="lightboxNav next" title="Nächstes Bild (→)">›</button><span id="lightboxCount"></span></div>
+<div id="lightbox" hidden><img alt=""><button id="lightboxPrev" class="lightboxNav prev" title="Vorheriges Bild (←)" data-t-title="ui.lightbox.prev">‹</button><button id="lightboxNext" class="lightboxNav next" title="Nächstes Bild (→)" data-t-title="ui.lightbox.next">›</button><span id="lightboxCount"></span></div>
 <div id="toast" hidden></div>
 
 <div id="settings" class="modal" hidden>
   <div class="modalContent settingsContent">
-    <h2>Einstellungen</h2>
+    <h2 data-t="ui.settings">Einstellungen</h2>
     <!-- Reiter; alle Seiten liegen übereinander, so ist das Fenster so hoch wie die höchste (kein Springen beim Wechsel) -->
     <nav id="settingsTabs">
-      <button class="tab active" data-page="settingsConnection">Verbindung</button>
-      <button class="tab" data-page="settingsProviders">Anbieter</button>
-      <button class="tab" data-page="settingsCentral">Zentralen</button>
-      <button class="tab" data-page="settingsSkills">Skills</button>
-      <button class="tab" data-page="settingsFolders">Ordner</button>
-      <button class="tab" data-page="settingsHelper">Sub-Agent</button>
-      <button class="tab" data-page="settingsBrowser">Browser</button>
-      <button class="tab" data-page="settingsGeneral">Allgemein</button>
+      <button data-t="settings.tab.connection" class="tab active" data-page="settingsConnection">Verbindung</button>
+      <button data-t="settings.tab.providers" class="tab" data-page="settingsProviders">Anbieter</button>
+      <button data-t="settings.tab.hubs" class="tab" data-page="settingsCentral">Zentralen</button>
+      <button data-t="settings.tab.skills" class="tab" data-page="settingsSkills">Skills</button>
+      <button data-t="settings.tab.folders" class="tab" data-page="settingsFolders">Ordner</button>
+      <button data-t="settings.tab.helper" class="tab" data-page="settingsHelper">Sub-Agent</button>
+      <button data-t="settings.tab.browser" class="tab" data-page="settingsBrowser">Browser</button>
+      <button data-t="settings.tab.general" class="tab" data-page="settingsGeneral">Allgemein</button>
     </nav>
     <div id="settingsPages">
       <section id="settingsConnection" class="settingsPage active">
-        <p class="muted small">Verbindung zum Local AI Manager. Auf dem PC mit dem Local AI Manager: 127.0.0.1. Auf einem anderen Rechner (Notebook): die IP-Adresse des PCs.</p>
+        <p data-t="settings.connection.hint" class="muted small">Verbindung zum Local AI Manager. Auf dem PC mit dem Local AI Manager: 127.0.0.1. Auf einem anderen Rechner (Notebook): die IP-Adresse des PCs.</p>
         <div class="row">
-          <label class="grow">Server (PC)<input id="settingsServer" placeholder="127.0.0.1"></label>
-          <label>Port Modelle<input id="settingsSwapPort" type="number" min="1" max="65535"></label>
-          <label>Port Bild-MCP<input id="settingsMcpPort" type="number" min="1" max="65535"></label>
-          <label>Port Suche<input id="settingsSearchPort" type="number" min="1" max="65535"></label>
+          <label class="grow"><span data-t="settings.server">Server (PC)</span><input id="settingsServer" placeholder="127.0.0.1"></label>
+          <label><span data-t="settings.port.models">Port Modelle</span><input id="settingsSwapPort" type="number" min="1" max="65535"></label>
+          <label><span data-t="settings.port.mcp">Port Bild-MCP</span><input id="settingsMcpPort" type="number" min="1" max="65535"></label>
+          <label><span data-t="settings.port.search">Port Suche</span><input id="settingsSearchPort" type="number" min="1" max="65535"></label>
         </div>
-        <label>API-Key (LLAMA_SWAP_KEY)<input id="settingsKey" type="password" autocomplete="off"></label>
-        <label class="small"><span><input id="settingsDeleteKey" type="checkbox"> gespeicherten Key löschen (dann gilt die Umgebungsvariable LLAMA_SWAP_KEY)</span></label>
+        <label><span data-t="settings.apiKey">API-Key (LLAMA_SWAP_KEY)</span><input id="settingsKey" type="password" autocomplete="off"></label>
+        <label class="small"><span><input id="settingsDeleteKey" type="checkbox"><span data-t="settings.deleteKey"> gespeicherten Key löschen (dann gilt die Umgebungsvariable LLAMA_SWAP_KEY)</span></span></label>
       </section>
       <section id="settingsProviders" class="settingsPage">
-        <p class="muted small">Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio). Sie erscheinen in der Modellauswahl unter dem Namen des Anbieters. Änderungen an Anbietern gelten sofort (ohne „Speichern &amp; verbinden“), auch für Local AI Translate.</p>
+        <p data-t="settings.providers.hint" class="muted small">Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio). Sie erscheinen in der Modellauswahl unter dem Namen des Anbieters. Änderungen an Anbietern gelten sofort (ohne „Speichern &amp; verbinden“), auch für Local AI Translate.</p>
         <div id="providerList"></div>
-        <div><button id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
+        <div><button data-t="settings.providers.add" id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
       </section>
       <section id="settingsCentral" class="settingsPage">
-        <p class="muted small">Eine Zentrale (KI-OS) ist ein Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md, Skills liegen darin unter .agents\skills. Es gibt zwei getrennte Zentralen: Work und Privat. Jeder Chat wählt in der Eingabeleiste seinen Bereich – Work, Privat oder Anonym (ohne Zentrale) – und sieht nur dessen Zentrale; nach der ersten Nachricht ist der Bereich fest. Ohne Angabe liegen die Zentralen im Datenordner unter hub\work bzw. hub\private (Einstellungen und Verläufe bleiben für die KI tabu).</p>
+        <p data-t="settings.hubs.hint" class="muted small">Eine Zentrale (KI-OS) ist ein Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md, Skills liegen darin unter .agents\skills. Es gibt zwei getrennte Zentralen: Work und Privat. Jeder Chat wählt in der Eingabeleiste seinen Bereich – Work, Privat oder Anonym (ohne Zentrale) – und sieht nur dessen Zentrale; nach der ersten Nachricht ist der Bereich fest. Ohne Angabe liegen die Zentralen im Datenordner unter hub\work bzw. hub\private (Einstellungen und Verläufe bleiben für die KI tabu).</p>
         <div class="hubBlock" data-hub="work">
-          <label>💼 Ordner der Zentrale Work<input id="settingsWorkFolder" placeholder="leer = hub\work im Datenordner"></label>
-          <div class="bar"><button class="btn hubPick">Durchsuchen …</button><button class="btn hubSetup" title="Neuer Work-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button><span class="spacer"></span><button class="btn flat hubOpen">Öffnen</button></div>
+          <label><span data-t="settings.hub.work.folder">💼 Ordner der Zentrale Work</span><input id="settingsWorkFolder" placeholder="leer = hub\work im Datenordner" data-t-placeholder="settings.hub.work.placeholder"></label>
+          <div class="bar"><button data-t="common.browse" class="btn hubPick">Durchsuchen …</button><button data-t="settings.agentsSetup" class="btn hubSetup" title="Neuer Work-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt" data-t-title="settings.hub.work.setup.title">AGENTS.md einrichten …</button><span class="spacer"></span><button data-t="common.open" class="btn flat hubOpen">Öffnen</button></div>
           <p class="muted small hubStatus"></p>
         </div>
         <div class="hubBlock" data-hub="private">
-          <label>🏠 Ordner der Zentrale Privat<input id="settingsPrivateFolder" placeholder="leer = hub\private im Datenordner"></label>
-          <div class="bar"><button class="btn hubPick">Durchsuchen …</button><button class="btn hubSetup" title="Neuer Privat-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button><span class="spacer"></span><button class="btn flat hubOpen">Öffnen</button></div>
+          <label><span data-t="settings.hub.private.folder">🏠 Ordner der Zentrale Privat</span><input id="settingsPrivateFolder" placeholder="leer = hub\private im Datenordner" data-t-placeholder="settings.hub.private.placeholder"></label>
+          <div class="bar"><button data-t="common.browse" class="btn hubPick">Durchsuchen …</button><button data-t="settings.agentsSetup" class="btn hubSetup" title="Neuer Privat-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt" data-t-title="settings.hub.private.setup.title">AGENTS.md einrichten …</button><span class="spacer"></span><button data-t="common.open" class="btn flat hubOpen">Öffnen</button></div>
           <p class="muted small hubStatus"></p>
         </div>
       </section>
       <section id="settingsSkills" class="settingsPage">
-        <p class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Es gibt drei Arten: Allgemein (für alle Chats, auch anonyme), Work und Privat (nur in Chats dieses Bereichs, liegen in der Zentrale unter .agents\skills). Dazu kommen Skills aus dem Projekt und aus dem Benutzerordner (.agents\skills bzw. .claude\skills, nur ansehen).</p>
-        <label>Ordner der allgemeinen Skills<input id="settingsSharedSkillsFolder" placeholder="leer = hub\.agents\skills im Datenordner"></label>
-        <div class="bar"><button id="sharedSkillsPick" class="btn">Durchsuchen …</button></div>
+        <p data-t="settings.skills.hint" class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Es gibt drei Arten: Allgemein (für alle Chats, auch anonyme), Work und Privat (nur in Chats dieses Bereichs, liegen in der Zentrale unter .agents\skills). Dazu kommen Skills aus dem Projekt und aus dem Benutzerordner (.agents\skills bzw. .claude\skills, nur ansehen).</p>
+        <label><span data-t="settings.skills.sharedFolder">Ordner der allgemeinen Skills</span><input id="settingsSharedSkillsFolder" placeholder="leer = hub\.agents\skills im Datenordner" data-t-placeholder="settings.skills.sharedPlaceholder"></label>
+        <div class="bar"><button data-t="common.browse" id="sharedSkillsPick" class="btn">Durchsuchen …</button></div>
         <div id="skillList" class="entryList"></div>
-        <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“"><option value="shared">Allgemein</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option></select><button id="skillAdd" class="btn">＋ Skill anlegen</button><button id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
+        <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“" data-t-title="settings.skills.scope.title"><option data-t="settings.skills.scope.shared" value="shared">Allgemein</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option></select><button data-t="settings.skills.add" id="skillAdd" class="btn">＋ Skill anlegen</button><button data-t="settings.skills.import" id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button data-t="settings.skills.openFolder" id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
       </section>
       <section id="settingsFolders" class="settingsPage">
-        <p class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „📁 Ordner“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
+        <p data-t="settings.folders.hint" class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „📁 Ordner“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
         <div id="locationList" class="entryList"></div>
         <div class="row">
-          <label>Name<input id="locationName" placeholder="z. B. Projekte"></label>
-          <label class="grow">Pfad<input id="locationPath" placeholder="C:\Users\…\Projekte"></label>
+          <label><span data-t="settings.folders.name">Name</span><input id="locationName" placeholder="z. B. Projekte" data-t-placeholder="settings.folders.name.placeholder"></label>
+          <label class="grow"><span data-t="settings.folders.path">Pfad</span><input id="locationPath" placeholder="C:\Users\…\Projekte"></label>
         </div>
-        <div class="bar"><button id="locationPick" class="btn">Durchsuchen …</button><button id="locationAdd" class="btn">＋ Ordner hinzufügen</button></div>
+        <div class="bar"><button data-t="common.browse" id="locationPick" class="btn">Durchsuchen …</button><button data-t="settings.folders.add" id="locationAdd" class="btn">＋ Ordner hinzufügen</button></div>
       </section>
       <section id="settingsGeneral" class="settingsPage">
-        <p class="muted small">Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate) und werden in den anderen sofort übernommen.</p>
+        <p class="muted small" data-t="settings.language.hint">Sprache der Oberfläche und der Anweisungen an die KI; gilt für alle Local-AI-Programme (Manager, Chat, Translate).</p>
+        <label><span data-t="settings.language">Sprache</span><select id="settingsLanguage"></select></label>
+        <p data-t="settings.appearance.hint" class="muted small">Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate) und werden in den anderen sofort übernommen.</p>
         <div class="row">
-          <label>Design<select id="settingsTheme"><option value="system">Wie System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
-          <label>Form<select id="settingsShape"><option value="round">Rund</option><option value="square">Eckig</option></select></label>
+          <label><span data-t="settings.theme">Design</span><select id="settingsTheme"><option data-t="settings.theme.system" value="system">Wie System</option><option data-t="settings.theme.light" value="light">Hell</option><option data-t="settings.theme.dark" value="dark">Dunkel</option></select></label>
+          <label><span data-t="settings.shape">Form</span><select id="settingsShape"><option data-t="settings.shape.round" value="round">Rund</option><option data-t="settings.shape.square" value="square">Eckig</option></select></label>
         </div>
-        <label>Akzentfarbe</label>
-        <div id="settingsAccent" class="swatches" role="radiogroup" aria-label="Akzentfarbe"></div>
+        <label data-t="settings.accent">Akzentfarbe</label>
+        <div id="settingsAccent" class="swatches" role="radiogroup" aria-label="Akzentfarbe" data-t-aria-label="settings.accent"></div>
       </section>
       <section id="settingsHelper" class="settingsPage">
-        <p class="muted small">Der Helfer (Knopf „Helfer“) übernimmt als Sub-Agent Teilaufgaben im Hintergrund: Web und Dateien lesen, dann ein kurzer Bericht an den Chat. Ein eigenes Modell entlastet das Modell des Chats – z. B. ein kleines schnelles Modell oder das eines externen Anbieters.</p>
-        <label>Modell des Helfers<select id="settingsHelperModel"></select></label>
+        <p data-t="settings.helper.hint" class="muted small">Der Helfer (Knopf „Helfer“) übernimmt als Sub-Agent Teilaufgaben im Hintergrund: Web und Dateien lesen, dann ein kurzer Bericht an den Chat. Ein eigenes Modell entlastet das Modell des Chats – z. B. ein kleines schnelles Modell oder das eines externen Anbieters.</p>
+        <label><span data-t="settings.helper.model">Modell des Helfers</span><select id="settingsHelperModel"></select></label>
       </section>
       <section id="settingsBrowser" class="settingsPage">
-        <p class="muted small">Browser der KI (Knopf „Browser“): eigenes Fenster mit eigenem Profil, getrennt von deinem normalen Browser.</p>
-        <label>Werbeblocker</label>
+        <p data-t="settings.browser.hint" class="muted small">Browser der KI (Knopf „Browser“): eigenes Fenster mit eigenem Profil, getrennt von deinem normalen Browser.</p>
+        <label data-t="settings.adBlock">Werbeblocker</label>
         <div class="row">
-          <label class="small grow"><span><input id="settingsAdBlock" type="checkbox"> uBlock Origin Lite – schützt vor Schadsoftware in Werbung (gilt beim nächsten Öffnen des Fensters)</span></label>
-          <button id="settingsAdBlockOpen" class="btn">uBlock einstellen</button>
+          <label class="small grow"><span><input id="settingsAdBlock" type="checkbox"><span data-t="settings.adBlock.check"> uBlock Origin Lite – schützt vor Schadsoftware in Werbung (gilt beim nächsten Öffnen des Fensters)</span></span></label>
+          <button data-t="settings.adBlock.open" id="settingsAdBlockOpen" class="btn">uBlock einstellen</button>
         </div>
-        <label>Browser-Daten</label>
+        <label data-t="settings.browserData">Browser-Daten</label>
         <div class="row">
-          <p class="muted small grow">Löschen meldet alle Seiten ab, setzt die Einstellungen von uBlock zurück und schließt das Fenster.</p>
-          <button id="settingsBrowserClear" class="btn">Browser-Daten löschen</button>
+          <p data-t="settings.browserData.hint" class="muted small grow">Löschen meldet alle Seiten ab, setzt die Einstellungen von uBlock zurück und schließt das Fenster.</p>
+          <button data-t="settings.browserData.clear" id="settingsBrowserClear" class="btn">Browser-Daten löschen</button>
         </div>
       </section>
     </div>
     <div class="bar">
       <span class="spacer"></span>
-      <button id="settingsCancel" class="btn flat">Abbrechen</button>
-      <button id="settingsSave" class="btn accent">Speichern &amp; verbinden</button>
+      <button data-t="common.cancel" id="settingsCancel" class="btn flat">Abbrechen</button>
+      <button data-t="settings.saveConnect" id="settingsSave" class="btn accent">Speichern &amp; verbinden</button>
     </div>
   </div>
 </div>
 
 <div id="skillDialog" class="modal" hidden>
   <div class="modalContent wide">
-    <h2 id="skillTitle">Skill</h2>
-    <label>Name<input id="skillName" placeholder="z. B. Pressemitteilung"></label>
-    <label>Beschreibung (danach entscheidet die KI, ob der Skill passt: wofür und wann)<input id="skillDescription" placeholder="z. B. Schreibt Pressemitteilungen nach unserer Vorlage. Nutzen, wenn eine Pressemitteilung verlangt ist."></label>
-    <label>Anleitung (Markdown)<textarea id="skillBody" rows="16"></textarea></label>
+    <h2 data-t="skill.title" id="skillTitle">Skill</h2>
+    <label><span data-t="skill.name">Name</span><input id="skillName" placeholder="z. B. Pressemitteilung" data-t-placeholder="skill.name.placeholder"></label>
+    <label><span data-t="skill.description">Beschreibung (danach entscheidet die KI, ob der Skill passt: wofür und wann)</span><input id="skillDescription" placeholder="z. B. Schreibt Pressemitteilungen nach unserer Vorlage. Nutzen, wenn eine Pressemitteilung verlangt ist." data-t-placeholder="skill.description.placeholder"></label>
+    <label><span data-t="skill.body">Anleitung (Markdown)</span><textarea id="skillBody" rows="16"></textarea></label>
     <p id="skillFilesHint" class="muted small"></p>
     <div class="bar">
-      <button id="skillDelete" class="btn flat danger">Löschen</button>
+      <button data-t="common.delete" id="skillDelete" class="btn flat danger">Löschen</button>
       <span class="spacer"></span>
-      <button id="skillCancel" class="btn flat">Abbrechen</button>
-      <button id="skillSave" class="btn accent">Speichern</button>
+      <button data-t="common.cancel" id="skillCancel" class="btn flat">Abbrechen</button>
+      <button data-t="common.save" id="skillSave" class="btn accent">Speichern</button>
     </div>
   </div>
 </div>
@@ -258,55 +260,55 @@
 <!-- Rückfrage „Projekt löschen“: Chats behalten oder samt Chats löschen; Projektordner und freigegebene Ordner bleiben immer -->
 <div id="projectDeleteDialog" class="modal" hidden>
   <div class="modalContent">
-    <h2 id="projectDeleteTitle">Projekt löschen?</h2>
+    <h2 data-t="project.delete.question" id="projectDeleteTitle">Projekt löschen?</h2>
     <p id="projectDeleteText"></p>
     <div class="bar">
       <span class="spacer"></span>
-      <button id="projectDeleteCancel" class="btn flat">Abbrechen</button>
-      <button id="projectDeleteKeep" class="btn">Chats behalten</button>
-      <button id="projectDeleteAll" class="btn dangerFill">Samt Chats löschen</button>
+      <button data-t="common.cancel" id="projectDeleteCancel" class="btn flat">Abbrechen</button>
+      <button data-t="project.delete.keep" id="projectDeleteKeep" class="btn">Chats behalten</button>
+      <button data-t="project.delete.all" id="projectDeleteAll" class="btn dangerFill">Samt Chats löschen</button>
     </div>
   </div>
 </div>
 
 <div id="projectDialog" class="modal" hidden>
   <div class="modalContent wide">
-    <h2 id="projectTitle">Projekt</h2>
+    <h2 data-t="project.title" id="projectTitle">Projekt</h2>
     <div class="columns">
       <div class="column">
-        <label>Name<input id="projectName" placeholder="leer = Name des Ordners"></label>
-        <label>Projektordner<input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt"></label>
-        <div class="bar"><button id="projectPick" class="btn">Durchsuchen …</button></div>
-        <label>Bereich (gilt für alle Chats im Projekt; bei Widersprüchen mit der Zentrale gilt das Projekt)<select id="projectHub">
-          <option value="anonymous">🔒 Keine Zentrale (anonym)</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option>
+        <label><span data-t="project.name">Name</span><input id="projectName" placeholder="leer = Name des Ordners" data-t-placeholder="project.name.placeholder"></label>
+        <label><span data-t="project.folder">Projektordner</span><input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt" data-t-placeholder="project.folder.placeholder"></label>
+        <div class="bar"><button data-t="common.browse" id="projectPick" class="btn">Durchsuchen …</button></div>
+        <label><span data-t="project.hub">Bereich (gilt für alle Chats im Projekt; bei Widersprüchen mit der Zentrale gilt das Projekt)</span><select id="projectHub">
+          <option data-t="project.hub.none" value="anonymous">🔒 Keine Zentrale (anonym)</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option>
         </select></label>
         <p id="projectStatus" class="muted small"></p>
-        <div class="bar"><button id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt">AGENTS.md einrichten …</button></div>
+        <div class="bar"><button data-t="settings.agentsSetup" id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt" data-t-title="project.setup.title">AGENTS.md einrichten …</button></div>
       </div>
       <div class="column">
-        <h3>Ordner für neue Chats</h3>
+        <h3 data-t="project.folders">Ordner für neue Chats</h3>
         <div id="projectFolders" class="entryList"></div>
       </div>
     </div>
     <div class="bar">
-      <button id="projectDelete" class="btn dangerFill">Projekt löschen …</button>
+      <button data-t="project.delete" id="projectDelete" class="btn dangerFill">Projekt löschen …</button>
       <span class="spacer"></span>
-      <button id="projectCancel" class="btn flat">Schließen</button>
-      <button id="projectSave" class="btn accent">Speichern</button>
+      <button data-t="common.close" id="projectCancel" class="btn flat">Schließen</button>
+      <button data-t="common.save" id="projectSave" class="btn accent">Speichern</button>
     </div>
   </div>
 </div>
 
 <div id="imageInfoDialog" class="modal" hidden>
   <div class="modalContent wide">
-    <h2 id="imageInfoTitle">Prompt und Einstellungen</h2>
+    <h2 data-t="imageInfo.title" id="imageInfoTitle">Prompt und Einstellungen</h2>
     <p id="imageInfoNote" class="muted small" hidden></p>
     <div id="imageInfoBody" class="imageInfoBody"></div>
     <div class="bar">
-      <button id="imageInfoCopy" class="btn flat">Alles kopieren</button>
+      <button data-t="common.copyAll" id="imageInfoCopy" class="btn flat">Alles kopieren</button>
       <span class="spacer"></span>
-      <button id="imageInfoClose" class="btn flat">Schließen</button>
-      <button id="imageInfoApply" class="btn accent" title="Werkzeug, Rezept, Seed, Prompt und Karten in den Reiter „Bilder“ übernehmen">In Bilder übernehmen</button>
+      <button data-t="common.close" id="imageInfoClose" class="btn flat">Schließen</button>
+      <button data-t="imageInfo.apply" id="imageInfoApply" class="btn accent" title="Werkzeug, Rezept, Seed, Prompt und Karten in den Reiter „Bilder“ übernehmen" data-t-title="imageInfo.apply.title">In Bilder übernehmen</button>
     </div>
   </div>
 </div>
@@ -314,36 +316,36 @@
 <!-- Eigenschaften eines Bildes (Rechtsklick in Galerie, Chat und „ComfyUI Bilder“): Datei-Angaben, ohne Prompt -->
 <div id="imagePropsDialog" class="modal" hidden>
   <div class="modalContent">
-    <h2 id="imagePropsTitle">Eigenschaften</h2>
+    <h2 data-t="imageProps.title" id="imagePropsTitle">Eigenschaften</h2>
     <p id="imagePropsNote" class="muted small" hidden></p>
     <div id="imagePropsBody" class="imageInfoBody"></div>
     <div class="bar">
-      <button id="imagePropsCopy" class="btn flat">Alles kopieren</button>
+      <button data-t="common.copyAll" id="imagePropsCopy" class="btn flat">Alles kopieren</button>
       <span class="spacer"></span>
-      <button id="imagePropsClose" class="btn accent">Schließen</button>
+      <button data-t="common.close" id="imagePropsClose" class="btn accent">Schließen</button>
     </div>
   </div>
 </div>
 
 <div id="providerDialog" class="modal" hidden>
   <div class="modalContent wide">
-    <h2 id="providerTitle">Anbieter</h2>
+    <h2 data-t="provider.title" id="providerTitle">Anbieter</h2>
     <div class="row">
-      <label class="grow">Name<input id="providerName" placeholder="z. B. Blablador"></label>
-      <label class="check"><span><input id="providerEnabled" type="checkbox"> Aktiv (Modelle in der Auswahl zeigen)</span></label>
+      <label class="grow"><span data-t="provider.name">Name</span><input id="providerName" placeholder="z. B. Blablador" data-t-placeholder="provider.name.placeholder"></label>
+      <label class="check"><span><input id="providerEnabled" type="checkbox"><span data-t="provider.enabled"> Aktiv (Modelle in der Auswahl zeigen)</span></span></label>
     </div>
-    <label>Adresse<input id="providerUrl" placeholder="z. B. https://api.example.org/v1"></label>
-    <label>API-Key<input id="providerKey" type="password" autocomplete="off"></label>
-    <label class="small" id="providerDeleteKeyRow"><span><input id="providerDeleteKey" type="checkbox"> gespeicherten Key löschen</span></label>
-    <div class="bar"><button id="providerFetch" class="btn">Modelle abrufen</button><span id="providerStatus" class="muted small"></span></div>
-    <p class="muted small">Angehakte Modelle stehen in der Auswahl; neue sind oben und nicht angehakt. Bild und Kontext: „Automatisch“ bzw. leer = wie erkannt (Spalte „Erkannt“), sonst von Hand einstellen. Kontext in Token, z. B. 32768 oder 32k.</p>
+    <label><span data-t="provider.url">Adresse</span><input id="providerUrl" placeholder="z. B. https://api.example.org/v1" data-t-placeholder="provider.url.placeholder"></label>
+    <label><span data-t="provider.key">API-Key</span><input id="providerKey" type="password" autocomplete="off"></label>
+    <label class="small" id="providerDeleteKeyRow"><span><input id="providerDeleteKey" type="checkbox"><span data-t="provider.deleteKey"> gespeicherten Key löschen</span></span></label>
+    <div class="bar"><button data-t="provider.fetch" id="providerFetch" class="btn">Modelle abrufen</button><span id="providerStatus" class="muted small"></span></div>
+    <p data-t="provider.hint" class="muted small">Angehakte Modelle stehen in der Auswahl; neue sind oben und nicht angehakt. Bild und Kontext: „Automatisch“ bzw. leer = wie erkannt (Spalte „Erkannt“), sonst von Hand einstellen. Kontext in Token, z. B. 32768 oder 32k.</p>
     <div id="providerModels"></div>
     <div class="bar">
-      <button id="providerAll" class="btn flat">Alle zeigen</button>
-      <button id="providerNone" class="btn flat">Keins zeigen</button>
+      <button data-t="provider.showAll" id="providerAll" class="btn flat">Alle zeigen</button>
+      <button data-t="provider.showNone" id="providerNone" class="btn flat">Keins zeigen</button>
       <span class="spacer"></span>
-      <button id="providerCancel" class="btn flat">Abbrechen</button>
-      <button id="providerSave" class="btn accent">Speichern</button>
+      <button data-t="common.cancel" id="providerCancel" class="btn flat">Abbrechen</button>
+      <button data-t="common.save" id="providerSave" class="btn accent">Speichern</button>
     </div>
   </div>
 </div>

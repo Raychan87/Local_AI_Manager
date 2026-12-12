@@ -16,7 +16,7 @@ internal sealed class BrowserWindow : Form, IBrowserPage
 
     private BrowserWindow()
     {
-        Text = AppInfo.Versioned("Local AI Chat – Browser der KI");
+        Text = AppInfo.Versioned(Lang.T("browser.window.title"));
         try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.WindowsDefaultLocation;
         Size = new Size(1280, 900);
@@ -65,8 +65,8 @@ internal sealed class BrowserWindow : Form, IBrowserPage
 
     private string? adBlockId;
 
-    private string Caption() => AppInfo.Versioned("Local AI Chat – Browser der KI") + (adBlockId != null ? " · Werbeblocker an" : " · ohne Werbeblocker")
-        + (EngineCheck.Warning != null ? " · WebView2 veraltet" : "");
+    private string Caption() => AppInfo.Versioned(Lang.T("browser.window.title")) + (adBlockId != null ? Lang.T("browser.window.adBlockOn") : Lang.T("browser.window.adBlockOff"))
+        + (EngineCheck.Warning != null ? Lang.T("browser.window.outdated") : "");
 
     public Task<string?> AdBlockIdAsync(CancellationToken ct) => Task.FromResult(adBlockId);
 
@@ -120,7 +120,7 @@ internal sealed class BrowserWindow : Form, IBrowserPage
 
     public Task<JsonObject> CallAsync(string method, JsonObject parameters, CancellationToken ct)
     {
-        if (!Alive) throw new InvalidOperationException("Das Browserfenster wurde geschlossen.");
+        if (!Alive) throw new InvalidOperationException(Lang.T("browser.closed"));
         // WebView2 nur auf dem UI-Thread; das Ergebnis kommt als JSON-Text
         if (InvokeRequired) return (Task<JsonObject>)Invoke(() => CallAsync(method, parameters, ct));
         return Run();

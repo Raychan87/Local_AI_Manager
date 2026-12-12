@@ -33,8 +33,7 @@ internal static class EngineCheck
         get
         {
             if (Version == null || AgeMonths(Version, DateTime.Today) is not int months || months < WarnMonths) return null;
-            return $"Die WebView2-Laufzeit ist veraltet (Version {Version}, etwa {months} Monate alt). Darin laufen der Chat und der Browser der KI – " +
-                   "alte Versionen haben bekannte Sicherheitslücken. Aktualisieren: PowerShell als Administrator öffnen und diesen Befehl ausführen:";
+            return Lang.T("engine.outdated", Version, months);
         }
     }
 

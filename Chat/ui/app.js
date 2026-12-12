@@ -1,7 +1,7 @@
 "use strict";
 // Local AI Chat – Oberfläche. Netzwerk/Dateien macht C# (Windows: WebView2, Linux: Avalonia WebView), hier nur Anzeige und Bedienung.
 // Namen, die vom Bild-MCP kommen (Parameter image, recipe, style …, Werkzeuge list_recipes …), sind englisch;
-// angezeigt werden sie deutsch (TOOL_LABELS, AREA_LABELS, FIELD_LABELS). Die Textfelder seiner Antwort („Rezept:“ …) sind deutsch.
+// angezeigt werden sie in der Sprache der Oberfläche (toolLabel, areaLabel, fieldLabel). Die Textfelder seiner Antwort („Rezept:“ …) sind deutsch.
 
 const $ = (s, w = document) => w.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -24,6 +24,26 @@ const bridge = (() => {
   };
 })();
 const post = (o) => bridge.post(o);
+
+// ------------------------------------------------------------------ Sprache
+// Texte kommen von C# ({type:"lang"}, aus Core/Lang/de.json bzw. en.json). Bis dahin gilt der deutsche Text im HTML.
+let texts = {};
+let locale = "de-DE";   // Zahlen und Datum; "en-GB" bei Englisch (Datum Tag/Monat/Jahr)
+/** Dezimalzahl als Text: Komma bei Deutsch, Punkt bei Englisch. */
+const decimal = (x) => locale === "de-DE" ? String(x).replace(".", ",") : String(x);
+/** Text zum Schlüssel; {0}, {1} … werden durch args ersetzt. Fehlt der Schlüssel, steht er selbst da. */
+function T(key, ...args) {
+  const s = texts[key] ?? key;
+  return args.length ? s.replace(/\{(\d+)\}/g, (all, n) => (args[n] ?? all)) : s;
+}
+/** Feste Texte im HTML übersetzen: data-t (Text), data-t-html, data-t-title, data-t-placeholder, data-t-aria-label. */
+function applyI18n(root = document) {
+  for (const e of root.querySelectorAll("[data-t]")) e.textContent = T(e.dataset.t);
+  for (const e of root.querySelectorAll("[data-t-html]")) e.innerHTML = T(e.dataset.tHtml);
+  for (const e of root.querySelectorAll("[data-t-title]")) e.title = T(e.dataset.tTitle);
+  for (const e of root.querySelectorAll("[data-t-placeholder]")) e.placeholder = T(e.dataset.tPlaceholder);
+  for (const e of root.querySelectorAll("[data-t-aria-label]")) e.setAttribute("aria-label", T(e.dataset.tAriaLabel));
+}
 
 // Fehler der Oberfläche an C# melden (landen in chat.log). Nur Fehlertext und Stelle – nie Inhalte des Chats.
 const reportError = (text, where) => { try { post({ type: "clientError", text: String(text).slice(0, 500), where: String(where || "").slice(0, 300) }); } catch { } };
@@ -54,7 +74,7 @@ function loadMermaid() {
   mermaidLoading ??= new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = "lib/mermaid/mermaid.min.js";
     s.onload = () => ok(mermaid);
-    s.onerror = () => fail(new Error("Mermaid nicht gefunden"));
+    s.onerror = () => fail(new Error(T("diagram.notFound")));
     document.head.append(s);
   });
   return mermaidLoading;
@@ -83,7 +103,7 @@ let mermaidQueue = Promise.resolve(), mermaidId = 0;
 function drawMermaid(nodes, dark = document.documentElement.dataset.theme === "dark") {
   nodes = [...nodes].filter((x) => x.dataset.src != null);
   if (!nodes.length) return Promise.resolve();
-  const fail = (x, e) => { x.className = "mermaidError"; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = "Diagramm-Fehler: " + (e?.message || e); };
+  const fail = (x, e) => { x.className = "mermaidError"; x.innerHTML = "<pre></pre>"; x.firstChild.textContent = T("diagram.error", e?.message || e); };
   mermaidQueue = mermaidQueue.then(() => loadMermaid()).then(async (m) => {
     m.initialize(mermaidConfig(dark));
     // jedes Diagramm einzeln mit eigener Kennung: gleiche Kennungen ließen Diagramme ineinander zeichnen
@@ -123,8 +143,8 @@ function decorateCode(target, finished) {
     try { hljs.highlightElement(code); } catch { }
     const header = el("div", "codeHeader");
     if (language) header.append(el("span", null, language));
-    const k = el("button", null, "Kopieren");
-    k.onclick = () => { post({ type: "copyText", text: code.textContent }); k.textContent = "Kopiert"; setTimeout(() => k.textContent = "Kopieren", 1200); };
+    const k = el("button", null, T("common.copy"));
+    k.onclick = () => { post({ type: "copyText", text: code.textContent }); k.textContent = T("common.copied"); setTimeout(() => k.textContent = T("common.copy"), 1200); };
     header.append(k);
     code.parentElement.append(header);
   }
@@ -139,15 +159,15 @@ function toast(text, ms = 2600) {
 }
 const atBottom = () => { const v = $("#messages"); return v.scrollHeight - v.scrollTop - v.clientHeight < 80; };
 const scrollDown = (always) => { const v = $("#messages"); if (always || atBottom()) v.scrollTop = v.scrollHeight; };
-const number = (x, n = 1) => x == null ? null : x.toLocaleString("de-DE", { maximumFractionDigits: n, minimumFractionDigits: n });
+const number = (x, n = 1) => x == null ? null : x.toLocaleString(locale, { maximumFractionDigits: n, minimumFractionDigits: n });
 
 function statsText(s) {
   if (!s) return "";
   const t = [];
   if (s.model) t.push(s.model);
-  if (s.tokPerSec != null) t.push(number(s.tokPerSec) + " Token/s");
-  if (s.promptTokPerSec != null) t.push("Prompt " + number(s.promptTokPerSec, 0) + " Token/s");
-  if (s.tokensOut != null) t.push(s.tokensOut + " Token");
+  if (s.tokPerSec != null) t.push(T("stats.tokPerSec", number(s.tokPerSec)));
+  if (s.promptTokPerSec != null) t.push(T("stats.promptTokPerSec", number(s.promptTokPerSec, 0)));
+  if (s.tokensOut != null) t.push(T("stats.tokens", s.tokensOut));
   if (s.seconds != null) t.push(number(s.seconds) + " s");
   return t.join(" · ");
 }
@@ -163,8 +183,8 @@ let current = null;   // laufende KI-Antwort {root, content, thoughts, text, thi
 
 /** Anhang, den die KI auf Wunsch gelöscht hat (personenbezogene Daten): nur noch der Name. */
 function deletedChip(name) {
-  const c = el("span", "fileChip deleted", "🗑 " + name + " – gelöscht");
-  c.title = "Auf deinen Wunsch gelöscht – der Inhalt ist nicht mehr gespeichert";
+  const c = el("span", "fileChip deleted", T("chat.deletedAttachment", name));
+  c.title = T("chat.deletedAttachment.title");
   return c;
 }
 
@@ -180,7 +200,7 @@ function showUser(n) {
       if (a.deleted) { l.append(deletedChip(a.name)); continue; }
       const chip = el("span", "fileChip" + (a.url ? " open" : ""), "📄 " + a.name);
       chip.dataset.name = a.name;
-      if (a.url) { chip.title = "Anhang ansehen"; chip.onclick = () => openAttachment(a); }
+      if (a.url) { chip.title = T("attach.view"); chip.onclick = () => openAttachment(a); }
       l.append(chip);
     }
     w.append(l);
@@ -198,13 +218,13 @@ function showUser(n) {
 
 /** "🗑 Löschen" mit Sicherheitsabfrage: erster Klick fragt, zweiter (innerhalb 3 s) löscht. */
 function deleteButton(index) {
-  const b = el("button", "deleteButton", "🗑 Löschen");
-  b.title = "Diese Nachricht aus dem Verlauf löschen";
+  const b = el("button", "deleteButton", T("chat.delete"));
+  b.title = T("chat.delete.title");
   b.onclick = () => {
     if (state.busy) return;
     if (b.classList.contains("confirm")) { post({ type: "deleteMessage", index }); return; }
-    b.classList.add("confirm"); b.textContent = "Wirklich löschen?";
-    clearTimeout(b.timer); b.timer = setTimeout(() => { b.classList.remove("confirm"); b.textContent = "🗑 Löschen"; }, 3000);
+    b.classList.add("confirm"); b.textContent = T("common.reallyDelete");
+    clearTimeout(b.timer); b.timer = setTimeout(() => { b.classList.remove("confirm"); b.textContent = T("chat.delete"); }, 3000);
   };
   return b;
 }
@@ -216,8 +236,8 @@ function editButton() {
   const all = document.querySelectorAll(".message.user");
   const last = all[all.length - 1];
   if (!last || last.querySelector(".editBox")) return;
-  const b = el("button", "editButton", "✎ Bearbeiten");
-  b.title = "Nachricht ändern und neu senden – alles danach wird ersetzt";
+  const b = el("button", "editButton", T("chat.edit"));
+  b.title = T("chat.edit.title");
   b.onclick = () => startEdit(last);
   (last.querySelector(".userActions") || last).prepend(b);
 }
@@ -229,9 +249,9 @@ function startEdit(w) {
   const ta = el("textarea"); ta.value = w.dataset.text || ""; ta.rows = 2;
   const resize = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 320) + "px"; };
   const buttons = el("div", "bar");
-  const cancel = el("button", "btn flat", "Abbrechen"), go = el("button", "btn accent", "Neu senden");
+  const cancel = el("button", "btn flat", T("common.cancel")), go = el("button", "btn accent", T("chat.edit.resend"));
   buttons.append(el("span", "spacer"), cancel, go);
-  box.append(ta, el("div", "muted small", "Antworten nach dieser Nachricht werden ersetzt. Enter = senden, Umschalt+Enter = neue Zeile, Esc = abbrechen."), buttons);
+  box.append(ta, el("div", "muted small", T("chat.edit.hint")), buttons);
   const actions = w.querySelector(".userActions");
   if (bubble) bubble.hidden = true;
   if (actions) actions.hidden = true;
@@ -240,8 +260,8 @@ function startEdit(w) {
   const close = () => { box.remove(); if (bubble) bubble.hidden = false; if (actions) actions.hidden = false; editButton(); };
   const submit = () => {
     const t = ta.value.trim();
-    if (!t && w.dataset.attachments === "0") { toast("Die Nachricht ist leer."); return; }
-    if (!state.models.some((m) => m.id === $("#modelSelect").value)) { toast("Kein Modell verfügbar – Verbindung prüfen."); return; }
+    if (!t && w.dataset.attachments === "0") { toast(T("chat.empty")); return; }
+    if (!state.models.some((m) => m.id === $("#modelSelect").value)) { toast(T("chat.noModel")); return; }
     setBusy(true);
     post({ type: "edit", text: t, ...options() });   // C# zeigt den Chat danach neu an
   };
@@ -265,7 +285,7 @@ function aiRoot() {
 
 function thoughtsBlock(text, seconds, thinking) {
   const d = el("details", "thoughts" + (thinking ? " thinking" : ""));
-  const s = el("summary", null, thinking ? "denkt …" : `Gedanken${seconds ? ` (${number(seconds, 0)} s)` : ""}`);
+  const s = el("summary", null, thinking ? T("chat.thinking") : seconds ? T("chat.thoughts.seconds", number(seconds, 0)) : T("chat.thoughts"));
   const t = el("div", "text", text || "");
   d.append(s, t);
   return d;
@@ -284,7 +304,7 @@ function showAi(n, root) {
   const st = statsText(n.stats);
   if (st) footer.append(el("span", null, st));
   if (n.text) {
-    const k = el("button", null, "Kopieren"); k.onclick = () => { post({ type: "copyText", text: n.text }); toast("Kopiert."); };
+    const k = el("button", null, T("common.copy")); k.onclick = () => { post({ type: "copyText", text: n.text }); toast(T("common.copied.toast")); };
     footer.append(k);
   }
   if (n.index != null) { w.dataset.index = n.index; footer.append(deleteButton(n.index)); }
@@ -292,9 +312,9 @@ function showAi(n, root) {
   // Rundengrenze erreicht: die KI hat ohne Werkzeuge zusammengefasst; „Weiterarbeiten“ nur bei der letzten Antwort (regenerateButton)
   if (n.limit) {
     const note = el("div", "limitNote");
-    note.append(el("span", null, "⏸ Werkzeug-Grenze erreicht – die KI hat zusammengefasst, was sie bisher hat."));
-    const b = el("button", "btn small accent continueButton", "▶ Weiterarbeiten"); b.hidden = true;
-    b.onclick = () => { if (state.busy) return; input.value = "Mach weiter, wo du aufgehört hast."; resizeInput(); submit(); };
+    note.append(el("span", null, T("chat.limit")));
+    const b = el("button", "btn small accent continueButton", T("chat.limit.continue")); b.hidden = true;
+    b.onclick = () => { if (state.busy) return; input.value = T("chat.limit.prompt"); resizeInput(); submit(); };
     note.append(b);
     w.append(note);
   }
@@ -309,31 +329,23 @@ function toolCard(a) {
            el("span", "arg", ask ? ask.map((q) => q.header || q.question).join(" · ") : argSummary(a.arguments)));
   const k = el("div", "toolBody");
   // Rückfrage: Fragen lesbar statt JSON (die Antworten stehen im Ergebnis)
-  if (!ask) k.append(el("div", "muted small", "Argumente"), el("pre", null, formatJson(a.arguments)));
+  if (!ask) k.append(el("div", "muted small", T("tool.arguments")), el("pre", null, formatJson(a.arguments)));
   d.append(s, k);
   return d;
 }
 
 // Anzeigenamen der Werkzeuge und Bereiche des Bild-MCP (unbekannte: Name mit Leerzeichen statt _)
-const TOOL_LABELS = { web_search: "🔎 Websuche", web_read: "🌐 Seite lesen",
-  browser_open: "🖥 Browser: öffnen", browser_read: "🖥 Browser: lesen", browser_click: "🖥 Browser: klicken", browser_type: "🖥 Browser: eingeben",
-  browser_scroll: "🖥 Browser: blättern", browser_back: "🖥 Browser: zurück", browser_screenshot: "🖥 Browser: Bildschirmfoto",
-  files_list: "📁 Ordner ansehen", files_read: "📄 Datei lesen", files_search: "🔎 Dateien suchen", files_write: "✏️ Datei schreiben",
-  files_create_document: "📄 Dokument erzeugen",
-  files_replace: "✏️ Datei ändern", files_create_folder: "📁 Ordner anlegen", files_move: "↔️ Umbenennen/Verschieben", files_delete: "🗑 Löschen",
-  run_command: "⌨️ Befehl", memory_save: "🧠 Gemerkt", memory_update: "🧠 Gedächtnis geändert", memory_delete: "🧠 Vergessen",
-  delegate_task: "🧭 Helfer", wait_for_agents: "📬 Bericht vom Helfer", ask_user: "❓ Rückfrage", files_view: "👁 Ansehen", attachments_delete: "🗑 Anhänge löschen",
-  skill_load: "🧩 Skill laden", skill_read_file: "🧩 Skill-Datei lesen", paint_by_numbers_from_image: "🖼 Malen nach Zahlen aus Bild",
-  list_characters: "🖼 Figuren-Liste", list_recipes: "🖼 Rezepte-Liste" };
-const AREA_LABELS = { anime: "Anime", scene: "Szene", background: "Hintergrund", manga: "Manga", sticker: "Sticker", photo: "Foto",
-  gui_text: "GUI-Text", edit: "Bearbeiten", paint_by_numbers: "Malen nach Zahlen", nsfw: "NSFW" };
+// Beschriftungen der Werkzeuge: Schlüssel tool.<name> bzw. area.<bereich> in Core/Lang/*.json
+const TOOL_NAMES = new Set(["web_search", "web_read", "browser_open", "browser_read", "browser_click", "browser_type", "browser_scroll", "browser_back", "browser_screenshot", "files_list", "files_read", "files_search", "files_write", "files_create_document", "files_replace", "files_create_folder", "files_move", "files_delete", "run_command", "memory_save", "memory_update", "memory_delete", "delegate_task", "wait_for_agents", "ask_user", "files_view", "attachments_delete", "skill_load", "skill_read_file", "paint_by_numbers_from_image", "list_characters", "list_recipes"]);
+const AREA_NAMES = new Set(["anime", "scene", "background", "manga", "sticker", "photo", "gui_text", "edit", "paint_by_numbers", "nsfw"]);
+const areaLabel = (a) => AREA_NAMES.has(a) ? T("area." + a) : a.replace(/_/g, " ");
 function toolLabel(n) {
-  if (TOOL_LABELS[n]) return TOOL_LABELS[n];
+  if (TOOL_NAMES.has(n)) return T("tool." + n);
   // animierte Werkzeuge (animation_sticker …) heißen „Animation: …“
   const anim = n.match(/^animation_(.+)$/)?.[1];
-  if (anim) return "🎞 Animation: " + (AREA_LABELS[anim] || anim.replace(/_/g, " "));
+  if (anim) return T("tool.animation", areaLabel(anim));
   const area = n.match(/^image_(.+)$/)?.[1];
-  return "🖼 " + (area ? "Bild: " + (AREA_LABELS[area] || area.replace(/_/g, " ")) : n.replace(/_/g, " "));
+  return "🖼 " + (area ? T("tool.image", areaLabel(area)) : n.replace(/_/g, " "));
 }
 function formatJson(j) { try { return JSON.stringify(JSON.parse(j), null, 2); } catch { return j; } }
 
@@ -353,11 +365,11 @@ function imageInfo(text) {
   const field = (name) => (text.match(new RegExp("^" + name + ": (.*)$", "m")) || [])[1]?.trim();
   const stripExtension = (s) => s.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pth|pt|gguf|bin)\b/gi, "");
   const parts = [];
-  const recipe = field("Rezept"); if (recipe) parts.push("Rezept: " + recipe);
-  const model = field("Modell"); if (model) parts.push("Modell: " + model.split(",").map((m) => stripExtension(m.trim())).join(", "));
+  const recipe = field("Rezept"); if (recipe) parts.push(T("imageInfo.recipe", recipe));
+  const model = field("Modell"); if (model) parts.push(T("imageInfo.model", "") + model.split(",").map((m) => stripExtension(m.trim())).join(", "));
   const loras = field("LoRAs"); if (loras && loras !== "keine") parts.push("LoRA: " + loras.split(/,\s*(?![^()]*\))/).map((l) => stripExtension(l.trim())).join(", "));
-  const style = field("Stil"); if (style && style !== "ohne") parts.push("Stil: " + style);
-  const character = field("Figur"); if (character && character !== "keine") parts.push("Figur: " + character.split(/ per LoRA| OHNE LoRA|;/)[0]);
+  const style = field("Stil"); if (style && style !== "ohne") parts.push(T("imageInfo.style", style));
+  const character = field("Figur"); if (character && character !== "keine") parts.push(T("imageInfo.character", "") + character.split(/ per LoRA| OHNE LoRA|;/)[0]);
   const seed = field("Seed"); if (seed) parts.push("Seed: " + seed);
   return parts.length ? parts.join("  ·  ") : null;
 }
@@ -368,7 +380,7 @@ function showToolResult(n) {
   card.querySelector(".spinner")?.remove();
   if (n.error) card.classList.add("error");
   const k = card.querySelector(".toolBody");
-  k.append(el("div", "muted small", "Ergebnis"), el("pre", null, n.text));
+  k.append(el("div", "muted small", T("tool.result")), el("pre", null, n.text));
   if (n.images?.length) {
     const b = el("div", "resultImages");
     for (const x of n.images) { const i = el("img"); i.src = x.url; setupImage(i, x.original); b.append(i); }
@@ -395,14 +407,14 @@ function outputCards(list) {
   const box = el("div", "outputFiles");
   for (const f of list) {
     const card = el("div", "outputFile"); card.dataset.path = f.path;
-    const info = el("div", "info"); info.title = f.path + " – im Dateibereich öffnen";
+    const info = el("div", "info"); info.title = T("files.openInPanel", f.path);
     info.append(el("span", "name", fileIcon(f.name) + " " + f.name), el("span", "where", folderOf(f.path) + " · " + formatSize(f.size)));
     info.onclick = () => revealFiles([f.path], true);
-    const open = el("button", "btn small", "Öffnen"); open.title = "Im Dateibereich ansehen";
+    const open = el("button", "btn small", T("common.open")); open.title = T("files.viewInPanel");
     open.onclick = () => revealFiles([f.path], true);
-    const save = el("button", "btn small accent", "💾 Speichern unter …");
+    const save = el("button", "btn small accent", T("files.saveAs"));
     save.onclick = () => post(fileMessage("fileSaveAs", { path: f.path }));
-    const reveal = el("button", "btn flat small", "📁"); reveal.title = "Im Ordner zeigen (Explorer)";
+    const reveal = el("button", "btn flat small", "📁"); reveal.title = T("files.reveal");
     reveal.onclick = () => post(fileMessage("fileReveal", { path: f.path }));
     card.append(info, open, save, reveal);
     box.append(card);
@@ -430,7 +442,7 @@ function showChat(c) {
   state.chatId = c.id;
   const v = $("#messages"); v.innerHTML = "";
   if (!c.messages.length) {
-    v.innerHTML = `<div id="welcome"><h1>Local AI Chat</h1><p class="muted">Frag etwas, häng Dateien oder Bilder an (📎, Ziehen oder Strg+V) – das Modell kann im Web suchen und Bilder erzeugen.</p></div>`;
+    v.innerHTML = `<div id="welcome"><h1>Local AI Chat</h1><p class="muted" data-t="ui.welcome"></p></div>`; applyI18n(v);
   }
   turnFiles.length = 0; files.fresh.clear(); files.scrollTo = null;
   for (const n of c.messages) {
@@ -463,7 +475,7 @@ function regenerateButton() {
   if (!last || state.busy) return;
   let footer = last.querySelector(".footer");
   if (!footer) { footer = el("div", "footer"); last.append(footer); }
-  const b = el("button", "regenerateButton", "↻ Neu generieren");
+  const b = el("button", "regenerateButton", T("chat.regenerate"));
   b.onclick = () => { if (!state.busy) { setBusy(true); post({ type: "regenerate", ...options() }); } };
   footer.append(b);
   const go = last.querySelector(".continueButton"); if (go) go.hidden = false;
@@ -487,7 +499,7 @@ function stream(kind, t) {
     a.thinkText += t;
     if (!a.thoughts) { a.thoughts = thoughtsBlock("", 0, true); a.root.insertBefore(a.thoughts, a.content); }
     a.thoughts.querySelector(".text").textContent = a.thinkText;
-    a.thoughts.querySelector("summary").textContent = `denkt … (${Math.round((Date.now() - a.start) / 1000)} s)`;
+    a.thoughts.querySelector("summary").textContent = T("chat.thinking.seconds", Math.round((Date.now() - a.start) / 1000));
   } else {
     if (a.thoughts && a.thoughts.classList.contains("thinking")) {
       a.thoughts.classList.remove("thinking");
@@ -515,24 +527,24 @@ function promptProgress(m) {
   const a = current;
   if (!a.progress) { a.progress = el("div", "promptProgress"); a.root.insertBefore(a.progress, a.thoughts || a.content); }
   const u = atBottom();
-  const n = (x) => x.toLocaleString("de-DE");
+  const n = (x) => x.toLocaleString(locale);
   const share = m.total > 0 ? m.processed / m.total : 0;
   a.progress.innerHTML = "";
   const row = el("div", "progressRow"), bar = el("div", "progressBar"), fill = el("div");
   fill.style.width = Math.max(0, Math.min(100, 100 * share)) + "%"; bar.append(fill);
   // in Klammern: was danach im Kontext des Modells noch frei ist (für Antwort und weitere Runden)
-  const free = m.context > 0 ? ` (${n(Math.max(0, m.context - m.total))} frei)` : "";
-  row.append(el("span", "muted label", "Prompt"), bar, el("span", "value", `${n(m.processed)} / ${n(m.total)} Token${free}`));
+  const free = m.context > 0 ? " " + T("chat.prompt.free", n(Math.max(0, m.context - m.total))) : "";
+  row.append(el("span", "muted label", "Prompt"), bar, el("span", "value", T("stats.tokens", `${n(m.processed)} / ${n(m.total)}`) + free));
   // Tempo nur über die neu gelesenen Token (der Cache-Anteil ist sofort da)
   const fresh = m.processed - m.cache, seconds = m.ms / 1000;
-  const info = ["liest den Prompt …"];
+  const info = [T("chat.prompt.reading")];
   if (fresh > 0 && seconds > 0.3) {
     const rate = fresh / seconds;
-    info.push(`${n(Math.round(rate))} Token/s`);
+    info.push(T("stats.tokPerSec", n(Math.round(rate))));
     const rest = (m.total - m.processed) / rate;
-    if (rest >= 1) info.push(`noch ca. ${rest < 90 ? Math.round(rest) + " s" : Math.round(rest / 60) + " min"}`);
+    if (rest >= 1) info.push(T("chat.prompt.remaining", rest < 90 ? Math.round(rest) + " s" : Math.round(rest / 60) + " min"));
   }
-  if (m.cache > 0) info.push(`${n(m.cache)} aus Cache`);
+  if (m.cache > 0) info.push(T("chat.prompt.cache", n(m.cache)));
   a.progress.append(row, el("div", "muted small", info.join(" · ")));
   if (u) scrollDown(true);
 }
@@ -557,7 +569,7 @@ function submit() {
   const t = input.value.trim();
   if (!t && !state.attachments.length) return;
   const model = state.models.find((m) => m.id === $("#modelSelect").value);
-  if (!model) { toast("Kein Modell verfügbar – Verbindung prüfen (Einstellungen)."); return; }
+  if (!model) { toast(T("chat.noModel.settings")); return; }
   const hasImage = state.attachments.some((a) => a.mime.startsWith("image/"));
   if (hasImage && !model.vision) {
     const others = state.models.filter((m) => m.vision);
@@ -580,12 +592,12 @@ function send(t) {
 function askVisionModel(model, others) {
   return new Promise((resolve) => {
     const m = el("div", "modal"); const box = el("div", "modalContent");
-    box.append(el("h2", null, "Bild angehängt"), el("p", null, `„${model.name}“ kann keine Bilder sehen. Für diese Nachricht zu einem Modell mit Bildverständnis wechseln?`));
+    box.append(el("h2", null, T("vision.title")), el("p", null, T("vision.question", model.name)));
     const choice = el("select"); for (const a of others) { const o = el("option", null, a.name); o.value = a.id; choice.append(o); }
     box.append(choice);
     const k = el("div", "dialogButtons");
-    const cancel = el("button", "btn flat", "Abbrechen"), anyway = el("button", "btn", "Trotzdem senden"), yes = el("button", "btn accent", "Wechseln");
-    k.append(cancel, anyway, yes); box.append(el("p", "muted small", "„Trotzdem senden“: das Bild geht an die Bild-Werkzeuge (z. B. bearbeiten), das Modell selbst sieht es nicht."), k);
+    const cancel = el("button", "btn flat", T("common.cancel")), anyway = el("button", "btn", T("vision.anyway")), yes = el("button", "btn accent", T("vision.switch"));
+    k.append(cancel, anyway, yes); box.append(el("p", "muted small", T("vision.hint")), k);
     m.append(box); document.body.append(m);
     const close = (w) => { m.remove(); resolve(w); };
     cancel.onclick = () => close("cancel"); anyway.onclick = () => close(""); yes.onclick = () => close(choice.value);
@@ -597,7 +609,7 @@ function setBusy(on) {
   state.busy = on;
   document.body.classList.toggle("busy", on);   // Löschen-Knöpfe ausblenden, solange eine Antwort läuft
   const b = $("#sendButton");
-  b.textContent = on ? "■ Stopp" : "Senden";
+  b.textContent = on ? T("ui.stop") : T("ui.send");
   b.classList.toggle("accent", !on);
   if (!on) regenerateButton();
   else { document.querySelectorAll(".regenerateButton, .editButton").forEach((x) => x.remove()); document.querySelectorAll(".continueButton").forEach((b) => b.hidden = true); }
@@ -630,7 +642,7 @@ async function readFile(file) {
 }
 function readFileRaw(file) {
   return new Promise((ok, fail) => {
-    if (file.size > MAX) { fail(new Error(`${file.name} ist zu groß (max. 25 MB).`)); return; }
+    if (file.size > MAX) { fail(new Error(T("attach.tooLarge", file.name))); return; }
     const r = new FileReader();
     r.onload = () => ok({ name: file.name || "bild.png", mime: file.type || "application/octet-stream", data: String(r.result).split(",")[1] || "", preview: file.type.startsWith("image/") ? r.result : null });
     r.onerror = () => fail(r.error);
@@ -647,7 +659,7 @@ function showAttachments() {
     const v = el("div", "attachmentPreview");
     if (a.preview) { const img = el("img"); img.src = a.preview; v.append(img); } else v.append(el("span", null, "📄"));
     v.append(el("span", null, a.name));
-    const x = el("button", null, "✕"); x.title = "Entfernen"; x.onclick = () => { state.attachments.splice(i, 1); showAttachments(); };
+    const x = el("button", null, "✕"); x.title = T("common.remove"); x.onclick = () => { state.attachments.splice(i, 1); showAttachments(); };
     v.append(x); z.append(v);
   });
 }
@@ -684,12 +696,12 @@ function setupImage(img, original, extra) {
   img.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     const entries = [
-      ["💾 Speichern unter …", () => post({ type: "saveImage", url: img.src, original })],
-      ["📋 Bild kopieren", () => post({ type: "copyImage", url: img.src })],
-      ["💬 Im Chat anhängen", () => { showTab("chatView"); post({ type: "imageAsAttachment", url: img.src, target: "chat" }); }],
-      ["🖼 Als Eingabebild (Bilder)", () => { showTab("imageView"); post({ type: "imageAsAttachment", url: img.src, target: "image" }); }, !!state.imagesOff],
-      ["🔍 Groß anzeigen", () => img.click()],
-      ["📝 Prompt anzeigen", () => post({ type: "imageInfo", original, url: img.src })],
+      [T("image.menu.saveAs"), () => post({ type: "saveImage", url: img.src, original })],
+      [T("image.menu.copy"), () => post({ type: "copyImage", url: img.src })],
+      [T("image.menu.attach"), () => { showTab("chatView"); post({ type: "imageAsAttachment", url: img.src, target: "chat" }); }],
+      [T("image.menu.input"), () => { showTab("imageView"); post({ type: "imageAsAttachment", url: img.src, target: "image" }); }, !!state.imagesOff],
+      [T("image.menu.large"), () => img.click()],
+      [T("image.menu.prompt"), () => post({ type: "imageInfo", original, url: img.src })],
       ["ℹ Eigenschaften", () => post({ type: "imageProps", original, url: img.src })],
       ...(extra || []),
     ];
@@ -724,7 +736,7 @@ document.addEventListener("contextmenu", (e) => {
   const field = e.target.closest?.("textarea, input");
   if (field && (field.tagName === "TEXTAREA" || TEXT_INPUTS.includes(field.getAttribute("type") || ""))) { fieldMenu(e, field); return; }
   const text = String(getSelection() || "");
-  if (text) showMenu(e.clientX, e.clientY, [["Kopieren", () => post({ type: "copyText", text })]]);
+  if (text) showMenu(e.clientX, e.clientY, [[T("common.copy"), () => post({ type: "copyText", text })]]);
   else $("#contextMenu").hidden = true;
 });
 
@@ -736,11 +748,11 @@ function fieldMenu(e, field) {
   const editable = !field.readOnly && !field.disabled;
   const restore = () => { field.focus(); try { field.setSelectionRange(start, end); } catch { } };
   showMenu(e.clientX, e.clientY, [
-    ["Ausschneiden", () => { post({ type: "copyText", text: selected }); restore(); document.execCommand("delete"); }, !selected || !editable || secret],
-    ["Kopieren", () => post({ type: "copyText", text: selected }), !selected || secret],
-    ["Einfügen", () => { pasteTarget = { field, start, end }; post({ type: "pasteText" }); }, !editable],
+    [T("common.cut"), () => { post({ type: "copyText", text: selected }); restore(); document.execCommand("delete"); }, !selected || !editable || secret],
+    [T("common.copy"), () => post({ type: "copyText", text: selected }), !selected || secret],
+    [T("common.paste"), () => { pasteTarget = { field, start, end }; post({ type: "pasteText" }); }, !editable],
     null,
-    ["Alles markieren", () => { field.focus(); field.select(); }, !field.value],
+    [T("common.selectAll"), () => { field.focus(); field.select(); }, !field.value],
   ]);
 }
 
@@ -936,15 +948,12 @@ document.addEventListener("keydown", (e) => {
 
 let imageInfoMeta = null;
 // Angaben, die der Bild-MCP im PNG speichert (Text-Block „lokalki“), in der Reihenfolge der Anzeige
-const INFO_FIELDS = [["recipe", "Rezept"], ["tool", "Werkzeug"], ["seed", "Seed"], ["prompt", "Prompt"], ["character", "Figur"],
-  ["character_details", "Merkmale je Figur"], ["outfit", "Outfit"], ["negative", "Negativ-Prompt"], ["style", "Stil"],
-  ["extras", "Extras"], ["crop", "Ausschnitt"], ["border", "Rand"], ["format", "Format"], ["width", "Breite"], ["height", "Höhe"],
-  ["target_size", "Auflösung"], ["cm", "cm"], ["strength", "Stärke"], ["variants", "Varianten"], ["output", "Ausgabe"],
-  ["size", "Bildgröße"], ["file", "Datei"]];
+// Beschriftung: Schlüssel imageInfo.field.<name>
+const INFO_FIELDS = ["recipe", "tool", "seed", "prompt", "character", "character_details", "outfit", "negative", "style", "extras", "crop", "border", "format", "width", "height", "target_size", "cm", "strength", "variants", "output", "size", "file"];
 
 function showImageInfo(m) {
   const info = m.info;
-  if (!info) { toast(m.error || "Zu diesem Bild sind keine Angaben gespeichert."); return; }
+  if (!info) { toast(m.error || T("imageInfo.none")); return; }
   const meta = { ...info };
   // Rückfall Galerie: Rezept und Seed stehen im Ausgabetext des Bild-MCP
   for (const [k, re] of [["recipe", /^Rezept: (\S+)/m], ["seed", /^Seed: (\d+)/m]]) {
@@ -955,34 +964,35 @@ function showImageInfo(m) {
   const body = $("#imageInfoBody"); body.innerHTML = "";
   const row = (box, label, value, long) => {
     const v = el("div", "value" + (long ? " long" : ""), String(value));
-    const k = el("button", "btn flat", "Kopieren"); k.onclick = () => { post({ type: "copyText", text: String(value) }); toast("Kopiert."); };
+    const k = el("button", "btn flat", T("common.copy")); k.onclick = () => { post({ type: "copyText", text: String(value) }); toast(T("common.copied.toast")); };
     box.append(el("div", "key", label), v, k);
   };
-  for (const [k, label] of INFO_FIELDS) {
+  for (const k of INFO_FIELDS) {
+    const label = T("imageInfo.field." + k);
     if (meta[k] == null || meta[k] === "") continue;
     row(body, label, k === "tool" ? toolLabel(meta[k]).replace(/^(🖼|🎞) /u, "") : meta[k], k === "prompt" || k === "negative");
   }
   if (meta.full_prompt || meta.full_negative) {
-    const d = el("details"); d.append(el("summary", "muted small", "Komplett gesendet (mit den festen Tags des Rezepts)"));
+    const d = el("details"); d.append(el("summary", "muted small", T("imageInfo.fullPrompt")));
     const inner = el("div"); d.append(inner);
-    if (meta.full_prompt) row(inner, Array.isArray(meta.full_regions) ? "Gemeinsam" : "Prompt", meta.full_prompt, true);
+    if (meta.full_prompt) row(inner, Array.isArray(meta.full_regions) ? T("imageInfo.shared") : T("imageInfo.field.prompt"), meta.full_prompt, true);
     // getrennte Figuren: je Figur ein eigener Bereich mit eigenem Prompt (von links nach rechts)
     if (Array.isArray(meta.full_regions)) meta.full_regions.forEach((t, i) => row(inner, "Bereich " + (i + 1), t, true));
-    if (meta.full_negative) row(inner, "Negativ", meta.full_negative, true);
+    if (meta.full_negative) row(inner, T("imageInfo.negative"), meta.full_negative, true);
     body.append(d);
   }
-  const note = { comfyui: "Älteres Bild: Angaben aus dem Workflow von ComfyUI ermittelt – der Prompt ohne die festen Tags des Rezepts, Karten und Figuren nicht getrennt.",
-                 gallery: "Nur die Angaben aus der Galerie (der Bild-MCP hatte zu diesem Bild nichts gespeichert).",
-                 none: "Zu diesem Bild sind keine Angaben gespeichert." }[meta.source];
+  const note = { comfyui: T("imageInfo.source.comfyui"),
+                 gallery: T("imageInfo.source.gallery"),
+                 none: T("imageInfo.none") }[meta.source];
   $("#imageInfoNote").textContent = note || ""; $("#imageInfoNote").hidden = !note;
-  $("#imageInfoTitle").textContent = "Prompt und Einstellungen" + (m.name ? " – " + m.name : "");
+  $("#imageInfoTitle").textContent = T("imageInfo.title") + (m.name ? " – " + m.name : "");
   $("#imageInfoApply").disabled = !!state.imagesOff || !(meta.prompt || meta.full_prompt);
   $("#imageInfoDialog").hidden = false;
 }
 $("#imageInfoClose").onclick = () => $("#imageInfoDialog").hidden = true;
 $("#imageInfoCopy").onclick = () => {
   const m = imageInfoMeta; if (!m) return;
-  const lines = INFO_FIELDS.filter(([k]) => m[k] != null && m[k] !== "").map(([k, label]) => `${label}: ${m[k]}`);
+  const lines = INFO_FIELDS.filter((k) => m[k] != null && m[k] !== "").map((k) => `${T("imageInfo.field." + k)}: ${m[k]}`);
   post({ type: "copyText", text: lines.join("\n") }); toast("Kopiert.");
 };
 // ------------------------------------------------------------------ Eigenschaften eines Bildes (Datei-Angaben)
@@ -998,44 +1008,43 @@ function aspectLabel(w, h) {
     }
   const gcd = (a, b) => (b ? gcd(b, a % b) : a), g = gcd(w, h);
   const ratio = best.d < 0.005 ? `${best.x}:${best.y}` : best.d < 0.03 ? `≈ ${best.x}:${best.y}`
-    : w / g <= 32 && h / g <= 32 ? `${w / g}:${h / g}` : `${r.toFixed(2).replace(".", ",")}:1`;
-  return ratio + " · " + (w === h ? "quadratisch" : w > h ? "Querformat" : "Hochformat");
+    : w / g <= 32 && h / g <= 32 ? `${w / g}:${h / g}` : `${decimal(r.toFixed(2))}:1`;
+  return ratio + " · " + (w === h ? T("imageProps.square") : w > h ? T("imageProps.landscape") : T("imageProps.portrait"));
 }
 
-const COLOR_MODES = { RGB: "RGB", RGBA: "RGBA (Farbe mit Alphakanal)", P: "Palette (bis 256 Farben)", L: "Graustufen",
-  LA: "Graustufen mit Alphakanal", PA: "Palette mit Alphakanal", CMYK: "CMYK", "1": "Schwarzweiß" };
+const COLOR_MODES = new Set(["RGBA", "P", "L", "LA", "PA", "1"]);   // Schlüssel imageProps.mode.<modus>; RGB, CMYK … bleiben
 let imagePropsLines = [];
 
 function showImageProps(m) {
   const p = m.props;
-  if (!p) { toast(m.error || "Zu diesem Bild gibt es keine Angaben."); return; }
+  if (!p) { toast(m.error || T("imageProps.none")); return; }
   const body = $("#imagePropsBody"); body.innerHTML = ""; imagePropsLines = [];
-  const date = (s) => new Date(s * 1000).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  const date = (s) => new Date(s * 1000).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   const row = (label, value) => {
     if (value == null || value === "") return;
-    const k = el("button", "btn flat", "Kopieren"); k.onclick = () => { post({ type: "copyText", text: String(value) }); toast("Kopiert."); };
+    const k = el("button", "btn flat", T("common.copy")); k.onclick = () => { post({ type: "copyText", text: String(value) }); toast(T("common.copied.toast")); };
     body.append(el("div", "key", label), el("div", "value", String(value)), k);
     imagePropsLines.push(`${label}: ${value}`);
   };
-  row("Dateiname", p.file);
-  if (p.source === "pc") row("Ordner", p.folder ? p.folder + "/ (im Bilder-Ordner)" : "Bilder-Ordner");
-  row("Dateiformat", p.format);
+  row(T("imageProps.file"), p.file);
+  if (p.source === "pc") row(T("imageProps.folder"), p.folder ? T("imageProps.folder.sub", p.folder) : T("imageProps.folder.pictures"));
+  row(T("imageProps.format"), p.format);
   if (p.width && p.height) {
-    row("Auflösung", `${p.width} × ${p.height} px (${(p.width * p.height / 1e6).toFixed(1).replace(".", ",")} MP)`);
-    row("Bildformat", aspectLabel(p.width, p.height));
+    row(T("imageProps.resolution"), `${p.width} × ${p.height} px (${decimal((p.width * p.height / 1e6).toFixed(1))} MP)`);
+    row(T("imageProps.aspect"), aspectLabel(p.width, p.height));
   }
-  if (p.size != null) row("Dateigröße", `${formatSize(p.size)} (${p.size.toLocaleString("de-DE")} Byte)`);
-  if (p.mode) row("Farbmodus", COLOR_MODES[p.mode] || p.mode);
-  if (p.alpha != null) row("Transparenz", p.alpha ? "ja" : "nein");
-  if (p.frames || p.duration) row("Animation", [p.frames ? `${p.frames} Bilder` : "", p.fps ? `${String(p.fps).replace(".", ",")} Bilder/s` : "",
-    p.duration ? `${String(p.duration).replace(".", ",")} s` : ""].filter(Boolean).join(" · "));
-  if (p.created) row("Erstellt", date(p.created));
-  if (p.modified && p.modified !== p.created) row("Geändert", date(p.modified));
-  if (p.siblings?.length) row("Zusatzformate", p.siblings.map((s) => `${s.file} (${formatSize(s.size)})`).join(", "));
-  const note = p.source === "local" ? "Angaben der Kopie im Chat (verkleinert möglich) – das Original auf dem PC war nicht abrufbar" + (m.error ? ": " + m.error : ".")
-    : p.error ? "Datei nicht vollständig lesbar: " + p.error : "";
+  if (p.size != null) row(T("imageProps.size"), T("imageProps.size.bytes", formatSize(p.size), p.size.toLocaleString(locale)));
+  if (p.mode) row(T("imageProps.colorMode"), COLOR_MODES.has(p.mode) ? T("imageProps.mode." + p.mode) : p.mode);
+  if (p.alpha != null) row(T("imageProps.alpha"), p.alpha ? T("common.yes") : T("common.no"));
+  if (p.frames || p.duration) row(T("imageProps.animation"), [p.frames ? T("imageProps.frames", p.frames) : "", p.fps ? T("imageProps.fps", decimal(p.fps)) : "",
+    p.duration ? `${decimal(p.duration)} s` : ""].filter(Boolean).join(" · "));
+  if (p.created) row(T("imageProps.created"), date(p.created));
+  if (p.modified && p.modified !== p.created) row(T("imageProps.modified"), date(p.modified));
+  if (p.siblings?.length) row(T("imageProps.siblings"), p.siblings.map((s) => `${s.file} (${formatSize(s.size)})`).join(", "));
+  const note = p.source === "local" ? (m.error ? T("imageProps.localCopy.error", m.error) : T("imageProps.localCopy"))
+    : p.error ? T("imageProps.readError", p.error) : "";
   $("#imagePropsNote").textContent = note; $("#imagePropsNote").hidden = !note;
-  $("#imagePropsTitle").textContent = "Eigenschaften" + (m.name ? " – " + m.name : "");
+  $("#imagePropsTitle").textContent = T("imageProps.title") + (m.name ? " – " + m.name : "");
   $("#imagePropsDialog").hidden = false;
 }
 $("#imagePropsClose").onclick = () => $("#imagePropsDialog").hidden = true;
@@ -1068,7 +1077,7 @@ $("#imageInfoApply").onclick = () => {
   for (const k of ["format", "target_size", "crop", "border", "seed", "width", "height", "cm", "output", "variants", "strength", "face_fix"]) set(k, meta[k]);
   if (withCards) { showImageLeft(); sceneChanged(); }
   $("#imageInfoDialog").hidden = true;
-  toast("Übernommen. Mit demselben Seed entsteht dasselbe Bild – Seed leeren für eine Abwandlung.", 4000);
+  toast(T("imageInfo.applied"), 4000);
 };
 
 document.addEventListener("keydown", (e) => {
@@ -1090,8 +1099,8 @@ function newChat() { if (state.busy) return; showTab("chatView"); post({ type: "
 $("#newChat").onclick = newChat;
 
 /** Bereiche: Wert, Name in der Seitenleiste, Zeichen. Reihenfolge wie in der Seitenleiste. */
-const HUBS = [["work", "Work", "💼"], ["private", "Privat", "🏠"], ["anonymous", "Anonym", "🔒"]];
-const hubLabel = (hub) => { const h = HUBS.find((x) => x[0] === hub) || HUBS[2]; return `${h[2]} ${h[1]}`; };
+const HUBS = [["work", "💼"], ["private", "🏠"], ["anonymous", "🔒"]];   // Name: Schlüssel hub.<bereich>
+const hubLabel = (hub) => { const h = HUBS.find((x) => x[0] === hub) || HUBS[2]; return `${h[1]} ${T("hub." + h[0])}`; };
 /** Tatsächlicher Bereich eines Chats der Liste: im Projekt der des Projekts. */
 function chatHub(c) { const p = c.projectId && state.projects.find((x) => x.id === c.projectId); return p ? p.hub : (c.hub || "anonymous"); }
 
@@ -1100,15 +1109,15 @@ function showHub() {
   const s = $("#hubSelect");
   s.value = state.chat.hub; s.disabled = state.chat.hubLocked;
   fitLayout();   // gesperrt ohne Pfeil: andere Breite
-  s.title = state.chat.projectId ? "Bereich des Projekts – im Projekt fest (Projekt bearbeiten: ⚙)."
-    : state.chat.hubLocked ? "Bereich dieses Chats – nach der ersten Nachricht fest."
-    : "Bereich: welche Zentrale die KI in diesem Chat sieht. Work und Privat sind nach der ersten Nachricht fest; ein anonymer Chat kann noch zu Work oder Privat werden.";
+  s.title = state.chat.projectId ? T("hub.title.project")
+    : state.chat.hubLocked ? T("hub.title.locked")
+    : T("hub.title.free");
 }
 $("#hubSelect").onchange = () => {
   if (state.chat.hubLocked) return;
   const hub = $("#hubSelect").value;
   const saved = (state.chatList || []).some((c) => c.id === state.chatId);   // hat schon Nachrichten
-  if (saved && !confirm(`Diesen Chat nach ${hubLabel(hub)} verschieben? Die KI sieht dann die Zentrale ${hubLabel(hub)}. Zurück nach Anonym oder in den anderen Bereich geht danach nicht mehr.`)) {
+  if (saved && !confirm(T("hub.move.confirm", hubLabel(hub)))) {
     showHub(); return;
   }
   state.chat.hub = hub;
@@ -1125,7 +1134,7 @@ function fold(key, standard) { store("fold:" + key, isOpen(key, standard) ? "0" 
 function sectionHead(cls, key, standard, text, actions = [], select = null) {
   const open = isOpen(key, standard);
   const h = el("div", cls);
-  const b = el("button", "fold", open ? "−" : "+"); b.title = open ? "Zuklappen" : "Aufklappen";
+  const b = el("button", "fold", open ? "−" : "+"); b.title = open ? T("common.collapse") : T("common.expand");
   b.onclick = (ev) => { ev.stopPropagation(); fold(key, standard); };
   h.append(b, el("span", "title", text), ...actions);
   h.onclick = (ev) => { if (actions.includes(ev.target)) return; if (select) select(); else fold(key, standard); };
@@ -1139,7 +1148,7 @@ function appendChats(z, list, empty) {
   let group = null;
   for (const c of list) {
     const d = new Date(c.modified);
-    const g = d.toDateString() === today ? "Heute" : d.toDateString() === yesterday ? "Gestern" : (Date.now() - d < 7 * 864e5 ? "Letzte 7 Tage" : "Älter");
+    const g = d.toDateString() === today ? T("chats.today") : d.toDateString() === yesterday ? T("chats.yesterday") : (Date.now() - d < 7 * 864e5 ? T("chats.week") : T("chats.older"));
     if (g !== group) { z.append(el("div", "group", g)); group = g; }
     z.append(chatEntry(c));
   }
@@ -1149,18 +1158,18 @@ function showChatList(list) {
   state.chatList = list;
   const z = $("#chatList"); z.innerHTML = "";
   // Projekte, darin je Projekt seine Chats
-  const add = el("button", "btn sectionBtn", "+ Anlegen"); add.title = "Neues Projekt anlegen"; add.onclick = () => openProject(null);
+  const add = el("button", "btn sectionBtn", T("projects.add")); add.title = T("projects.add.title"); add.onclick = () => openProject(null);
   // angewähltes Projekt: „＋ Neuer Chat“ legt den Chat darin an (Nutzer 12.12.2026)
   if (state.selectedProject && !state.projects.some((p) => p.id === state.selectedProject)) state.selectedProject = null;
   const selected = state.projects.find((p) => p.id === state.selectedProject);
-  $("#newChat").textContent = selected ? `＋ Neuer Chat in „${selected.name}“` : "＋ Neuer Chat";
-  $("#newChat").title = (selected ? `Neuer Chat im Projekt „${selected.name}“ – Projekt erneut anklicken, um die Auswahl aufzuheben` : "Neuer Chat") + " (Strg+N)";
-  const projects = sectionHead("section", "projects", true, "Projekte", [add]);
+  $("#newChat").textContent = selected ? T("ui.newChat.in", selected.name) : T("ui.newChat");
+  $("#newChat").title = selected ? T("ui.newChat.in.title", selected.name) : T("ui.newChat.title");
+  const projects = sectionHead("section", "projects", true, T("projects"), [add]);
   z.append(projects.head);
   if (projects.open) {
     state.projects.forEach((p, i) => {
       if (i > 0) z.append(el("div", "projectSep"));   // kurzer Trennstrich zwischen Projekten
-      const edit = el("button", "action", "⚙"); edit.title = "Projekt bearbeiten";
+      const edit = el("button", "action", "⚙"); edit.title = T("project.edit");
       edit.onclick = () => openProject(p);
       const own = list.filter((c) => c.projectId === p.id);
       // Klick auf das Projekt wählt es an (und klappt es auf), erneuter Klick hebt die Auswahl auf
@@ -1169,24 +1178,24 @@ function showChatList(list) {
         if (state.selectedProject && !isOpen("project:" + p.id, false)) store("fold:project:" + p.id, "1");
         showChatList(state.chatList);
       });
-      e.head.title = `${p.path}${p.exists ? "" : " – nicht gefunden"} · Bereich: ${hubLabel(p.hub)} · anklicken, dann „＋ Neuer Chat“`;
+      e.head.title = T(p.exists ? "project.head.title" : "project.head.title.missing", p.path, hubLabel(p.hub));
       e.head.classList.toggle("active", state.selectedProject === p.id);
       dropTarget(e.head, (c) => c.projectId !== p.id && (chatHub(c) === p.hub || chatHub(c) === "anonymous"),
                  (c) => post({ type: "chatMove", id: c.id, projectId: p.id }));
       z.append(e.head);
-      if (e.open) { const box = el("div", "projectChats"); appendChats(box, own, "Noch kein Chat – Projekt anklicken, dann oben „Neuer Chat“."); z.append(box); }
+      if (e.open) { const box = el("div", "projectChats"); appendChats(box, own, T("project.noChats")); z.append(box); }
     });
-    if (!state.projects.length) z.append(el("div", "muted small emptyHint", "Noch keine Projekte."));
+    if (!state.projects.length) z.append(el("div", "muted small emptyHint", T("projects.none")));
   }
   // Bereiche: Chats ohne (bekanntes) Projekt
-  for (const [hub, name, icon] of HUBS) {
+  for (const [hub] of HUBS) {
     const own = list.filter((c) => !c.projectId && (c.hub || "anonymous") === hub);
-    const sec = sectionHead("section", "hub:" + hub, true, `${icon} ${name}`);
+    const sec = sectionHead("section", "hub:" + hub, true, hubLabel(hub));
     // gezogener Chat: aus einem Projekt gleichen Bereichs heraus, oder ein anonymer Chat wird Work/Privat
     dropTarget(sec.head, (c) => c.projectId ? chatHub(c) === hub : c.hub === "anonymous" && hub !== "anonymous",
                (c) => c.projectId ? post({ type: "chatMove", id: c.id, projectId: null }) : post({ type: "chatHub", id: c.id, hub }));
     z.append(sec.head);
-    if (sec.open) appendChats(z, own, "Keine Chats.");
+    if (sec.open) appendChats(z, own, T("chats.none"));
   }
   markChatList();
 }
@@ -1195,8 +1204,8 @@ function showChatList(list) {
 function chatEntry(c) {
   const e = el("div", "chatEntry"); e.dataset.id = c.id;
   const t = el("span", "title", c.title); e.title = c.title;
-  const rename = el("button", "action", "✎"); rename.title = "Umbenennen";
-  const del = el("button", "action", "🗑"); del.title = "Löschen";
+  const rename = el("button", "action", "✎"); rename.title = T("common.rename");
+  const del = el("button", "action", "🗑"); del.title = T("common.delete");
   e.append(t, rename, del);
   e.onclick = (ev) => { if (ev.target === rename || ev.target === del || ev.target.tagName === "INPUT") return; if (!state.busy) { showTab("chatView"); post({ type: "openChat", id: c.id }); } };
   // in ein Projekt gleichen Bereichs ziehen bzw. heraus; Rechtsklick: verschieben
@@ -1211,12 +1220,12 @@ function chatEntry(c) {
     ev.preventDefault();
     const hub = chatHub(c);
     const entries = state.projects.filter((p) => p.id !== c.projectId && (p.hub === hub || hub === "anonymous"))
-      .map((p) => [`In Projekt „${p.name}“ verschieben` + (p.hub !== hub ? ` (wird ${hubLabel(p.hub)})` : ""), () => post({ type: "chatMove", id: c.id, projectId: p.id })]);
+      .map((p) => [p.hub !== hub ? T("chats.moveToProject.hub", p.name, hubLabel(p.hub)) : T("chats.moveToProject", p.name), () => post({ type: "chatMove", id: c.id, projectId: p.id })]);
     // anonymer Chat ohne Projekt: kann noch zu Work oder Privat werden (nur in diese Richtung)
     if (!c.projectId && hub === "anonymous")
-      for (const h of ["work", "private"]) entries.push([`Nach ${hubLabel(h)} verschieben`, () => post({ type: "chatHub", id: c.id, hub: h })]);
-    if (c.projectId) entries.push([`Aus dem Projekt nehmen (bleibt ${hubLabel(hub)})`, () => post({ type: "chatMove", id: c.id, projectId: null })]);
-    if (!entries.length) entries.push([`Kein Projekt im Bereich ${hubLabel(hub)} – ＋ bei „Projekte“`, () => {}]);   // Work/Privat ohne passendes Projekt
+      for (const h of ["work", "private"]) entries.push([T("chats.moveToHub", hubLabel(h)), () => post({ type: "chatHub", id: c.id, hub: h })]);
+    if (c.projectId) entries.push([T("chats.removeFromProject", hubLabel(hub)), () => post({ type: "chatMove", id: c.id, projectId: null })]);
+    if (!entries.length) entries.push([T("chats.noProject", hubLabel(hub)), () => {}]);   // Work/Privat ohne passendes Projekt
     showMenu(ev.clientX, ev.clientY, entries);
   };
   rename.onclick = () => {
@@ -1225,7 +1234,7 @@ function chatEntry(c) {
     i.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); };
     i.onblur = () => done(true);
   };
-  del.onclick = () => { if (confirm(`„${c.title}“ löschen?`)) post({ type: "deleteChat", id: c.id }); };
+  del.onclick = () => { if (confirm(T("chats.delete.confirm", c.title))) post({ type: "deleteChat", id: c.id }); };
   return e;
 }
 function markChatList() { for (const e of document.querySelectorAll(".chatEntry")) e.classList.toggle("active", e.dataset.id === state.chatId); }
@@ -1259,25 +1268,25 @@ function showModels(list, last) {
     for (const m of models) {
       const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : ""));
       o.value = m.id;
-      o.title = (m.provider ? m.provider + " · " : "") + (m.label || m.id) + (m.vision ? " – versteht Bilder" : "") + (m.context ? ` – Kontext ${m.context} Token` : "");
+      o.title = (m.provider ? m.provider + " · " : "") + (m.label || m.id) + (m.vision ? T("model.vision") : "") + (m.context ? T("model.context", m.context) : "");
       parent.append(o);
     }
   }
-  if (!list.length) { const o = el("option", null, "keine Modelle"); o.value = ""; s.append(o); }
+  if (!list.length) { const o = el("option", null, T("model.none")); o.value = ""; s.append(o); }
   s.value = list.some((m) => m.id === previous) ? previous : list.some((m) => m.id === last) ? last : (list[0]?.id || "");
 }
 
 // Oben rechts: was llama-swap gerade geladen hat – wie im Manager unter "Modelle (llama-swap)"
-const STATES = { ready: "bereit", starting: "lädt …", stopping: "wird beendet …", stopped: "gestoppt", shutdown: "heruntergefahren" };
+const STATES = new Set(["ready", "starting", "stopping", "stopped", "shutdown"]);   // Schlüssel model.state.<zustand>
 function showStatus() {
   const z = $("#modelStatus"); z.innerHTML = "";
   if (!state.connected) return;
-  if (!state.running.length) { z.append(el("span", "muted", "kein Modell geladen – Grafikkarte frei")); return; }
+  if (!state.running.length) { z.append(el("span", "muted", T("model.noneLoaded"))); return; }
   for (const m of state.running) {
     const ready = m.state === "ready";
     const e = el("span", "model");
     e.append(el("span", "dot " + (ready ? "ok" : "loading")), el("span", null, m.name || modelName(m.id)),
-             el("span", "state" + (ready ? "" : " loading"), STATES[m.state] || m.state));
+             el("span", "state" + (ready ? "" : " loading"), STATES.has(m.state) ? T("model.state." + m.state) : m.state));
     z.append(e);
   }
 }
@@ -1299,10 +1308,10 @@ function liveParts(...parts) {
 function liveShow() {
   if (!live.on) return;
   const s = (Date.now() - live.start) / 1000;
-  if (live.tool) { liveParts([[live.tool + " läuft …", null]]); return; }
-  if (!live.first) { liveParts([["liest Prompt … ", null], [number(s, 0) + " s", "b"]]); return; }
+  if (live.tool) { liveParts([[T("live.tool", live.tool), null]]); return; }
+  if (!live.first) { liveParts([[T("live.readingPrompt") + " ", null], [number(s, 0) + " s", "b"]]); return; }
   const t = (Date.now() - live.first) / 1000;
-  liveParts([["⚡ ", null], [t > 0.4 ? number(live.tokens / t) : "…", "a"], [" Token/s", null]], [[String(live.tokens), "b"], [" Token", null]]);
+  liveParts([["⚡ ", null], [t > 0.4 ? number(live.tokens / t) : "…", "a"], [" " + T("stats.tokPerSec.unit"), null]], [[String(live.tokens), "b"], [" " + T("stats.tokens.unit"), null]]);
 }
 /** Nach der Antwort: Live-Anzeige leeren – die Werte stehen unter jeder Nachricht. */
 function liveDone() {
@@ -1322,18 +1331,19 @@ function fillProgress(target, m) {
     target.append(row);
   };
   const plan = m.parts > 0, steps = m.step != null && m.max > 0;
-  if (plan) bar("Gesamt", m.done || 0, `Teil ${m.part}/${m.parts} · ${Math.round(100 * (m.done || 0))} %`);
-  if (steps) bar("Schritt", m.step / m.max, `${m.step} / ${m.max}` +
-    (plan ? (m.tiles > 1 ? ` · Kachel ${m.tile}/${m.tiles}` : "") : (m.pass > 1 ? `  (Teil ${m.pass})` : "")));
+  if (plan) bar(T("progress.total"), m.done || 0, T("progress.part", m.part, m.parts) + ` · ${Math.round(100 * (m.done || 0))} %`);
+  if (steps) bar(T("progress.step"), m.step / m.max, `${m.step} / ${m.max}` +
+    (plan ? (m.tiles > 1 ? " · " + T("progress.tile", m.tile, m.tiles) : "") : (m.pass > 1 ? "  (" + T("progress.pass", m.pass) + ")" : "")));
   if (!plan && !steps) { target.append(el("div", "muted small", m.text)); return; }
-  const info = []; if (!steps) info.push("rechnet …");
-  if (m.queued) info.push(`Warteschlange: ${m.queued} weitere`); if (m.seconds != null) info.push(`${m.seconds} s`);
+  const info = []; if (!steps) info.push(T("progress.working"));
+  if (m.queued) info.push(T("progress.queued", m.queued)); if (m.seconds != null) info.push(`${m.seconds} s`);
   if (info.length) target.append(el("div", "muted small", info.join(" · ")));
 }
 
 // Bild-Funktionen ausgrauen: ohne Verbindung zum Local AI Manager oder wenn ComfyUI auf dem PC fehlt
-const NO_MANAGER = "Local AI Manager nicht verbunden.";
-const NO_COMFY = "ComfyUI ist auf dem PC nicht installiert – im Local AI Manager unter „Versionen“ installieren.";
+// Gründe als Schlüssel (setImagesOff übersetzt sie)
+const NO_MANAGER = "images.off.manager";
+const NO_COMFY = "images.off.comfy";
 
 /** reason = Hinweistext (ausgegraut) oder null (verfügbar). Die ursprünglichen Tooltips werden gemerkt und wiederhergestellt. */
 function setImagesOff(reason) {
@@ -1341,7 +1351,7 @@ function setImagesOff(reason) {
   const tip = (e, off) => {
     if (!e) return;
     if (e.dataset.tip === undefined) e.dataset.tip = e.title || "";
-    e.title = off ? reason : e.dataset.tip;
+    e.title = off ? T(reason) : e.dataset.tip;
   };
   const tab = document.querySelector('#tabs .tab[data-target="imageView"]');
   tab.disabled = !!reason; tip(tab, reason);
@@ -1355,16 +1365,20 @@ function setImagesOff(reason) {
   else tip($("#imageInfoApply"), null);
 }
 
-function showConnection(v) {
-  state.connected = v.llm;
-  const p = $("#connection .dot"); p.className = "dot " + (v.llm ? (v.mcp ? "ok" : "loading") : "error");
+/** Text neben dem Punkt oben: Server, Modelle, Bild-MCP. */
+function connectionText(v) {
   const external = v.models.filter((m) => m.provider).length;
-  $("#connectionText").textContent = v.llm
-    ? `${v.server} · ${v.models.length} Modelle${v.mcp ? " · Bild-MCP" : " · ohne Bild-MCP"}`
-    : `${v.server}: ${v.llmError || "nicht verbunden"}` + (external ? ` · ${external} Modelle externer Anbieter` : "");
+  return v.llm
+    ? T(v.mcp ? "connection.ok" : "connection.ok.noMcp", v.server, v.models.length)
+    : `${v.server}: ${v.llmError || T("connection.notConnected")}` + (external ? T("connection.external", external) : "");
+}
+function showConnection(v) {
+  state.connected = v.llm; state.connection = v;
+  const p = $("#connection .dot"); p.className = "dot " + (v.llm ? (v.mcp ? "ok" : "loading") : "error");
+  $("#connectionText").textContent = connectionText(v);
   $("#toggleImages").disabled = !v.mcp;
   setImagesOff(!v.llm ? NO_MANAGER : v.comfyMissing ? NO_COMFY : null);
-  if (!v.llm) { toast("Keine Verbindung zu " + v.server + " – " + (v.llmError || ""), 5000); if (!v.keySet) openSettings(); }
+  if (!v.llm) { toast(T("connection.failed", v.server, v.llmError || ""), 5000); if (!v.keySet) openSettings(); }
 }
 
 // ------------------------------------------------------------------ Einstellungen
@@ -1378,7 +1392,7 @@ function updatePortFields() {
   if (local) { sp.value = lp.swap; mp.value = lp.mcp; qp.value = lp.search; }
   else if (sp.disabled) { sp.value = state.ownPorts.swap; mp.value = state.ownPorts.mcp; qp.value = state.ownPorts.search; }
   sp.disabled = mp.disabled = qp.disabled = local;
-  sp.title = mp.title = qp.title = local ? "Dieser PC: Port aus den Einstellungen des Managers" : "";
+  sp.title = mp.title = qp.title = local ? T("settings.port.local") : "";
 }
 $("#settingsServer").addEventListener("input", updatePortFields);
 
@@ -1389,7 +1403,7 @@ function openSettings() {
   $("#settingsSwapPort").disabled = $("#settingsMcpPort").disabled = $("#settingsSearchPort").disabled = false;
   state.ownPorts = { swap: e.swapPort || 9292, mcp: e.mcpPort || 9294, search: e.searchPort || 9296 };
   updatePortFields(); post({ type: "localPorts" });
-  $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "Key aus der Datei config.yaml bzw. LLAMA_SWAP_KEY";
+  $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? T("settings.key.saved") : T("settings.key.placeholder");
   $("#settingsDeleteKey").checked = false;
   $("#settingsAdBlock").checked = e.adBlock !== false;
   fillHelperModels(e.helperModel || "");
@@ -1398,6 +1412,7 @@ function openSettings() {
   $("#settingsSharedSkillsFolder").value = state.central?.sharedSkillsFolder || "";
   post({ type: "centralCheck" });
   const a = state.appearance || {};
+  $("#settingsLanguage").value = state.language?.setting || "system";
   $("#settingsTheme").value = a.theme || "system"; $("#settingsShape").value = a.shape || "round";
   state.preview = { theme: a.theme || "system", shape: a.shape || "round", accent: a.accent || "purple" };
   buildSwatches();
@@ -1407,7 +1422,7 @@ function openSettings() {
 /** Auswahl „Modell des Helfers“: „Wie der Chat“, dann alle Modelle (gruppiert nach Anbieter wie die Auswahl im Chat). */
 function fillHelperModels(value) {
   const s = $("#settingsHelperModel"); s.innerHTML = "";
-  const first = el("option", null, "Wie der Chat (Modell der Unterhaltung)"); first.value = ""; s.append(first);
+  const first = el("option", null, T("settings.helper.sameAsChat")); first.value = ""; s.append(first);
   const groups = new Map();
   for (const m of (state.models || []).filter((x) => x.id !== "comfyui_auto")) { const g = m.provider || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(m); }
   const grouped = [...groups.keys()].some((g) => g);
@@ -1418,7 +1433,7 @@ function fillHelperModels(value) {
       const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : "")); o.value = m.id; parent.append(o);
     }
   }
-  if (value && !(state.models || []).some((m) => m.id === value)) { const o = el("option", null, value + " (nicht verfügbar)"); o.value = value; s.append(o); }
+  if (value && !(state.models || []).some((m) => m.id === value)) { const o = el("option", null, T("model.unavailable", value)); o.value = value; s.append(o); }
   s.value = value;
 }
 function showSettingsPage(id) {
@@ -1471,8 +1486,8 @@ function buildSwatches() {
     b.onclick = () => { state.preview.accent = id; applyTheme(); buildSwatches(); };
     box.append(b);
   };
-  if (a.windowsAccent) add("windows", "Wie Windows", true);
-  for (const p of a.presets) add(p.id, p.name, false);
+  if (a.windowsAccent) add("windows", T("settings.accent.windows"), true);
+  for (const p of a.presets) add(p.id, T("accent." + p.id), false);
 }
 $("#settingsTheme").onchange = () => { state.preview.theme = $("#settingsTheme").value; applyTheme(); buildSwatches(); };
 $("#settingsShape").onchange = () => { state.preview.shape = $("#settingsShape").value; applyTheme(); };
@@ -1489,7 +1504,7 @@ $("#settingsSave").onclick = () => {
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
     workFolder: $("#settingsWorkFolder").value.trim(), privateFolder: $("#settingsPrivateFolder").value.trim(),
     sharedSkillsFolder: $("#settingsSharedSkillsFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
-    helperModel: $("#settingsHelperModel").value };
+    helperModel: $("#settingsHelperModel").value, language: $("#settingsLanguage").value };
   Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
@@ -1509,15 +1524,15 @@ function showProviders(list) {
     const info = el("div", "info");
     info.append(el("span", null, p.name), el("span", "muted small", p.url), el("span", "small " + (p.error ? "error" : p.newModels ? "new" : "muted"), p.state));
     const edit = el("button", "btn flat", "Bearbeiten …"); edit.onclick = () => openProvider(p);
-    const remove = el("button", "btn flat", "Entfernen");
+    const remove = el("button", "btn flat", T("common.remove"));
     remove.onclick = () => {
-      if (!remove.classList.contains("confirm")) { remove.classList.add("confirm"); remove.textContent = "Wirklich entfernen?"; return; }
+      if (!remove.classList.contains("confirm")) { remove.classList.add("confirm"); remove.textContent = T("common.reallyRemove"); return; }
       post({ type: "providerDelete", id: p.id }); e.remove();
     };
     e.append(info, edit, remove);
     z.append(e);
   }
-  if (!list.length) z.append(el("div", "muted small", "Noch kein Anbieter."));
+  if (!list.length) z.append(el("div", "muted small", T("providers.none")));
 }
 $("#providerAdd").onclick = () => openProvider(null);
 
@@ -1526,9 +1541,9 @@ let providerEdit = null;
 
 function openProvider(p) {
   providerEdit = { id: p?.id || null, models: null };
-  $("#providerTitle").textContent = p ? "Anbieter bearbeiten" : "Anbieter hinzufügen";
+  $("#providerTitle").textContent = p ? T("provider.edit") : T("provider.add");
   $("#providerName").value = p?.name || ""; $("#providerUrl").value = p?.url || "";
-  $("#providerKey").value = ""; $("#providerKey").placeholder = p?.keySet ? "gespeichert – leer lassen, um ihn zu behalten" : "leer = ohne Key";
+  $("#providerKey").value = ""; $("#providerKey").placeholder = p?.keySet ? T("settings.key.saved") : T("provider.key.placeholder");
   $("#providerDeleteKey").checked = false; $("#providerDeleteKeyRow").hidden = !p?.keySet;
   $("#providerEnabled").checked = p ? p.enabled : true;
   $("#providerModels").innerHTML = ""; providerStatus("");
@@ -1545,9 +1560,9 @@ function providerFields() {
 
 /** useCache (beim Öffnen): einen Abruf der letzten 10 Minuten zeigen; „Modelle abrufen“ ruft immer neu ab. */
 function fetchProviderModels(useCache) {
-  if (!$("#providerUrl").value.trim()) { providerStatus("Bitte die Adresse angeben.", "error"); return; }
+  if (!$("#providerUrl").value.trim()) { providerStatus(T("provider.needUrl"), "error"); return; }
   if (providerEdit.models) { const t = providerTableSettings(); if (t.error) { providerStatus(t.error, "error"); return; } providerEdit.pending = t.settings; }
-  providerStatus("Rufe Modelle ab und erkenne Bild und Kontext …"); $("#providerFetch").disabled = true;
+  providerStatus(T("provider.fetching")); $("#providerFetch").disabled = true;
   post({ type: "providerDetect", provider: providerFields(), useCache: useCache === true });
 }
 $("#providerFetch").onclick = fetchProviderModels;
@@ -1559,21 +1574,21 @@ function providerModels(m) {
   if (m.error && !m.cachedFrom) { providerStatus(m.error, "error"); return; }
   providerEdit.models = m.models;
   showProviderModels(providerEdit.pending); providerEdit.pending = null;
-  if (m.cachedFrom) providerStatus(`${m.error} Gezeigt: letzter Stand vom ${m.cachedFrom}.`, "error");
+  if (m.cachedFrom) providerStatus(T("provider.cached", m.error, m.cachedFrom), "error");
 }
 
 /** Was die Erkennung gefunden hat, z. B. „Bild: ja (Modellliste) · Kontext: 128k (Ollama)“. */
 function detectedText(x) {
-  const vision = (x.detectedVision === true ? "Bild: ja" : x.detectedVision === false ? "Bild: nein" : "Bild: unbekannt (nein)") + (x.visionSource ? ` (${x.visionSource})` : "");
-  const context = x.detectedContext ? `Kontext: ${shortContext(x.detectedContext)}` + (x.contextSource ? ` (${x.contextSource})` : "") : "Kontext: unbekannt";
-  return (x.isNew ? "neu · " : "") + vision + " · " + context + (x.likelyChat ? "" : " · kein Chat-Modell?");
+  const vision = (x.detectedVision === true ? T("provider.vision.yes") : x.detectedVision === false ? T("provider.vision.no") : T("provider.vision.unknown")) + (x.visionSource ? ` (${x.visionSource})` : "");
+  const context = x.detectedContext ? T("provider.context", shortContext(x.detectedContext)) + (x.contextSource ? ` (${x.contextSource})` : "") : T("provider.context.unknown");
+  return (x.isNew ? T("provider.new") + " · " : "") + vision + " · " + context + (x.likelyChat ? "" : " · " + T("provider.notChat"));
 }
 
 /** Tabelle der Modelle; previous = noch nicht gespeicherte Werte aus der Tabelle vor einem erneuten Abruf. */
 function showProviderModels(previous) {
   const t = el("table", "modelTable");
   const head = el("tr");
-  for (const h of ["Zeigen", "Modell", "Bild", "Kontext (Token)", "Erkannt"]) head.append(el("th", null, h));
+  for (const h of ["show", "model", "image", "context", "detected"]) head.append(el("th", null, T("provider.col." + h)));
   t.append(head);
   for (const x of providerEdit.models) {
     const s = previous?.[x.id] ?? { show: x.show, vision: x.vision, context: x.context };
@@ -1581,7 +1596,7 @@ function showProviderModels(previous) {
     if (x.isNew) r.classList.add("new");
     const show = el("input"); show.type = "checkbox"; show.checked = s.show ?? false; show.onchange = providerCount;
     const vision = el("select");
-    for (const [v, txt] of [["", "Automatisch"], ["true", "Ja"], ["false", "Nein"]]) { const o = el("option", null, txt); o.value = v; vision.append(o); }
+    for (const [v, txt] of [["", T("common.auto")], ["true", T("common.yes.cap")], ["false", T("common.no.cap")]]) { const o = el("option", null, txt); o.value = v; vision.append(o); }
     vision.value = s.vision == null ? "" : String(s.vision); vision.onchange = providerCount;
     const context = el("input"); context.type = "text"; context.value = s.context ?? ""; context.placeholder = x.detectedContext ? shortContext(x.detectedContext) : "";
     const name = el("td", "name", x.name === x.id ? x.id : `${x.name}  (${x.id})`); name.title = name.textContent;
@@ -1605,7 +1620,7 @@ function providerCount() {
   const rows = providerRows(); if (!rows.length) return;
   const shown = rows.filter((r) => r.show.checked).length;
   const vision = rows.filter((r) => r.vision.value ? r.vision.value === "true" : r.model.detectedVision === true).length;
-  providerStatus(`${rows.length} Modelle, ${shown} in der Auswahl, ${vision} bildfähig.`, "ok");
+  providerStatus(T("provider.count", rows.length, shown, vision), "ok");
 }
 
 /** Werte der Tabelle: nur Abweichungen von der Erkennung (null = automatisch). Kontext „32k“ = 32768. */
@@ -1616,7 +1631,7 @@ function providerTableSettings() {
     let c = r.context.value.trim().replace(/[.\s]/g, ""), context = null;
     if (/^\d+k$/i.test(c)) c = String(parseInt(c, 10) * 1024);
     if (c) {
-      if (!/^\d+$/.test(c) || Number(c) < 256) { r.context.focus(); return { error: `Kontext von „${x.name}“: bitte eine Zahl (Token, z. B. 32768 oder 32k) oder leer.` }; }
+      if (!/^\d+$/.test(c) || Number(c) < 256) { r.context.focus(); return { error: T("provider.contextInvalid", x.name) }; }
       context = Number(c);
     }
     settings[x.id] = { show: r.show.checked, vision: r.vision.value ? r.vision.value === "true" : null, context };
@@ -1628,7 +1643,7 @@ $("#providerAll").onclick = () => { for (const r of providerRows()) r.show.check
 $("#providerNone").onclick = () => { for (const r of providerRows()) r.show.checked = false; providerCount(); };
 $("#providerCancel").onclick = () => { $("#providerDialog").hidden = true; providerEdit = null; };
 $("#providerSave").onclick = () => {
-  if (!$("#providerUrl").value.trim()) { providerStatus("Bitte die Adresse angeben.", "error"); return; }
+  if (!$("#providerUrl").value.trim()) { providerStatus(T("provider.needUrl"), "error"); return; }
   const provider = providerFields();
   if (providerEdit.models) {
     const t = providerTableSettings();
@@ -1646,7 +1661,7 @@ function showImageTools() {
   for (const w of state.tools.filter((w) => w.schema?.properties && !["list_recipes", "list_characters"].includes(w.name))) {
     const o = el("option", null, toolLabel(w.name).replace(/^(🖼|🎞) /u, "")); o.value = w.name; s.append(o);
   }
-  if (!s.options.length) { const o = el("option", null, "Bild-MCP nicht verbunden"); o.value = ""; s.append(o); }
+  if (!s.options.length) { const o = el("option", null, T("images.mcpNotConnected")); o.value = ""; s.append(o); }
   if ([...s.options].some((o) => o.value === previous)) s.value = previous;
   showImageFields();
 }
@@ -1661,23 +1676,12 @@ function choicesFrom(description) {
   return { recipes, styles };
 }
 
-// Beschriftung der Eingabefelder (Parameternamen des Bild-MCP → deutsch)
-const FIELD_LABELS = { prompt: "Prompt", image: "Bild", image2: "Bild 2", recipe: "Rezept", format: "Format", character: "Figur",
-  outfit: "Outfit", style: "Stil", crop: "Ausschnitt", variants: "Varianten", output: "Ausgabe", motion: "Bewegung", duration: "Dauer (s)",
-  smooth: "Bildrate", anime_style: "Anime-LoRA", image_recipe: "Rezept fürs Startbild", negative: "Negativ-Prompt", width: "Breite", height: "Höhe", seed: "Seed", target_size: "Auflösung",
-  strength: "Stärke", description: "Beschreibung", extras: "Extras", cm: "cm", refine: "Nachschliff", type: "Art", colors: "Farben",
-  face_fix: "Gesichter nachmalen",
-  detail: "Detail", palette: "Palette", title: "Titel", area: "Bereich", paper: "Papier", orientation: "Ausrichtung", lines: "Linien" };
-
-// Deutsche Anzeige für feste Auswahlwerte (gesendet wird der Wert selbst)
-const ENUM_LABELS = {
-  detail: { coarse: "grob", medium: "mittel", fine: "fein", very_fine: "sehr fein" },
-  orientation: { auto: "wie das Bild", portrait: "hoch", landscape: "quer" },
-  lines: { on: "mitdrucken", off: "ohne" },
-  smooth: { off: "16 Bilder/s", on: "ca. 30 Bilder/s (RIFE, flüssiger)" },
-  anime_style: { off: "aus", on: "an" },
-  output: { png: "PNG (volle Auflösung)", webp: "WebP", webm: "WEBM (Telegram-Video)", gif: "GIF", emoji: "Telegram-Emoji (100 px)" },
-};
+// Beschriftung der Eingabefelder (Parameternamen des Bild-MCP): Schlüssel field.<name>
+const FIELD_NAMES = new Set(["prompt", "image", "image2", "recipe", "format", "character", "outfit", "style", "crop", "variants", "output", "motion", "duration", "smooth", "anime_style", "image_recipe", "negative", "width", "height", "seed", "target_size", "strength", "description", "extras", "cm", "refine", "type", "colors", "face_fix", "detail", "palette", "title", "area", "paper", "orientation", "lines"]);
+const fieldLabel = (k) => FIELD_NAMES.has(k) ? T("field." + k) : k;
+// Anzeige für feste Auswahlwerte (gesendet wird der Wert selbst): Schlüssel field.<name>.<wert>
+const ENUM_FIELDS = new Set(["detail", "orientation", "lines", "smooth", "anime_style", "output"]);
+const enumLabel = (k, v) => ENUM_FIELDS.has(k) && ("field." + k + "." + v) in texts ? T("field." + k + "." + v) : v;
 
 function showImageFields() {
   const w = state.tools.find((x) => x.name === $("#imageTool").value);
@@ -1698,17 +1702,17 @@ function showImageFields() {
   const props = Object.entries(w.schema.properties).filter(([k]) => k !== "save_to")
     .sort(([a], [b]) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)));
   // selten gebrauchte Felder zugeklappt
-  const more = el("details"); more.append(el("summary", "muted small", "Weitere Einstellungen"));
+  const more = el("details"); more.append(el("summary", "muted small", T("image.moreSettings")));
   const moreFields = el("div"); moreFields.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:8px";
   more.append(moreFields);
   for (const [k, p] of props) {
     if (viaCards.has(k)) continue;
     const target = order.includes(k) || required.has(k) ? z : moreFields;
     const l = el("label"); l.title = p.description || "";
-    l.append(el("span", null, (FIELD_LABELS[k] || k) + (required.has(k) ? " *" : "")));
+    l.append(el("span", null, fieldLabel(k) + (required.has(k) ? " *" : "")));
     let f;
     if (k === "image" || k === "image2") {
-      f = el("div", "dropZone", DROP_HINT); f.dataset.field = k; f.tabIndex = 0;
+      f = el("div", "dropZone", T(DROP_HINT)); f.dataset.field = k; f.tabIndex = 0;
       f.onkeydown = (e) => { if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); clearImageInput(k); } };
       f.onclick = () => { const i = el("input"); i.type = "file"; i.accept = "image/*"; i.onchange = () => i.files[0] && setImageInput(k, i.files[0]); i.click(); };
       f.onfocus = () => state.dropField = k;
@@ -1719,32 +1723,32 @@ function showImageFields() {
       l.classList.add("checkField"); l.prepend(f); target.append(l); continue;
     }
     if (k === "prompt") { f = el("textarea"); f.rows = 4; f.placeholder = p.description || ""; }
-    else if (k === "motion") { f = el("textarea"); f.rows = 3; f.placeholder = "Bewegung, englisch – z. B. She waves her hand happily and winks, then returns to the starting pose."; }
+    else if (k === "motion") { f = el("textarea"); f.rows = 3; f.placeholder = T("field.motion.placeholder"); }
     else if (k === "recipe" && recipes.length) {
-      f = el("select"); f.append(Object.assign(el("option", null, "(automatisch wählen)"), { value: "" }));
+      f = el("select"); f.append(Object.assign(el("option", null, T("field.recipe.auto")), { value: "" }));
       for (const r of recipes) { const o = el("option", null, r.name + (r.isDefault ? " ★" : "")); o.value = r.name; o.title = r.text; f.append(o); }
     } else if (k === "character" && /: .+ = /.test(p.description || "")) {
       // "… (z. B. 'figur_a, figur_b'): holo = Holo, bocchi = Bocchi" → Auswahl, mehrere per Komma möglich
       const names = [...(p.description.split("): ").pop() || "").matchAll(/([\w.-]+) = ([^,]*)/g)];
-      f = el("input"); f.setAttribute("list", "characterList"); f.placeholder = "Figur (mehrere mit Komma)";
+      f = el("input"); f.setAttribute("list", "characterList"); f.placeholder = T("field.character.placeholder");
       const dl = el("datalist"); dl.id = "characterList"; for (const [, n, a] of names) dl.append(Object.assign(el("option", null, a.trim()), { value: n })); l.append(dl);
     } else if (k === "style" && styles.length) {
-      f = el("input"); f.setAttribute("list", "styleList"); f.placeholder = "z. B. " + styles.slice(0, 3).join(", ");
+      f = el("input"); f.setAttribute("list", "styleList"); f.placeholder = T("common.example", styles.slice(0, 3).join(", "));
       const dl = el("datalist"); dl.id = "styleList"; for (const s of styles) dl.append(Object.assign(el("option"), { value: s })); l.append(dl);
     } else if (p.enum) {
-      f = el("select"); f.append(Object.assign(el("option", null, "(Standard)"), { value: "" }));
-      for (const v of p.enum) f.append(Object.assign(el("option", null, ENUM_LABELS[k]?.[v] || v), { value: v }));
+      f = el("select"); f.append(Object.assign(el("option", null, T("field.default")), { value: "" }));
+      for (const v of p.enum) f.append(Object.assign(el("option", null, enumLabel(k, v)), { value: v }));
     } else if (k === "format") {
-      f = el("select"); f.append(Object.assign(el("option", null, "(Standard)"), { value: "" }));
-      for (const [v, a] of [["square", "quadratisch"], ["portrait", "hoch"], ["landscape", "quer"], ["16:9", "16:9"], ["9:16", "9:16"], ["21:9", "21:9"]]) f.append(Object.assign(el("option", null, a), { value: v }));
+      f = el("select"); f.append(Object.assign(el("option", null, T("field.default")), { value: "" }));
+      for (const [v, a] of [["square", T("field.format.square")], ["portrait", T("field.format.portrait")], ["landscape", T("field.format.landscape")], ["16:9", "16:9"], ["9:16", "9:16"], ["21:9", "21:9"]]) f.append(Object.assign(el("option", null, a), { value: v }));
     } else if (k === "target_size") {
       // Auflösung als Auswahl: lange Bildseite 1k … 8k
-      f = el("select"); f.append(Object.assign(el("option", null, "(Standard)"), { value: "" }));
+      f = el("select"); f.append(Object.assign(el("option", null, T("field.default")), { value: "" }));
       for (let n = 1; n <= 8; n++) f.append(Object.assign(el("option", null, `${n}k  ·  ${n * 1024} px`), { value: String(n * 1024) }));
-      l.title = "Lange Bildseite des fertigen Bildes. Gilt für Rezepte der Stufe „high“; ist ein Wert kleiner als das Rezept mindestens erzeugt, nimmt der Bild-MCP das Minimum.";
+      l.title = T("field.target_size.title");
     } else if (p.type === "integer" || p.type === "number") { f = el("input"); f.type = "number"; f.step = p.type === "integer" ? "1" : "any"; f.placeholder = p.description || ""; }
     else { f = el("input"); f.placeholder = p.description || ""; }
-    if (k === "seed") f.placeholder = "leer = zufällig";
+    if (k === "seed") f.placeholder = T("field.seed.placeholder");
     f.dataset.field = k; f.dataset.type = p.type || "string";
     if (keep[k]) f.value = keep[k];
     l.append(f); target.append(l);
@@ -1754,27 +1758,27 @@ function showImageFields() {
 }
 
 function activeDropField() { return state.dropField || "image"; }
-const DROP_HINT = "Bild hierher ziehen, Strg+V oder klicken";
+const DROP_HINT = "image.drop";   // Schlüssel des Hinweistexts
 
 /** Eingabebild wieder herausnehmen. */
 function clearImageInput(field) {
   delete state.imageInputs[field];
   const zone = document.querySelector(`.dropZone[data-field="${field}"]`);
-  if (zone) zone.textContent = DROP_HINT;
+  if (zone) zone.textContent = T(DROP_HINT);
 }
 
 async function setImageInput(field, file) {
   const zone = document.querySelector(`.dropZone[data-field="${field}"]`);
-  if (!zone) { toast("Dieses Werkzeug nimmt kein Eingabebild."); return; }
+  if (!zone) { toast(T("image.noInput")); return; }
   try {
     const a = await readFile(file);
     state.imageInputs[field] = a;
     zone.innerHTML = ""; const img = el("img"); img.src = a.preview;
     // kein <button>: das umgebende <label> würde jeden Klick auf das Feld an ihn weiterreichen
-    const x = el("span", "dropClear", "× Bild entfernen"); x.setAttribute("role", "button"); x.tabIndex = 0;
+    const x = el("span", "dropClear", T("image.remove")); x.setAttribute("role", "button"); x.tabIndex = 0;
     x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); clearImageInput(field); };
     x.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") x.onclick(e); };
-    zone.append(img, el("span", null, a.name + " – klicken zum Ändern"), x);
+    zone.append(img, el("span", null, T("image.clickToChange", a.name)), x);
   } catch (e) { toast(e.message); }
 }
 
@@ -1791,9 +1795,9 @@ $("#imageRun").onclick = () => {
   const w = state.tools.find((x) => x.name === tool);
   // Szene der Prompt-Karten einsetzen (Prompt, Figuren, Negativ, Stile, Extras) und prüfen
   if (typeof cardsArgs === "function" && !cardsArgs(args, tool)) return;
-  for (const p of w?.schema?.required || []) if (!(p in args) && !state.imageInputs[p]) { toast(p === "prompt" ? "Bitte Karten wählen oder eigenen Text schreiben." : `Bitte „${FIELD_LABELS[p] || p}“ ausfüllen.`); return; }
+  for (const p of w?.schema?.required || []) if (!(p in args) && !state.imageInputs[p]) { toast(p === "prompt" ? T("image.needPrompt") : T("image.needField", fieldLabel(p))); return; }
   const images = {}; for (const [k, a] of Object.entries(state.imageInputs)) images[k] = { name: a.name, data: a.data };
-  state.imageBusy = true; $("#imageRun").textContent = "■ Abbrechen"; $("#imageStatus").textContent = "läuft … (lädt ggf. erst ComfyUI)";
+  state.imageBusy = true; $("#imageRun").textContent = T("image.cancel"); $("#imageStatus").textContent = T("image.running");
   post({ type: "imageTool", tool, arguments: args, images });
   if (typeof cardsStarted === "function") cardsStarted();
 };
@@ -1844,7 +1848,7 @@ new ResizeObserver(queueGalleryLayout).observe($("#gallery"));
 
 function showGallery(list) {
   const g = $("#gallery"); g.innerHTML = "";
-  if (!list.length) { g.append(el("p", "muted", "Noch keine Bilder. Rechts Werkzeug wählen, Karten antippen oder Prompt schreiben, „Erzeugen“.")); return; }
+  if (!list.length) { g.append(el("p", "muted", T("gallery.empty"))); return; }
   for (const b of list) {
     const f = el("figure"); const img = el("img");
     const setRatio = (r) => f.style.setProperty("--r", r.toFixed(4));
@@ -1857,12 +1861,12 @@ function showGallery(list) {
       galleryRatios.set(b.url, r); setRatio(r); queueGalleryLayout();
     });
     img.src = b.url; img.loading = "lazy";
-    setupImage(img, b.original, [["🗑 Aus Galerie löschen", () => post({ type: "deleteFromGallery", url: b.url })]]);
+    setupImage(img, b.original, [[T("gallery.delete"), () => post({ type: "deleteFromGallery", url: b.url })]]);
     f.dataset.url = b.url;
     // vor den Handlern des Bildes (capture): Mehrfachauswahl wie unter „ComfyUI Bilder“
     f.addEventListener("click", (e) => clickGalleryImage(e, b.url), true);
     f.addEventListener("contextmenu", (e) => galleryMenu(e, b.url), true);
-    f.append(img, el("figcaption", null, (b.prompt || b.tool || "") + (b.time ? " · " + new Date(b.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "")));
+    f.append(img, el("figcaption", null, (b.prompt || b.tool || "") + (b.time ? " · " + new Date(b.time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "")));
     const info = imageInfo(b.info);
     if (info) { const d = el("div", "imageInfo", info); d.title = info; f.append(d); }
     f.title = b.prompt || "";
@@ -1912,17 +1916,17 @@ function galleryMenu(ev, url) {
   ev.preventDefault(); ev.stopPropagation();
   const urls = selectedGallery(), n = urls.length;
   showMenu(ev.clientX, ev.clientY, [
-    [`📎 ${n} Bilder an den Chat anhängen`, () => { showTab("chatView"); post({ type: "galleryAction", action: "attach", urls }); }],
-    [`💾 ${n} Bilder speichern in …`, () => post({ type: "galleryAction", action: "save", urls })],
+    [T("gallery.attach", n), () => { showTab("chatView"); post({ type: "galleryAction", action: "attach", urls }); }],
+    [T("gallery.save", n), () => post({ type: "galleryAction", action: "save", urls })],
     null,
-    [`🗑 ${n} Bilder aus der Galerie löschen`, () => deleteGallery(urls)],
+    [T("gallery.deleteMany", n), () => deleteGallery(urls)],
   ]);
 }
 
 function deleteGallery(urls) {
   if (!urls.length) return;
-  const what = urls.length === 1 ? "Das Bild" : `${urls.length} Bilder`;
-  if (!confirm(`${what} aus der Galerie löschen? Die Originale auf dem PC kommen in den Papierkorb.`)) return;
+  const question = urls.length === 1 ? T("gallery.delete.one") : T("gallery.delete.many", urls.length);
+  if (!confirm(question)) return;
   post({ type: "galleryAction", action: "delete", urls });
 }
 
@@ -1941,7 +1945,7 @@ function confirmButton(text, cls, action) {
   const b = el("button", cls, text);
   b.onclick = (e) => {
     e.stopPropagation();
-    if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich?"; setTimeout(() => { b.classList.remove("confirm"); b.textContent = text; }, 4000); return; }
+    if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = T("common.really"); setTimeout(() => { b.classList.remove("confirm"); b.textContent = text; }, 4000); return; }
     action();
   };
   return b;
@@ -1952,7 +1956,7 @@ function fillModelSelect(s, value, empty) {
   s.innerHTML = "";
   if (empty) { const o = el("option", null, empty); o.value = ""; s.append(o); }
   for (const m of state.models) { const o = el("option", null, m.name + (m.context ? " · " + shortContext(m.context) : "")); o.value = m.id; s.append(o); }
-  if (value && !state.models.some((m) => m.id === value)) { const o = el("option", null, value + " (nicht verfügbar)"); o.value = value; s.append(o); }
+  if (value && !state.models.some((m) => m.id === value)) { const o = el("option", null, T("model.unavailable", value)); o.value = value; s.append(o); }
   s.value = value || (empty ? "" : state.models[0]?.id || "");
   const tip = () => s.title = s.selectedOptions[0]?.textContent || ""; tip(); s.onchange = tip;   // gekürzter Name: vollständig als Tooltip
 }
@@ -1967,10 +1971,10 @@ function showCentral(m) {
   for (const b of document.querySelectorAll(".hubBlock")) {
     const h = m[b.dataset.hub];
     const z = b.querySelector(".hubStatus"); z.innerHTML = "";
-    const where = h.isDefault ? `Standard im Datenordner: ${h.root}` : h.root;
-    z.append(el("span", null, (h.exists ? "📂 " : "📁 ") + where + (h.exists ? "" : " – wird beim ersten Chat angelegt")), el("br"),
-             el("span", null, h.hasEntry ? "✔ AGENTS.md vorhanden – sie geht jedem Chat dieses Bereichs mit." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat dieses Bereichs an, sie mit dir einzurichten."));
-    b.querySelector(".hubSetup").textContent = h.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
+    const where = h.isDefault ? T("hub.defaultFolder", h.root) : h.root;
+    z.append(el("span", null, (h.exists ? "📂 " : "📁 ") + where + (h.exists ? "" : T("hub.createdLater"))), el("br"),
+             el("span", null, h.hasEntry ? T("hub.entry.yes") : T("hub.entry.no")));
+    b.querySelector(".hubSetup").textContent = h.hasEntry ? T("settings.agentsAdjust") : T("settings.agentsSetup");
   }
   $("#settingsSharedSkillsFolder").title = m.sharedSkillsRoot;
 }
@@ -1979,7 +1983,7 @@ for (const b of document.querySelectorAll(".hubBlock")) {
   b.querySelector(".hubPick").onclick = () => post({ type: "pickFolder", purpose: hub });
   b.querySelector(".hubOpen").onclick = () => post({ type: "centralOpen", hub });
   b.querySelector(".hubSetup").onclick = () => {
-    if ($(HUB_FIELDS[hub]).value.trim() !== (state.central?.[hub].folder || "")) { toast("Bitte erst „Speichern & verbinden“ – der Ordner der Zentrale wurde geändert."); return; }
+    if ($(HUB_FIELDS[hub]).value.trim() !== (state.central?.[hub].folder || "")) { toast(T("hub.saveFirst")); return; }
     startAgentsSetup(null, hub);
   };
 }
@@ -1990,10 +1994,10 @@ $("#sharedSkillsPick").onclick = () => post({ type: "pickFolder", purpose: "shar
  * Skill zu nutzen. Gesendet wird, sobald der neue Chat da ist (case "chat").
  */
 function startAgentsSetup(project, hub) {
-  if (state.busy) { toast("Bitte warten, bis die Antwort fertig ist."); return; }
+  if (state.busy) { toast(T("chat.waitForAnswer")); return; }
   const has = project ? project.hasEntry : state.central?.[hub].hasEntry;
-  const where = project ? `des Projekts „${project.name}“ (Projekt/AGENTS.md)` : `der Zentrale ${hubLabel(hub)} (${hub}/AGENTS.md)`;
-  state.pendingSend = `Ich möchte die AGENTS.md ${where} ${has ? "anpassen" : "einrichten"}. Nutze dazu den Skill „AGENTS.md einrichten“.`;
+  const where = project ? T("agents.where.project", project.name) : T("agents.where.hub", hubLabel(hub), hub);
+  state.pendingSend = T(has ? "agents.request.adjust" : "agents.request.setup", where, T("skill.agentsSetup.name"));
   if (!$("#settings").hidden) $("#settingsCancel").click();
   $("#projectDialog").hidden = true; projectEdit = null;
   showTab("chatView");
@@ -2002,19 +2006,18 @@ function startAgentsSetup(project, hub) {
 
 // ------------------------------------------------------------------ Ordner (Einstellungen und Eingabeleiste)
 
-const MODES = [["askChanges", "Fragt bei Erstellen, Schreiben, Löschen und Befehlen"], ["askDelete", "Fragt nur bei Löschen und Befehlen"],
-               ["askCommands", "Fragt nur bei Befehlen"], ["yolo", "YOLO – fragt nie"]];
+const MODES = ["askChanges", "askDelete", "askCommands", "yolo"];   // Text: Schlüssel folder.mode.<modus>
 
 function showLocations() {
   const z = $("#locationList"); z.innerHTML = "";
   for (const l of state.locations) {
     const e = el("div", "entry");
     const info = el("div", "info");
-    info.append(el("span", null, "📁 " + l.name), el("span", "small " + (l.exists ? "muted" : "missing"), l.path + (l.exists ? "" : " – nicht gefunden")));
-    e.append(info, confirmButton("Entfernen", "btn flat", () => post({ type: "locationDelete", id: l.id })));
+    info.append(el("span", null, "📁 " + l.name), el("span", "small " + (l.exists ? "muted" : "missing"), l.path + (l.exists ? "" : T("common.notFound.suffix"))));
+    e.append(info, confirmButton(T("common.remove"), "btn flat", () => post({ type: "locationDelete", id: l.id })));
     z.append(e);
   }
-  if (!state.locations.length) z.append(el("div", "muted small", "Noch kein Ordner freigegeben."));
+  if (!state.locations.length) z.append(el("div", "muted small", T("folders.none")));
   // Freigaben auf entfernte Orte fallen weg
   state.chat.folders = state.chat.folders.filter((f) => state.locations.some((l) => l.id === f.locationId));
   showFolderButton();
@@ -2023,7 +2026,7 @@ function showLocations() {
 $("#locationPick").onclick = () => post({ type: "pickFolder" });
 $("#locationAdd").onclick = () => {
   const path = $("#locationPath").value.trim();
-  if (!path) { toast("Bitte einen Pfad angeben oder „Durchsuchen …“."); return; }
+  if (!path) { toast(T("folders.needPath")); return; }
   post({ type: "locationSave", location: { name: $("#locationName").value.trim(), path } });
   $("#locationName").value = ""; $("#locationPath").value = "";
 };
@@ -2031,30 +2034,30 @@ $("#locationAdd").onclick = () => {
 function showFolderButton() {
   const n = state.chat.folders.length;
   const b = $("#folderButton");
-  b.textContent = n ? `📁 ${n} Ordner` : "📁 Ordner";
+  b.textContent = n ? T("folders.button.count", n) : T("ui.folders");
   b.classList.toggle("on", n > 0 || state.chat.commands);
-  b.title = !n && state.chat.commands ? "Keine Ordner freigegeben · Befehle im Terminal erlaubt"
-          : n ? "Freigegeben: " + state.chat.folders.map((f) => (state.locations.find((l) => l.id === f.locationId)?.name || "?") + (f.write ? " (Vollzugriff)" : " (nur lesen)")).join(", ")
-              + " · " + (MODES.find((x) => x[0] === state.chat.mode)?.[1] || "") + (state.chat.commands ? " · Befehle erlaubt" : "")
-              : "Ordner, auf die die KI in diesem Chat zugreifen darf";
+  b.title = !n && state.chat.commands ? T("folders.button.commandsOnly")
+          : n ? T("folders.button.shared") + " " + state.chat.folders.map((f) => (state.locations.find((l) => l.id === f.locationId)?.name || "?") + " (" + (f.write ? T("folders.access.write") : T("folders.access.read")) + ")").join(", ")
+              + " · " + (MODES.includes(state.chat.mode) ? T("folder.mode." + state.chat.mode) : "") + (state.chat.commands ? " · " + T("folders.commandsAllowed") : "")
+              : T("ui.folders.title");
   foldersChanged();
 }
 
 /** Auswahl je Chat: Orte anhaken (Nur lesen / Vollzugriff), Rückfrage-Modus, Befehle. */
 function showFolderPanel() {
   const z = $("#folderPanel"); z.innerHTML = "";
-  z.append(el("h4", null, "Ordner für diesen Chat"));
+  z.append(el("h4", null, T("folders.panel.title")));
   if (!state.locations.length) {
-    const b = el("button", "btn", "Ordner in den Einstellungen anlegen …");
+    const b = el("button", "btn", T("folders.panel.add"));
     b.onclick = () => { z.hidden = true; openSettings(); showSettingsPage("settingsFolders"); };
-    z.append(el("div", "muted small", "Noch keine Ordner freigegeben."), b);
+    z.append(el("div", "muted small", T("folders.none.plural")), b);
   }
   for (const l of state.locations) {
     const grant = state.chat.folders.find((f) => f.locationId === l.id);
     const row = el("div", "folderRow");
     const check = el("input"); check.type = "checkbox"; check.checked = !!grant;
     const access = el("select");
-    for (const [v, t] of [["read", "Nur lesen"], ["write", "Vollzugriff"]]) { const o = el("option", null, t); o.value = v; access.append(o); }
+    for (const [v, t] of [["read", T("folders.access.read.cap")], ["write", T("folders.access.write.cap")]]) { const o = el("option", null, t); o.value = v; access.append(o); }
     access.value = grant?.write ? "write" : "read"; access.disabled = !grant;
     const name = el("span", "name", l.name); name.title = l.path;
     const update = () => {
@@ -2063,19 +2066,19 @@ function showFolderPanel() {
       access.disabled = !check.checked; showFolderButton();
     };
     check.onchange = update; access.onchange = update;
-    row.append(check, name, el("span", "muted small", l.exists ? "" : "fehlt"), access);
+    row.append(check, name, el("span", "muted small", l.exists ? "" : T("common.missing")), access);
     z.append(row);
   }
-  z.append(el("h4", null, "Rückfrage"));
+  z.append(el("h4", null, T("folders.panel.ask")));
   const mode = el("select");
-  for (const [v, t] of MODES) { const o = el("option", null, t); o.value = v; mode.append(o); }
+  for (const v of MODES) { const o = el("option", null, T("folder.mode." + v)); o.value = v; mode.append(o); }
   mode.value = state.chat.mode; mode.onchange = () => { state.chat.mode = mode.value; showFolderButton(); };
   z.append(mode);
   const label = el("label");
   const commands = el("input"); commands.type = "checkbox"; commands.checked = state.chat.commands;
   commands.onchange = () => { state.chat.commands = commands.checked; showFolderButton(); };
-  label.append(commands, document.createTextNode(navigator.userAgent.includes("Windows") ? " Befehle im Terminal erlauben (PowerShell, cmd, Python …)" : " Befehle im Terminal erlauben (bash, Python …)"));
-  z.append(label, el("div", "muted small", "Befehle laufen in einem Ordner mit Vollzugriff (ohne Freigabe im Benutzerordner), können aber auf den ganzen PC zugreifen – außer im YOLO-Modus fragt der Chat vor jedem Befehl. Gelöschtes kommt in den Papierkorb. Gilt ab der nächsten Nachricht und wird mit dem Chat gespeichert."));
+  label.append(commands, document.createTextNode(" " + T(navigator.userAgent.includes("Windows") ? "folders.commands.windows" : "folders.commands.linux")));
+  z.append(label, el("div", "muted small", T("folders.commands.hint")));
 }
 $("#folderButton").onclick = (e) => { e.stopPropagation(); const z = $("#folderPanel"); if (z.hidden) { showFolderPanel(); z.hidden = false; } else z.hidden = true; };
 document.addEventListener("click", (e) => { if (!$("#folderPanel").hidden && !e.target.closest("#folderPanel") && !e.target.closest("#folderButton")) $("#folderPanel").hidden = true; });
@@ -2090,10 +2093,10 @@ function showConfirm(m) {
   else if (m.detail) card.append(el("pre", null, m.detail));
   const bar = el("div", "bar");
   if (m.change && (m.change.before != null || m.change.after != null)) {
-    const big = el("button", "btn flat", "Größer anzeigen"); big.onclick = () => openChange(m.change);
+    const big = el("button", "btn flat", T("confirm.larger")); big.onclick = () => openChange(m.change);
     bar.append(big, el("span", "spacer"));
   }
-  const no = el("button", "btn", "Ablehnen"), yes = el("button", "btn accent", "Erlauben");
+  const no = el("button", "btn", T("confirm.deny")), yes = el("button", "btn accent", T("confirm.allow"));
   const answer = (allow) => { post({ type: "confirmAnswer", id: m.id, allow }); card.remove(); };
   no.onclick = () => answer(false); yes.onclick = () => answer(true);
   bar.append(no, yes); card.append(bar);
@@ -2105,9 +2108,9 @@ function showConfirm(m) {
 function showEngineWarning(m) {
   $("#engineWarning")?.remove();
   const card = el("div", "confirmCard"); card.id = "engineWarning";
-  card.append(el("div", "title", "⚠️ WebView2 veraltet"), el("p", null, m.text), el("pre", null, m.command));
-  const bar = el("div", "bar"), copy = el("button", "btn", "Befehl kopieren"), ok = el("button", "btn accent", "Verstanden");
-  copy.onclick = () => { post({ type: "copyText", text: m.command }); toast("Befehl kopiert."); };
+  card.append(el("div", "title", T("engine.title")), el("p", null, m.text), el("pre", null, m.command));
+  const bar = el("div", "bar"), copy = el("button", "btn", T("engine.copy")), ok = el("button", "btn accent", T("engine.ok"));
+  copy.onclick = () => { post({ type: "copyText", text: m.command }); toast(T("engine.copied")); };
   ok.onclick = () => card.remove();
   bar.append(copy, ok); card.append(bar);
   $("#composer").before(card);
@@ -2130,7 +2133,7 @@ function showAsk(m) {
   let page = 0;   // Reiter: 0 … n-1 Fragen, n = Absenden
 
   const head = el("div", "askTop");
-  head.append(el("span", "title", "❓ Rückfrage"));
+  head.append(el("span", "title", T("ask.title")));
   const tabs = el("div", "askTabs");
   if (many) head.append(tabs);
   card.append(head);
@@ -2154,14 +2157,14 @@ function showAsk(m) {
     const box = el("div", "askQuestion");
     const top = el("div", "askHead");
     top.append(el("span", "askText", q.question));
-    if (q.multiSelect) top.append(el("span", "askHint", "mehrere möglich"));
+    if (q.multiSelect) top.append(el("span", "askHint", T("ask.multi")));
     box.append(top);
     const list = el("div", "askOptions");
     for (const o of q.options) {
       const b = el("button", "askOption"); b.type = "button"; b.dataset.label = o.label;
       b.setAttribute("role", q.multiSelect ? "checkbox" : "radio"); b.setAttribute("aria-checked", "false");
       const label = el("span", "askLabel", o.label);
-      if (o.recommended) label.append(el("span", "askRecommended", "Empfohlen"));
+      if (o.recommended) label.append(el("span", "askRecommended", T("ask.recommended")));
       const body = el("span", "askBody"); body.append(label);
       if (o.description) body.append(el("span", "askDescription", o.description));
       b.append(el("span", "askMark" + (q.multiSelect ? " multi" : "")), body);   // Kästchen bzw. Kreis per CSS
@@ -2180,7 +2183,7 @@ function showAsk(m) {
       list.append(b);
     }
     box.append(list);
-    const other = el("input", "askOther"); other.type = "text"; other.placeholder = "Eigene Antwort …";
+    const other = el("input", "askOther"); other.type = "text"; other.placeholder = T("ask.other");
     other.oninput = () => { picks[i].other = other.value; refresh(); };
     other.onkeydown = (e) => { if (e.key === "Enter" && answered(i)) { e.preventDefault(); next(); } };
     box.append(other);
@@ -2196,32 +2199,32 @@ function showAsk(m) {
       tabs.innerHTML = "";
       qs.forEach((q, i) => {
         // Reiter im Stil der Schalter der Eingabezeile (.ctl.toggle, aktiv = .on)
-        const t = el("button", "ctl toggle askTab" + (i === page ? " on" : "") + (answered(i) ? " done" : ""), (answered(i) ? "✓ " : "") + (q.header || "Frage " + (i + 1)));
+        const t = el("button", "ctl toggle askTab" + (i === page ? " on" : "") + (answered(i) ? " done" : ""), (answered(i) ? "✓ " : "") + (q.header || T("ask.question", i + 1)));
         t.type = "button"; t.title = q.question; t.onclick = () => show(i);
         tabs.append(t);
       });
-      const s = el("button", "ctl toggle askTab" + (page === qs.length ? " on" : ""), "Absenden"); s.type = "button"; s.onclick = () => show(qs.length);
+      const s = el("button", "ctl toggle askTab" + (page === qs.length ? " on" : ""), T("ask.submitTab")); s.type = "button"; s.onclick = () => show(qs.length);
       tabs.append(s);
       review.innerHTML = "";
-      review.append(el("div", "askText", ready() ? "Deine Antworten:" : "Noch nicht alles beantwortet:"));
+      review.append(el("div", "askText", ready() ? T("ask.review.ready") : T("ask.review.missing")));
       qs.forEach((q, i) => {
         const r = el("button", "askReviewRow" + (answered(i) ? "" : " missing")); r.type = "button"; r.onclick = () => show(i);
         const p = picks[i];
         const a = [...p.selected, ...(p.other.trim() ? ["„" + p.other.trim() + "“"] : [])].join(", ");
-        r.append(el("span", "askReviewQ", q.question), el("span", "askReviewA", a || "– offen –"));
+        r.append(el("span", "askReviewQ", q.question), el("span", "askReviewA", a || T("ask.open")));
         review.append(r);
       });
     }
     // Leiste je Seite
     bar.innerHTML = "";
     // Knöpfe wie in der Eingabezeile: .ctl, Hauptknopf .ctl.accent
-    const skip = el("button", "ctl toggle", "Überspringen"); skip.onclick = () => done({ skipped: true });
+    const skip = el("button", "ctl toggle", T("ask.skip")); skip.onclick = () => done({ skipped: true });
     bar.append(skip, el("span", "spacer"));
-    if (many && page > 0) { const back = el("button", "ctl toggle", "← Zurück"); back.onclick = () => show(page - 1); bar.append(back); }
+    if (many && page > 0) { const back = el("button", "ctl toggle", T("ask.back")); back.onclick = () => show(page - 1); bar.append(back); }
     if (!many || page === qs.length) {
-      const send = el("button", "ctl accent", "Antworten"); send.disabled = !ready(); send.onclick = submit; bar.append(send);
+      const send = el("button", "ctl accent", T("ask.send")); send.disabled = !ready(); send.onclick = submit; bar.append(send);
     } else {
-      const go = el("button", "ctl accent", "Weiter →"); go.disabled = !answered(page); go.onclick = next; bar.append(go);
+      const go = el("button", "ctl accent", T("ask.next")); go.disabled = !answered(page); go.onclick = next; bar.append(go);
     }
   }
 
@@ -2268,7 +2271,7 @@ function openProject(p) {
   // Bereich: fest, sobald das Projekt Chats hat
   const used = !!p && (state.chatList || []).some((c) => c.projectId === p.id);
   $("#projectHub").value = p ? p.hub : "anonymous"; $("#projectHub").disabled = used;
-  $("#projectHub").title = used ? "Das Projekt hat schon Chats – der Bereich bleibt fest." : "";
+  $("#projectHub").title = used ? T("project.hub.locked") : "";
   fillProjectDialog();
   $("#projectDialog").hidden = false; $("#projectName").focus();
 }
@@ -2276,7 +2279,7 @@ function openProject(p) {
 /** Teile des Projektdialogs, die vom gespeicherten Projekt abhängen (Ordner-Vorgaben, Zustand des Ordners). */
 function fillProjectDialog() {
   const p = state.projects.find((x) => x.id === projectEdit.id);
-  $("#projectTitle").textContent = projectEdit.id ? "Projekt bearbeiten" : "Neues Projekt";
+  $("#projectTitle").textContent = projectEdit.id ? T("project.edit") : T("project.new");
   $("#projectDelete").hidden = !projectEdit.id;
   // Ordner-Vorgaben
   const f = $("#projectFolders"); f.innerHTML = "";
@@ -2285,7 +2288,7 @@ function fillProjectDialog() {
     const e = el("div", "entry");
     const check = el("input"); check.type = "checkbox"; check.checked = !!grant;
     const access = el("select");
-    for (const [v, t] of [["read", "Nur lesen"], ["write", "Vollzugriff"]]) { const o = el("option", null, t); o.value = v; access.append(o); }
+    for (const [v, t] of [["read", T("folders.access.read.cap")], ["write", T("folders.access.write.cap")]]) { const o = el("option", null, t); o.value = v; access.append(o); }
     access.value = grant?.write ? "write" : "read"; access.disabled = !grant;
     const update = () => {
       projectEdit.folders = projectEdit.folders.filter((x) => x.locationId !== l.id);
@@ -2296,12 +2299,12 @@ function fillProjectDialog() {
     e.append(check, el("span", "text", "📁 " + l.name), access);
     f.append(e);
   }
-  if (!state.locations.length) f.append(el("div", "muted small", "Keine Ordner freigegeben (Einstellungen → Ordner)."));
-  $("#projectStatus").textContent = !p ? "Der Ordner bleibt deiner: Der Chat merkt sich nur den Pfad. Seine AGENTS.md geht jedem Chat im Projekt mit."
-    : !p.exists ? "⚠ Ordner nicht gefunden." : p.hasEntry ? "✔ AGENTS.md vorhanden." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat an, sie mit dir einzurichten.";
+  if (!state.locations.length) f.append(el("div", "muted small", T("project.noFolders")));
+  $("#projectStatus").textContent = !p ? T("project.status.new")
+    : !p.exists ? T("project.status.missing") : p.hasEntry ? T("project.status.entry") : T("project.status.noEntry");
   // erst für ein gespeichertes Projekt mit vorhandenem Ordner
   $("#projectSetup").hidden = !p || !p.exists;
-  $("#projectSetup").textContent = p?.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
+  $("#projectSetup").textContent = p?.hasEntry ? T("settings.agentsAdjust") : T("settings.agentsSetup");
 }
 const fileSize = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
 
@@ -2312,12 +2315,10 @@ $("#projectCancel").onclick = () => { $("#projectDialog").hidden = true; project
 $("#projectDelete").onclick = () => {
   const p = state.projects.find((x) => x.id === projectEdit?.id); if (!p) return;
   const n = (state.chatList || []).filter((c) => c.projectId === p.id).length;
-  $("#projectDeleteTitle").textContent = `Projekt „${p.name}“ löschen?`;
-  $("#projectDeleteText").textContent = "Der Projektordner und freigegebene Ordner bleiben unangetastet. " + (n === 0
-    ? "Das Projekt hat keine Chats."
-    : `Das Projekt hat ${n === 1 ? "einen Chat" : n + " Chats"}. „Chats behalten“: ${n === 1 ? "er steht" : "sie stehen"} danach unter ${hubLabel(p.hub)}. „Samt Chats löschen“: ${n === 1 ? "er wird" : "sie werden"} mit Anhängen und Ausgabe endgültig gelöscht.`);
+  $("#projectDeleteTitle").textContent = T("project.delete.title", p.name);
+  $("#projectDeleteText").textContent = T(n === 0 ? "project.delete.text.none" : n === 1 ? "project.delete.text.one" : "project.delete.text.many", n, hubLabel(p.hub));
   $("#projectDeleteKeep").hidden = n === 0;
-  $("#projectDeleteAll").textContent = n === 0 ? "Projekt löschen" : n === 1 ? "Samt Chat löschen" : `Samt ${n} Chats löschen`;
+  $("#projectDeleteAll").textContent = n === 0 ? T("project.delete.button") : n === 1 ? T("project.delete.withChat") : T("project.delete.withChats", n);
   $("#projectDeleteDialog").hidden = false;
 };
 function projectDeleteDone(type) {
@@ -2328,7 +2329,7 @@ $("#projectDeleteCancel").onclick = () => $("#projectDeleteDialog").hidden = tru
 $("#projectDeleteKeep").onclick = () => projectDeleteDone("projectDelete");
 $("#projectDeleteAll").onclick = () => projectDeleteDone("projectDeleteAll");
 $("#projectSave").onclick = () => {
-  if (!$("#projectPath").value.trim()) { toast("Bitte den Projektordner angeben oder „Durchsuchen …“."); $("#projectPath").focus(); return; }
+  if (!$("#projectPath").value.trim()) { toast(T("project.needPath")); $("#projectPath").focus(); return; }
   post({ type: "projectSave", project: { id: projectEdit.id, name: $("#projectName").value.trim(), path: $("#projectPath").value.trim(),
     hub: $("#projectHub").value, folders: projectEdit.folders } });
   $("#projectDialog").hidden = true; projectEdit = null;
@@ -2341,16 +2342,16 @@ function showSkills() {
   const z = $("#skillList"); z.innerHTML = "";
   for (const k of state.skills) {
     const e = el("div", "entry");
-    const on = el("input"); on.type = "checkbox"; on.checked = k.enabled; on.title = "Eingeschaltet";
+    const on = el("input"); on.type = "checkbox"; on.checked = k.enabled; on.title = T("skills.enabled");
     on.onchange = () => post({ type: "skillToggle", id: k.id, enabled: on.checked });
     const info = el("div", "info");
-    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? ` · ${k.files} weitere Datei(en)` : "") + ` · ${SKILL_ICONS[k.scope] || ""}${k.source}`));
+    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? " · " + T("skills.files", k.files) : "") + ` · ${SKILL_ICONS[k.scope] || ""}${k.source}`));
     info.title = k.folderPath;
-    const edit = el("button", "btn flat", k.editable ? "Bearbeiten …" : "Ansehen …"); edit.onclick = () => openSkill(k);
+    const edit = el("button", "btn flat", k.editable ? T("skills.edit") : T("skills.view")); edit.onclick = () => openSkill(k);
     e.append(on, info, edit);
     z.append(e);
   }
-  if (!state.skills.length) z.append(el("div", "muted small", "Noch keine Skills. Lege einen an, übernimm einen Ordner mit SKILL.md oder lege Skills in .agents\\skills bzw. .claude\\skills ab."));
+  if (!state.skills.length) z.append(el("div", "muted small", T("skills.none")));
 }
 
 let skillEdit = null;
@@ -2358,14 +2359,14 @@ function openSkill(k) {
   skillEdit = k;
   // Skills aus Benutzerordner (andere Tools) und eingebaute nur ansehen; ändern lassen sich allgemeine, Work und Privat
   const readOnly = !!k && !k.editable;
-  $("#skillTitle").textContent = !k ? "Skill anlegen" : readOnly ? `Skill (${k.source}, nur ansehen)` : "Skill bearbeiten";
+  $("#skillTitle").textContent = !k ? T("skill.new") : readOnly ? T("skill.readOnly", k.source) : T("skill.edit");
   $("#skillName").value = k?.name || ""; $("#skillDescription").value = k?.description || ""; $("#skillBody").value = k?.body || "";
   for (const f of ["#skillName", "#skillDescription", "#skillBody"]) $(f).readOnly = readOnly;
   $("#skillFilesHint").textContent = k
-    ? `Ordner: ${k.folderPath}` + (k.files > 0 ? ` – dazu ${k.files} weitere Datei(en) (Vorlagen, Beispiele), die die KI bei Bedarf liest.` : readOnly ? "" : " – weitere Dateien (Vorlagen, Beispiele) kannst du dort ablegen.")
-    : `Art: ${$("#skillScope").selectedOptions[0].textContent} – kommt nach ${state.skillsFolders[$("#skillScope").value]}. Weitere Dateien (Vorlagen, Beispiele) kannst du nach dem Speichern dort ablegen.`;
+    ? T("skill.folder", k.folderPath) + (k.files > 0 ? T("skill.folder.files", k.files) : readOnly ? "" : T("skill.folder.more"))
+    : T("skill.newIn", $("#skillScope").selectedOptions[0].textContent, state.skillsFolders[$("#skillScope").value]);
   $("#skillSave").hidden = readOnly;
-  $("#skillDelete").hidden = !k || readOnly; $("#skillDelete").textContent = "Löschen"; $("#skillDelete").classList.remove("confirm");
+  $("#skillDelete").hidden = !k || readOnly; $("#skillDelete").textContent = T("common.delete"); $("#skillDelete").classList.remove("confirm");
   $("#skillDialog").hidden = false; $("#skillName").focus();
 }
 $("#skillAdd").onclick = () => openSkill(null);
@@ -2374,22 +2375,21 @@ $("#skillsOpenFolder").onclick = () => post({ type: "skillsOpenFolder", scope: $
 $("#skillCancel").onclick = () => $("#skillDialog").hidden = true;
 $("#skillDelete").onclick = () => {
   const b = $("#skillDelete");
-  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich löschen (Papierkorb)?"; return; }
+  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = T("skill.reallyDelete"); return; }
   post({ type: "skillDelete", id: skillEdit.id, scope: skillEdit.scope }); $("#skillDialog").hidden = true;
 };
 $("#skillSave").onclick = () => {
-  if (!$("#skillName").value.trim()) { toast("Bitte einen Namen angeben."); $("#skillName").focus(); return; }
-  if (!$("#skillDescription").value.trim()) { toast("Bitte eine Beschreibung angeben – danach wählt die KI den Skill aus."); $("#skillDescription").focus(); return; }
+  if (!$("#skillName").value.trim()) { toast(T("skill.needName")); $("#skillName").focus(); return; }
+  if (!$("#skillDescription").value.trim()) { toast(T("skill.needDescription")); $("#skillDescription").focus(); return; }
   post({ type: "skillSave", id: skillEdit?.id || null, scope: skillEdit?.scope || $("#skillScope").value, name: $("#skillName").value.trim(), description: $("#skillDescription").value.trim(), body: $("#skillBody").value });
   $("#skillDialog").hidden = true;
 };
 
 // ------------------------------------------------------------------ Dateibereich (rechts)
 
-const CHANGE_KINDS = {
-  create: ["➕", "angelegt"], write: ["✎", "geändert"], folder: ["📁", "Ordner angelegt"], move: ["↪", "verschoben"],
-  delete: ["🗑", "gelöscht"], command: ["⌘", "Befehl"], browser: ["🖥", "Browser"],
-};
+// Art der Änderung: Zeichen; Text über den Schlüssel change.<art>
+const CHANGE_ICONS = { create: "➕", write: "✎", folder: "📁", move: "↪", delete: "🗑", command: "⌘", browser: "🖥" };
+const changeKind = (kind) => CHANGE_ICONS[kind] ? [CHANGE_ICONS[kind], T("change." + kind)] : ["•", kind];
 
 function setFilePanel(show) {
   files.wanted = show;
@@ -2454,7 +2454,7 @@ function fitLayout() {
 function setSidebarWidth(w) { $("#sidebar").style.width = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w)) + "px"; }
 function setSidebarCollapsed(collapsed) {
   $("#sidebar").classList.toggle("collapsed", collapsed);
-  $("#sidebarToggle").title = (collapsed ? "Seitenleiste ausklappen" : "Seitenleiste einklappen") + " (Strg+B)";
+  $("#sidebarToggle").title = collapsed ? T("ui.sidebar.expand") : T("ui.sidebar.collapse");
   $("#sidebarHandle").classList.toggle("right", collapsed); $("#sidebarHandle").classList.toggle("left", !collapsed);
   $("#sidebarHandle").title = $("#sidebarToggle").title;
   store("sidebarCollapsed", collapsed ? 1 : 0);
@@ -2523,13 +2523,13 @@ function showFolder(m) {
   if (!z) return;
   z.innerHTML = "";
   if (m.error) { z.append(el("div", "muted small", m.error)); return; }
-  if (!m.path && !m.entries.length) { z.append(el("div", "muted small", "Für diesen Chat ist kein Ordner freigegeben – „📁 Ordner“ in der Eingabeleiste.")); return; }
-  if (!m.entries.length) { z.append(el("div", "muted small", "leer")); return; }
+  if (!m.path && !m.entries.length) { z.append(el("div", "muted small", T("files.noFolder"))); return; }
+  if (!m.entries.length) { z.append(el("div", "muted small", T("files.empty"))); return; }
   for (const e of m.entries) {
     const row = el("div", "treeRow"); row.dataset.path = e.path;
     const twisty = el("span", "twisty", e.folder && !e.link ? "▸" : "");
     const name = el("span", "name", (e.folder ? "📁 " : fileIcon(e.name) + " ") + e.name + (e.link ? " ↪" : ""));
-    row.title = e.path + (e.link ? " (Verknüpfung)" : "");
+    row.title = e.path + (e.link ? T("files.link") : "");
     row.append(twisty, name);
     if (!e.folder) row.append(el("span", "size", formatSize(e.size)));
     row.oncontextmenu = (ev) => { ev.preventDefault(); treeMenu(ev, e, row); };
@@ -2546,7 +2546,7 @@ function showFolder(m) {
       if (files.expanded.has(e.path)) { children.hidden = false; twisty.textContent = "▾"; loadFolder(e.path, children); }
     } else row.onclick = () => openFolderFile(e.path);
     if (files.fresh.has(e.path)) {
-      row.classList.add("fresh"); row.title += " – von der KI erzeugt";
+      row.classList.add("fresh"); row.title += T("files.fresh");
       if (files.scrollTo === e.path) { files.scrollTo = null; requestAnimationFrame(() => row.scrollIntoView({ block: "nearest" })); }
     }
   }
@@ -2581,21 +2581,21 @@ function treeMenu(ev, e, row) {
   const entries = [];
   if (!e.folder) {
     entries.push(
-      ["📎 Als Anhang an den Chat", () => post(fileMessage("fileAttach", { path: e.path }))],
-      ["💾 Speichern unter …", () => post(fileMessage("fileSaveAs", { path: e.path }))],
-      ["🖨 Drucken …", () => withOpenFile(e.path, printView)],
+      [T("files.menu.attach"), () => post(fileMessage("fileAttach", { path: e.path }))],
+      [T("files.saveAs"), () => post(fileMessage("fileSaveAs", { path: e.path }))],
+      [T("files.menu.print"), () => withOpenFile(e.path, printView)],
     );
     if (CAN_CAPTURE) entries.push(
-      ["📷 Screenshot kopieren", () => withOpenFile(e.path, () => captureView("copy"))],
-      ["📷 Screenshot speichern unter …", () => withOpenFile(e.path, () => captureView("save"))],
+      [T("files.menu.screenshotCopy"), () => withOpenFile(e.path, () => captureView("copy"))],
+      [T("files.menu.screenshotSave"), () => withOpenFile(e.path, () => captureView("save"))],
     );
     entries.push(null);
   }
   entries.push(
-    ["✎ Umbenennen", () => renameTreeEntry(e, row)],
-    ["⧉ Duplizieren", () => post(fileMessage("fileDuplicate", { path: e.path }))],
-    ["🗑 Löschen", () => {
-      const q = e.folder ? `Ordner „${e.name}“ samt Inhalt in den Papierkorb verschieben?` : `„${e.name}“ in den Papierkorb verschieben?`;
+    [T("files.menu.rename"), () => renameTreeEntry(e, row)],
+    [T("files.menu.duplicate"), () => post(fileMessage("fileDuplicate", { path: e.path }))],
+    [T("chat.delete"), () => {
+      const q = T(e.folder ? "files.delete.folder" : "files.delete.file", e.name);
       if (confirm(q)) post(fileMessage("fileDelete", { path: e.path }));
     }],
   );
@@ -2663,7 +2663,7 @@ function runAfterOpen(m) {
 async function printView() {
   const o = files.open, body = $("#viewerBody");
   if (!o || $("#fileViewer").hidden) return;
-  if (body.querySelector("iframe")) { toast("PDF: über das Drucker-Symbol in der PDF-Ansicht drucken.", 4000); return; }
+  if (body.querySelector("iframe")) { toast(T("files.printPdf"), 4000); return; }
   $("#printArea")?.remove();
   const area = el("div"); area.id = "printArea";
   area.append(el("div", "printTitle", $("#viewerTitle").textContent));
@@ -2695,7 +2695,7 @@ function captureView(mode) {
   // erst das Menü verschwinden lassen
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const b = $("#viewerBody").getBoundingClientRect();
-    post({ type: "capture", mode, x: b.left, y: b.top, width: b.width, height: b.height, viewWidth: innerWidth, name: files.open?.name || "Ansicht" });
+    post({ type: "capture", mode, x: b.left, y: b.top, width: b.width, height: b.height, viewWidth: innerWidth, name: files.open?.name || T("files.view.rendered") });
   }));
 }
 
@@ -2715,7 +2715,7 @@ function loadAsciidoctor() {
   asciidoctorLoading ??= new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = "lib/asciidoctor/asciidoctor.min.js";
     s.onload = () => { try { ok(window.module$build$asciidoctor_browser.default()); } catch (e) { fail(e); } };
-    s.onerror = () => fail(new Error("Asciidoctor.js nicht gefunden"));
+    s.onerror = () => fail(new Error(T("files.asciidocMissing")));
     document.head.append(s);
   });
   return asciidoctorLoading;
@@ -2729,9 +2729,9 @@ async function documentView(target, text, kind, file) {
   let html;
   try {
     html = kind === "asciidoc"
-      ? (await loadAsciidoctor()).convert(text, { safe: "secure", standalone: false, attributes: ASCIIDOC_ATTRIBUTES })
+      ? (await loadAsciidoctor()).convert(text, { safe: "secure", standalone: false, attributes: locale === "de-DE" ? ASCIIDOC_ATTRIBUTES : { showtitle: true } })
       : marked.parse(text, { breaks: false });   // wie GitHub: einzelne Zeilenumbrüche bleiben Fließtext
-  } catch (e) { target.textContent = "Darstellung nicht möglich: " + e.message; return; }
+  } catch (e) { target.textContent = T("files.renderError", e.message); return; }
   holdRelativeImages = true;
   // SANITIZE_NAMED_PROPS: IDs bekommen „user-content-“ davor (wie bei GitHub) und stoßen nicht mit denen der Oberfläche zusammen
   try { target.innerHTML = DOMPurify.sanitize(html, { SANITIZE_NAMED_PROPS: true }); }
@@ -2739,7 +2739,7 @@ async function documentView(target, text, kind, file) {
   decorateCode(target, true);
   files.images.clear();
   for (const img of target.querySelectorAll("img[data-src]")) {
-    if (file.source !== "folder") { img.replaceWith(el("span", "muted small", `[Bild: ${img.dataset.src}]`)); continue; }
+    if (file.source !== "folder") { img.replaceWith(el("span", "muted small", `[${T("files.image", img.dataset.src)}]`)); continue; }
     const id = "img" + (++imageCounter);
     files.images.set(id, img);
     post(fileMessage("fileImage", { id, path: resolvePath(folderOf(file.path), img.dataset.src) }));
@@ -2780,13 +2780,13 @@ function fileImage(m) {
   const img = files.images.get(m.id); files.images.delete(m.id);
   if (!img) return;
   if (m.data) img.src = m.data;
-  else img.replaceWith(el("span", "muted small", `[Bild nicht gefunden: ${img.dataset.src}]`));
+  else img.replaceWith(el("span", "muted small", `[${T("files.imageMissing", img.dataset.src)}]`));
 }
 
 /** Umschalter „Ansicht“/„Text“ (bzw. „Tabelle“/„Text“): view zeigt render(), Text ist der Editor; Bearbeiten geht im Text. */
 function switchableView(open, view, render, label, actions) {
   const wrap = el("div", "codeEditor"); wrap.append(view, open.editor.root);
-  const asView = el("button", "btn flat small", label), asText = el("button", "btn flat small", "Text");
+  const asView = el("button", "btn flat small", label), asText = el("button", "btn flat small", T("files.view.text"));
   const show = (rendered) => {
     if (rendered) render();
     view.hidden = !rendered; open.editor.root.hidden = rendered;
@@ -2807,7 +2807,7 @@ function switchableView(open, view, render, label, actions) {
 /** Ungespeicherte Änderungen? Dann erst fragen. true = darf weiter. */
 function leaveOpenFile() {
   if (!files.open?.dirty) return true;
-  return confirm(`„${files.open.name}“ hat ungespeicherte Änderungen. Verwerfen?`);
+  return confirm(T("files.unsaved", files.open.name));
 }
 
 function closeViewer() {
@@ -2844,7 +2844,7 @@ function openAttachment(a) {
 
 /** Datei aus dem Ordner oder Anhang: ansehen, bei Vollzugriff bearbeiten (Strg+S speichert). */
 function showFile(m) {
-  const external = el("button", "btn flat small", "↗"); external.title = "Mit Standardprogramm öffnen";
+  const external = el("button", "btn flat small", "↗"); external.title = T("files.external");
   // Pfad aus files.open: nach Umbenennen im Baum ist er schon der neue
   external.onclick = () => post({ type: "fileExternal", path: files.open?.path ?? m.path, folders: state.chat.folders });
   if (m.text == null) {
@@ -2853,14 +2853,14 @@ function showFile(m) {
     let actions = [external];
     if (m.source === "pcImage") {
       // Bild vom PC: kein Standardprogramm (liegt ggf. auf einem anderen Rechner), dafür anhängen
-      const attach = el("button", "btn flat small", "📎 Anhängen"); attach.title = "Als Anhang an den Chat";
+      const attach = el("button", "btn flat small", T("files.attach")); attach.title = T("files.attach.title");
       attach.onclick = () => post({ type: "pcImageAction", action: "attach", path: m.path });
       actions = [attach];
     }
     showViewer(title, m.size + (m.preview?.modified ? " · " + m.preview.modified : ""), previewView(m.preview || { kind: "other" }), actions);
     if (m.source === "pcImage") {
       const im = $("#viewerBody img");
-      if (im) { im.style.cursor = "zoom-in"; im.title = "Groß anzeigen (← → blättern)"; im.onclick = () => openPcLightbox(m); }
+      if (im) { im.style.cursor = "zoom-in"; im.title = T("files.zoom"); im.onclick = () => openPcLightbox(m); }
       if (lightboxPc && !$("#lightbox").hidden) showPcLightbox(m);
     }
     markOpenFile();
@@ -2868,37 +2868,37 @@ function showFile(m) {
     return;
   }
   const open = { source: m.source, path: m.path, name: m.name, writable: !!m.writable, dirty: false };
-  const save = el("button", "btn accent small", "Speichern"); save.hidden = true; save.title = "Speichern (Strg+S)";
-  const edit = el("button", "btn flat small", "Bearbeiten"); edit.hidden = !open.writable;
-  edit.title = "Bearbeiten (Strg+F suchen, Strg+H ersetzen, Tab/Umschalt+Tab ein-/ausrücken)";
-  const findButton = el("button", "btn flat small", "🔍"); findButton.title = "Suchen (Strg+F)";
+  const save = el("button", "btn accent small", T("common.save")); save.hidden = true; save.title = T("files.save.title");
+  const edit = el("button", "btn flat small", T("common.edit")); edit.hidden = !open.writable;
+  edit.title = T("files.edit.title");
+  const findButton = el("button", "btn flat small", "🔍"); findButton.title = T("files.find.title");
   const doSave = (text) => { save.disabled = true; post({ type: "fileSave", path: open.path, text, folders: state.chat.folders }); };
   open.editor = createEditor(m.text, langFor(m.name), {
     readOnly: true, onSave: doSave,
-    onDirty: (d) => { open.dirty = d; save.disabled = !d; $("#viewerInfo").textContent = m.size + (d ? " · geändert" : ""); },
+    onDirty: (d) => { open.dirty = d; save.disabled = !d; $("#viewerInfo").textContent = m.size + (d ? " · " + T("files.changed") : ""); },
   });
   // Bearbeiten und Suchen gehen im Text (bei Dokumenten und Tabellen erst dorthin umschalten)
   // Abbrechen: Bearbeiten beenden, Ungespeichertes verwerfen (nach Rückfrage) – die Datei wird neu geladen
-  const cancel = el("button", "btn flat small", "Abbrechen"); cancel.hidden = true; cancel.title = "Bearbeiten beenden, Änderungen verwerfen";
+  const cancel = el("button", "btn flat small", T("common.cancel")); cancel.hidden = true; cancel.title = T("files.cancel.title");
   cancel.onclick = () => {
-    if (open.dirty && !confirm(`Änderungen an „${open.name}“ verwerfen?`)) return;
+    if (open.dirty && !confirm(T("files.discard", open.name))) return;
     open.dirty = false; files.open = null; openFolderFile(open.path);
   };
   edit.onclick = () => { open.showText?.(); open.editor.setReadOnly(false); edit.hidden = true; save.hidden = false; cancel.hidden = false; save.disabled = true; open.editor.focus(); };
   save.onclick = () => doSave(open.editor.text());
   findButton.onclick = () => { open.showText?.(); open.editor.find(!open.editor.root.querySelector("textarea").readOnly); };
   files.open = open;
-  const info = m.size + (m.source === "attachment" ? " · Anhang" : open.writable ? "" : " · nur lesen");
+  const info = m.size + (m.source === "attachment" ? " · " + T("files.attachment") : open.writable ? "" : " · " + T("folders.access.read"));
   let content = open.editor.root;
   const actions = [findButton, edit, cancel, save, external];
   // CSV/TSV: Tabelle oder Text; Markdown/AsciiDoc: fertige Ansicht oder Text
   const kind = docKind(m.name);
   if (kind) {
     const view = el("div", "docView content");
-    content = switchableView(open, view, () => documentView(view, open.editor.text(), kind, open), "Ansicht", actions);
+    content = switchableView(open, view, () => documentView(view, open.editor.text(), kind, open), T("files.view.rendered"), actions);
   } else if (/[.](csv|tsv)$/i.test(m.name)) {
     const table = el("div", "filePreview");
-    content = switchableView(open, table, () => { table.innerHTML = ""; table.append(dataTable(parseCsv(open.editor.text()))); }, "Tabelle", actions);
+    content = switchableView(open, table, () => { table.innerHTML = ""; table.append(dataTable(parseCsv(open.editor.text()))); }, T("files.view.table"), actions);
   }
   showViewer(m.source === "attachment" ? m.name : m.path, info, content, actions);
   open.saveButton = save;
@@ -2936,9 +2936,9 @@ function previewView(p) {
     sheets.forEach((s, i) => { const b = el("button", "btn flat small", s.name); b.onclick = () => show(i); tabs.append(b); });
     if (sheets.length > 1) box.append(tabs);
     box.append(holder);
-    if (sheets.length) show(0); else holder.append(el("div", "info", "Keine Tabellenblätter gefunden."));
-  } else if (p.kind === "document") box.append(el("div", "docText", p.text || "(kein Text)"));
-  else box.append(el("div", "info", "Keine Vorschau für diese Datei. Mit „↗“ öffnest du sie im Standardprogramm."));
+    if (sheets.length) show(0); else holder.append(el("div", "info", T("files.noSheets")));
+  } else if (p.kind === "document") box.append(el("div", "docText", p.text || T("files.noText")));
+  else box.append(el("div", "info", T("files.noPreview")));
   if (p.note) box.append(el("div", "info", p.note));
   return box;
 }
@@ -2995,7 +2995,7 @@ function changeView(c, compact) {
     const whole = renderCode(c.after, lang, limit); whole.hidden = true;
     const sw = el("div", "viewSwitch");
     const stat = el("span", "small diffStat"); stat.innerHTML = `<span class="plus">+${d.added}</span> <span class="minus">−${d.removed}</span>`;
-    const bDiff = el("button", "btn flat small on", "Änderungen"), bWhole = el("button", "btn flat small", "Ganze Datei");
+    const bDiff = el("button", "btn flat small on", T("change.diff")), bWhole = el("button", "btn flat small", T("change.whole"));
     bDiff.onclick = () => { d.element.hidden = false; whole.hidden = true; bDiff.classList.add("on"); bWhole.classList.remove("on"); };
     bWhole.onclick = () => { d.element.hidden = true; whole.hidden = false; bWhole.classList.add("on"); bDiff.classList.remove("on"); };
     sw.append(bDiff, bWhole, stat);
@@ -3003,7 +3003,7 @@ function changeView(c, compact) {
   } else if ((c.kind === "create" || c.kind === "command") && c.after != null) box.append(renderCode(c.after, lang, limit));
   else if (c.kind === "browser" && c.after != null) box.append(renderCode(c.after, "plaintext", limit));
   else if (c.kind === "delete" && c.before != null) {
-    if (compact) { const det = el("details"); det.append(el("summary", null, "Inhalt anzeigen"), renderCode(c.before, lang, limit)); box.append(det); }
+    if (compact) { const det = el("details"); det.append(el("summary", null, T("change.showContent")), renderCode(c.before, lang, limit)); box.append(det); }
     else box.append(renderCode(c.before, lang));
   }
   return box;
@@ -3013,27 +3013,27 @@ function changeView(c, compact) {
 function openChange(c) {
   if (!leaveOpenFile()) return;
   files.open = { source: "change", path: c.id };
-  const [icon, label] = CHANGE_KINDS[c.kind] || ["•", c.kind];
+  const [icon, label] = changeKind(c.kind);
   const actions = [];
   if ((c.kind === "write" || c.kind === "create") && state.chat.folders.length) {
-    const current = el("button", "btn flat small", "Aktuelle Datei öffnen"); current.onclick = () => { files.open = null; openFolderFile(c.path); };
+    const current = el("button", "btn flat small", T("change.openCurrent")); current.onclick = () => { files.open = null; openFolderFile(c.path); };
     actions.push(current);
   }
   const content = changeView(c, false);
   content.classList.add("changeBody");
-  showViewer(`${icon} ${c.path}`, label + (c.time ? " · " + new Date(c.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : ""), content, actions);
+  showViewer(`${icon} ${c.path}`, label + (c.time ? " · " + new Date(c.time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""), content, actions);
   markOpenFile();
 }
 
 function showChangeList() {
   const z = $("#fileChanges"); z.innerHTML = "";
   const list = [...(state.chat.changes || [])].reverse();
-  if (!list.length) { z.append(el("div", "muted small", "In diesem Chat hat die KI noch nichts geändert.")); return; }
+  if (!list.length) { z.append(el("div", "muted small", T("change.none"))); return; }
   for (const c of list) {
-    const [icon, label] = CHANGE_KINDS[c.kind] || ["•", c.kind];
+    const [icon, label] = changeKind(c.kind);
     const row = el("div", "listRow"); row.title = label + ": " + c.path + (c.target ? " → " + c.target : "");
     row.append(el("span", "kind", icon), el("span", "name", c.path + (c.target ? " → " + c.target : "")),
-               el("span", "time", new Date(c.time).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })));
+               el("span", "time", new Date(c.time).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })));
     row.onclick = () => post({ type: "changeGet", id: c.id });
     z.append(row);
   }
@@ -3048,15 +3048,15 @@ const pcImages = { loaded: false, list: [], pending: new Map(), cache: new Map()
 
 function loadPcImages() {
   pcImages.loaded = true;
-  if (!pcImages.list.length) { const z = $("#fileImages"); z.innerHTML = ""; z.append(el("div", "muted small", "lädt …")); }
+  if (!pcImages.list.length) { const z = $("#fileImages"); z.innerHTML = ""; z.append(el("div", "muted small", T("common.loading"))); }
   post({ type: "pcImages" });
 }
 
 function dayLabel(d) {
   const today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
-  if (d.toDateString() === today) return "Heute";
-  if (d.toDateString() === yesterday) return "Gestern";
-  return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+  if (d.toDateString() === today) return T("chats.today");
+  if (d.toDateString() === yesterday) return T("chats.yesterday");
+  return d.toLocaleDateString(locale, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /** Raster der Vorschaubilder, neueste zuerst, je Tag eine Gruppe; Vorschaubilder erst laden, wenn sie sichtbar werden. */
@@ -3070,7 +3070,7 @@ function showPcImages(m) {
   pcImages.observer?.disconnect();
   pcImages.queue = []; pcImages.tries.clear();
   if (m.error) { z.append(el("div", "muted small", m.error)); pcImages.loaded = false; return; }
-  if (!pcImages.list.length) { z.append(el("div", "muted small", "Noch keine fertigen Bilder auf dem PC.")); return; }
+  if (!pcImages.list.length) { z.append(el("div", "muted small", T("pcImages.none"))); return; }
   pcImages.observer = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { pcImages.observer.unobserve(e.target); requestThumb(e.target); }
   }, { root: $("#fileLists"), rootMargin: "300px" });
@@ -3080,7 +3080,7 @@ function showPcImages(m) {
     const g = dayLabel(d);
     if (g !== group) { group = g; z.append(el("div", "group", g)); grid = el("div", "imageGrid"); z.append(grid); }
     const t = el("div", "thumb"); t.dataset.path = image.path;
-    t.title = `${image.path}\n${d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} · ${formatSize(image.size)}`;
+    t.title = `${image.path}\n${d.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })} · ${formatSize(image.size)}`;
     t.onclick = (ev) => clickPcImage(ev, image);
     t.oncontextmenu = (ev) => {
       ev.preventDefault();
@@ -3165,8 +3165,8 @@ const selectedPcImages = () => pcImages.list.filter((i) => pcImages.selected.has
 
 function deletePcImages(images) {
   if (!images.length) return;
-  const question = images.length === 1 ? `„${images[0].path.split("/").pop()}“ auf dem PC in den Papierkorb verschieben?`
-                                       : `${images.length} Bilder auf dem PC in den Papierkorb verschieben?`;
+  const question = images.length === 1 ? T("pcImages.delete.one", images[0].path.split("/").pop())
+                                       : T("pcImages.delete.many", images.length);
   if (!confirm(question)) return;
   if (files.open?.source === "pcImage" && images.some((i) => i.path === files.open.path)) closeViewer();
   if (images.length === 1) post({ type: "pcImageAction", action: "delete", path: images[0].path });
@@ -3196,7 +3196,7 @@ function pcThumb(m) {
       const n = (pcImages.tries.get(t.dataset.path) || 0) + 1;
       pcImages.tries.set(t.dataset.path, n);
       if (n < 3) setTimeout(() => { if (t.isConnected) requestThumb(t); }, 1000 * n);
-      else { t.append(el("span", "muted small", "?")); t.title += "\nVorschau nicht geladen – Liste mit ⟳ neu laden"; }
+      else { t.append(el("span", "muted small", "?")); t.title += "\n" + T("pcImages.noThumb"); }
     }
   }
   pumpThumbs();
@@ -3205,7 +3205,7 @@ function pcThumb(m) {
 function openPcImage(image) {
   if (files.open?.source === "pcImage" && files.open.path === image.path) return;
   if (!leaveOpenFile()) return;
-  post({ type: "pcImageOpen", path: image.path, modified: new Date(image.modified * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) });
+  post({ type: "pcImageOpen", path: image.path, modified: new Date(image.modified * 1000).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) });
 }
 
 /** Kontextmenü für die markierten Bilder; Kopieren und Eingabebild gehen nur mit einem Bild. */
@@ -3214,14 +3214,14 @@ function pcImageMenu(ev, image) {
   const action = (a) => many ? post({ type: "pcImageAction", action: a, paths: images.map((i) => i.path) })
                              : post({ type: "pcImageAction", action: a, path: image.path });
   showMenu(ev.clientX, ev.clientY, [
-    [many ? `📎 ${images.length} Bilder an den Chat anhängen` : "📎 Als Anhang an den Chat", () => action("attach")],
-    ["🎨 Als Eingabebild (Bilder)", () => { showTab("imageView"); action("input"); }, many || !!state.imagesOff],
-    ["📋 Bild kopieren", () => action("copy"), many],
-    [many ? `💾 ${images.length} Bilder speichern in …` : "💾 Speichern unter …", () => action("save")],
-    ["📝 Prompt anzeigen", () => post({ type: "imageInfo", path: image.path }), many],
-    ["ℹ Eigenschaften", () => post({ type: "imageProps", path: image.path }), many],
+    [many ? T("gallery.attach", images.length) : T("files.menu.attach"), () => action("attach")],
+    [T("pcImages.menu.input"), () => { showTab("imageView"); action("input"); }, many || !!state.imagesOff],
+    [T("image.menu.copy"), () => action("copy"), many],
+    [many ? T("gallery.save", images.length) : T("files.saveAs"), () => action("save")],
+    [T("image.menu.prompt"), () => post({ type: "imageInfo", path: image.path }), many],
+    [T("pcImages.menu.props"), () => post({ type: "imageProps", path: image.path }), many],
     null,
-    [many ? `🗑 ${images.length} Bilder löschen (auf dem PC, Papierkorb)` : "🗑 Löschen (auf dem PC, Papierkorb)", () => deletePcImages(many ? images : [image])],
+    [many ? T("pcImages.menu.deleteMany", images.length) : T("pcImages.menu.delete"), () => deletePcImages(many ? images : [image])],
   ]);
 }
 
@@ -3234,8 +3234,49 @@ addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------------ Nachrichten von C#
 
+/** Sprache von C# (beim Start als erste Nachricht und nach jeder Änderung): Texte übernehmen, festes HTML übersetzen,
+ *  danach neu zeichnen, was schon angezeigt wird. */
+function onLanguage(m) {
+  const first = !state.language;
+  state.language = { lang: m.lang, setting: m.setting };
+  texts = m.texts || {};
+  locale = m.lang === "en" ? "en-GB" : "de-DE";
+  document.documentElement.lang = m.lang;
+  const s = $("#settingsLanguage"); s.innerHTML = "";
+  for (const c of m.choices || []) { const o = el("option", null, c.text); o.value = c.value; s.append(o); }
+  s.value = m.setting;
+  for (const e of document.querySelectorAll("[data-tip]")) delete e.dataset.tip;   // gemerkte Tooltips (setImagesOff) sind in der alten Sprache
+  applyI18n();
+  applyI18n(finalBox);   // „Fertiger Prompt“ (cards.js) hängt nicht immer im Dokument
+  buildCatalog();        // Kartennamen; der Katalog kann schon vor der Sprache geladen sein
+  if (first) return;     // beim Start zeichnen die folgenden Nachrichten alles
+  setImagesOff(state.imagesOff || null);
+  setSidebarCollapsed($("#sidebar").classList.contains("collapsed"));
+  setBusy(state.busy);
+  showHub(); showFolderButton();
+  if (state.connection) $("#connectionText").textContent = connectionText(state.connection);
+  showModels(state.models, state.lastModel); showStatus();
+  if (state.chatList) showChatList(state.chatList);
+  showLocations(); showSkills();
+  if (state.central) showCentral(state.central);
+  if (state.providers) showProviders(state.providers);
+  if (state.settings) fillHelperModels(state.settings.helperModel || "");
+  showGallery(state.gallery);
+  // Bild-Felder neu beschriften (Eingaben bleiben); nicht, solange ein Eingabebild drin ist oder ein Bild entsteht
+  if (!state.imageBusy && !Object.keys(state.imageInputs).length) {
+    const values = {}; for (const f of $("#imageFields").querySelectorAll("[data-field]")) if (!f.classList.contains("dropZone")) values[f.dataset.field] = f.type === "checkbox" ? f.checked : f.value;
+    showImageTools();
+    for (const f of $("#imageFields").querySelectorAll("[data-field]")) if (f.dataset.field in values) { if (f.type === "checkbox") f.checked = values[f.dataset.field]; else f.value = values[f.dataset.field]; }
+    if (typeof showFinal === "function") showFinal();
+  }
+  // offenen Chat neu laden: Werkzeug-Karten, Knöpfe und Hinweise in der neuen Sprache
+  if (state.chatId && !state.busy) post({ type: "openChat", id: state.chatId });
+}
+
 bridge.listen((m) => {
   switch (m.type) {
+    case "lang":   // Sprache der Oberfläche (beim Start und nach jeder Änderung, auch aus Manager oder Übersetzer)
+      onLanguage(m); break;
     case "init": state.settings = m.settings; applyTheme();
       $("#toggleWeb").classList.toggle("on", m.settings.webTools);
       $("#toggleBrowser").classList.toggle("on", !!m.settings.browserTools);
@@ -3256,7 +3297,7 @@ bridge.listen((m) => {
       if (!m.ok) {
         // nicht erreichbar: der Chat versucht es alle 3 s selbst erneut (C# verbindet neu, sobald der Server antwortet)
         $("#connection .dot").className = "dot error";
-        $("#connectionText").textContent = `${m.server || state.settings.server}: nicht erreichbar – versuche erneut …`;
+        $("#connectionText").textContent = T("connection.retry", m.server || state.settings.server);
         state.connected = false;
         if (state.imagesOff !== NO_MANAGER) setImagesOff(NO_MANAGER);
       }
@@ -3301,13 +3342,13 @@ bridge.listen((m) => {
       break;
     case "toast": toast(m.text, m.error ? 6000 : 2600); break;
     case "engineWarning": showEngineWarning(m); break;
-    case "browserCleared": toast(m.ok ? "Browser-Daten gelöscht." : "Browser-Daten ließen sich nicht ganz löschen – bitte später noch einmal."); break;
+    case "browserCleared": toast(m.ok ? T("browser.cleared") : T("browser.clearFailed")); break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
     case "ask": showAsk(m); break;
     case "attachmentsDeleted":   // Anhänge dieses Chats gelöscht: Bilder und Datei-Chips durch „gelöscht“ ersetzen
       if (m.id === state.chatId) {
         for (const e of document.querySelectorAll("#messages .attachmentList img, #messages .attachmentList .fileChip:not(.deleted)"))
-          e.replaceWith(deletedChip(e.dataset.name || e.alt || "Anhang"));
+          e.replaceWith(deletedChip(e.dataset.name || e.alt || T("files.attachment")));
         refreshFilePanel();   // Ordner „Anhänge“ ist danach weg
       }
       break;
@@ -3349,8 +3390,8 @@ bridge.listen((m) => {
         else {
           a.content.classList.remove("cursor");
           if (a.text) markdown(a.content, a.text, true);
-          if (a.thoughts) { a.thoughts.classList.remove("thinking"); a.thoughts.querySelector("summary").textContent = "Gedanken"; }
-          a.root.append(el("div", "muted small", "⏹ abgebrochen – nicht im Verlauf gespeichert"));
+          if (a.thoughts) { a.thoughts.classList.remove("thinking"); a.thoughts.querySelector("summary").textContent = T("chat.thoughts"); }
+          a.root.append(el("div", "muted small", T("chat.stopped")));
         }
       }
       current = null;
@@ -3360,7 +3401,7 @@ bridge.listen((m) => {
       liveDone();
       break;
     case "notice": toast(m.text); break;
-    case "error": toast("Fehler: " + m.text, 5000); break;
+    case "error": toast(T("common.error", m.text), 5000); break;
     case "attachment":
       if (m.target === "image" || !$("#imageView").hidden) {
         const blob = new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], { type: m.mime });
@@ -3368,7 +3409,7 @@ bridge.listen((m) => {
       } else {
         // wie eine abgelegte Datei (Bilder in seltenen Formaten werden zu PNG, Größe wird geprüft)
         addAttachments([new File([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], m.name, { type: m.mime })]);
-        if (!m.mime.startsWith("image/")) toast("Angehängt: " + m.name);
+        if (!m.mime.startsWith("image/")) toast(T("attach.done", m.name));
       }
       break;
     case "fileAction": fileAction(m); break;
@@ -3378,8 +3419,8 @@ bridge.listen((m) => {
     case "pasteText": pasteText(m.text); break;
     case "imageProgress": fillProgress($("#imageStatus"), m); break;
     case "imageResult":
-      state.imageBusy = false; $("#imageRun").textContent = "Erzeugen";
-      $("#imageStatus").textContent = m.error ? "Fehler – Details unten" : `fertig: ${m.images.length} Bild(er)` + (imageInfo(m.text) ? "  ·  " + imageInfo(m.text) : "");
+      state.imageBusy = false; $("#imageRun").textContent = T("ui.image.run");
+      $("#imageStatus").textContent = m.error ? T("image.failed") : T("image.done", m.images.length) + (imageInfo(m.text) ? "  ·  " + imageInfo(m.text) : "");
       $("#imageDetails").hidden = false; $("#imageDetails pre").textContent = m.text; if (m.error) $("#imageDetails").open = true;
       break;
     case "gallery": state.gallery = m.list; showGallery(m.list); break;

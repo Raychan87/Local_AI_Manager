@@ -36,16 +36,13 @@ internal static class WebTools
 
     public static JsonArray Definitions() => new()
     {
-        Function("web_search", "Sucht im Internet (DuckDuckGo) und liefert die besten Treffer mit Titel, Adresse und Kurztext. " +
-                 "Für aktuelle Informationen, Fakten, Preise, Nachrichten. Danach wichtige Treffer mit web_read öffnen.",
-                 new JsonObject { ["query"] = new JsonObject { ["type"] = "string", ["description"] = "Suchbegriffe" } }, "query"),
-        Function("web_read", "Lädt eine Webseite, ein PDF oder Office-Dokument und gibt den Inhalt als Markdown zurück: Überschriften, Listen, " +
-                 "Tabellen und Links mit vollständiger Adresse. Folge nur Links aus Suchtreffern oder gelesenen Seiten – erfundene Adressen " +
-                 $"enden meist mit HTTP 404. Lange Seiten kommen in Teilen zu {PageChars} Zeichen; am Ende steht, mit welchem start es weitergeht.",
+        Function("web_search", Lang.T("web.tool.search"),
+                 new JsonObject { ["query"] = new JsonObject { ["type"] = "string", ["description"] = Lang.T("web.arg.query") } }, "query"),
+        Function("web_read", Lang.T("web.tool.read", PageChars),
                  new JsonObject
                  {
-                     ["url"] = new JsonObject { ["type"] = "string", ["description"] = "Vollständige Adresse (https://…)" },
-                     ["start"] = new JsonObject { ["type"] = "integer", ["description"] = "Ab diesem Zeichen weiterlesen (Angabe am Ende des vorigen Teils); Standard 0" },
+                     ["url"] = new JsonObject { ["type"] = "string", ["description"] = Lang.T("web.arg.url") },
+                     ["start"] = new JsonObject { ["type"] = "integer", ["description"] = Lang.T("web.arg.start") },
                  }, "url"),
     };
 
@@ -65,7 +62,7 @@ internal static class WebTools
     {
         "web_search" => await SearchAsync(args["query"]?.ToString() ?? "", ct),
         "web_read" => await ReadAsync(args["url"]?.ToString() ?? "", Start(args["start"]), ct),
-        _ => "Unbekanntes Werkzeug",
+        _ => Lang.T("tool.unknown", name),
     };
 
     private static int Start(JsonNode? n)
@@ -99,7 +96,7 @@ internal static class WebTools
 
     private static async Task<string> SearchAsync(string query, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(query)) return "Keine Suchbegriffe angegeben.";
+        if (string.IsNullOrWhiteSpace(query)) return Lang.T("web.noQuery");
         if (searxBase != null && DateTime.Now >= searxDownUntil)
         {
             string? result = await SearXngAsync(query, ct);
@@ -115,7 +112,7 @@ internal static class WebTools
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get,
-                $"{searxBase}/search?format=json&language=de&safesearch=0&q={Uri.EscapeDataString(query)}");
+                $"{searxBase}/search?format=json&language={(Lang.IsGerman ? "de" : "en")}&safesearch=0&q={Uri.EscapeDataString(query)}");
             if (!string.IsNullOrEmpty(searxKey)) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", searxKey);
             using HttpResponseMessage r = await searx.SendAsync(request, ct);
             if (!r.IsSuccessStatusCode)
@@ -133,12 +130,12 @@ internal static class WebTools
                 hits.AppendLine($"{++n}. {PlainText(x?["title"]?.ToString() ?? "")}\n   {url}\n   {PlainText(x?["content"]?.ToString() ?? "")}");
                 if (n >= 8) break;
             }
-            if (n > 0) return $"Suchergebnisse für „{query}“:\n" + hits;
+            if (n > 0) return Lang.T("web.results", query) + "\n" + hits;
             // keine Treffer: Grund nennen, wenn alle Suchmaschinen ausgefallen sind
             var down = (doc?["unresponsive_engines"] as JsonArray)?.Select(e => (e as JsonArray)?[0]?.ToString()).Where(e => e != null).ToList();
             return down is { Count: > 0 }
-                ? $"Keine Treffer – diese Suchmaschinen antworteten nicht: {string.Join(", ", down)}. Andere Suchbegriffe versuchen oder später erneut."
-                : "Keine Treffer. Andere oder weniger Suchbegriffe versuchen (auch auf Englisch).";
+                ? Lang.T("web.enginesDown", string.Join(", ", down))
+                : Lang.T("web.noHits");
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -149,21 +146,19 @@ internal static class WebTools
 
     private static async Task<string> DuckDuckGoAsync(string query, CancellationToken ct)
     {
-        using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["q"] = query, ["kl"] = "de-de" });
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["q"] = query, ["kl"] = Lang.IsGerman ? "de-de" : "wt-wt" });
         HttpResponseMessage r;
         try { r = await http.PostAsync("https://html.duckduckgo.com/html/", content, ct); }
         catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             // auch so sperrt DuckDuckGo (belegt 11.12.2026: Verbindung läuft in die Zeitüberschreitung)
-            return "Suche nicht möglich: DuckDuckGo antwortet nicht (vermutlich gesperrt). Weitere Suchen bringen jetzt nichts – arbeite mit " +
-                   "dem, was du hast, oder öffne bekannte Adressen mit web_read. Abhilfe für den Nutzer: SearXNG im Local AI Manager installieren.";
+            return Lang.T("web.ddgDown");
         }
         using HttpResponseMessage response = r;
         string html = await r.Content.ReadAsStringAsync(ct);
         // Sperre (belegt 11.12.2026): HTTP 202 mit Captcha-Seite „anomaly“ – klar melden, damit die KI nicht endlos weitersucht
         if ((int)r.StatusCode == 202 || html.Contains("anomaly", StringComparison.OrdinalIgnoreCase))
-            return "Suche gesperrt: DuckDuckGo hält die Anfragen gerade für einen Bot (Captcha). Weitere Suchen bringen jetzt nichts – " +
-                   "arbeite mit dem, was du hast, oder öffne bekannte Adressen mit web_read. Abhilfe für den Nutzer: SearXNG im Local AI Manager installieren.";
+            return Lang.T("web.ddgBlocked");
         var hits = new StringBuilder();
         int n = 0;
         foreach (Match m in Regex.Matches(html, @"<a[^>]+class=""result__a""[^>]+href=""([^""]+)""[^>]*>(.*?)</a>(.*?)(?=<a[^>]+class=""result__a""|$)", RegexOptions.Singleline))
@@ -175,7 +170,7 @@ internal static class WebTools
             hits.AppendLine($"{++n}. {title}\n   {url}\n   {(s.Success ? PlainText(s.Groups[1].Value) : "")}");
             if (n >= 8) break;
         }
-        return n == 0 ? "Keine Treffer (oder die Suche wurde blockiert)." : $"Suchergebnisse für „{query}“:\n" + hits;
+        return n == 0 ? Lang.T("web.noHitsBlocked") : Lang.T("web.results", query) + "\n" + hits;
     }
 
     // DuckDuckGo leitet über //duckduckgo.com/l/?uddg=<ziel> um
@@ -197,7 +192,7 @@ internal static class WebTools
     private static async Task<string> ReadAsync(string url, int start, CancellationToken ct)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-            return "Ungültige Adresse – bitte mit https:// angeben.";
+            return Lang.T("web.badUrl");
         uri = GitHubRaw(uri);
         string key = uri.AbsoluteUri;
         WebPage? page;
@@ -224,10 +219,10 @@ internal static class WebTools
     private static string Part(WebPage page, int start)
     {
         string text = page.Text;
-        var head = new StringBuilder($"Seite: {page.Url}\nTitel: {page.Title}\n");
-        if (page.Note != null) head.Append($"Hinweis: {page.Note}\n");
-        if (text.Length == 0) return head + "\n(Die Seite enthält keinen lesbaren Text.)";
-        if (start >= text.Length) return head + $"\nEnde erreicht: Die Seite hat nur {text.Length} Zeichen.";
+        var head = new StringBuilder(Lang.T("web.head", page.Url, page.Title) + "\n");
+        if (page.Note != null) head.Append(Lang.T("web.note", page.Note) + "\n");
+        if (text.Length == 0) return head + "\n" + Lang.T("web.noText");
+        if (start >= text.Length) return head + "\n" + Lang.T("web.end", text.Length);
         int end = Math.Min(text.Length, start + PageChars);
         if (end < text.Length)
         {
@@ -236,10 +231,10 @@ internal static class WebTools
             if (cut < start + PageChars / 2) cut = text.LastIndexOf('\n', end - 1, end - start);
             if (cut > start + PageChars / 2) end = cut;
         }
-        if (start > 0 || end < text.Length) head.Append($"Teil: Zeichen {start}–{end} von {text.Length}\n");
+        if (start > 0 || end < text.Length) head.Append(Lang.T("web.part", start, end, text.Length) + "\n");
         head.Append('\n').Append(text, start, end - start);
         if (end < text.Length)
-            head.Append($"\n\n… Fortsetzung: web_read mit url = {page.Url} und start = {end} (noch {text.Length - end} Zeichen).");
+            head.Append("\n\n" + Lang.T("web.next", page.Url, end, text.Length - end));
         return head.ToString();
     }
 
@@ -277,10 +272,10 @@ internal static class WebTools
         if (!r.IsSuccessStatusCode)
             return (null, (int)r.StatusCode switch
             {
-                404 or 410 => $"Seite nicht gefunden (HTTP {(int)r.StatusCode}). Rate keine Adressen: Nimm nur Links aus Suchtreffern oder gelesenen Seiten, sonst suche mit web_search.",
-                401 or 403 => $"Zugriff verweigert (HTTP {(int)r.StatusCode}): Die Seite sperrt Programme oder braucht eine Anmeldung. Nimm eine andere Quelle.",
-                429 => "Zu viele Anfragen (HTTP 429): Die Seite bremst gerade. Nimm eine andere Quelle oder versuche es später.",
-                _ => $"Seite nicht geladen: HTTP {(int)r.StatusCode}",
+                404 or 410 => Lang.T("web.http404", (int)r.StatusCode),
+                401 or 403 => Lang.T("web.http403", (int)r.StatusCode),
+                429 => Lang.T("web.http429"),
+                _ => Lang.T("web.httpOther", (int)r.StatusCode),
             });
         Uri final = r.RequestMessage?.RequestUri ?? uri;
         string type = (r.Content.Headers.ContentType?.MediaType ?? "").ToLowerInvariant();
@@ -288,7 +283,7 @@ internal static class WebTools
         if (extension.Length > 0) return await ReadDocumentAsync(r, final, extension, ct);
         bool html = type.Contains("html");
         if (!html && !type.StartsWith("text/") && !type.Contains("json") && !type.Contains("xml") && type.Length > 0)
-            return (null, $"Die Adresse liefert keinen Text ({type}).");
+            return (null, Lang.T("web.notText", type));
 
         byte[] data = await ReadBytesAsync(r, MaxHtmlBytes, ct) ?? [];
         string raw = Decode(data, r.Content.Headers.ContentType?.CharSet, html);
@@ -307,7 +302,7 @@ internal static class WebTools
                 if (rendered.Length > text.Length)
                 {
                     text = rendered;
-                    note = "per Browser geladen (die Seite braucht JavaScript)";
+                    note = Lang.T("web.viaBrowser");
                     if (Regex.Match(dom, @"<title[^>]*>(.*?)</title>", RegexOptions.Singleline | RegexOptions.IgnoreCase) is { Success: true } bt) title = PlainText(bt.Groups[1].Value);
                 }
             }
@@ -341,7 +336,7 @@ internal static class WebTools
     private static async Task<(WebPage? Page, string? Error)> ReadDocumentAsync(HttpResponseMessage r, Uri final, string extension, CancellationToken ct)
     {
         byte[]? data = await ReadBytesAsync(r, MaxDocumentBytes, ct);
-        if (data == null) return (null, $"Das Dokument ist zu groß (über {MaxDocumentBytes / 1_000_000} MB).");
+        if (data == null) return (null, Lang.T("web.docTooLarge", MaxDocumentBytes / 1_000_000));
         string folder = Path.Combine(Path.GetTempPath(), "Local_AI_Chat_web_" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
@@ -351,13 +346,13 @@ internal static class WebTools
             DocContent doc = await Task.Run(() => Documents.Read(file), ct);
             string name = Uri.UnescapeDataString(Path.GetFileName(final.AbsolutePath));
             string note = doc.Summary + (doc.PagesWithoutText.Count > 0
-                ? $"; {doc.PagesWithoutText.Count} Seite(n) ohne Text (Scans/Grafiken) – über web_read nicht lesbar"
+                ? Lang.T("web.pagesWithoutText", doc.PagesWithoutText.Count)
                 : "");
             return (new WebPage(final.AbsoluteUri, name, doc.Text.Trim(), note), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return (null, "Das Dokument ließ sich nicht lesen: " + ex.Message);
+            return (null, Lang.T("web.docUnreadable", ex.Message));
         }
         finally
         {

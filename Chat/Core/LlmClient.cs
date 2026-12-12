@@ -58,7 +58,7 @@ internal sealed class LlmClient : IDisposable
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(8000);
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/v1/models", cts.Token);
-        if ((int)r.StatusCode == 401) throw new Exception("API-Key falsch oder fehlt (Einstellungen).");
+        if ((int)r.StatusCode == 401) throw new Exception(Lang.T("llm.badKey"));
         r.EnsureSuccessStatusCode();
         JsonNode? j = JsonNode.Parse(await r.Content.ReadAsStringAsync(cts.Token));
         var list = new List<ModelInfo>();
@@ -128,7 +128,7 @@ internal sealed class LlmClient : IDisposable
         string modelId = request["model"]?.GetValue<string>() ?? "";
         var external = Providers.Resolve(modelId);
         if (Providers.IsExternal(modelId) && external == null)
-            throw new LlmException(404, "Der Anbieter dieses Modells ist ausgeschaltet oder gelöscht (Einstellungen → Anbieter).");
+            throw new LlmException(404, Lang.T("llm.providerOff"));
         HttpRequestMessage req;
         if (external is (Provider provider, string providerModel))
         {
@@ -147,7 +147,7 @@ internal sealed class LlmClient : IDisposable
         try { response = await (external != null ? externalHttp : http).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
         catch (HttpRequestException ex) when (external != null)
         {
-            throw new LlmException(0, $"{external.Value.Provider.Name} nicht erreichbar ({ex.Message}).");
+            throw new LlmException(0, Lang.T("llm.unreachable", external.Value.Provider.Name, ex.Message));
         }
         finally { req.Dispose(); }
         using HttpResponseMessage r = response;
@@ -155,7 +155,7 @@ internal sealed class LlmClient : IDisposable
         {
             string error = await r.Content.ReadAsStringAsync(ct);
             if (external != null && (int)r.StatusCode == 401)
-                throw new LlmException(401, $"API-Key von {external.Value.Provider.Name} falsch oder fehlt (Einstellungen → Anbieter).");
+                throw new LlmException(401, Lang.T("llm.providerBadKey", external.Value.Provider.Name));
             throw new LlmException((int)r.StatusCode, (external != null ? external.Value.Provider.Name + ": " : "") + Truncate(error));
         }
         var result = new ResponseResult();

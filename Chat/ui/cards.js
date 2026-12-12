@@ -37,26 +37,32 @@ const NSFW_MINOR_TERMS = /\b(school uniform|schoolgirl|schoolboy|serafuku|randos
 
 // Katalog = eingebettete Liste (jugendfrei) + private Zusatzkarten vom Bild-MCP (cards.local.json, z. B. NSFW).
 // NSFW-Karten stehen bewusst nicht im Repo und nicht in der exe.
-let baseCategories = null, baseExclusive = [], localCategories = [], localState = null;   // localState: null | "loading" | "done"
+let baseCategories = null, baseExclusive = [], baseColors = [], basePatterns = [], localCategories = [], localState = null;   // localState: null | "loading" | "done"
 
 fetch("cards/catalog.json").then((r) => r.json()).then((c) => {
   baseCategories = c.categories;
-  cards.colors = c.colors || [];
-  cards.patterns = c.patterns || [];
+  baseColors = c.colors || [];
+  basePatterns = c.patterns || [];
   baseExclusive = c.exclusive || [];
   buildCatalog();
-}).catch((e) => console.warn("Kartenkatalog nicht geladen", e));
+}).catch((e) => console.warn("catalog.json not loaded", e));
 post({ type: "cardArt" });
 
-/** Liste und Zusatzkarten zusammenführen (gleiche Kategorie-Id = Gruppen anhängen), Sperrliste anwenden. */
+/** Liste und Zusatzkarten zusammenführen (gleiche Kategorie-Id = Gruppen anhängen), Sperrliste anwenden.
+ *  Englische Oberfläche: Kategorien und Gruppen mit ihrem Feld „en“, Karten, Farben und Muster mit dem (englischen) Tag. */
 function buildCatalog() {
   if (!baseCategories) return;
+  const german = locale === "de-DE";
+  const named = (x) => german || !x.en ? x : { ...x, name: x.en };
+  cards.colors = german ? baseColors : baseColors.map(([v, , paint]) => [v, v, paint]);
+  cards.patterns = german ? basePatterns : basePatterns.map(([v]) => [v, v]);
   // Karten für Minderjährige (Kind, jugendlich …) nur aus der eingebetteten Liste, Gruppe "minor" und nie in NSFW-Gruppen
   const clean = (g, nsfw, base) => {
     const minor = base && !!g.minor && !g.nsfw && !nsfw;
-    return { ...g, nsfw: !!g.nsfw || nsfw, minor, cards: (g.cards || []).filter(([t, de]) => t && (minor || (!MINOR_TERMS.test(t) && !MINOR_TERMS.test(de || "")))) };
+    const list = (g.cards || []).filter(([t, de]) => t && (minor || (!MINOR_TERMS.test(t) && !MINOR_TERMS.test(de || ""))));
+    return { ...named(g), nsfw: !!g.nsfw || nsfw, minor, cards: german ? list : list.map(([t]) => [t, null]) };
   };
-  const categories = baseCategories.map((k) => ({ ...k, groups: k.groups.map((g) => clean(g, false, true)) }));
+  const categories = baseCategories.map((k) => ({ ...named(k), groups: k.groups.map((g) => clean(g, false, true)) }));
   for (const k of localCategories) {
     if (!k?.id || !Array.isArray(k.groups)) continue;
     const groups = k.groups.map((g) => clean(g, k.id === "nsfw", false));
@@ -105,7 +111,7 @@ function dropMinorCards() {
     const list = listOf(key);
     for (let i = list.length - 1; i >= 0; i--) if (isMinorCard(list[i].tag)) { list.splice(i, 1); n++; }
   }
-  if (n) toast(`${n} Alters-Karte(n) für Kinder/Jugendliche entfernt – NSFW nur mit Erwachsenen.`, 4000);
+  if (n) toast(T("cards.minorRemoved", n), 4000);
   return n;
 }
 
@@ -113,7 +119,7 @@ function dropMinorCards() {
  *  Merkmale (Haare, Augen, Kleidung, Alter …) kommen über die Karten an ihrem Block. */
 const FREE_FIGURE = /^(girl|boy)_(\d{1,2})$/;
 const isFree = (name) => FREE_FIGURE.test(name);
-const freeLabel = (name) => { const m = FREE_FIGURE.exec(name); return `Person ${m[2]} (${m[1] === "girl" ? "Mädchen" : "Junge"})`; };
+const freeLabel = (name) => { const m = FREE_FIGURE.exec(name); return T("cards.free.person", m[2], T(m[1] === "girl" ? "cards.free.girl" : "cards.free.boy")); };
 
 function addFreeFigure(kind) {
   const used = cards.scene.figures.map((f) => FREE_FIGURE.exec(f.name)).filter(Boolean).map((m) => +m[2]);
@@ -126,7 +132,7 @@ function addFreeFigure(kind) {
 
 /** Antwort des Chats zum Bildpaket: missing | loading (progress, text) | ready (base, files, credit). */
 function cardArt(m) {
-  if (m.state === "loading") { cards.art.state = "loading"; cards.art.progress = m.progress || 0; cards.art.text = m.text || "Kartenbilder werden geladen …"; showCardNote(); return; }
+  if (m.state === "loading") { cards.art.state = "loading"; cards.art.progress = m.progress || 0; cards.art.text = m.text || T("cards.art.loading"); showCardNote(); return; }
   cards.art = { state: m.state, base: m.base || cards.art.base, files: m.files || null, credit: m.credit || cards.art.credit, error: m.error || "" };
   showImageLeft();
 }
@@ -224,12 +230,12 @@ function showCardTabs() {
     b.onclick = () => { $("#cardSearch").value = ""; cards.tab = id; showImageLeft(); if (id !== "gallery") $("#cardGrid").scrollTop = 0; };
     bar.append(b);
   };
-  tab("all", "🗂", "Alle", "Alle Karten auf einen Blick");
+  tab("all", "🗂", T("cards.tab.all"), T("cards.tab.all.title"));
   for (const k of cards.catalog.categories) if (categoryShown(k)) tab(k.id, k.icon, k.name);
-  if (toolFigures()) tab("figures", "👤", "Figuren", "Figuren aus dem Figuren-Ordner des Bild-MCP");
-  if (toolExtras()) tab("extras", "🧩", "Extras", "Zusatz-LoRAs (Kleidung, Pose, Stil …) aus dem Extras-Ordner des Bild-MCP");
+  if (toolFigures()) tab("figures", "👤", T("cards.tab.figures"), T("cards.tab.figures.title"));
+  if (toolExtras()) tab("extras", "🧩", T("cards.tab.extras"), T("cards.tab.extras.title"));
   bar.append(el("span", "spacer"));
-  tab("gallery", "🖼", "Galerie", "Bisher erzeugte Bilder");
+  tab("gallery", "🖼", T("cards.tab.gallery"), T("cards.tab.gallery.title"));
 }
 
 /** Hinweis über dem Raster: Bildpaket fehlt (mit Knopf), lädt (mit Balken) oder Fehler. */
@@ -243,10 +249,10 @@ function showCardNote() {
     const bar = el("div", "cardProgress"); const fill = el("div"); fill.style.width = Math.round((a.progress || 0) * 100) + "%"; bar.append(fill); n.append(bar);
     return;
   }
-  n.append(el("div", null, "Die Karten haben noch keine Bilder. Das Bildpaket (96 MB) kommt von GitHub aus dem Projekt „danbooru_tag_mochi“; die Bilder stehen unter CC BY 4.0."));
+  n.append(el("div", null, T("cards.art.missing")));
   if (a.error) n.append(el("div", "error", a.error));
-  const b = el("button", "btn accent small", "Kartenbilder laden");
-  b.onclick = () => { cards.art.state = "loading"; cards.art.progress = 0; cards.art.text = "Kartenbilder werden geladen …"; showCardNote(); post({ type: "cardArtDownload" }); };
+  const b = el("button", "btn accent small", T("cards.art.load"));
+  b.onclick = () => { cards.art.state = "loading"; cards.art.progress = 0; cards.art.text = T("cards.art.loading"); showCardNote(); post({ type: "cardArtDownload" }); };
   n.append(b);
 }
 
@@ -278,12 +284,12 @@ function showCardGrid() {
 function showPalette(g, categories) {
   if (!categories.some((k) => k.groups.some((x) => x.color && (!x.nsfw || nsfwShown())))) return;
   const box = el("div", "cardPalette");
-  for (const [kind, title, list] of [["color", "Farbe", cards.colors], ["pattern", "Muster", cards.patterns]]) {
+  for (const [kind, title, list] of [["color", T("cards.color"), cards.colors], ["pattern", T("cards.pattern"), cards.patterns]]) {
     if (!list.length) continue;
     const row = el("div", "modRow"); row.append(el("span", "modTitle", title));
     for (const [value, de, paint] of list) {
       const b = el("button", "modCard"); b.dataset.kind = kind; b.dataset.value = value;
-      b.title = `${de} (${value})\nKlick: auf die markierte Karte der Szene · Ziehen: auf eine Karte der Szene`;
+      b.title = (de === value ? value : `${de} (${value})`) + "\n" + T("cards.mod.title");
       if (paint) { const dot = el("span", "modDot"); dot.style.background = paint; b.append(dot); }
       b.append(el("span", "modName", de));
       b.onclick = () => applyMod(kind, value);
@@ -308,7 +314,7 @@ function markedItem() {
 function showMark() {
   const s = markedItem();
   for (const t of document.querySelectorAll("#cardGrid .modTarget"))
-    t.textContent = s ? `Gilt für: ${labelOf(s.tag)} – nochmal auf dieselbe Farbe entfernt sie` : "Erst eine Kleidungs-, Accessoire- oder Gegenstandskarte wählen, dann Farbe und Muster.";
+    t.textContent = s ? T("cards.mod.target", labelOf(s.tag)) : T("cards.mod.none");
   for (const b of document.querySelectorAll("#cardGrid .modCard")) b.classList.toggle("on", s?.[b.dataset.kind] === b.dataset.value);
 }
 
@@ -316,7 +322,7 @@ function showMark() {
 function applyMod(kind, value, key, tag, slot = "color") {
   if (tag) cards.mark = { key, tag };
   const s = markedItem();
-  if (!s) { toast("Erst eine Karte in die Szene legen, die Farbe oder Muster haben kann (z. B. Kleidung).", 3500); return; }
+  if (!s) { toast(T("cards.mod.needCard"), 3500); return; }
   const field = kind === "color" && cards.dual.has(s.tag) ? slot : kind;
   if (s[field] === value) delete s[field]; else s[field] = value;
   if (!s.color) delete s.color2;   // Sekundärfarbe nur mit Hauptfarbe
@@ -326,13 +332,13 @@ function applyMod(kind, value, key, tag, slot = "color") {
 function showGroups(g, k) {
   // Rezept-Stile (mit LoRA) im Reiter Stil vorn
   if (k.id === "style" && toolStyles().length) {
-    g.append(el("h4", "cardGroupHead", "Stile mit LoRA (je nach Rezept)"));
+    g.append(el("h4", "cardGroupHead", T("cards.styles")));
     const list = el("div", "cardList");
     for (const s of toolStyles()) {
       const b = el("button", "card styleLora" + (cards.scene.styles.includes(s) ? " on" : ""));
-      b.title = `Rezept-Stil „${s}“: lädt zusätzlich eine Stil-LoRA`;
+      b.title = T("cards.style.title", s);
       const pic = el("div", "cardPic"); pic.append(el("span", "cardNoPic big", "🎨"));
-      b.append(pic, el("span", "cardName", s), el("span", "cardTag", "Stil mit LoRA"));
+      b.append(pic, el("span", "cardName", s), el("span", "cardTag", T("cards.style.lora")));
       b.onclick = () => { toggleIn(cards.scene.styles, s); sceneChanged(); };
       list.append(b);
     }
@@ -358,7 +364,7 @@ function showSearch(g, q) {
     if (t.includes(q) || c.de.toLowerCase().includes(q)) hits.push([t, c.de, c.nsfw]);
   }
   const shown = hits.slice(0, 400);
-  g.append(el("h4", "cardGroupHead", hits.length ? `${hits.length} Treffer` + (hits.length > shown.length ? ` – die ersten ${shown.length}` : "") : "Keine Karte gefunden. Der Begriff lässt sich trotzdem rechts als eigener Text schreiben."));
+  g.append(el("h4", "cardGroupHead", hits.length ? T("cards.search.hits", hits.length) + (hits.length > shown.length ? T("cards.search.first", shown.length) : "") : T("cards.search.none")));
   if (shown.some(([t]) => cards.colorable.has(t))) showPalette(g, cards.catalog.categories);
   const list = el("div", "cardList");
   for (const [t, de, nsfw] of shown) list.append(cardEl(t, de, nsfw));
@@ -367,8 +373,8 @@ function showSearch(g, q) {
 }
 
 function showCredit(g) {
-  if (cards.art.state === "ready" && cards.art.credit) g.append(el("p", "cardCredit muted small", "Kartenbilder: " + cards.art.credit + " (CC BY 4.0)"));
-  g.append(el("p", "muted small", "Klick: in die Szene (zur markierten Figur bzw. „Allgemein“) · Rechtsklick: ausschließen ⛔ · Ziehen: auf eine Figur, „Allgemein“ oder „Ausschließen“"));
+  if (cards.art.state === "ready" && cards.art.credit) g.append(el("p", "cardCredit muted small", T("cards.art.credit", cards.art.credit)));
+  g.append(el("p", "muted small", T("cards.help")));
 }
 
 /** Zustand einer Tag-Karte: on (im Ziel), elsewhere (anderswo in der Szene), neg (ausgeschlossen). */
@@ -388,7 +394,7 @@ function cardFileName(tag) {
 
 function cardEl(tag, de, nsfw) {
   const b = el("button", "card"); b.dataset.tag = tag;
-  b.title = (de ? `${de}\n${tag}` : tag) + "\nKlick: in die Szene · Rechtsklick: ausschließen";
+  b.title = (de ? `${de}\n${tag}` : tag) + "\n" + T("cards.card.title");
   const pic = el("div", "cardPic");
   // eigene Bilder zuerst (jugendfrei im Programm, NSFW im Datenordner); sonst das Mochi-Paket
   const own = (nsfw ? "https://nsfw.example/" : "cards/img/") + encodeURIComponent(cardFileName(tag));
@@ -418,34 +424,34 @@ function fillPic(pic, kind, name) {
   const im = cards.images[kind].get(name);
   if (!im) { pic.append(el("span", "cardNoPic big", kind === "characters" ? "👤" : "🧩")); return; }
   const img = el("img"); img.alt = ""; img.src = im.src;
-  if (im.nsfwLevel >= 4 && !nsfwShown()) { img.classList.add("veiled"); pic.title = "Freizügige Vorschau – mit „NSFW zeigen“ sichtbar"; }
+  if (im.nsfwLevel >= 4 && !nsfwShown()) { img.classList.add("veiled"); pic.title = T("cards.veiled"); }
   pic.append(img);
 }
 
 function loadingNote(g, what, kind) {
   const head = el("div", "bar"); head.append(el("h4", "cardGroupHead", what), el("span", "spacer"));
-  const reload = el("button", "btn flat small", "⟳ neu laden"); reload.title = "Liste und Bilder neu vom Bild-MCP holen";
+  const reload = el("button", "btn flat small", T("cards.reload")); reload.title = T("cards.reload.title");
   reload.onclick = () => { if (kind === "characters") cards.figures = null; else cards.extrasList = null; cards.images[kind].clear(); showCardGrid(); };
   head.append(reload); g.append(head);
   const fam = currentFamily();
-  if (fam) g.append(el("p", "muted small", `Nur mit LoRA für das Modell „${fam}“ (Rezept rechts). Bilder: reference.png im Ordner oder Vorschau von Civitai (Link in der Figur/im Extra).`));
+  if (fam) g.append(el("p", "muted small", T("cards.family", fam)));
 }
 
 /** Figuren-Reiter: nur Figuren, die Werkzeug und Modell kennen (beim NSFW-Werkzeug nur volljährige). */
 function showFigures(g) {
   if (cards.figures === null) { cards.figures = undefined; post({ type: "cardCharacters" }); }
-  if (cards.figures === undefined) { g.append(el("p", "muted", "Figuren werden geladen …")); return; }
-  loadingNote(g, "Figuren", "characters");
-  if (cards.figuresError) g.append(el("p", "error small", "Figuren nicht geladen: " + cards.figuresError));
+  if (cards.figures === undefined) { g.append(el("p", "muted", T("cards.figures.loading"))); return; }
+  loadingNote(g, T("cards.tab.figures"), "characters");
+  if (cards.figuresError) g.append(el("p", "error small", T("cards.figures.error", cards.figuresError)));
   const allowed = toolFigures() || new Map();
   const byName = new Map(cards.figures.map((f) => [f.name, f]));
   const list = el("div", "cardList");
   // freie Personen ohne LoRA: jeder Klick legt eine neue an
-  for (const [kind, label, icon] of [["girl", "Mädchen", "👧"], ["boy", "Junge", "👦"]]) {
+  for (const [kind, label, icon] of [["girl", T("cards.free.girl"), "👧"], ["boy", T("cards.free.boy"), "👦"]]) {
     const b = el("button", "card figure free");
-    b.title = `Neue Person ohne LoRA (${label}) – Haare, Augen, Kleidung, Alter … per Karten an ihrem Block in der Szene`;
+    b.title = T("cards.free.title", label);
     const pic = el("div", "cardPic"); pic.append(el("span", "cardNoPic big", icon));
-    b.append(pic, el("span", "cardName", "+ " + label), el("span", "cardTag", "ohne LoRA"));
+    b.append(pic, el("span", "cardName", "+ " + label), el("span", "cardTag", T("cards.noLora")));
     b.onclick = () => addFreeFigure(kind);
     list.append(b);
   }
@@ -462,17 +468,17 @@ function showFigures(g) {
     list.append(b);
   }
   g.append(list);
-  if (list.children.length <= 2) g.append(el("p", "muted", "Keine Figuren mit LoRA für dieses Werkzeug und Modell."));
-  if (hidden) g.append(el("p", "muted small", `${hidden} weitere Figur(en) ohne LoRA für dieses Modell ausgeblendet.`));
-  g.append(el("p", "muted small", "Neue Figuren legt „setup-character.bat“ im Ordner ComfyUI-MCP an."));
+  if (list.children.length <= 2) g.append(el("p", "muted", T("cards.figures.none")));
+  if (hidden) g.append(el("p", "muted small", T("cards.figures.hidden", hidden)));
+  g.append(el("p", "muted small", T("cards.figures.setup")));
 }
 
 /** Extras-Reiter: Zusatz-LoRAs, die Werkzeug und Modell kennen. */
 function showExtras(g) {
   if (cards.extrasList === null) { cards.extrasList = undefined; post({ type: "cardExtras" }); if (cards.figures === null) { cards.figures = undefined; post({ type: "cardCharacters" }); } }
-  if (cards.extrasList === undefined) { g.append(el("p", "muted", "Extras werden geladen …")); return; }
-  loadingNote(g, "Extras", "extras");
-  if (cards.extrasError) g.append(el("p", "error small", "Extras nicht geladen: " + cards.extrasError));
+  if (cards.extrasList === undefined) { g.append(el("p", "muted", T("cards.extras.loading"))); return; }
+  loadingNote(g, T("cards.tab.extras"), "extras");
+  if (cards.extrasError) g.append(el("p", "error small", T("cards.extras.error", cards.extrasError)));
   const allowed = toolExtras() || new Set();
   const list = el("div", "cardList");
   let hidden = 0;
@@ -487,8 +493,8 @@ function showExtras(g) {
     list.append(b);
   }
   g.append(list);
-  if (!list.children.length) g.append(el("p", "muted", "Keine Extras für dieses Werkzeug und Modell."));
-  if (hidden) g.append(el("p", "muted small", `${hidden} weitere(s) Extra(s) ohne LoRA für dieses Modell ausgeblendet.`));
+  if (!list.children.length) g.append(el("p", "muted", T("cards.extras.none")));
+  if (hidden) g.append(el("p", "muted small", T("cards.extras.hidden", hidden)));
 }
 
 // ---------------- Szene (rechts): Figuren-Blöcke, Allgemein, Ausschließen
@@ -541,7 +547,7 @@ function removeFrom(key, tag) {
 }
 
 function clickCard(tag) {
-  if (isMinorCard(tag) && nsfwContext()) { toast("NSFW nur mit Erwachsenen.", 3000); return; }
+  if (isMinorCard(tag) && nsfwContext()) { toast(T("cards.adultsOnly"), 3000); return; }
   const key = targetFor(tag);
   if (listOf(key).some((s) => s.tag === tag)) removeFrom(key, tag); else addTo(key, tag);
   sceneChanged();
@@ -681,9 +687,9 @@ function cardsLoad(meta) {
 // Szene-Bereich (aus index.html) und „Fertiger Prompt“ – werden beim Werkzeugwechsel neu in die Felder gesetzt
 const sceneBox = $("#scene");
 const finalBox = el("details", "finalPrompt");
-finalBox.append(el("summary", "muted small", "Fertiger Prompt (zum Nachsehen und Bearbeiten)"));
+const finalSummary = el("summary", "muted small"); finalSummary.dataset.t = "cards.final"; finalBox.append(finalSummary);   // Text kommt mit applyI18n
 const finalText = el("textarea"); finalText.rows = 4;
-finalText.title = "Was als Prompt gesendet wird. Änderungen hier: gelöschte Karten-Begriffe verlassen die Szene, neue Begriffe werden eigener Text.";
+finalText.dataset.tTitle = "cards.final.title";   // Text kommt mit applyI18n
 const finalInfo = el("div", "muted small finalInfo");
 finalBox.append(finalText, finalInfo);
 
@@ -702,10 +708,10 @@ function showFinal() {
   const a = composeArgs();
   if (document.activeElement !== finalText) finalText.value = a.prompt;
   const lines = [];
-  if (a.character) lines.push("Figuren: " + (a.character_details || a.character) + (a.outfit ? "  ·  Outfit: " + a.outfit : ""));
-  if (a.negative) lines.push("Negativ: " + a.negative);
-  if (a.style) lines.push("Stile: " + a.style);
-  if (a.extras) lines.push("Extras: " + a.extras);
+  if (a.character) lines.push(T("cards.final.figures", a.character_details || a.character) + (a.outfit ? "  ·  " + T("cards.outfit", a.outfit) : ""));
+  if (a.negative) lines.push(T("cards.final.negative", a.negative));
+  if (a.style) lines.push(T("cards.final.styles", a.style));
+  if (a.extras) lines.push(T("cards.final.extras", a.extras));
   finalInfo.textContent = lines.join("\n");
 }
 
@@ -730,7 +736,7 @@ function chipEl(s, key) {
       const v = s[slot], cc = cards.colors.find(([x]) => x === v);
       const dot = el("span", "slotDot" + (slot === "color2" ? " second" : ""));
       dot.dataset.slot = slot;
-      dot.title = (slot === "color" ? "Hauptfarbe" : "Sekundärfarbe") + (cc ? `: ${cc[1]}` : " (leer)") + "\nFarbe hierher ziehen";
+      dot.title = (slot === "color" ? T("cards.color.main") : T("cards.color.second")) + (cc ? `: ${cc[1]}` : " " + T("cards.color.empty")) + "\n" + T("cards.color.drop");
       dot.style.background = cc ? cc[2] : "transparent";
       dot.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/x-mod")) { e.preventDefault(); e.stopPropagation(); dot.classList.add("dropTarget"); } });
       dot.addEventListener("dragleave", () => dot.classList.remove("dropTarget"));
@@ -738,9 +744,9 @@ function chipEl(s, key) {
         const raw = e.dataTransfer.getData("text/x-mod"); if (!raw) return;
         e.preventDefault(); e.stopPropagation(); dot.classList.remove("dropTarget");
         const d = JSON.parse(raw);
-        if (d.kind !== "color") { toast("Auf die Punkte nur Farben ziehen, Muster auf den Namen.", 3000); return; }
+        if (d.kind !== "color") { toast(T("cards.color.dotsOnly"), 3000); return; }
         const s2 = listOf(key).find((x) => x.tag === s.tag); if (!s2) return;
-        if (slot === "color2" && !s2.color) { toast("Erst die Hauptfarbe setzen.", 3000); return; }
+        if (slot === "color2" && !s2.color) { toast(T("cards.color.mainFirst"), 3000); return; }
         s2[slot] = d.value;
         sceneChanged();
       });
@@ -753,7 +759,7 @@ function chipEl(s, key) {
     // Farbe und Muster: Klick auf den Namen markiert die Karte, eine Farbkarte lässt sich auch direkt darauf ziehen
     c.classList.add("colorable");
     if (cards.mark?.key === key && cards.mark.tag === s.tag) c.classList.add("marked");
-    c.title += "\nKlick: für Farbe und Muster markieren";
+    c.title += "\n" + T("cards.chip.mark");
     name.onclick = () => { cards.mark = { key, tag: s.tag }; sceneChanged(); };
     c.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/x-mod")) { e.preventDefault(); c.classList.add("dropTarget"); } });
     c.addEventListener("dragleave", () => c.classList.remove("dropTarget"));
@@ -768,13 +774,13 @@ function chipEl(s, key) {
   }
   if (key !== "negative") {
     const step = (d) => { s.weight = Math.round(Math.min(1.5, Math.max(0.5, s.weight + d)) * 10) / 10; sceneChanged(); };
-    const minus = el("button", "chipStep", "−"); minus.title = "Weniger Gewicht"; minus.onclick = () => step(-0.1);
-    const w = el("span", "chipWeight" + (s.weight !== 1 ? " set" : ""), s.weight.toFixed(1)); w.title = "Gewicht – Klick setzt auf 1.0 zurück";
+    const minus = el("button", "chipStep", "−"); minus.title = T("cards.weight.less"); minus.onclick = () => step(-0.1);
+    const w = el("span", "chipWeight" + (s.weight !== 1 ? " set" : ""), s.weight.toFixed(1)); w.title = T("cards.weight");
     w.onclick = () => { s.weight = 1; sceneChanged(); };
-    const plus = el("button", "chipStep", "+"); plus.title = "Mehr Gewicht"; plus.onclick = () => step(0.1);
+    const plus = el("button", "chipStep", "+"); plus.title = T("cards.weight.more"); plus.onclick = () => step(0.1);
     c.append(minus, w, plus);
   }
-  const x = el("button", "chipX", "×"); x.title = "Aus der Szene nehmen"; x.onclick = () => { removeFrom(key, s.tag); sceneChanged(); };
+  const x = el("button", "chipX", "×"); x.title = T("cards.chip.remove"); x.onclick = () => { removeFrom(key, s.tag); sceneChanged(); };
   c.append(x);
   c.draggable = true;
   c.ondragstart = (e) => { e.dataTransfer.setData("text/x-card", JSON.stringify({ tag: s.tag, from: key, weight: s.weight, color: s.color, color2: s.color2, pattern: s.pattern })); e.dataTransfer.effectAllowed = "move"; };
@@ -793,7 +799,7 @@ function dropZone(box, key) {
     const raw = e.dataTransfer.getData("text/x-card"); if (!raw) return;
     e.preventDefault(); e.stopPropagation(); box.classList.remove("dropTarget");
     const d = JSON.parse(raw);
-    if (key !== "negative" && isMinorCard(d.tag) && nsfwContext()) { toast("NSFW nur mit Erwachsenen.", 3000); return; }
+    if (key !== "negative" && isMinorCard(d.tag) && nsfwContext()) { toast(T("cards.adultsOnly"), 3000); return; }
     if (d.from && d.from !== key) removeFrom(d.from, d.tag);
     addTo(key, d.tag, d.weight || 1, d);
     sceneChanged();
@@ -820,30 +826,30 @@ function showScene() {
     const free = isFree(f.name);
     const title = el("span", "sceneFigName", "👤 " + (free ? freeLabel(f.name) : info?.display_name || names.get(f.name) || f.name));
     const { box, head, chips } = sceneBlock(title, "fig:" + f.name, "figureBlock" + (cards.target === f.name ? " target" : ""));
-    if (info && !fitsModel(info)) { const w = el("span", "warn small", "⚠ keine LoRA für dieses Modell"); head.append(w); }
-    if (free) head.append(el("span", "muted small", "ohne LoRA"));
+    if (info && !fitsModel(info)) { const w = el("span", "warn small", T("cards.figure.noLora")); head.append(w); }
+    if (free) head.append(el("span", "muted small", T("cards.noLora")));
     head.append(el("span", "spacer"));
     // Outfit: Standard, weitere Outfits der Figur, Keins (= Kleidung aus den Karten)
-    const sel = el("select", "outfitSelect"); sel.title = "Outfit der Figur – Kleidungskarten an der Figur stellen auf „Keins“";
-    for (const [v, t] of [["default", "Standard-Outfit"], ...(info?.outfits || []).map((o) => [o, "Outfit: " + o]), ["none", "Keins"]])
+    const sel = el("select", "outfitSelect"); sel.title = T("cards.outfit.title");
+    for (const [v, t] of [["default", T("cards.outfit.default")], ...(info?.outfits || []).map((o) => [o, T("cards.outfit", o)]), ["none", T("cards.outfit.none")]])
       sel.append(Object.assign(el("option", null, t), { value: v }));
     sel.value = f.outfit; if (sel.value !== f.outfit) sel.value = "default";
     sel.onchange = () => { f.outfit = sel.value; showFinal(); };
     sel.onclick = (e) => e.stopPropagation();
-    const x = el("button", "chipX", "×"); x.title = "Figur aus der Szene nehmen"; x.onclick = (e) => { e.stopPropagation(); toggleFigure(f.name); };
+    const x = el("button", "chipX", "×"); x.title = T("cards.figure.remove"); x.onclick = (e) => { e.stopPropagation(); toggleFigure(f.name); };
     if (!free) head.append(sel);   // freie Person: kein Outfit, Kleidung kommt aus den Karten
     head.append(x);
-    head.title = "Klick: Karten-Klicks landen bei dieser Figur";
+    head.title = T("cards.figure.target");
     head.onclick = () => { cards.target = cards.target === f.name ? null : f.name; sceneChanged(); };
-    if (!chips.children.length) chips.append(el("span", "muted small", cards.target === f.name ? "Haare, Kleidung, Pose … antippen oder hierher ziehen" : "Kopf anklicken oder Karten hierher ziehen"));
+    if (!chips.children.length) chips.append(el("span", "muted small", cards.target === f.name ? T("cards.figure.emptyTarget") : T("cards.figure.empty")));
     z.append(box);
   }
   // Allgemein: Personenzahl, Ort, Licht, Bildausschnitt, Stil, Dinge – plus Rezept-Stile und Extras
-  const general = sceneBlock(el("span", null, "Allgemein"), "general", "generalBlock" + (!cards.target ? " target" : ""));
-  general.head.title = "Klick: Karten-Klicks landen hier";
+  const general = sceneBlock(el("span", null, T("cards.general")), "general", "generalBlock" + (!cards.target ? " target" : ""));
+  general.head.title = T("cards.general.title");
   general.head.onclick = () => { cards.target = null; sceneChanged(); };
   for (const s of cards.scene.styles) {
-    const c = el("span", "chip lora"); c.append(el("span", "chipName", "🎨 Stil mit LoRA: " + s));
+    const c = el("span", "chip lora"); c.append(el("span", "chipName", "🎨 " + T("cards.style.lora") + ": " + s));
     const x = el("button", "chipX", "×"); x.onclick = () => { toggleIn(cards.scene.styles, s); sceneChanged(); }; c.append(x); general.chips.append(c);
   }
   for (const n of cards.scene.extras) {
@@ -851,14 +857,14 @@ function showScene() {
     const c = el("span", "chip lora"); c.append(el("span", "chipName", "🧩 " + (x0?.display_name || n)));
     const x = el("button", "chipX", "×"); x.onclick = () => { toggleIn(cards.scene.extras, n); sceneChanged(); }; c.append(x); general.chips.append(c);
   }
-  if (!general.chips.children.length) general.chips.append(el("span", "muted small", figs.length ? "Ort, Licht, Bildausschnitt, Stil …" : "Links Karten antippen – Figuren im Reiter 👤 Figuren."));
+  if (!general.chips.children.length) general.chips.append(el("span", "muted small", figs.length ? T("cards.general.hint") : T("cards.general.empty")));
   z.append(general.box);
   // Ausschließen: Rechtsklick auf eine Karte
   if (cards.scene.negative.length) {
-    const neg = sceneBlock(el("span", null, "Ausschließen"), "negative", "negativeBlock");
+    const neg = sceneBlock(el("span", null, T("cards.exclude")), "negative", "negativeBlock");
     z.append(neg.box);
   } else {
-    const neg = sceneBlock(el("span", "muted", "Ausschließen – Rechtsklick auf eine Karte oder hierher ziehen"), "negative", "negativeBlock empty");
+    const neg = sceneBlock(el("span", "muted", T("cards.exclude.empty")), "negative", "negativeBlock empty");
     z.append(neg.box);
   }
   const any = figs.length || cards.scene.general.length || cards.scene.negative.length || cards.scene.styles.length || cards.scene.extras.length;
@@ -890,15 +896,15 @@ function cardsToolChanged() {
   const p = promptField(), label = p?.closest("label");
   if (label) {
     label.before(sceneBox);
-    label.after(finalBox);
-    label.firstChild.textContent = "Eigener Text";
-    p.placeholder = "Was die Karten nicht abdecken – englisch, z. B. holding an umbrella";
+    label.after(finalBox); applyI18n(finalBox);
+    label.firstChild.textContent = T("cards.ownText");
+    p.placeholder = T("cards.ownText.placeholder");
     p.rows = 2;
     p.addEventListener("input", showFinal);
   }
   negativeField()?.addEventListener("input", showFinal);
   const negLabel = negativeField()?.closest("label");
-  if (negLabel) negLabel.firstChild.textContent = "Negativ-Prompt (frei, zusätzlich zu „Ausschließen“)";
+  if (negLabel) negLabel.firstChild.textContent = T("cards.negative");
   $('#imageFields [data-field="recipe"]')?.addEventListener("change", () => { showImageLeft(); });
   $('#imageFields [data-field="image_recipe"]')?.addEventListener("change", () => { showImageLeft(); });
   // Figuren, die das neue Werkzeug nicht kennt (z. B. NSFW-Werkzeug), fallen weg
@@ -921,7 +927,7 @@ function cardsArgs(args, tool) {
   const text = [args.prompt, args.style, args.character_details].join(" ");
   const nsfw = /nsfw/i.test(tool) || [...cards.scene.general, ...cards.scene.figures.flatMap((f) => f.items)].some((s) => cards.known.get(s.tag)?.nsfw);
   const bad = nsfw && (MINOR_TERMS.exec(text) || NSFW_MINOR_TERMS.exec(text));
-  if (bad) { toast(`NSFW nur mit Erwachsenen: „${bad[0]}“ passt nicht dazu.`, 4000); return false; }
+  if (bad) { toast(T("cards.adultsOnly.card", bad[0]), 4000); return false; }
   return true;
 }
 

@@ -29,6 +29,11 @@
     <InternalsVisibleTo Include="Local_AI_Chat.Linux" />
   </ItemGroup>
 
+  <!-- Texte (Deutsch/Englisch) für C# und Oberfläche, siehe Lang.cs; die Oberfläche bekommt sie als Nachricht „lang“ -->
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Oberfläche als eingebettete Dateien (Windows: nach %LOCALAPPDATA%\Local_AI_Chat\ui entpackt, Linux: ~/.cache/Local_AI_Chat/ui) -->
   <ItemGroup>
     <EmbeddedResource Include="..\ui\**\*" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" Link="ui\%(RecursiveDir)%(Filename)%(Extension)" />

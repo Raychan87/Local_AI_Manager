@@ -130,7 +130,7 @@ function renderDiff(before, after, lang) {
   const show = new Array(ops.length).fill(false);
   ops.forEach((o, i) => { if (o.t !== "=") for (let j = Math.max(0, i - 3); j <= Math.min(ops.length - 1, i + 3); j++) show[j] = true; });
   let added = 0, removed = 0, hidden = 0;
-  const gap = () => { if (hidden) { box.append(codeRow("gap", "", "", "", `⋯ ${hidden} unveränderte Zeile${hidden === 1 ? "" : "n"}`)); hidden = 0; } };
+  const gap = () => { if (hidden) { box.append(codeRow("gap", "", "", "", "⋯ " + T(hidden === 1 ? "code.unchanged.one" : "code.unchanged", hidden))); hidden = 0; } };
   ops.forEach((o, i) => {
     if (!show[i]) { hidden++; return; }
     gap();
@@ -139,7 +139,7 @@ function renderDiff(before, after, lang) {
     else { added++; box.append(codeRow("add", "", o.b + 1, "+", hb[o.b])); }
   });
   gap();
-  if (!added && !removed) { box.innerHTML = ""; box.append(el("div", "muted small codeNote", "Keine Änderung.")); }
+  if (!added && !removed) { box.innerHTML = ""; box.append(el("div", "muted small codeNote", T("code.noChange"))); }
   return { element: box, added, removed };
 }
 
@@ -149,7 +149,7 @@ function renderCode(text, lang, maxLines) {
   const box = el("div", "codeView hljs");
   const count = maxLines ? Math.min(lines.length, maxLines) : lines.length;
   for (let i = 0; i < count; i++) box.append(codeRow("ctx", i + 1, undefined, undefined, lines[i]));
-  if (count < lines.length) box.append(codeRow("gap", "", undefined, undefined, `⋯ noch ${lines.length - count} Zeilen („Größer anzeigen“)`));
+  if (count < lines.length) box.append(codeRow("gap", "", undefined, undefined, "⋯ " + T("code.more", lines.length - count)));
   return box;
 }
 
@@ -246,15 +246,15 @@ function createEditor(text, lang, options = {}) {
   });
 
   // ---------------- Suchen/Ersetzen
-  const findInput = el("input"); findInput.placeholder = "Suchen"; findInput.spellcheck = false;
-  const caseButton = el("button", "btn flat small", "Aa"); caseButton.title = "Groß-/Kleinschreibung beachten";
-  const prev = el("button", "btn flat small", "↑"); prev.title = "Vorheriger Treffer (Umschalt+Enter)";
-  const next = el("button", "btn flat small", "↓"); next.title = "Nächster Treffer (Enter)";
+  const findInput = el("input"); findInput.placeholder = T("code.find"); findInput.spellcheck = false;
+  const caseButton = el("button", "btn flat small", "Aa"); caseButton.title = T("code.matchCase");
+  const prev = el("button", "btn flat small", "↑"); prev.title = T("code.prev");
+  const next = el("button", "btn flat small", "↓"); next.title = T("code.next");
   const count = el("span", "muted small findCount");
-  const replaceInput = el("input"); replaceInput.placeholder = "Ersetzen durch"; replaceInput.spellcheck = false;
-  const replaceOne = el("button", "btn flat small", "Ersetzen");
-  const replaceAll = el("button", "btn flat small", "Alle ersetzen");
-  const close = el("button", "btn flat small", "✕"); close.title = "Schließen (Esc)";
+  const replaceInput = el("input"); replaceInput.placeholder = T("code.replaceWith"); replaceInput.spellcheck = false;
+  const replaceOne = el("button", "btn flat small", T("code.replace"));
+  const replaceAll = el("button", "btn flat small", T("code.replaceAll"));
+  const close = el("button", "btn flat small", "✕"); close.title = T("code.close");
   const replaceRow = el("span", "replaceRow"); replaceRow.append(replaceInput, replaceOne, replaceAll);
   bar.append(findInput, caseButton, prev, next, count, replaceRow, close);
 
@@ -280,7 +280,7 @@ function createEditor(text, lang, options = {}) {
     },
     paint() {
       const v = ta.value, len = findInput.value.length;
-      count.textContent = findInput.value ? (this.matches.length ? `${this.current + 1}/${this.matches.length}` : "keine Treffer") : "";
+      count.textContent = findInput.value ? (this.matches.length ? `${this.current + 1}/${this.matches.length}` : T("code.noMatches")) : "";
       if (!this.matches.length) { marks.innerHTML = ""; return; }
       let html = "", last = 0;
       this.matches.forEach((i, n) => {

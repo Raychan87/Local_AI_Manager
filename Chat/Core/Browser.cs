@@ -57,8 +57,8 @@ internal sealed class ChromiumPage : IBrowserPage
     public static async Task<ChromiumPage> StartAsync(string profile, string? adBlock, CancellationToken ct)
     {
         string exe = WebTools.Browser() ?? throw new InvalidOperationException(OperatingSystem.IsWindows()
-            ? "Kein Browser gefunden (Edge oder Chrome)."
-            : "Kein Browser gefunden. Bitte Chromium installieren (z. B. „sudo apt install chromium“ bzw. „sudo snap install chromium“).");
+            ? Lang.T("browser.notFound.windows")
+            : Lang.T("browser.notFound.linux"));
         // Chromium als Snap darf nur in ~/snap/chromium schreiben, nicht in versteckte Ordner wie ~/.config
         if (!OperatingSystem.IsWindows() && ResolveLink(exe).Contains("/snap/", StringComparison.Ordinal))
         {
@@ -80,7 +80,7 @@ internal sealed class ChromiumPage : IBrowserPage
             psi.ArgumentList.Add(a);
         if (adBlock != null) psi.ArgumentList.Add("--load-extension=" + adBlock);
         psi.ArgumentList.Add("about:blank");
-        Process p = Process.Start(psi) ?? throw new InvalidOperationException("Der Browser startet nicht.");
+        Process p = Process.Start(psi) ?? throw new InvalidOperationException(Lang.T("browser.noStart"));
         var page = new ChromiumPage(p) { adBlock = adBlock != null };
         try
         {
@@ -88,11 +88,11 @@ internal sealed class ChromiumPage : IBrowserPage
             int port = 0;
             for (int i = 0; i < 60 && port == 0; i++)
             {
-                if (p.HasExited) throw new InvalidOperationException("Der Browser hat sich gleich wieder beendet – läuft er schon mit diesem Profil?");
+                if (p.HasExited) throw new InvalidOperationException(Lang.T("browser.exited"));
                 try { if (File.Exists(portFile)) int.TryParse(File.ReadLines(portFile).FirstOrDefault(), out port); } catch (IOException) { }
                 if (port == 0) await Task.Delay(250, ct);
             }
-            if (port == 0) throw new InvalidOperationException("Der Browser meldet keine Steuerschnittstelle.");
+            if (port == 0) throw new InvalidOperationException(Lang.T("browser.noDebugPort"));
             page.port = port;
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             string? url = null;
@@ -104,7 +104,7 @@ internal sealed class ChromiumPage : IBrowserPage
                           ?["webSocketDebuggerUrl"]?.GetValue<string>();
                 if (url == null) await Task.Delay(250, ct);
             }
-            if (url == null) throw new InvalidOperationException("Der Browser hat keinen Tab geöffnet.");
+            if (url == null) throw new InvalidOperationException(Lang.T("browser.noTab"));
             await page.socket.ConnectAsync(new Uri(url), ct);
             _ = page.ReceiveLoopAsync();
             return page;
@@ -189,13 +189,13 @@ internal sealed class ChromiumPage : IBrowserPage
                 message.SetLength(0);
                 if (o?["id"] is JsonValue v && v.TryGetValue(out int id) && pending.TryGetValue(id, out var waiting))
                 {
-                    if (o["error"] is JsonObject error) waiting.TrySetException(new InvalidOperationException(error["message"]?.ToString() ?? "Fehler im Browser"));
+                    if (o["error"] is JsonObject error) waiting.TrySetException(new InvalidOperationException(error["message"]?.ToString() ?? Lang.T("browser.error")));
                     else waiting.TrySetResult(o["result"] as JsonObject ?? new JsonObject());
                 }
             }
         }
         catch { }
-        foreach (var w in pending.Values) w.TrySetException(new InvalidOperationException("Das Browserfenster wurde geschlossen."));
+        foreach (var w in pending.Values) w.TrySetException(new InvalidOperationException(Lang.T("browser.closed")));
     }
 
     public void Dispose()

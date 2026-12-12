@@ -39,35 +39,35 @@ internal static class FilePreview
         {
             if (ImageTypes.TryGetValue(ext, out string? mime))
             {
-                if (info.Length > MaxImageBytes) result["note"] = "Bild zu groß für die Vorschau.";
+                if (info.Length > MaxImageBytes) result["note"] = Lang.T("preview.imageTooLarge");
                 else { result["kind"] = "image"; result["data"] = $"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(full))}"; }
             }
             else if (ext == ".pdf")
             {
-                if (!OperatingSystem.IsWindows()) result["note"] = "PDF-Vorschau gibt es nur unter Windows.";
-                else if (info.Length > MaxPdfBytes) result["note"] = "PDF zu groß für die Vorschau.";
+                if (!OperatingSystem.IsWindows()) result["note"] = Lang.T("preview.pdfWindowsOnly");
+                else if (info.Length > MaxPdfBytes) result["note"] = Lang.T("preview.pdfTooLarge");
                 else { result["kind"] = "pdf"; result["data"] = Convert.ToBase64String(File.ReadAllBytes(full)); }
             }
             else if (ext is ".xlsx" or ".xlsm")
             {
                 result["kind"] = "table";
                 result["sheets"] = ReadXlsx(full);
-                result["note"] = "Nur Werte (ohne Formatierung; Datumsangaben erscheinen als Zahl). Höchstens " + MaxRows + " Zeilen und " + MaxColumns + " Spalten je Blatt.";
+                result["note"] = Lang.T("preview.sheet", MaxRows, MaxColumns);
             }
             else if (ext is ".docx" or ".docm")
             {
                 result["kind"] = "document";
                 result["text"] = ReadDocx(full);
-                result["note"] = "Nur der Text, ohne Formatierung und Bilder.";
+                result["note"] = Lang.T("preview.textOnly");
             }
             else if (ext is ".xls" or ".doc")
-                result["note"] = "Das alte Office-Format lässt sich hier nicht anzeigen.";
+                result["note"] = Lang.T("preview.oldOffice");
         }
         catch (Exception ex)
         {
             AppLog.Error(ex);
             result["kind"] = "other";
-            result["note"] = "Vorschau nicht möglich: " + ex.Message;
+            result["note"] = Lang.T("preview.failed", ex.Message);
         }
         return result;
     }
@@ -117,7 +117,7 @@ internal static class FilePreview
             while (rows.Count > 0 && rows[^1].Count == 0) rows.RemoveAt(rows.Count - 1);
             sheets.Add(new JsonObject
             {
-                ["name"] = (string?)s.Attribute("name") ?? "Blatt",
+                ["name"] = (string?)s.Attribute("name") ?? Lang.T("preview.sheetName"),
                 ["rows"] = new JsonArray(rows.Select(r => (JsonNode)new JsonArray(Enumerable.Range(0, width)
                     .Select(i => (JsonNode?)JsonValue.Create(i < r.Count ? r[i] : "")).ToArray())).ToArray()),
             });
@@ -154,12 +154,12 @@ internal static class FilePreview
     private static string ReadDocx(string full)
     {
         using ZipArchive zip = ZipFile.OpenRead(full);
-        ZipArchiveEntry entry = zip.GetEntry("word/document.xml") ?? throw new Exception("kein Word-Dokument");
+        ZipArchiveEntry entry = zip.GetEntry("word/document.xml") ?? throw new Exception(Lang.T("doc.notWord"));
         XDocument doc = XDocument.Load(entry.Open());
         var text = new StringBuilder();
         foreach (XElement p in doc.Descendants(Word + "p"))
         {
-            if (text.Length > MaxTextChars) { text.Append("\n… (gekürzt)"); break; }
+            if (text.Length > MaxTextChars) { text.Append("\n" + Lang.T("common.shortened")); break; }
             foreach (XElement e in p.Descendants())
             {
                 if (e.Name == Word + "t") text.Append(e.Value);

@@ -88,6 +88,24 @@ internal sealed class ChatController : IDisposable
         Appearance.Watch();
         Appearance.Changed += OnAppearanceChanged;
         host.SetSquareCorners(Appearance.Shape == AppShape.Square);
+        // Sprache gilt für alle Local-AI-Programme; der Chat schaltet sofort um (auch wenn Manager oder Übersetzer sie ändern)
+        Lang.Watch();
+        Lang.Changed += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (ready) Post(LanguageMessage());
+    }
+
+    /// <summary>Sprache für die Oberfläche: gültige Sprache, Einstellung, Auswahl und alle Texte (Core/Lang/*.json).</summary>
+    private static JsonObject LanguageMessage()
+    {
+        var choices = new JsonArray();
+        foreach (var (value, text) in Lang.Choices) choices.Add(new JsonObject { ["value"] = value, ["text"] = text });
+        var texts = new JsonObject();
+        foreach (var (k, v) in Lang.Texts()) texts[k] = v;
+        return new JsonObject { ["type"] = "lang", ["lang"] = Lang.Current, ["setting"] = Lang.Setting, ["choices"] = choices, ["texts"] = texts };
     }
 
     private void OnAppearanceChanged()
@@ -140,6 +158,7 @@ internal sealed class ChatController : IDisposable
     public void Dispose()
     {
         Appearance.Changed -= OnAppearanceChanged;
+        Lang.Changed -= OnLanguageChanged;
         llm.Dispose();
         mcp.Dispose();
         browser.Dispose();
@@ -255,8 +274,8 @@ internal sealed class ChatController : IDisposable
 
     public static string ErrorText(Exception ex) => ex switch
     {
-        HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => "nicht erreichbar (läuft der Local AI Manager? Firewall?)",
-        TaskCanceledException => "keine Antwort (Zeitüberschreitung)",
+        HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => Lang.T("error.unreachable"),
+        TaskCanceledException => Lang.T("error.timeout"),
         _ => ex.Message,
     };
 
@@ -319,6 +338,7 @@ internal sealed class ChatController : IDisposable
                     StartupTimes.Mark("Oberfläche laden");
                     if (m!["timing"]?.GetValue<string>() is { Length: > 0 } timing) StartupTimes.Detail(timing);
                     ready = true;
+                    Post(LanguageMessage());   // zuerst, damit alles Folgende gleich in der richtigen Sprache erscheint
                     Post(new JsonObject
                     {
                         ["type"] = "init",
@@ -368,6 +388,9 @@ internal sealed class ChatController : IDisposable
                     // Design, Form und Akzent gelten für alle Local-AI-Programme
                     Appearance.Save(Appearance.ParseTheme(m["theme"]?.GetValue<string>()), Appearance.ParseShape(m["shape"]?.GetValue<string>()),
                                     m["accent"]?.GetValue<string>() ?? Appearance.Accent);
+                    // Sprache gilt ebenfalls für alle Programme; bei Wechsel meldet Lang.Changed die neuen Texte
+                    if (m["language"] is JsonValue lv && lv.TryGetValue(out string? language) && language != Lang.Setting && !Lang.Save(language))
+                        Post(LanguageMessage());   // nur die Einstellung ist anders (z. B. Automatisch → Deutsch bei deutschem System)
                     await ConnectAsync(providerMaxAge: Providers.RecentAge);
                     break;
                 case "connect":
@@ -417,7 +440,7 @@ internal sealed class ChatController : IDisposable
                     string scope = Skills.NormalizeScope(m["scope"]?.GetValue<string>());
                     string saved = Skills.Save(settings, scope, id, m["name"]?.GetValue<string>() ?? "", m["description"]?.GetValue<string>() ?? "", m["body"]?.GetValue<string>() ?? "");
                     PostSkills();
-                    Post(ChatRunner.Notice($"Skill „{Skills.Find(settings, scope, saved)?.Name ?? saved}“ gespeichert."));
+                    Post(ChatRunner.Notice(Lang.T("skills.saved", Skills.Find(settings, scope, saved)?.Name ?? saved)));
                     break;
                 }
                 case "skillDelete":
@@ -440,12 +463,12 @@ internal sealed class ChatController : IDisposable
                 }
                 case "skillImport":
                 {
-                    string? folder = await host.PickFolderAsync("Skill-Ordner übernehmen (Ordner mit SKILL.md oder Ordner mit mehreren Skills)");
+                    string? folder = await host.PickFolderAsync(Lang.T("skills.import.pick"));
                     if (folder == null) break;
                     int count = Skills.Import(settings, Skills.NormalizeScope(m!["scope"]?.GetValue<string>()), folder);
                     PostSkills();
-                    Post(ChatRunner.Notice(count == 0 ? "Keine SKILL.md gefunden – weder im Ordner noch in seinen Unterordnern."
-                                                      : count == 1 ? "1 Skill übernommen." : $"{count} Skills übernommen."));
+                    Post(ChatRunner.Notice(count == 0 ? Lang.T("skills.import.none")
+                                                      : count == 1 ? Lang.T("skills.import.one") : Lang.T("skills.import.many", count)));
                     break;
                 }
                 case "skillsOpenFolder":
@@ -477,11 +500,11 @@ internal sealed class ChatController : IDisposable
                     string purpose = m!["purpose"]?.GetValue<string>() ?? "location";
                     string? folder = await host.PickFolderAsync(purpose switch
                     {
-                        "work" => "Ordner der Zentrale „Work“ wählen",
-                        "private" => "Ordner der Zentrale „Privat“ wählen",
-                        "sharedSkills" => "Ordner der allgemeinen Skills wählen",
-                        "project" => "Projektordner wählen",
-                        _ => "Ordner freigeben",
+                        "work" => Lang.T("pick.hub.work"),
+                        "private" => Lang.T("pick.hub.private"),
+                        "sharedSkills" => Lang.T("pick.sharedSkills"),
+                        "project" => Lang.T("pick.project"),
+                        _ => Lang.T("pick.location"),
                     });
                     if (folder != null) Post(new JsonObject { ["type"] = "folderPicked", ["path"] = folder, ["purpose"] = purpose });
                     break;
@@ -507,14 +530,14 @@ internal sealed class ChatController : IDisposable
                     // Projekt samt seinen Chats endgültig löschen (Entscheidung des Nutzers 12.12.2026): Verlauf, Anhänge und
                     // Ausgabe im Datenordner (History.Delete). Projektordner und freigegebene Ordner werden nie angefasst.
                     string id = m!["id"]!.GetValue<string>();
-                    if (running != null && chat?.ProjectId == id) { Post(ChatRunner.Notice("Bitte warten, bis die Antwort fertig ist.")); break; }
+                    if (running != null && chat?.ProjectId == id) { Post(ChatRunner.Notice(Lang.T("chat.waitForAnswer"))); break; }
                     int count = 0;
                     foreach (ChatSummary c in History.List().Where(c => c.ProjectId == id)) { History.Delete(c.Id); count++; }
                     Projects.Delete(id);
                     if (chat?.ProjectId == id) NewChat();
                     PostProjects();
                     PostChatList();
-                    Post(new JsonObject { ["type"] = "toast", ["text"] = count == 0 ? "Projekt gelöscht." : $"Projekt und {count} Chat(s) gelöscht. Der Projektordner bleibt." });
+                    Post(new JsonObject { ["type"] = "toast", ["text"] = count == 0 ? Lang.T("project.deleted") : Lang.T("project.deleted.chats", count) });
                     break;
                 }
                 case "openChat":
@@ -547,7 +570,7 @@ internal sealed class ChatController : IDisposable
                     if (target != null && target.HubOrDefault != hub && !Central.CanChange(c, target.HubOrDefault))
                     {
                         Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] =
-                            $"Der Chat gehört zu „{Central.Label(hub)}“, das Projekt „{target.Name}“ zu „{Central.Label(target.HubOrDefault)}“. Der Bereich eines Chats bleibt fest." });
+                            Lang.T("chats.move.hubMismatch", Central.Label(hub), target.Name, Central.Label(target.HubOrDefault)) });
                         break;
                     }
                     c.ProjectId = projectId;
@@ -710,7 +733,7 @@ internal sealed class ChatController : IDisposable
         if (index >= 0) store.Providers[index] = p;
         else store.Providers.Add(p);
         store.Save();
-        Post(ChatRunner.Notice($"Anbieter „{p.Name}“ gespeichert."));
+        Post(ChatRunner.Notice(Lang.T("provider.saved", p.Name)));
         await ConnectAsync(providerMaxAge: Providers.RecentAge);
     }
 
@@ -740,7 +763,7 @@ internal sealed class ChatController : IDisposable
     /// </summary>
     private async Task ClearBrowserAsync()
     {
-        if (running != null) { Post(ChatRunner.Notice("Bitte warten, bis die Antwort fertig ist.")); return; }
+        if (running != null) { Post(ChatRunner.Notice(Lang.T("chat.waitForAnswer"))); return; }
         browser.Close();
         string folder = BrowserTools.ProfileFolder;
         string? error = null;
@@ -800,7 +823,7 @@ internal sealed class ChatController : IDisposable
     {
         if (chat == null || id.Contains('/') || id.Contains('\\') || id.Contains("..")) return;
         string file = Path.Combine(ChangesFolder(chat.Id), id + ".json");
-        if (!File.Exists(file)) { Post(ChatRunner.Notice("Diese Änderung ist nicht mehr gespeichert.")); return; }
+        if (!File.Exists(file)) { Post(ChatRunner.Notice(Lang.T("change.gone"))); return; }
         FileChange? change = System.Text.Json.JsonSerializer.Deserialize<FileChange>(File.ReadAllText(file));
         if (change != null) Post(new JsonObject { ["type"] = "change", ["change"] = ChangeJson(change, full: true) });
     }
@@ -861,8 +884,8 @@ internal sealed class ChatController : IDisposable
         Documents.Forget(folder);
         History.Save(c);
         Post(new JsonObject { ["type"] = "attachmentsDeleted", ["id"] = c.Id });
-        return Task.FromResult(names.Count == 0 ? "Es gab keine Anhänge mehr zum Löschen."
-            : $"Gelöscht: {string.Join(", ", names)}. Die Dateien sind entfernt; im Verlauf steht nur noch der Name.");
+        return Task.FromResult(names.Count == 0 ? Lang.T("attach.deleteNone")
+            : Lang.T("attach.deleted", string.Join(", ", names)));
     }
 
     private static void OpenFolder(string folder)
@@ -928,7 +951,7 @@ internal sealed class ChatController : IDisposable
     private static void StartWithDefaultProgram(string full)
     {
         if (RunnableExtensions.Contains(Path.GetExtension(full)))
-            throw new Exception("ausführbare Dateien werden aus dem Chat heraus nicht gestartet.");
+            throw new Exception(Lang.T("files.noExecutables"));
         Process.Start(new ProcessStartInfo(full) { UseShellExecute = true });
     }
 
@@ -965,7 +988,7 @@ internal sealed class ChatController : IDisposable
         {
             AppLog.Error(ex);
             Post(new JsonObject { ["type"] = "fileAction", ["action"] = action, ["path"] = path, ["error"] = ex.Message });
-            Post(ChatRunner.Notice((action == "rename" ? "Nicht umbenannt: " : "Nicht dupliziert: ") + ex.Message));
+            Post(ChatRunner.Notice(Lang.T(action == "rename" ? "files.renameFailed" : "files.duplicateFailed", ex.Message)));
         }
     }
 
@@ -987,7 +1010,7 @@ internal sealed class ChatController : IDisposable
         try
         {
             string full = BrowseTools(m).FullPath(path);
-            if (new FileInfo(full).Length > 25_000_000) throw new Exception("zu groß (max. 25 MB).");
+            if (new FileInfo(full).Length > 25_000_000) throw new Exception(Lang.T("files.tooLarge"));
             Post(new JsonObject
             {
                 ["type"] = "attachment", ["target"] = "chat", ["name"] = Path.GetFileName(full), ["mime"] = FilePreview.MimeType(full),
@@ -1003,11 +1026,11 @@ internal sealed class ChatController : IDisposable
         try
         {
             string full = BrowseTools(m).FullPath(path);
-            string? target = await host.AskSaveFileAsync("Speichern unter", Path.GetFileName(full), Path.GetExtension(full));
+            string? target = await host.AskSaveFileAsync(Lang.T("files.saveAs.title"), Path.GetFileName(full), Path.GetExtension(full));
             if (target == null) return;
             if (Path.GetFullPath(target).Equals(Path.GetFullPath(full), StringComparison.OrdinalIgnoreCase)) return;
             File.Copy(full, target, true);
-            Post(ChatRunner.Notice("Gespeichert: " + target));
+            Post(ChatRunner.Notice(Lang.T("files.saved", target)));
         }
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gespeichert: " + ex.Message)); }
     }
@@ -1046,20 +1069,20 @@ internal sealed class ChatController : IDisposable
     {
         double Get(string key) => m[key]?.GetValue<double>() ?? 0;
         byte[]? png = await host.CapturePngAsync(Get("x"), Get("y"), Get("width"), Get("height"), Get("viewWidth"));
-        if (png == null) { Post(ChatRunner.Notice("Ein Bild der Ansicht geht auf diesem System nicht.")); return; }
-        string name = Path.GetFileNameWithoutExtension(m["name"]?.GetValue<string>() ?? "Ansicht") + ".png";
+        if (png == null) { Post(ChatRunner.Notice(Lang.T("files.captureUnsupported"))); return; }
+        string name = Path.GetFileNameWithoutExtension(m["name"]?.GetValue<string>() ?? Lang.T("files.view.rendered")) + ".png";
         if (m["mode"]?.GetValue<string>() == "save")
         {
-            string? target = await host.AskSaveFileAsync("Bild speichern unter", name, ".png");
+            string? target = await host.AskSaveFileAsync(Lang.T("image.saveAs.title"), name, ".png");
             if (target == null) return;
             await File.WriteAllBytesAsync(target, png);
-            Post(ChatRunner.Notice("Gespeichert: " + target));
+            Post(ChatRunner.Notice(Lang.T("files.saved", target)));
             return;
         }
         string temp = Path.Combine(Path.GetTempPath(), "local-ai-chat-capture.png");
         await File.WriteAllBytesAsync(temp, png);
         await host.CopyImageAsync(temp);
-        Post(ChatRunner.Notice("Bild der Ansicht kopiert."));
+        Post(ChatRunner.Notice(Lang.T("files.captureCopied")));
     }
 
     // ---------------- Bilder-Ordner des PCs (Dateibereich → „Bilder“): über den Bild-MCP, klappt auch vom Notebook
@@ -1096,7 +1119,7 @@ internal sealed class ChatController : IDisposable
         {
             AppLog.Error(ex);
             cardArtLoading = false;
-            Post(new JsonObject { ["type"] = "cardArt", ["state"] = "missing", ["error"] = "Kartenbilder nicht geladen: " + ex.Message });
+            Post(new JsonObject { ["type"] = "cardArt", ["state"] = "missing", ["error"] = Lang.T("cards.art.error", ex.Message) });
         }
     }
 
@@ -1155,7 +1178,7 @@ internal sealed class ChatController : IDisposable
     }
 
     private static string McpError(Exception ex) => ex is HttpRequestException or TaskCanceledException
-        ? "Bild-MCP nicht erreichbar (" + ex.Message + ")" : ex.Message;
+        ? Lang.T("images.mcpUnreachable", ex.Message) : ex.Message;
 
     private async Task PostPcThumbAsync(JsonNode m)
     {
@@ -1204,14 +1227,14 @@ internal sealed class ChatController : IDisposable
             if (action == "delete")
             {
                 await mcp.DeleteImageAsync(path, CancellationToken.None);
-                Post(ChatRunner.Notice("In den Papierkorb (auf dem PC): " + name));
+                Post(ChatRunner.Notice(Lang.T("pcImages.deleted", name)));
                 RemoveFromGallery(new[] { path });
                 await PostPcImagesAsync();
                 return;
             }
             if (action is "attach" or "input" or "copy" && path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase))
             {
-                Post(ChatRunner.Notice("WEBM ist ein Video und kann nicht als Bild verwendet werden: " + name));
+                Post(ChatRunner.Notice(Lang.T("pcImages.webm", name)));
                 return;
             }
             byte[] data = await mcp.ImageAsync(path, CancellationToken.None);
@@ -1230,15 +1253,15 @@ internal sealed class ChatController : IDisposable
                     string temp = Path.Combine(Path.GetTempPath(), "local-ai-chat-copy" + Path.GetExtension(name));
                     await File.WriteAllBytesAsync(temp, data);
                     await host.CopyImageAsync(temp);
-                    Post(ChatRunner.Notice("Bild kopiert."));
+                    Post(ChatRunner.Notice(Lang.T("image.copied")));
                     break;
                 }
                 case "save":
                 {
-                    string? target = await host.AskSaveFileAsync("Bild speichern unter", name, Path.GetExtension(name));
+                    string? target = await host.AskSaveFileAsync(Lang.T("image.saveAs.title"), name, Path.GetExtension(name));
                     if (target == null) return;
                     await File.WriteAllBytesAsync(target, data);
-                    Post(ChatRunner.Notice("Gespeichert: " + target));
+                    Post(ChatRunner.Notice(Lang.T("files.saved", target)));
                     break;
                 }
             }
@@ -1251,7 +1274,7 @@ internal sealed class ChatController : IDisposable
     {
         if (paths.Count == 0) return;
         string? folder = null;
-        if (action == "save" && (folder = await host.PickFolderAsync("Bilder speichern in")) == null) return;
+        if (action == "save" && (folder = await host.PickFolderAsync(Lang.T("image.saveIn.title"))) == null) return;
         int done = 0;
         var errors = new List<string>();
         var deleted = new List<string>();
@@ -1290,11 +1313,11 @@ internal sealed class ChatController : IDisposable
         }
         string summary = action switch
         {
-            "delete" => $"{done} Bilder in den Papierkorb (auf dem PC).",
-            "save" => $"{done} Bilder gespeichert in: {folder}",
-            _ => $"{done} Bilder angehängt.",
+            "delete" => Lang.T("pcImages.deletedMany", done),
+            "save" => Lang.T("image.savedMany", done, folder),
+            _ => Lang.T("image.attachedMany", done),
         };
-        Post(ChatRunner.Notice(errors.Count == 0 ? summary : summary + " Fehler: " + string.Join("; ", errors)));
+        Post(ChatRunner.Notice(errors.Count == 0 ? summary : summary + " " + Lang.T("common.error", string.Join("; ", errors))));
         if (action == "delete")
         {
             RemoveFromGallery(deleted);
@@ -1351,17 +1374,16 @@ internal sealed class ChatController : IDisposable
     private void SaveLocation(JsonNode e)
     {
         string path = (e["path"]?.GetValue<string>() ?? "").Trim();
-        if (path.Length == 0 || !Directory.Exists(path)) { Post(ChatRunner.Notice("Ordner nicht gefunden: " + path)); return; }
+        if (path.Length == 0 || !Directory.Exists(path)) { Post(ChatRunner.Notice(Lang.T("folders.notFound", path))); return; }
         string name = string.Concat((e["name"]?.GetValue<string>() ?? "").Trim().Select(c => c is '/' or '\\' or ':' ? '_' : c));
-        if (name.Length == 0) name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } n ? n : "Ordner";
+        if (name.Length == 0) name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } n ? n : Lang.T("imageProps.folder");
         string? id = e["id"]?.GetValue<string>();
         Location l = settings.Locations.FirstOrDefault(x => x.Id == id) ?? new Location();
         string unique = name;
         // „work“, „private“ und „Projekt“ sind für die Zentralen und den Projektordner vergeben
         bool Taken(string n) => n.Equals(Central.Name(Central.Work), StringComparison.OrdinalIgnoreCase) || n.Equals(Central.Name(Central.Private), StringComparison.OrdinalIgnoreCase)
                               || n.Equals(Central.ProjectName, StringComparison.OrdinalIgnoreCase)
-                              || n.Equals(ChatRunner.AttachmentsName, StringComparison.OrdinalIgnoreCase)
-                              || n.Equals(ChatRunner.OutputName, StringComparison.OrdinalIgnoreCase)
+                              || ChatRunner.ReservedNames.Contains(n, StringComparer.OrdinalIgnoreCase)
                                 || settings.Locations.Any(x => x != l && x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
         for (int i = 2; Taken(unique); i++) unique = $"{name} {i}";
         l.Name = unique;
@@ -1387,17 +1409,17 @@ internal sealed class ChatController : IDisposable
     private void SaveProject(JsonNode e)
     {
         string path = (e["path"]?.GetValue<string>() ?? "").Trim();
-        if (path.Length == 0 || !Directory.Exists(path)) { Post(ChatRunner.Notice("Projektordner nicht gefunden: " + path)); return; }
+        if (path.Length == 0 || !Directory.Exists(path)) { Post(ChatRunner.Notice(Lang.T("project.notFound", path))); return; }
         Project p = Projects.Load(e["id"]?.GetValue<string>()) ?? new Project();
         p.Path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         p.Name = (e["name"]?.GetValue<string>() ?? "").Trim() is { Length: > 0 } name ? name
-               : Path.GetFileName(p.Path) is { Length: > 0 } folderName ? folderName : "Projekt";
+               : Path.GetFileName(p.Path) is { Length: > 0 } folderName ? folderName : Lang.T("project.title");
         // Bereich ändern geht nur, solange das Projekt noch keinen Chat mit Nachrichten hat (sonst wechselten diese den Bereich)
         string hub = Central.Normalize(e["hub"]?.GetValue<string>());
         if (hub != p.HubOrDefault && Projects.Load(p.Id) != null && History.List().Any(c => c.ProjectId == p.Id))
         {
             Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] =
-                $"Das Projekt hat schon Chats im Bereich „{Central.Label(p.HubOrDefault)}“ – der Bereich bleibt. Die übrigen Angaben sind gespeichert." });
+                Lang.T("project.hubKept", Central.Label(p.HubOrDefault)) });
             hub = p.HubOrDefault;
         }
         p.Hub = hub;
@@ -1463,8 +1485,8 @@ internal sealed class ChatController : IDisposable
         if ((c == chat && running != null) || !Central.CanChange(c, hub))
         {
             Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = c == chat && running != null
-                ? "Bitte warten, bis die Antwort fertig ist."
-                : $"Der Chat gehört zu „{Central.Label(Central.Normalize(c.Hub))}“ – der Bereich bleibt fest. Nur Anonym kann noch zu Work oder Privat werden." });
+                ? Lang.T("chat.waitForAnswer")
+                : Lang.T("chats.hubFixed", Central.Label(Central.Normalize(c.Hub))) });
             if (c == chat) PostChatHub(c);
             return;
         }
@@ -1538,7 +1560,7 @@ internal sealed class ChatController : IDisposable
         if (running != null || chat == null) return;
         string modelId = m["model"]?.GetValue<string>() ?? "";
         ModelInfo? model = models.FirstOrDefault(x => x.Id == modelId);
-        if (model == null) { Post(ChatRunner.Notice("Bitte ein Modell wählen.")); return; }
+        if (model == null) { Post(ChatRunner.Notice(Lang.T("chat.chooseModel"))); return; }
         settings.LastModel = model.Id;
         bool imageTools = m["images"]?.GetValue<bool>() ?? settings.ImageToolsEnabled;
         bool webTools = m["web"]?.GetValue<bool>() ?? settings.WebToolsEnabled;
@@ -1557,7 +1579,7 @@ internal sealed class ChatController : IDisposable
         if (helper && settings.HelperModel.Length > 0)
         {
             if (models.FirstOrDefault(x => x.Id == settings.HelperModel) is ModelInfo own) helperModel = own;
-            else Post(ChatRunner.Notice($"Modell des Helfers „{settings.HelperModel}“ ist nicht verfügbar – er nimmt das Modell des Chats."));
+            else Post(ChatRunner.Notice(Lang.T("helper.modelMissing", settings.HelperModel)));
         }
         Conversation runChat = chat;
         Project? project = Projects.Load(chat.ProjectId);
@@ -1611,11 +1633,11 @@ internal sealed class ChatController : IDisposable
             await runner.RespondAsync(chat, model, options, running.Token);
             answered = true;
         }
-        catch (OperationCanceledException) { Post(ChatRunner.Notice("Abgebrochen.")); }
+        catch (OperationCanceledException) { Post(ChatRunner.Notice(Lang.T("common.cancelled"))); }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            chat.Messages.Add(new Message { Role = "assistant", Text = "**Fehler:** " + ErrorText(ex), Error = true });
+            chat.Messages.Add(new Message { Role = "assistant", Text = "**" + Lang.T("common.errorLabel") + "** " + ErrorText(ex), Error = true });
             Post(new JsonObject { ["type"] = "responseEnd", ["message"] = ChatRunner.ToJson(chat.Messages[^1], chat.Messages.Count - 1) });
         }
         finally
@@ -1642,16 +1664,15 @@ internal sealed class ChatController : IDisposable
         Message? answer = c.Messages.LastOrDefault(x => x.Role == "assistant" && !x.Error && x.Text.Trim().Length > 0);
         if (question == null || answer == null) return;
         static string Cut(string s, int n) => s.Length > n ? s[..n] + " …" : s;
-        string asked = question.Text.Trim().Length > 0 ? question.Text : "(nur Anhänge: " + string.Join(", ", question.Attachments.Select(a => a.Name)) + ")";
+        string asked = question.Text.Trim().Length > 0 ? question.Text : Lang.T("title.attachmentsOnly", string.Join(", ", question.Attachments.Select(a => a.Name)));
         var request = new JsonObject
         {
             ["model"] = model.Id,
             ["messages"] = new JsonArray
             {
                 new JsonObject { ["role"] = "system", ["content"] =
-                    "Gib diesem Chat einen kurzen, treffenden Titel: 2 bis 6 Wörter in der Sprache des Nutzers, ohne Anführungszeichen, " +
-                    "ohne Punkt am Ende, ohne Erklärung. Antworte nur mit dem Titel." },
-                new JsonObject { ["role"] = "user", ["content"] = $"Frage des Nutzers:\n{Cut(asked, 2000)}\n\nAntwort:\n{Cut(answer.Text, 2000)}" },
+                    Lang.T("title.prompt") },
+                new JsonObject { ["role"] = "user", ["content"] = Lang.T("title.input", Cut(asked, 2000), Cut(answer.Text, 2000)) },
             },
             ["max_tokens"] = 2048,   // Modelle mit Denkblock brauchen Platz vor dem Titel
         };
@@ -1718,7 +1739,7 @@ internal sealed class ChatController : IDisposable
         if (path == null) return;
         string extension = Path.GetExtension(original ?? path);
         string name = Path.GetFileName(original != null ? Uri.UnescapeDataString(original.Split('?')[0].Split('/')[^1]) : path);
-        string? target = await host.AskSaveFileAsync("Bild speichern unter", name, extension);
+        string? target = await host.AskSaveFileAsync(Lang.T("image.saveAs.title"), name, extension);
         if (target == null) return;
         if (original != null)
         {
@@ -1737,7 +1758,7 @@ internal sealed class ChatController : IDisposable
     {
         if (LocalPath(url) is not string p) return;
         await host.CopyImageAsync(p);
-        Post(ChatRunner.Notice("Bild kopiert."));
+        Post(ChatRunner.Notice(Lang.T("image.copied")));
     }
 
     private void ImageAsAttachment(string url, string target)
@@ -1788,7 +1809,7 @@ internal sealed class ChatController : IDisposable
             });
             PostGallery();
         }
-        catch (OperationCanceledException) { Post(new JsonObject { ["type"] = "imageResult", ["text"] = "Abgebrochen.", ["error"] = true }); }
+        catch (OperationCanceledException) { Post(new JsonObject { ["type"] = "imageResult", ["text"] = Lang.T("common.cancelled"), ["error"] = true }); }
         catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "imageResult", ["text"] = "Fehler: " + ErrorText(ex), ["error"] = true }); }
         finally
         {
@@ -1836,7 +1857,7 @@ internal sealed class ChatController : IDisposable
             foreach (string url in urls) ImageAsAttachment(url, "chat");
             return;
         }
-        if (action != "save" || await host.PickFolderAsync("Bilder speichern in") is not string folder) return;
+        if (action != "save" || await host.PickFolderAsync(Lang.T("image.saveIn.title")) is not string folder) return;
         var originals = ReadGallery().OfType<JsonObject>()
             .Where(e => e["url"] != null && e["original"] != null)
             .GroupBy(e => e["url"]!.GetValue<string>())
@@ -1863,9 +1884,9 @@ internal sealed class ChatController : IDisposable
             }
             catch (Exception ex) { AppLog.Error(ex); errors.Add(name + ": " + McpError(ex)); }
         }
-        string summary = $"{done} Bilder gespeichert in: {folder}";
-        if (previews > 0) summary += $" ({previews} nur als Vorschau, Original nicht geladen)";
-        Post(ChatRunner.Notice(errors.Count == 0 ? summary : summary + " Fehler: " + string.Join("; ", errors)));
+        string summary = Lang.T("image.savedMany", done, folder);
+        if (previews > 0) summary += " " + Lang.T("image.previewsOnly", previews);
+        Post(ChatRunner.Notice(errors.Count == 0 ? summary : summary + " " + Lang.T("common.error", string.Join("; ", errors))));
     }
 
     /// <summary>Bild aus der Galerie löschen – die Kopie im Chat und das Original auf dem PC (samt Zusatzformaten,
@@ -1944,7 +1965,7 @@ internal sealed class ChatController : IDisposable
         {
             try { props = await mcp.ImagePropsAsync(rel, CancellationToken.None); }
             catch (Exception ex) { AppLog.Error(ex); error = "Bild-MCP nicht erreichbar: " + McpError(ex); }
-            if (props == null && error == null) error = "Der Bild-MCP kennt das Original nicht (gelöscht oder älterer Bild-MCP).";
+            if (props == null && error == null) error = Lang.T("imageProps.unknownOriginal");
             props?.Add("source", "pc");
         }
         if (props == null && url != null && LocalPath(url) is string p && File.Exists(p))

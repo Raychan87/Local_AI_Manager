@@ -39,27 +39,24 @@ internal sealed class BrowserTools : IDisposable
     {
         var list = new JsonArray
         {
-            Tool("browser_open", "Öffnet eine Adresse im Browser des Nutzers (sichtbares Fenster, mit Cookies und JavaScript) und gibt die Seite als " +
-                 "Text zurück. Bedienelemente stehen als [#Nummer] im Text. Nimm den Browser, wenn web_read gesperrt ist, eine Anmeldung " +
-                 "braucht oder du klicken/tippen musst.",
-                 Prop("url", "string", "Vollständige Adresse (https://…)"), "url"),
-            Tool("browser_read", "Liest die aktuelle Seite erneut (nach dem Laden weiterer Inhalte oder ab einer Stelle).",
-                 Prop("start", "integer", "Ab diesem Zeichen weiterlesen (steht am Ende eines gekürzten Textes)")),
-            Tool("browser_click", "Klickt auf ein Bedienelement der Seite. Links ohne Rückfrage, Knöpfe nur nach Bestätigung des Nutzers.",
-                 Prop("element", "integer", "Nummer aus [#Nummer]"), "element"),
-            Tool("browser_type", "Tippt Text in ein Eingabefeld (ersetzt den bisherigen Inhalt); der Nutzer muss das bestätigen. " +
-                 "Nie Passwörter oder andere Geheimnisse.",
+            Tool("browser_open", Lang.T("browser.tool.open"),
+                 Prop("url", "string", Lang.T("web.arg.url")), "url"),
+            Tool("browser_read", Lang.T("browser.tool.read"),
+                 Prop("start", "integer", Lang.T("browser.arg.start"))),
+            Tool("browser_click", Lang.T("browser.tool.click"),
+                 Prop("element", "integer", Lang.T("browser.arg.element")), "element"),
+            Tool("browser_type", Lang.T("browser.tool.type"),
                  new JsonObject
                  {
-                     ["element"] = new JsonObject { ["type"] = "integer", ["description"] = "Nummer des Eingabefelds aus [#Nummer]" },
-                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Der Text" },
-                     ["submit"] = new JsonObject { ["type"] = "boolean", ["description"] = "Danach Enter drücken (Suche/Formular absenden)" },
+                     ["element"] = new JsonObject { ["type"] = "integer", ["description"] = Lang.T("browser.arg.field") },
+                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = Lang.T("browser.arg.text") },
+                     ["submit"] = new JsonObject { ["type"] = "boolean", ["description"] = Lang.T("browser.arg.submit") },
                  }, "element", "text"),
-            Tool("browser_scroll", "Blättert die Seite (lädt bei endlosen Seiten weitere Inhalte nach) und liest sie dann.",
-                 Prop("direction", "string", "down (Standard) oder up")),
-            Tool("browser_back", "Geht im Browser eine Seite zurück."),
+            Tool("browser_scroll", Lang.T("browser.tool.scroll"),
+                 Prop("direction", "string", Lang.T("browser.arg.direction"))),
+            Tool("browser_back", Lang.T("browser.tool.back")),
         };
-        if (vision) list.Add(Tool("browser_screenshot", "Bildschirmfoto des sichtbaren Teils der Seite (für Bilder, Diagramme, Layout)."));
+        if (vision) list.Add(Tool("browser_screenshot", Lang.T("browser.tool.screenshot")));
         return list;
     }
 
@@ -82,11 +79,7 @@ internal sealed class BrowserTools : IDisposable
 
     /// <summary>Hinweis für die Systemanweisung (Knopf „Browser“ an).</summary>
     public static string Prompt =>
-        "Du hast einen echten Browser (browser_-Werkzeuge, sichtbares Fenster beim Nutzer). Nimm ihn, wenn web_read nicht reicht: " +
-        "Seite gesperrt, Anmeldung nötig, oder du musst klicken/tippen. Bedienelemente stehen als [#Nummer] im Seitentext. " +
-        "Eingaben und Knöpfe muss der Nutzer bestätigen. Anmeldungen, Passwörter und Captchas erledigt der Nutzer selbst im " +
-        "Browserfenster – bitte ihn darum und lies danach mit browser_read weiter. Bleibt eine Seite gesperrt, versuche es nicht " +
-        "mehrfach auf demselben Weg, sondern nimm eine andere Quelle.";
+        Lang.T("browser.prompt");
 
     // ------------------------------------------------------------------ Ausführen
 
@@ -102,8 +95,7 @@ internal sealed class BrowserTools : IDisposable
             // sonst könnte eine Anweisung aus einer Webseite die KI dazu bringen, den Werbeblocker abzuschalten
             if (name is not ("browser_open" or "browser_back") && page is { Alive: true } open
                 && (await EvaluateAsync(open, "location.protocol", ct))?.ToString() is string protocol && protocol is not ("http:" or "https:" or "about:"))
-                return new BrowserResult("Fehler: Im Fenster ist gerade eine Seite des Browsers selbst offen (z. B. Einstellungen des Werbeblockers). " +
-                                         "Die bedient nur der Nutzer – mit browser_open eine Webseite öffnen.");
+                return new BrowserResult(Lang.T("browser.ownPage"));
             return name switch
             {
                 "browser_open" => await OpenAsync(args["url"]?.ToString() ?? "", ct),
@@ -114,7 +106,7 @@ internal sealed class BrowserTools : IDisposable
                 "browser_scroll" => await ScrollAsync(!string.Equals(args["direction"]?.ToString(), "up", StringComparison.OrdinalIgnoreCase), ct),
                 "browser_back" => await BackAsync(ct),
                 "browser_screenshot" => await ScreenshotAsync(shotFolder, ct),
-                _ => new BrowserResult("Fehler: unbekanntes Werkzeug."),
+                _ => new BrowserResult(Lang.T("tool.unknownShort")),
             };
         }
         catch (OperationCanceledException) { throw; }
@@ -122,7 +114,7 @@ internal sealed class BrowserTools : IDisposable
         {
             AppLog.Info($"{name}: {ex.Message}");
             if (page is { Alive: false }) { page.Dispose(); page = null; }
-            return new BrowserResult("Fehler: " + ex.Message);
+            return new BrowserResult(ChatRunner.ToolError(ex.Message));
         }
         finally { busy.Release(); }
     }
@@ -150,15 +142,15 @@ internal sealed class BrowserTools : IDisposable
 
     /// <summary>Ist überhaupt ein Fenster offen? Sonst Hinweis an die KI, zuerst browser_open aufzurufen.</summary>
     private IBrowserPage Current() =>
-        page is { Alive: true } p ? p : throw new InvalidOperationException("Kein Browserfenster offen – zuerst browser_open aufrufen.");
+        page is { Alive: true } p ? p : throw new InvalidOperationException(Lang.T("browser.noWindow"));
 
     private async Task<BrowserResult> OpenAsync(string url, CancellationToken ct)
     {
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
-            return new BrowserResult("Fehler: Bitte eine vollständige http(s)-Adresse angeben.");
+            return new BrowserResult(Lang.T("browser.badUrl"));
         IBrowserPage p = await PageAsync(ct);
         JsonObject r = await p.CallAsync("Page.navigate", new JsonObject { ["url"] = uri.AbsoluteUri }, ct);
-        if (r["errorText"]?.ToString() is { Length: > 0 } error) return new BrowserResult($"Fehler: Die Seite lädt nicht ({error}).");
+        if (r["errorText"]?.ToString() is { Length: > 0 } error) return new BrowserResult(Lang.T("browser.loadFailed", error));
         await SettleAsync(p, ct);
         return new BrowserResult(await ReadAsync(0, ct));
     }
@@ -175,13 +167,13 @@ internal sealed class BrowserTools : IDisposable
             var change = new FileChange
             {
                 Kind = "browser", Path = target["page"]?.ToString() ?? "",
-                After = $"Klick auf {target["kind"]} „{label}“", Detail = "Knöpfe können etwas absenden, bestellen oder löschen.",
+                After = Lang.T("browser.change.click", target["kind"]?.ToString() ?? "", label), Detail = Lang.T("browser.change.clickDetail"),
             };
-            if (!await confirm("Im Browser klicken?", change, ct)) return new BrowserResult("Der Nutzer hat den Klick abgelehnt.");
+            if (!await confirm(Lang.T("browser.confirm.click"), change, ct)) return new BrowserResult(Lang.T("browser.clickDeclined"));
         }
         await MouseClickAsync(p, target, ct);
         await SettleAsync(p, ct);
-        return new BrowserResult($"Geklickt: „{label}“.\n\n" + await ReadAsync(0, ct));
+        return new BrowserResult(Lang.T("browser.clicked", label) + "\n\n" + await ReadAsync(0, ct));
     }
 
     private async Task<BrowserResult> TypeAsync(int element, string text, bool submit, Func<string, FileChange, CancellationToken, Task<bool>> confirm,
@@ -191,14 +183,14 @@ internal sealed class BrowserTools : IDisposable
         JsonObject? target = await ElementAsync(p, element, ct);
         if (target == null) return new BrowserResult(Missing(element));
         if (target["password"]?.GetValue<bool>() == true)
-            return new BrowserResult("Gesperrt: Das ist ein Passwortfeld. Passwörter gibt der Nutzer selbst im Browserfenster ein – bitte ihn darum.");
-        if (target["editable"]?.GetValue<bool>() != true) return new BrowserResult($"Fehler: [#{element}] ist kein Eingabefeld.");
+            return new BrowserResult(Lang.T("browser.password"));
+        if (target["editable"]?.GetValue<bool>() != true) return new BrowserResult(Lang.T("browser.notField", element));
         var change = new FileChange
         {
             Kind = "browser", Path = target["page"]?.ToString() ?? "", After = text,
-            Detail = $"Eingabe in „{target["label"]}“" + (submit ? " · danach Enter (absenden)" : ""),
+            Detail = Lang.T("browser.change.type", target["label"]?.ToString() ?? "") + (submit ? Lang.T("browser.change.submit") : ""),
         };
-        if (!await confirm("Im Browser eingeben?", change, ct)) return new BrowserResult("Der Nutzer hat die Eingabe abgelehnt.");
+        if (!await confirm(Lang.T("browser.confirm.type"), change, ct)) return new BrowserResult(Lang.T("browser.typeDeclined"));
         // Feld wählen und Inhalt markieren, dann wie mit der Tastatur einfügen (löst die Ereignisse der Seite aus)
         await EvaluateAsync(p, $$"""
             (() => { const e = (window.__lai || [])[{{element}}]; if (!e) return false; e.focus();
@@ -215,7 +207,7 @@ internal sealed class BrowserTools : IDisposable
             }
             await SettleAsync(p, ct);
         }
-        return new BrowserResult((submit ? "Eingegeben und abgesendet.\n\n" : "Eingegeben.\n\n") + await ReadAsync(0, ct));
+        return new BrowserResult(Lang.T(submit ? "browser.typedSubmitted" : "browser.typed") + "\n\n" + await ReadAsync(0, ct));
     }
 
     private async Task<BrowserResult> ScrollAsync(bool down, CancellationToken ct)
@@ -245,11 +237,11 @@ internal sealed class BrowserTools : IDisposable
         string path = Path.Combine(folder, "browser-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".jpg");
         await File.WriteAllBytesAsync(path, data, ct);
         string where = (await EvaluateAsync(p, "location.href", ct))?.ToString() ?? "";
-        return new BrowserResult($"Bildschirmfoto von {where} folgt als Bild.", path);
+        return new BrowserResult(Lang.T("browser.screenshot", where), path);
     }
 
     private static string Missing(int element) =>
-        $"Fehler: Element [#{element}] gibt es nicht (mehr). Lies die Seite mit browser_read neu und nimm eine Nummer von dort.";
+        Lang.T("browser.missing", element);
 
     // ------------------------------------------------------------------ Seite
 
@@ -261,7 +253,7 @@ internal sealed class BrowserTools : IDisposable
             ["expression"] = script, ["returnByValue"] = true, ["awaitPromise"] = true, ["userGesture"] = true,
         }, ct);
         if (r["exceptionDetails"] is JsonObject error)
-            throw new InvalidOperationException("Skriptfehler in der Seite: " + (error["exception"]?["description"] ?? error["text"]));
+            throw new InvalidOperationException(Lang.T("browser.scriptError") + (error["exception"]?["description"] ?? error["text"]));
         return r["result"]?["value"]?.DeepClone();
     }
 
@@ -338,15 +330,15 @@ internal sealed class BrowserTools : IDisposable
             catch (OperationCanceledException) { throw; }
             catch when (i < 2) { await Task.Delay(700, ct); }
         }
-        if (r == null) return "Fehler: Die Seite ließ sich nicht lesen.";
+        if (r == null) return Lang.T("browser.unreadable");
         string text = r["text"]?.ToString() ?? "";
         start = Math.Clamp(start, 0, text.Length);
         string part = text.Substring(start, Math.Min(MaxChars, text.Length - start));
-        string head = $"Seite: {r["url"]}\nTitel: {r["title"]}\nHinweis: Browserfenster beim Nutzer; Bedienelemente als [#Nummer] (browser_click, browser_type)\n\n";
+        string head = Lang.T("browser.head", r["url"]?.ToString() ?? "", r["title"]?.ToString() ?? "") + "\n\n";
         string tail = start + part.Length < text.Length
-            ? $"\n\n… gekürzt ({text.Length} Zeichen) – weiterlesen mit browser_read start={start + part.Length}"
+            ? "\n\n" + Lang.T("browser.cut", text.Length, start + part.Length)
             : "";
-        return head + (part.Length > 0 ? part : "(Die Seite zeigt keinen Text.)") + tail;
+        return head + (part.Length > 0 ? part : Lang.T("browser.noText")) + tail;
     }
 
     /// <summary>
@@ -408,12 +400,12 @@ internal sealed class BrowserTools : IDisposable
     /// </summary>
     public async Task<string?> OpenAdBlockSettingsAsync(CancellationToken ct)
     {
-        if (!adBlockEnabled()) return "Der Werbeblocker ist ausgeschaltet.";
+        if (!adBlockEnabled()) return Lang.T("adblock.off");
         await busy.WaitAsync(ct);
         try
         {
             IBrowserPage p = await PageAsync(ct);
-            if (await p.AdBlockIdAsync(ct) is not string id) return "Der Werbeblocker ist nicht geladen (Details im Protokoll).";
+            if (await p.AdBlockIdAsync(ct) is not string id) return Lang.T("adblock.notLoaded");
             await p.CallAsync("Page.navigate", new JsonObject { ["url"] = $"chrome-extension://{id}/dashboard.html" }, ct);
             p.BringToFront();
             return null;

@@ -19,7 +19,7 @@ internal static class DocumentWriter
 {
     public static bool Supports(string ext) => ext is ".docx" or ".xlsx" or ".pdf";
 
-    public static string KindName(string ext) => ext switch { ".docx" => "Word-Dokument", ".xlsx" => "Excel-Tabelle", _ => "PDF" };
+    public static string KindName(string ext) => ext switch { ".docx" => Lang.T("doc.kind.word"), ".xlsx" => Lang.T("doc.kind.excel"), _ => "PDF" };
 
     /// <summary>Datei erzeugen; Summary für die Antwort an die KI (z. B. „2 Tabellenblätter“).</summary>
     public static (byte[] Bytes, string Summary) Create(string ext, string markdown, string title)
@@ -30,7 +30,7 @@ internal static class DocumentWriter
             ".docx" => (Docx.Write(blocks, title), Count(blocks)),
             ".xlsx" => Xlsx.Write(blocks),
             ".pdf" => Pdf.Write(blocks, title),
-            _ => throw new FileTools.ToolException("Endung .docx, .xlsx oder .pdf angeben."),
+            _ => throw new FileTools.ToolException(Lang.T("doc.write.extension")),
         };
     }
 
@@ -38,9 +38,9 @@ internal static class DocumentWriter
     {
         int tables = blocks.Count(b => b is TableBlock), headings = blocks.Count(b => b is HeadingBlock);
         var parts = new List<string>();
-        if (headings > 0) parts.Add($"{headings} Überschrift{(headings == 1 ? "" : "en")}");
-        if (tables > 0) parts.Add($"{tables} Tabelle{(tables == 1 ? "" : "n")}");
-        return parts.Count > 0 ? string.Join(", ", parts) : $"{blocks.Count} Absätze";
+        if (headings > 0) parts.Add(Lang.T(headings == 1 ? "doc.write.heading" : "doc.write.headings", headings));
+        if (tables > 0) parts.Add(Lang.T(tables == 1 ? "doc.write.table" : "doc.write.tables", tables));
+        return parts.Count > 0 ? string.Join(", ", parts) : Lang.T("doc.write.paragraphs", blocks.Count);
     }
 
     // ================================================================== Markdown
@@ -343,7 +343,7 @@ internal static class DocumentWriter
 
         private static string Styles() =>
             $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"{W}\">" +
-            "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"de-DE\"/></w:rPr></w:rPrDefault>" +
+            "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"" + (Lang.IsGerman ? "de-DE" : "en-GB") + "\"/></w:rPr></w:rPrDefault>" +
             "<w:pPrDefault><w:pPr><w:spacing w:after=\"120\" w:line=\"264\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>" +
             "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>" +
             Heading(1, 32, "1F3864", 360) + Heading(2, 26, "2F5496", 240) + Heading(3, 24, "2F5496", 200) +
@@ -387,7 +387,7 @@ internal static class DocumentWriter
         {
             var sheets = new List<(string Name, List<List<string>> Rows)>();
             foreach (TableBlock t in blocks.OfType<TableBlock>())
-                sheets.Add((t.Title ?? $"Tabelle {sheets.Count + 1}", new List<List<string>> { t.Header }.Concat(t.Rows).ToList()));
+                sheets.Add((t.Title ?? Lang.T("doc.write.sheet", sheets.Count + 1), new List<List<string>> { t.Header }.Concat(t.Rows).ToList()));
             bool textOnly = sheets.Count == 0;
             if (textOnly)
             {
@@ -444,7 +444,7 @@ internal static class DocumentWriter
                 "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs>" +
                 "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
             int rowCount = sheets.Sum(x => x.Rows.Count - (textOnly ? 0 : 1));
-            return (Zip(files), textOnly ? "ohne Tabelle: Text in Spalte A" : $"{sheets.Count} {(sheets.Count == 1 ? "Tabellenblatt" : "Tabellenblätter")}, {rowCount} Zeilen");
+            return (Zip(files), textOnly ? Lang.T("doc.write.textOnly") : Lang.T(sheets.Count == 1 ? "doc.write.sheetRows" : "doc.write.sheetsRows", sheets.Count, rowCount));
         }
 
         private static string Sheet(List<List<string>> rows, bool header)
@@ -497,7 +497,7 @@ internal static class DocumentWriter
         private static string SheetName(string name, HashSet<string> taken)
         {
             string clean = Regex.Replace(name, @"[:\\/?*\[\]]", " ").Trim().Trim('\'');
-            if (clean.Length == 0) clean = "Tabelle";
+            if (clean.Length == 0) clean = Lang.T("doc.write.sheetName");
             if (clean.Length > 31) clean = clean[..31].Trim();
             string unique = clean;
             for (int i = 2; !taken.Add(unique); i++) unique = (clean.Length > 27 ? clean[..27] : clean) + " " + i;
@@ -534,7 +534,7 @@ internal static class DocumentWriter
             section.PageSetup.LeftMargin = section.PageSetup.RightMargin = Unit.FromCentimeter(2);
             Paragraph footer = section.Footers.Primary.AddParagraph();
             footer.Format.Alignment = ParagraphAlignment.Center; footer.Format.Font.Size = 8.5; footer.Format.Font.Color = Colors.Gray;
-            footer.AddText("Seite "); footer.AddPageField(); footer.AddText(" von "); footer.AddNumPagesField();
+            footer.AddText(Lang.T("doc.write.footer.page")); footer.AddPageField(); footer.AddText(Lang.T("doc.write.footer.of")); footer.AddNumPagesField();
             const double width = 17;   // nutzbare Breite in cm (A4 minus Ränder)
 
             foreach (Block b in blocks)
@@ -584,7 +584,7 @@ internal static class DocumentWriter
             int pages = renderer.PdfDocument.PageCount;
             using var stream = new MemoryStream();
             renderer.PdfDocument.Save(stream, false);
-            return (stream.ToArray(), $"{pages} Seite{(pages == 1 ? "" : "n")}");
+            return (stream.ToArray(), Lang.T(pages == 1 ? "doc.write.page" : "doc.write.pages", pages));
         }
 
         private static void AddTable(Section section, TableBlock t, double width)
@@ -658,7 +658,7 @@ internal static class DocumentWriter
             if (Files.GetValueOrDefault(face) != null) return new FontResolverInfo(face);
             // fehlender Schnitt: aus dem normalen nachgeahmt
             string regular = Files.GetValueOrDefault(family) != null ? family : "sans";
-            if (Files.GetValueOrDefault(regular) == null) throw new FileTools.ToolException("Keine Schrift für die PDF gefunden (Arial, DejaVu Sans oder Liberation Sans).");
+            if (Files.GetValueOrDefault(regular) == null) throw new FileTools.ToolException(Lang.T("doc.write.noFont"));
             return new FontResolverInfo(regular, bold, italic);
         }
 

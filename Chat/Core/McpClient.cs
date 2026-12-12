@@ -114,8 +114,8 @@ internal sealed class McpClient : IDisposable
         content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using HttpResponseMessage r = await http.PostAsync($"{baseUrl}/upload?name={Uri.EscapeDataString(name)}", content, ct);
         string text = await r.Content.ReadAsStringAsync(ct);
-        if (!r.IsSuccessStatusCode) throw new Exception("Hochladen fehlgeschlagen: " + text);
-        return JsonNode.Parse(text)?["image"]?.GetValue<string>() ?? throw new Exception("Bild-MCP lieferte keinen Upload-Namen");
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.uploadFailed", text));
+        return JsonNode.Parse(text)?["image"]?.GetValue<string>() ?? throw new Exception(Lang.T("mcp.noUploadName"));
     }
 
     /// <summary>Datei in voller Größe vom Bild-MCP laden (/images/…, mit Key).</summary>
@@ -135,8 +135,8 @@ internal sealed class McpClient : IDisposable
         cts.CancelAfter(30000);
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/images/", cts.Token);
         string text = await r.Content.ReadAsStringAsync(cts.Token);
-        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception("Der Bild-MCP kennt die Bilderliste noch nicht – bitte im Manager neu starten.");
-        if (!r.IsSuccessStatusCode) throw new Exception($"Bild-MCP: {(int)r.StatusCode} {text.Truncate(200)}");
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception(Lang.T("mcp.restart.images"));
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.name") + $": {(int)r.StatusCode} {text.Truncate(200)}");
         // Das "images"-Array hängt noch am geparsten Objekt; losgelöst zurückgeben (DeepClone), sonst wirft
         // das Wiedereinhängen in die Antwort an die Oberfläche „The node already has a parent".
         JsonArray? images = (JsonNode.Parse(text) as JsonObject)?["images"] as JsonArray;
@@ -155,8 +155,8 @@ internal sealed class McpClient : IDisposable
         cts.CancelAfter(15000);
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/characters", cts.Token);
         string text = await r.Content.ReadAsStringAsync(cts.Token);
-        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception("Der Bild-MCP kennt die Figurenliste noch nicht – bitte im Manager neu starten.");
-        if (!r.IsSuccessStatusCode) throw new Exception($"Bild-MCP: {(int)r.StatusCode} {text.Truncate(200)}");
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception(Lang.T("mcp.restart.characters"));
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.name") + $": {(int)r.StatusCode} {text.Truncate(200)}");
         JsonArray? list = (JsonNode.Parse(text) as JsonObject)?["characters"] as JsonArray;
         return list is null ? new JsonArray() : list.DeepClone().AsArray();
     }
@@ -202,7 +202,7 @@ internal sealed class McpClient : IDisposable
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/cards", cts.Token);
         if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return new JsonArray();
         string text = await r.Content.ReadAsStringAsync(cts.Token);
-        if (!r.IsSuccessStatusCode) throw new Exception($"Bild-MCP: {(int)r.StatusCode} {text.Truncate(200)}");
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.name") + $": {(int)r.StatusCode} {text.Truncate(200)}");
         JsonArray? list = (JsonNode.Parse(text) as JsonObject)?["categories"] as JsonArray;
         return list is null ? new JsonArray() : list.DeepClone().AsArray();
     }
@@ -213,9 +213,9 @@ internal sealed class McpClient : IDisposable
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(15000);
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/extras", cts.Token);
-        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception("Der Bild-MCP kennt die Extras-Liste noch nicht – bitte im Manager neu starten.");
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new Exception(Lang.T("mcp.restart.extras"));
         string text = await r.Content.ReadAsStringAsync(cts.Token);
-        if (!r.IsSuccessStatusCode) throw new Exception($"Bild-MCP: {(int)r.StatusCode} {text.Truncate(200)}");
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.name") + $": {(int)r.StatusCode} {text.Truncate(200)}");
         JsonArray? list = (JsonNode.Parse(text) as JsonObject)?["extras"] as JsonArray;
         return list is null ? new JsonArray() : list.DeepClone().AsArray();
     }
@@ -246,7 +246,7 @@ internal sealed class McpClient : IDisposable
             string text = await r.Content.ReadAsStringAsync(ct);
             string? error = null;
             try { error = JsonNode.Parse(text)?["error"]?.GetValue<string>(); } catch { }
-            throw new Exception(error ?? $"Bild-MCP: {(int)r.StatusCode}");
+            throw new Exception(error ?? Lang.T("mcp.name") + $": {(int)r.StatusCode}");
         }
     }
 
@@ -262,7 +262,7 @@ internal sealed class McpClient : IDisposable
         req.Headers.Accept.ParseAdd("application/json");
         req.Headers.Accept.ParseAdd("text/event-stream");
         using HttpResponseMessage r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        if ((int)r.StatusCode == 401) throw new Exception("Bild-MCP: API-Key falsch oder fehlt.");
+        if ((int)r.StatusCode == 401) throw new Exception(Lang.T("mcp.badKey"));
         r.EnsureSuccessStatusCode();
         JsonNode? response = null;
         if (r.Content.Headers.ContentType?.MediaType == "text/event-stream")
@@ -275,7 +275,7 @@ internal sealed class McpClient : IDisposable
                 if (j?["method"]?.GetValue<string>() == "notifications/progress")
                 {
                     JsonNode? p = j["params"];
-                    onProgress?.Invoke(new McpProgress(p?["message"]?.GetValue<string>() ?? "läuft …", p?["comfy"]?.GetValue<string>(),
+                    onProgress?.Invoke(new McpProgress(p?["message"]?.GetValue<string>() ?? Lang.T("mcp.running"), p?["comfy"]?.GetValue<string>(),
                         Int(p?["step"]), Int(p?["max"]), Int(p?["pass"]), Int(p?["queued"]), Int(p?["seconds"]))
                     {
                         Part = Int(p?["part"]) ?? 0, Parts = Int(p?["parts"]) ?? 0, Tile = Int(p?["tile"]) ?? 0, Tiles = Int(p?["tiles"]) ?? 0,
@@ -286,7 +286,7 @@ internal sealed class McpClient : IDisposable
             }
         }
         else response = JsonNode.Parse(await r.Content.ReadAsStringAsync(cts.Token));
-        if (response?["error"] is JsonNode e) throw new Exception("Bild-MCP: " + (e["message"]?.ToString() ?? e.ToJsonString()));
+        if (response?["error"] is JsonNode e) throw new Exception(Lang.T("mcp.name") + ": " + (e["message"]?.ToString() ?? e.ToJsonString()));
         return response?["result"];
     }
 }

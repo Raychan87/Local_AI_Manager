@@ -12,7 +12,7 @@ namespace Local_AI_Chat;
 internal sealed record DocContent(string Kind, string Text, IReadOnlyList<string> Images, IReadOnlyList<int> PagesWithoutText, int Pages)
 {
     /// <summary>Kurzbeschreibung, z. B. „PDF, 4 Seiten“.</summary>
-    public string Summary => Pages > 0 ? $"{Kind}, {Pages} {(Kind == "Präsentation" ? "Folien" : "Seiten")}" : Kind;
+    public string Summary => Pages > 0 ? Lang.T(Kind == Lang.T("doc.kind.presentation") ? "doc.slides" : "doc.pages", Kind, Pages) : Kind;
 }
 
 /// <summary>
@@ -70,7 +70,7 @@ internal static class Documents
             int i = docs.FindIndex(d => d.Key == key);
             if (i >= 0) { var hit = docs[i]; docs.RemoveAt(i); docs.Insert(0, hit); return hit.Doc; }
         }
-        if (new FileInfo(full).Length > MaxBytes) throw new Exception($"Datei zu groß (über {MaxBytes / 1_000_000} MB).");
+        if (new FileInfo(full).Length > MaxBytes) throw new Exception(Lang.T("doc.tooLarge", MaxBytes / 1_000_000));
         DocContent doc = Path.GetExtension(full).ToLowerInvariant() switch
         {
             ".pdf" => ReadPdf(full),
@@ -143,7 +143,7 @@ internal static class Documents
         return list;
     }
 
-    private static string Cut(string text) => text.Length > MaxTextChars ? text[..MaxTextChars] + "\n… (gekürzt)" : text;
+    private static string Cut(string text) => text.Length > MaxTextChars ? text[..MaxTextChars] + "\n" + Lang.T("common.shortened") : text;
 
     private static byte[] ReadAll(ZipArchiveEntry e)
     {
@@ -169,13 +169,13 @@ internal static class Documents
             {
                 using var reader = doc.GetPageReader(p);
                 string page = Layout(reader.GetCharacters());
-                text.Append($"\n=== Seite {p + 1} ===\n");
-                if (page.Length == 0) { empty.Add(p + 1); text.Append("(kein Text – Scan oder Grafik; als Bild ansehen)\n"); }
+                text.Append("\n=== " + Lang.T("doc.page", p + 1) + " ===\n");
+                if (page.Length == 0) { empty.Add(p + 1); text.Append(Lang.T("doc.noText") + "\n"); }
                 else text.Append(page).Append('\n');
                 if (text.Length > MaxTextChars) break;
             }
         }
-        var pageImages = Enumerable.Range(1, Math.Min(pages, MaxImages)).Select(p => $"Seite {p}").ToList();
+        var pageImages = Enumerable.Range(1, Math.Min(pages, MaxImages)).Select(p => Lang.T("doc.page", p)).ToList();
         return new DocContent("PDF", Cut(text.ToString().Trim()), pageImages, empty, pages);
     }
 
@@ -268,10 +268,10 @@ internal static class Documents
     private static DocContent ReadWord(string full)
     {
         using ZipArchive zip = ZipFile.OpenRead(full);
-        XDocument doc = XDocument.Load((zip.GetEntry("word/document.xml") ?? throw new Exception("kein Word-Dokument")).Open());
+        XDocument doc = XDocument.Load((zip.GetEntry("word/document.xml") ?? throw new Exception(Lang.T("doc.notWord"))).Open());
         var text = new StringBuilder();
         if (doc.Root?.Element(W + "body") is XElement body) WordBlocks(body, text);
-        return new DocContent("Word-Dokument", Cut(text.ToString().Trim()), Media(zip, "word/media/"), [], 0);
+        return new DocContent(Lang.T("doc.kind.word"), Cut(text.ToString().Trim()), Media(zip, "word/media/"), [], 0);
     }
 
     /// <summary>Absätze und Tabellen in Dokumentreihenfolge (Tabellen als Markdown).</summary>
@@ -319,7 +319,7 @@ internal static class Documents
             if (text.Length > MaxTextChars) break;
         }
         using ZipArchive zip = ZipFile.OpenRead(full);
-        return new DocContent("Excel-Tabelle", Cut(text.ToString().Trim()), Media(zip, "xl/media/"), [], 0);
+        return new DocContent(Lang.T("doc.kind.excel"), Cut(text.ToString().Trim()), Media(zip, "xl/media/"), [], 0);
     }
 
     private static DocContent ReadPowerPoint(string full)
@@ -336,7 +336,7 @@ internal static class Documents
             DrawingBlocks(doc.Root!, text);
             if (text.Length > MaxTextChars) break;
         }
-        return new DocContent("Präsentation", Cut(text.ToString().Trim()), Media(zip, "ppt/media/"), [], slides.Count);
+        return new DocContent(Lang.T("doc.kind.presentation"), Cut(text.ToString().Trim()), Media(zip, "ppt/media/"), [], slides.Count);
     }
 
     /// <summary>Text einer Folie: Absätze (a:p) und Tabellen (a:tbl) in Reihenfolge.</summary>
@@ -371,7 +371,7 @@ internal static class Documents
             var head = new byte[16];
             int read = s.Read(head, 0, head.Length);
             if (read < head.Length || !IsReadableImage(head)) continue;
-            list.Add($"Bild {list.Count + 1} · {e.FullName}");
+            list.Add(Lang.T("doc.image", list.Count + 1) + $" · {e.FullName}");
         }
         return list;
     }
@@ -385,12 +385,12 @@ internal static class Documents
     private static DocContent ReadOpenDocument(string full)
     {
         using ZipArchive zip = ZipFile.OpenRead(full);
-        XDocument doc = XDocument.Load((zip.GetEntry("content.xml") ?? throw new Exception("kein OpenDocument")).Open());
+        XDocument doc = XDocument.Load((zip.GetEntry("content.xml") ?? throw new Exception(Lang.T("doc.notOpenDocument"))).Open());
         var text = new StringBuilder();
         int pages = 0;
         OdfBlocks(doc.Root!, text, ref pages);
         string ext = Path.GetExtension(full).ToLowerInvariant();
-        string kind = ext == ".ods" ? "Calc-Tabelle" : ext == ".odp" ? "Präsentation" : "Writer-Dokument";
+        string kind = Lang.T(ext == ".ods" ? "doc.kind.calc" : ext == ".odp" ? "doc.kind.presentation" : "doc.kind.writer");
         return new DocContent(kind, Cut(text.ToString().Trim()), Media(zip, "Pictures/"), [], ext == ".odp" ? pages : 0);
     }
 
