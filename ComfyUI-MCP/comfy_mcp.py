@@ -159,6 +159,21 @@ def _path(p, default):
     return p if os.path.isabs(p) else os.path.normpath(os.path.join(HERE, p))
 
 
+def _save_dir(args):
+    """Zielordner fuer fertige Bilder: save_to, wenn er sich auf diesem PC anlegen laesst, sonst OUTPUT_DIR.
+    save_to kann von einem anderen Rechner stammen (z. B. ein Chat-Pfad vom Notebook), den es hier nicht gibt."""
+    wanted = args.get("save_to")
+    if wanted:
+        try:
+            os.makedirs(wanted, exist_ok=True)
+            return wanted
+        except OSError as e:
+            warn("save_to nicht nutzbar:", wanted, e)
+            args["_hints"] = args.get("_hints", []) + [
+                f"Zielordner {wanted} gibt es auf dem Bild-PC nicht (Fehler: {e}), stattdessen im Bilder-Ordner gespeichert"]
+    return OUTPUT_DIR
+
+
 # ---------------------------------------------------------------- Einstellungen
 
 S = _load_json(os.environ.get("COMFY_MCP_SETTINGS") or os.path.join(HERE, "settings.json"), {}) or {}
@@ -2871,7 +2886,7 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
         raise RuntimeError(f"Zeitlimit {timeout}s erreicht, Bild nicht fertig.")
 
     # Animation: die Einzelbilder nur zwischenspeichern - in den Bilder-Ordner kommen die fertigen Sticker
-    out_dir = tempfile.mkdtemp(prefix="lokalki_frames_") if anim else (args.get("save_to") or OUTPUT_DIR)
+    out_dir = tempfile.mkdtemp(prefix="lokalki_frames_") if anim else _save_dir(args)
     os.makedirs(out_dir, exist_ok=True)
     saved, images, infos = [], [], []
     for out in entry.get("outputs", {}).values():
@@ -3183,7 +3198,7 @@ def finish_animation(r, args, pngs):
     wanted = _one_format(args.get("output") or r.get("default_output"), ANIMATION_FORMATS)
     base = r["name"] + time.strftime("_%Y%m%d-%H%M%S")
     target, notes, args["_preview"] = ae.export(
-        frames, info.get("fps", ANIM_FPS), wanted, args.get("save_to") or OUTPUT_DIR, base,
+        frames, info.get("fps", ANIM_FPS), wanted, _save_dir(args), base,
         ffmpeg=_path(S.get("ffmpeg"), r"..\Tools\ffmpeg\bin\ffmpeg.exe"), tag=tag)
     args["_animation_hints"] = notes
     return [target]

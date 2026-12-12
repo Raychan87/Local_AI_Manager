@@ -250,9 +250,20 @@ internal sealed class ChatRunner
                 list.Add(new JsonObject
                 {
                     ["type"] = "function",
-                    ["function"] = new JsonObject { ["name"] = w.Name, ["description"] = w.Description, ["parameters"] = w.Schema.DeepClone() },
+                    ["function"] = new JsonObject { ["name"] = w.Name, ["description"] = w.Description, ["parameters"] = WithoutSaveTo(w.Schema) },
                 });
         return list;
+    }
+
+    /// <summary>Werkzeug-Schema des Bild-MCP ohne <c>save_to</c>: Der Ordner läge auf dem PC mit ComfyUI, nicht beim Chat.
+    /// Sonst trägt die KI dort Chat-Pfade ein (z. B. vom Notebook), die es auf dem Bild-PC nicht gibt.</summary>
+    private static JsonNode WithoutSaveTo(JsonNode schema)
+    {
+        JsonNode copy = schema.DeepClone();
+        (copy["properties"] as JsonObject)?.Remove("save_to");
+        if (copy["required"] is JsonArray required)
+            foreach (JsonNode? r in required.Where(r => r?.GetValue<string>() == "save_to").ToList()) required.Remove(r);
+        return copy;
     }
 
     private async Task<Message> RunToolAsync(string imageFolder, ToolCall a, RunOptions o, bool sub, CancellationToken ct)
