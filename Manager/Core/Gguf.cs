@@ -102,9 +102,9 @@ internal static class Gguf
     public static GgufInfo Parse(Stream s, long partSize, long total)
     {
         var r = new Reader(s);
-        if (r.U32() != 0x46554747) throw new InvalidDataException("keine GGUF-Datei");
+        if (r.U32() != 0x46554747) throw new InvalidDataException(Lang.T("models.notAGgufFile"));
         uint version = r.U32();
-        if (version < 2) throw new InvalidDataException("GGUF-Version 1 wird nicht unterstützt");
+        if (version < 2) throw new InvalidDataException(Lang.T("models.ggufVersion1Is"));
         long tensors = (long)r.U64();
         long kvCount = (long)r.U64();
 
@@ -245,7 +245,7 @@ internal static class Gguf
             while (readBytes < n)
             {
                 int k = s.Read(target, readBytes, n - readBytes);
-                if (k <= 0) throw new EndOfStreamException("GGUF-Kopf unvollständig");
+                if (k <= 0) throw new EndOfStreamException(Lang.T("models.ggufHeaderIncomplete"));
                 readBytes += k;
             }
             Position += n;
@@ -265,7 +265,7 @@ internal static class Gguf
         public string Text()
         {
             long n = (long)U64();
-            if (n > 64 << 20) throw new InvalidDataException("GGUF-Text zu lang");
+            if (n > 64 << 20) throw new InvalidDataException(Lang.T("models.ggufTextTooLong"));
             var b = new byte[n];
             Fill(b, (int)n);
             return Encoding.UTF8.GetString(b);
@@ -279,7 +279,7 @@ internal static class Gguf
             if (b > 0) { NextCursor(b); return; }
             if (type == 8) { NextCursor((long)U64()); return; }
             if (type == 9) { uint et = U32(); long n = (long)U64(); for (long i = 0; i < n; i++) Skip(et); return; }
-            throw new InvalidDataException("unbekannter GGUF-Typ " + type);
+            throw new InvalidDataException(Lang.T("models.unknownGgufType") + type);
         }
 
         public object? ValueOf(uint type)

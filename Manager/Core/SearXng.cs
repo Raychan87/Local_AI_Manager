@@ -74,7 +74,7 @@ internal sealed class SearXng : IDisposable
             {
                 int code = -1;
                 try { code = process.ExitCode; } catch { }
-                Error = $"beendet (Code {code}) – Details in Data\\Logs\\searxng.log";
+                Error = Lang.T("update.stoppedCode0Details", code);
                 process.Dispose();
                 process = null;
             }
@@ -98,8 +98,8 @@ internal sealed class SearXng : IDisposable
     {
         failedStarts++;
         nextAttempt = DateTime.Now.AddSeconds(Math.Min(60, 5 * failedStarts));
-        if (!Present()) { Error = "nicht installiert"; return; }
-        if (!LocalPorts.IsFree(Port)) { Error = $"Port {Port} ist belegt."; return; }
+        if (!Present()) { Error = Lang.T("update.notInstalled"); return; }
+        if (!LocalPorts.IsFree(Port)) { Error = Lang.T("manager.port0IsIn2", Port); return; }
         try
         {
             WriteFiles();
@@ -142,7 +142,7 @@ internal sealed class SearXng : IDisposable
             process = p;
             startedAt = DateTime.Now;
         }
-        catch (Exception ex) { Error = "startet nicht: " + ex.Message; }
+        catch (Exception ex) { Error = Lang.T("images.doesNotStart") + ex.Message; }
     }
 
     /// <summary>Neu starten (z. B. nach einem Portwechsel): beenden und sofort wieder erlauben.</summary>
@@ -193,7 +193,7 @@ internal sealed class SearXng : IDisposable
         # Vom Local AI Manager angelegt. Änderungen bleiben bei Updates erhalten; zum Zurücksetzen die Datei löschen.
         use_default_settings: true
         general:
-          instance_name: "Local AI Suche"
+          instance_name: Lang.T("update.localAiSearch")
         server:
           secret_key: "{secret}"
           limiter: false
@@ -239,7 +239,7 @@ internal sealed class SearXng : IDisposable
                     kind, _, value = (environ.get("HTTP_AUTHORIZATION") or "").strip().partition(" ")
                     if not KEY or kind.lower() != "bearer" or not hmac.compare_digest(value.strip().encode("utf-8"), KEY):
                         start_response("401 Unauthorized", [("Content-Type", "text/plain; charset=utf-8")])
-                        return ["API-Key fehlt oder ist falsch.".encode("utf-8")]
+                        return [Lang.T("update.apiKeyMissingOr").encode("utf-8")]
                 return inner(environ, start_response)
             return wsgi
 
@@ -273,6 +273,6 @@ internal sealed class SearXng : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             e.ExtractToFile(path, true);
         }
-        if (!File.Exists(Path.Combine(target, "searx", "webapp.py"))) throw new Exception("searx/webapp.py fehlt im SearXNG-Archiv");
+        if (!File.Exists(Path.Combine(target, "searx", "webapp.py"))) throw new Exception(Lang.T("update.searxWebappPyMissing"));
     }
 }

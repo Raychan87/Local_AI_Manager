@@ -16,6 +16,8 @@
     "zahlen"
   ],
   "title": "Malen nach Zahlen, Mandala/Ornament",
-  "usage": "Mandalas, Ornamente, Muster, sehr detailreich (Standard 1024x1024, gut mit colors 30).",
+  "usage": "Mandalas, Ornamente, Muster, sehr detailreich (Standard 1024x1024, gut mit colors 30).",
+  "title_en": "Paint by numbers, mandala/ornament",
+  "usage_en": "mandalas, ornaments, patterns, very detailed (default 1024x1024, works well with colors 30).",
   "prompt_hint": "Aufbau: no humans, dann Tags fuer Muster und Motive (mandala, symmetrical, floral pattern, geometric, ornament), dann 1-2 englische Saetze zu Aufbau und Thema (z. B. Blumenmandala mit Blaettern am Rand).\nBeispiel: no humans, mandala, symmetrical, floral pattern, leaves, ornament, white background. A round mandala of layered lotus petals with a small sun in the center, surrounded by a ring of leaves.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept.\nVermeiden: Personen und Figuren; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst."
 }

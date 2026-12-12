@@ -17,6 +17,8 @@
     "foto"
   ],
   "title": "Foto hochrechnen (SeedVR2)",
-  "usage": "Foto groesser und schaerfer machen, stellt Details wieder her (target_size, Standard Original oder 2048). Bis ca. 4096 px empfohlen, darueber wird es langsam.",
+  "usage": "Foto groesser und schaerfer machen, stellt Details wieder her (target_size, Standard Original oder 2048). Bis ca. 4096 px empfohlen, darueber wird es langsam.",
+  "title_en": "Upscale photo (SeedVR2)",
+  "usage_en": "make a photo larger and sharper, restores details (target_size, default original or 2048). Recommended up to approx. 4096 px, above that it gets slow.",
   "not_for": "Anime/Zeichnungen (dafuer realesrgan-anime_upscale)."
 }

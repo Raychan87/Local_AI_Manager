@@ -48,14 +48,14 @@ internal sealed class CivitaiWindow : Window
         }
         public override string ToString() =>
             $"{V.Family ?? V.BaseModel}  –  {V.Name}" + (V.FileName is CivitaiFile d ? $"  ({d.Size / 1048576.0:0} MB)" : "") +
-            (Fits ? "" : "   – passt zu keinem deiner Rezepte") + (V.Date is DateTime t ? $"  ·  {t:dd.MM.yyyy}" : "");
+            (Fits ? "" : Lang.T("images.fitsNoneOfYour")) + (V.Date is DateTime t ? $"  ·  {t:dd.MM.yyyy}" : "");
     }
 
     private CivitaiWindow(List<string> families, string modelsFolder, string startKind, Action openKeys, string? startSearch)
     {
         this.families = families;
         this.modelsFolder = modelsFolder;
-        Title = AppInfo.Versioned("Local AI Manager – LoRA von Civitai");
+        Title = AppInfo.Versioned(Lang.T("images.localAiManagerLora"));
         Icon = Ui.AppIcon();
         Width = 1240;
         Height = 840;
@@ -65,16 +65,16 @@ internal sealed class CivitaiWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         // ---------------- Suchzeile
-        search = Input("Suchbegriff oder Civitai-Adresse (civitai.com/models/…)", 360);
+        search = Input(Lang.T("images.searchTermOrCivitai"), 360);
         kind = Dropdown(170, Civitai.Categories.Select(k => k.Label).ToArray());
         kind.SelectedIndex = Math.Max(0, Array.FindIndex(Civitai.Categories, k => k.Kind == startKind));
-        family = Dropdown(170, new[] { "Alle meine Familien" }.Concat(families).ToArray());
-        Tip(family, "Nur LoRAs für Modell-Familien, zu denen du eingerichtete Rezepte hast: " + string.Join(", ", families));
-        sorting = Dropdown(160, "Meiste Downloads", "Am besten bewertet", "Neueste");
-        nsfw = new CheckBox { Content = "NSFW zeigen", VerticalAlignment = VerticalAlignment.Center };
-        Button searchButton = MakeButton("Suchen", K.AccentDark);
+        family = Dropdown(170, new[] { Lang.T("images.allMyFamilies") }.Concat(families).ToArray());
+        Tip(family, Lang.T("images.onlyLorasForModel") + string.Join(", ", families));
+        sorting = Dropdown(160, Lang.T("images.mostDownloads"), Lang.T("images.highestRated"), Lang.T("images.newest"));
+        nsfw = new CheckBox { Content = Lang.T("images.showNsfw"), VerticalAlignment = VerticalAlignment.Center };
+        Button searchButton = MakeButton(Lang.T("images.search"), K.AccentDark);
         Button key = MakeButton("API-Key …");
-        Tip(key, "Civitai-API-Key setzen (kostenlos) – für LoRAs, die nur angemeldet geladen werden dürfen");
+        Tip(key, Lang.T("images.setCivitaiApiKey"));
         key.Click += (_, _) => openKeys();
         var searchLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (Control c in new Control[] { search, kind, family, sorting, searchButton, nsfw, key }) searchLine.Children.Add(c);
@@ -82,7 +82,7 @@ internal sealed class CivitaiWindow : Window
 
         // ---------------- links: Ergebnisse
         results = List();
-        more = MakeButton("Weitere laden");
+        more = MakeButton(Lang.T("images.loadMore"));
         more.HorizontalAlignment = HorizontalAlignment.Stretch;
         more.HorizontalContentAlignment = HorizontalAlignment.Center;
         more.Height = 34;
@@ -111,7 +111,7 @@ internal sealed class CivitaiWindow : Window
         header.Children.Add(info);
         header.Children.Add(page);
         var rightColumn = new Grid { RowDefinitions = new RowDefinitions("Auto,45*,Auto,Auto,55*"), Margin = new Thickness(12, 0, 0, 0) };
-        Control[] rows = { Section("Versionen (je Familie eine)"), versions, triggerText, Section("Beschreibung"), description };
+        Control[] rows = { Section(Lang.T("images.versionsOnePerFamily")), versions, triggerText, Section(Lang.T("images.description")), description };
         for (int i = 0; i < rows.Length; i++)
         {
             Grid.SetRow(rows[i], i);
@@ -123,12 +123,12 @@ internal sealed class CivitaiWindow : Window
         middle.Children.Add(rightColumn);
 
         createAs = Dropdown(200);
-        createAs.Items.Add("Figur (Charakter)");
-        foreach (var k in Civitai.Categories.Where(k => k.Kind.Length > 0 && k.Kind != "character")) createAs.Items.Add("Extra: " + k.Label);
-        createAs.Items.Add("Extra: Sonstiges");
-        name = Input("kurzer Name (Parameter im Chat)", 220);
-        load = MakeButton("Herunterladen & anlegen", K.AccentDark);
-        close = MakeButton("Schließen");
+        createAs.Items.Add(Lang.T("images.characterCharacter2"));
+        foreach (var k in Civitai.Categories.Where(k => k.Kind.Length > 0 && k.Kind != "character")) createAs.Items.Add(Lang.T("images.extra") + k.Label);
+        createAs.Items.Add(Lang.T("images.extraOther"));
+        name = Input(Lang.T("images.shortNameParameterIn"), 220);
+        load = MakeButton(Lang.T("images.downloadCreate2"), K.AccentDark);
+        close = MakeButton(Lang.T("images.close"));
         load.IsEnabled = false;
         bar = new ProgressBar { Minimum = 0, Maximum = 1000, Height = 8, MinHeight = 8, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
         status = Label("", K.Dimmed);
@@ -141,7 +141,7 @@ internal sealed class CivitaiWindow : Window
             return l;
         }
         var createLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0) };
-        foreach (Control c in new Control[] { Small("Anlegen als", 0), createAs, Small("Name", 12), name }) createLine.Children.Add(c);
+        foreach (Control c in new Control[] { Small(Lang.T("images.createAs"), 0), createAs, Small(Lang.T("models.name"), 12), name }) createLine.Children.Add(c);
         var buttonLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         buttonLine.Children.Add(load);
         buttonLine.Children.Add(close);
@@ -216,7 +216,7 @@ internal sealed class CivitaiWindow : Window
         searchCts = new CancellationTokenSource();
         CancellationToken ct = searchCts.Token;
         if (!additional) { results.Items.Clear(); ResetScroll(results); nextCursor = null; }
-        Report("suche auf Civitai …", K.Yellow);
+        Report(Lang.T("images.searchingOnCivitai"), K.Yellow);
         try
         {
             var fam = family.SelectedIndex <= 0 ? families : new List<string> { (string)family.SelectedItem! };
@@ -231,11 +231,11 @@ internal sealed class CivitaiWindow : Window
                 results.Items.Add(Row(entry, 50, (g, r) => DrawResult(g, r, entry)));
             }
             more.IsEnabled = nextCursor != null;
-            Report(results.Items.Count == 0 ? "Nichts gefunden." : $"{results.Items.Count} LoRAs – eins auswählen.", K.Dimmed);
+            Report(results.Items.Count == 0 ? Lang.T("images.nothingFound") : Lang.T("images.0LorasPickOne", results.Items.Count), K.Dimmed);
             if (!additional && results.Items.Count > 0) results.SelectedIndex = 0;
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Report("Suche fehlgeschlagen: " + ex.Message, K.Red); }
+        catch (Exception ex) { Report(Lang.T("images.searchFailed") + ex.Message, K.Red); }
     }
 
     private void DrawResult(DrawingContext g, Rect r, CivitaiModel m)
@@ -253,16 +253,16 @@ internal sealed class CivitaiWindow : Window
         searchCts?.Cancel();
         searchCts = new CancellationTokenSource();
         CancellationToken ct = searchCts.Token;
-        Report("lese Modell …", K.Yellow);
+        Report(Lang.T("images.readingModel"), K.Yellow);
         try
         {
             CivitaiModel m = await Civitai.ModelAsync(id, ct);
             if (ct.IsCancellationRequested || closed) return;
             model = m;
             title.Text = m.Name;
-            info.Text = $"{m.NodeType}  ·  von {m.Creator}  ·  ↓ {HuggingFace.Number(m.Downloads)}  ·  👍 {HuggingFace.Number(m.Thumb)}" +
+            info.Text = Lang.T("images.0By12", m.NodeType, m.Creator, HuggingFace.Number(m.Downloads), HuggingFace.Number(m.Thumb)) +
                         (m.Tags.Count > 0 ? "  ·  " + string.Join(", ", m.Tags.Take(8)) : "");
-            page.Content = NoKeys("Auf Civitai öffnen: " + m.Page);
+            page.Content = NoKeys(Lang.T("images.openOnCivitai") + m.Page);
             page.Tag = version is long v0 ? $"{m.Page}?modelVersionId={v0}" : m.Page;
             description.Text = m.Description;
 
@@ -280,16 +280,16 @@ internal sealed class CivitaiWindow : Window
                 versions.Items.Add(new ListBoxItem { Tag = entry, Content = entry.Box, Padding = new Thickness(8, 4) });
             }
             if (version is long && selected.Count == 0)   // gewünschte Version passt nicht zu den eigenen Familien
-                Report("Diese Version gehört zu keiner deiner Modell-Familien.", K.Red);
+                Report(Lang.T("images.thisVersionBelongsTo"), K.Red);
             if (versions.Items.Count > 0)
                 versions.SelectedIndex = Math.Max(0, Entries().ToList().FindIndex(e => e.Box.IsChecked == true));
 
             string suggestedKind = Civitai.KindFromTags(m.Tags);
             createAs.SelectedIndex = suggestedKind == "character" ? 0
-                : Math.Max(0, createAs.Items.IndexOf("Extra: " + (Civitai.Categories.FirstOrDefault(k => k.Kind == suggestedKind).Label ?? "Sonstiges")));
+                : Math.Max(0, createAs.Items.IndexOf(Lang.T("images.extra") + (Civitai.Categories.FirstOrDefault(k => k.Kind == suggestedKind).Label ?? Lang.T("images.other"))));
             name.Text = Civitai.ShortName(m.Name);
             CheckButton();
-            if (version is null || selected.Count > 0) Report("Versionen für deine Familien sind vorausgewählt. Name = so heißt das Extra im Chat.", K.Dimmed);
+            if (version is null || selected.Count > 0) Report(Lang.T("images.versionsForYourFamilies"), K.Dimmed);
             await ImageAsync(ct);
         }
         catch (OperationCanceledException) { }
@@ -323,7 +323,7 @@ internal sealed class CivitaiWindow : Window
     private void ShowTrigger()
     {
         if (Selected(versions) is not VersionEntry v) return;
-        triggerText.Text = v.V.Trigger.Count > 0 ? "Auslöser: " + string.Join(", ", v.V.Trigger) : "Keine Auslösewörter angegeben (wirkt meist auch so).";
+        triggerText.Text = v.V.Trigger.Count > 0 ? Lang.T("images.trigger") + string.Join(", ", v.V.Trigger) : Lang.T("images.noTriggerWordsGiven");
         if (searchCts != null) _ = ImageAsync(searchCts.Token);
     }
 
@@ -338,10 +338,10 @@ internal sealed class CivitaiWindow : Window
         string n = Civitai.ShortName(name.Text ?? "");
         if (selected.Count == 0 || n.Length == 0) return;
         string kindName = createAs.SelectedIndex == 0 ? "character"
-            : Civitai.Categories.FirstOrDefault(k => "Extra: " + k.Label == (string?)createAs.SelectedItem).Kind is { Length: > 0 } a ? a : "other";
+            : Civitai.Categories.FirstOrDefault(k => Lang.T("images.extra") + k.Label == (string?)createAs.SelectedItem).Kind is { Length: > 0 } a ? a : "other";
         loadCts = new CancellationTokenSource();
         load.IsEnabled = false;
-        close.Content = "Abbrechen";
+        close.Content = Lang.T("models.cancel");
         bar.IsVisible = true;
         var progress = new Progress<(string Text, long Read, long Total)>(x =>
         {
@@ -351,12 +351,12 @@ internal sealed class CivitaiWindow : Window
         try
         {
             createdPath = await ImageCatalog.CreateFromCivitaiAsync(model, selected, kindName, n, modelsFolder, progress, loadCts.Token);
-            Report($"„{n}“ angelegt ({string.Join(", ", selected.Select(v => v.Family))}). Weitere suchen oder schließen.", K.Green);
+            Report(Lang.T("civitai.created", n, string.Join(", ", selected.Select(v => v.Family))), K.Green);
         }
-        catch (OperationCanceledException) { Report("Abgebrochen.", K.Red); }
+        catch (OperationCanceledException) { Report(Lang.T("images.cancelled"), K.Red); }
         catch (Exception ex)
         {
-            Report(ex.Message + (ex.Message.Contains("Anmeldung") ? "  →  Oben „API-Key …“: kostenlosen Civitai-Key eintragen, dann noch einmal laden." : ""), K.Red);
+            Report(ex.Message + (ex.Message.Contains(Lang.T("images.login")) ? Lang.T("images.aboveApiKeyEnter") : ""), K.Red);
         }
         finally
         {
@@ -365,7 +365,7 @@ internal sealed class CivitaiWindow : Window
             if (!closed)
             {
                 bar.IsVisible = false;
-                close.Content = "Schließen";
+                close.Content = Lang.T("images.close");
                 CheckButton();
             }
         }

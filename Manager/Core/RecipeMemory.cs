@@ -13,15 +13,15 @@ internal sealed record RecipeEstimate(List<RecipeStage> Stages, RecipeStage Peak
 {
     public string Verdict => Fit switch
     {
-        RecipeFit.Fits => "passt ganz in den VRAM",
-        RecipeFit.Tight => "knapp – lagert evtl. teilweise aus",
-        RecipeFit.Offload => "lagert in den RAM aus (langsamer)",
-        _ => "keine NVIDIA-Karte erkannt",
+        RecipeFit.Fits => Lang.T("images.fitsFullyIntoVram"),
+        RecipeFit.Tight => Lang.T("images.tightMayPartlyOffload"),
+        RecipeFit.Offload => Lang.T("images.offloadsIntoRamSlower"),
+        _ => Lang.T("images.noNvidiaCardDetected"),
     };
 
     public string Short => Fit switch
     {
-        RecipeFit.Fits => "✓", RecipeFit.Tight => "knapp", RecipeFit.Offload => "lagert aus", _ => "",
+        RecipeFit.Fits => "✓", RecipeFit.Tight => Lang.T("fit.tight"), RecipeFit.Offload => Lang.T("images.offloads"), _ => "",
     };
 }
 
@@ -58,7 +58,7 @@ internal static class RecipeMemory
 
         var stages = new List<RecipeStage>();
         foreach (CatalogFile f in files.Where(f => f.Folder == "text_encoders"))
-            stages.Add(new RecipeStage($"Text-Encoder ({Short(f.Name)})", f.Size, 0, (long)(0.3 * Gb)));
+            stages.Add(new RecipeStage(Lang.T("images.textEncoder0", Short(f.Name)), f.Size, 0, (long)(0.3 * Gb)));
 
         // VAE: das von SeedVR2 gehört zu SeedVR2, das größte übrige zu den Bildmodellen
         var vaes = files.Where(f => f.Folder == "vae").ToList();
@@ -69,8 +69,8 @@ internal static class RecipeMemory
         var checkpoints = files.Where(f => f.Folder == "checkpoints").ToList();
         foreach (CatalogFile c in checkpoints)
         {
-            stages.Add(new RecipeStage($"Text-Encoder (CLIP aus {Short(c.Name)})", (long)(c.Size * CheckpointClip), 0, (long)(0.3 * Gb)));
-            stages.Add(new RecipeStage($"Bild erzeugen ({Short(c.Name)}" + (controlnet > 0 ? " + ControlNet)" : ")"),
+            stages.Add(new RecipeStage(Lang.T("images.textEncoderClipFrom", Short(c.Name)), (long)(c.Size * CheckpointClip), 0, (long)(0.3 * Gb)));
+            stages.Add(new RecipeStage(Lang.T("images.createImage0", Short(c.Name)) + (controlnet > 0 ? " + ControlNet)" : ")"),
                                        (long)(c.Size * CheckpointUnet) + controlnet, (long)(c.Size * 0.02), Work(c.Name, 1.5)));
         }
         bool controlnetUsed = checkpoints.Count > 0;
@@ -79,17 +79,17 @@ internal static class RecipeMemory
             bool seed = d.Name.Contains("seedvr2", StringComparison.OrdinalIgnoreCase);
             long cn = !controlnetUsed && !seed ? controlnet : 0;
             controlnetUsed |= cn > 0;
-            stages.Add(new RecipeStage(seed ? $"Hochskalieren ({Short(d.Name)})" : $"Bild erzeugen ({Short(d.Name)}" + (cn > 0 ? " + ControlNet)" : ")"),
+            stages.Add(new RecipeStage(seed ? Lang.T("images.upscaling0", Short(d.Name)) : Lang.T("images.createImage0", Short(d.Name)) + (cn > 0 ? " + ControlNet)" : ")"),
                                        d.Size + cn, seed ? seedVae : vae, Work(d.Name, 2.0)));
         }
         // Nachbearbeitung: Hochskalieren (ESRGAN), Freistellen, Zwischenbilder – klein, je ein eigener Schritt
         foreach (CatalogFile f in files.Where(f => f.Folder is "upscale_models" or "background_removal" or "frame_interpolation"))
             stages.Add(new RecipeStage(f.Folder switch
             {
-                "upscale_models" => "Hochskalieren", "background_removal" => "Freistellen", _ => "Zwischenbilder",
+                "upscale_models" => Lang.T("images.upscaling"), "background_removal" => Lang.T("images.backgroundRemoval"), _ => Lang.T("images.intermediateFrames"),
             } + $" ({Short(f.Name)})", f.Size, 0, (long)(1.0 * Gb)));
 
-        if (stages.Count == 0) stages.Add(new RecipeStage("keine Modelldateien", 0, 0, 0));
+        if (stages.Count == 0) stages.Add(new RecipeStage(Lang.T("images.noModelFiles"), 0, 0, 0));
         RecipeStage peak = stages.MaxBy(s => s.Total)!;
         long budget = LlamaModels.Budget(gpu);
         long total = gpu is { VramTotalMb: > 0 } g2 ? (long)g2.VramTotalMb << 20 : 0;

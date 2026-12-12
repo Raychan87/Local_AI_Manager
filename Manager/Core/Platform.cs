@@ -60,7 +60,7 @@ internal static class Platform
                 UseShellExecute = true,
                 WorkingDirectory = folder,
                 WindowStyle = ProcessWindowStyle.Normal,
-            }) ?? throw new Exception("Konsolenfenster startet nicht");
+            }) ?? throw new Exception(Lang.T("core.consoleWindowDoesNot"));
             await p.WaitForExitAsync();
             return p.ExitCode;
         }
@@ -77,7 +77,7 @@ internal static class Platform
         // Wird das Fenster vorzeitig geschlossen, meldet der trap das als Abbruch (Code 130).
         string run = $"trap 'echo 130 > {Quote(done)}; exit 130' HUP INT TERM\ncd {Quote(folder)}\n(\n{command}\n)\ncode=$?\necho $code > {Quote(done)}\n";
         string body = terminal != null
-            ? $"#!/bin/sh\nprintf '\\033]0;%s\\007' {Quote(title)}\n{run}echo\necho \"Fertig (Code $code). Enter schließt das Fenster.\"\nread dummy\n"
+            ? $"#!/bin/sh\nprintf '\\033]0;%s\\007' {Quote(title)}\n{run}echo\necho \"{Lang.T("platform.doneEnterCloses")}\"\nread dummy\n"
             : $"#!/bin/sh\n{run}";
         await File.WriteAllTextAsync(script, body, new UTF8Encoding(false));
         File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

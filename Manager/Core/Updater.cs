@@ -84,47 +84,47 @@ internal sealed partial class Updater : IDisposable
     public static string Description(Tool w) => OperatingSystem.IsWindows()
         ? w switch
         {
-            Tool.LlamaSwap => $"schaltet die Modelle um (Port {SwapClient.Port}) – Pflicht, ca. 20 MB",
-            Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
-            Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – ca. 2 GB Download, entpackt ca. 6 GB",
-            Tool.Ffmpeg => "für animierte WEBM-Sticker – ca. 115 MB",
-            Tool.Strata => "schnelle Code-/Agent-Modelle, wird fest installiert; Modell danach selbst einrichten (docs\\install-windows.de.md, Schritt 4)",
-            Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Konsolenfenster, ca. 6 GB",
-            Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – Installationsprogramm von FastFlowLM, fragt nach Administratorrechten; " +
-                        "Modelle danach über „NPU-Modelle …“ laden",
+            Tool.LlamaSwap => Lang.T("update.switchesTheModelsPort", SwapClient.Port),
+            Tool.LlamaCpp => Lang.T("update.runsGgufModels0", LlamaVariantText, (Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)),
+            Tool.ComfyUI => Lang.T("update.createsImagesForThe"),
+            Tool.Ffmpeg => Lang.T("update.forAnimatedWebmStickers"),
+            Tool.Strata => Lang.T("update.fastCodeAgentModels"),
+            Tool.ExLlama => Lang.T("update.runsExl3ModelsNvidia"),
+            Tool.Flm => Lang.T("update.smallLanguageModelsOn") +
+                        Lang.T("update.loadModelsAfterwardsVia"),
             Tool.SearXng => SearXngText,
             _ => "",
         }
         : w switch
         {
-            Tool.LlamaSwap => $"schaltet die Modelle um (Port {SwapClient.Port}) – Pflicht, ca. 20 MB",
-            Tool.LlamaCpp => $"führt GGUF-Modelle aus ({LlamaVariantText}) – ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB",
-            Tool.ComfyUI => "Bilder erzeugen, für den Bild-MCP – per git mit eigener Python-Umgebung (PyTorch mit CUDA), ca. 6 GB; braucht git und python3-venv",
-            Tool.Ffmpeg => "für animierte WEBM-Sticker – Systempaket: sudo apt install ffmpeg",
-            Tool.Strata => "schnelle Code-/Agent-Modelle, Installation mit dem install.sh von Strata (Terminalfenster); Modell danach selbst einrichten",
-            Tool.ExLlama => "führt EXL3-Modelle aus (nur NVIDIA) – TabbyAPI mit eigener Python-Umgebung (PyTorch mit CUDA) per uv, Terminalfenster, ca. 6 GB",
-            Tool.Flm => "kleine Sprachmodelle auf der NPU (AMD Ryzen AI) – NPU-Treiber (amdxdna, XRT) und FastFlowLM per apt, Terminalfenster mit sudo; " +
-                        "Modelle danach über „NPU-Modelle …“ laden",
+            Tool.LlamaSwap => Lang.T("update.switchesTheModelsPort", SwapClient.Port),
+            Tool.LlamaCpp => Lang.T("update.runsGgufModels0", LlamaVariantText, (Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)),
+            Tool.ComfyUI => Lang.T("update.createsImagesForThe2"),
+            Tool.Ffmpeg => Lang.T("update.forAnimatedWebmStickers2"),
+            Tool.Strata => Lang.T("update.fastCodeAgentModels2"),
+            Tool.ExLlama => Lang.T("update.runsExl3ModelsNvidia2"),
+            Tool.Flm => Lang.T("update.smallLanguageModelsOn2") +
+                        Lang.T("update.loadModelsAfterwardsVia"),
             Tool.SearXng => SearXngText,
             _ => "",
         };
 
     private static string SearXngText =>
-        $"Websuche für den Local AI Chat (fragt mehrere Suchmaschinen ab, ohne Konto) – eigene Python-Umgebung per uv, läuft mit dem Manager " +
-        $"auf Port {SearXng.Port}; das Notebook nutzt es mit dem API-Key. Ca. 150 MB";
+        Lang.T("update.webSearchForThe") +
+        Lang.T("update.onPort0The", SearXng.Port);
 
     /// <summary>„CUDA 13“, „CUDA 13 oder 12 je nach Treiber“, „Vulkan für AMD Radeon 860M“, „nur Prozessor“ – für den Einrichtungsdialog.</summary>
     private static string LlamaVariantText => Hardware.WantedBackend switch
     {
-        LlamaBackend.Cuda => OperatingSystem.IsWindows() ? "CUDA 13" : "CUDA 13 oder 12 je nach Treiber",
-        LlamaBackend.Vulkan => "Vulkan" + (Hardware.Gpus.FirstOrDefault(g => !g.Nvidia) is GpuDevice g ? " für " + g.Name : ""),
-        _ => "nur Prozessor, keine passende Grafik erkannt",
+        LlamaBackend.Cuda => OperatingSystem.IsWindows() ? "CUDA 13" : Lang.T("update.cuda13Or12"),
+        LlamaBackend.Vulkan => "Vulkan" + (Hardware.Gpus.FirstOrDefault(g => !g.Nvidia) is GpuDevice g ? Lang.T("update.for") + g.Name : ""),
+        _ => Lang.T("update.processorOnlyNoSuitable"),
     };
 
     /// <summary>Text für das Modellfenster: welche Builds es gibt und welcher auf diesem PC geladen wird.</summary>
     public static string LlamaBuildText =>
-        "Der Manager wählt den Build nach der Hardware – CUDA für NVIDIA, Vulkan für AMD und Intel, sonst nur für den Prozessor – " +
-        $"und lädt ihn von GitHub. Auf diesem PC: {LlamaVariantText}, ca. {(Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60)} MB.";
+        Lang.T("update.theManagerPicksThe") +
+        Lang.T("update.andDownloadsItFrom", LlamaVariantText, (Hardware.WantedBackend == LlamaBackend.Cuda ? 600 : 60));
 
     public Updater()
     {
@@ -193,7 +193,7 @@ internal sealed partial class Updater : IDisposable
                 state[w] = new VersionRow(w, name, inst, updated, error, previous);
                 // Ergebnis ins Protokoll: mit Fehler sofort (z. B. GitHub antwortet nicht), sonst nur als Vorgeschichte im Speicher
                 (error != null ? (Action<string>)ManagerLog.Write : ManagerLog.Info)($"Versionen: {name} installiert {inst ?? "–"}, GitHub {latest ?? "–"}" +
-                                 (updated != null ? $" → Update {updated}" : "") + (error != null ? $" – Fehler: {error}" : ""));
+                                 (updated != null ? $" → Update {updated}" : "") + (error != null ? Lang.T("update.error0", error) : ""));
             }
             await CheckProgramsAsync();   // eigene Programme (Manager, Chat, Translate)
             CheckedAt = DateTime.Now;
@@ -309,7 +309,7 @@ internal sealed partial class Updater : IDisposable
     /// </summary>
     public async Task<string?> RefreshAsync(Tool w, SwapClient swap, bool startSwap = true)
     {
-        if (Running != null) return "Es läuft schon ein Update.";
+        if (Running != null) return Lang.T("update.anUpdateIsAlready");
         Running = w;
         bool updated = !Exists(w);
         try
@@ -320,7 +320,7 @@ internal sealed partial class Updater : IDisposable
                 case Tool.LlamaCpp: await LlamaCppAsync(swap, startSwap); break;
                 case Tool.ComfyUI: if (updated) await InstallComfyAsync(); else await ComfyAsync(swap); break;
                 case Tool.Ffmpeg:
-                    if (!Installable(w)) throw new Exception("ffmpeg kommt unter Linux aus dem Systempaket: sudo apt install ffmpeg");
+                    if (!Installable(w)) throw new Exception(Lang.T("update.onLinuxFfmpegComes"));
                     await FfmpegAsync();
                     break;
                 case Tool.Strata: if (updated) await InstallStrataAsync(); else await StrataAsync(swap); break;
@@ -332,7 +332,7 @@ internal sealed partial class Updater : IDisposable
             // damit deren Modelle nicht mehr ausgeblendet sind
             if (updated && startSwap && (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm) && File.Exists(SwapClient.Exe))
             {
-                ProgressInfo = "starte llama-swap neu …";
+                ProgressInfo = Lang.T("update.restartingLlamaSwap");
                 await StopAllAsync(swap);
                 SwapClient.Launch();
             }
@@ -349,19 +349,19 @@ internal sealed partial class Updater : IDisposable
 
     private async Task LlamaSwapAsync(SwapClient swap, bool start)
     {
-        Release rel = await ReleaseAsync("mostlygeek/llama-swap") ?? throw new Exception("kein Release gefunden");
+        Release rel = await ReleaseAsync("mostlygeek/llama-swap") ?? throw new Exception(Lang.T("update.noReleaseFound"));
         // Windows: …_windows_amd64.zip, Linux: …_linux_amd64.tar.gz
         var file = OperatingSystem.IsWindows()
             ? rel.Files.FirstOrDefault(d => d.Name.Contains("windows_amd64") && d.Name.EndsWith(".zip"))
             : rel.Files.FirstOrDefault(d => d.Name.Contains("linux_amd64") && d.Name.EndsWith(".tar.gz"));
-        if (file.Url == null) throw new Exception($"keine {(OperatingSystem.IsWindows() ? "Windows" : "Linux")}-Datei im Release " + rel.Tag);
+        if (file.Url == null) throw new Exception(Lang.T("updater.noFileInRelease", OperatingSystem.IsWindows() ? "Windows" : "Linux", rel.Tag));
         string archive = await LoadAsync(file.Url, file.Name, file.Size);
         string tmp = Extract(archive);
         string exeName = Platform.Exe("llama-swap");
         string updated = Directory.GetFiles(tmp, exeName, SearchOption.AllDirectories).FirstOrDefault()
-                     ?? throw new Exception(exeName + " nicht im Archiv");
+                     ?? throw new Exception(exeName + Lang.T("update.notInTheArchive"));
 
-        ProgressInfo = "beende llama-swap …";
+        ProgressInfo = Lang.T("update.stoppingLlamaSwap");
         await StopAllAsync(swap);
         string target = SwapClient.Exe;
         Directory.CreateDirectory(Paths.SwapFolder);
@@ -372,13 +372,13 @@ internal sealed partial class Updater : IDisposable
                 File.Copy(f, Path.Combine(Paths.SwapFolder, Path.GetFileName(f)), true);
         Directory.Delete(tmp, true);
         if (!start) return;
-        ProgressInfo = "starte llama-swap …";
+        ProgressInfo = Lang.T("update.startingLlamaSwap");
         SwapClient.Launch();
     }
 
     private async Task LlamaCppAsync(SwapClient swap, bool start)
     {
-        Release rel = await ReleaseAsync("ggml-org/llama.cpp") ?? throw new Exception("kein Release gefunden");
+        Release rel = await ReleaseAsync("ggml-org/llama.cpp") ?? throw new Exception(Lang.T("update.noReleaseFound"));
         // Stabile Releases (v1.x) haben oft keine fertigen Programme, sondern verweisen auf den passenden
         // Build (bNNNNN). Dann die Dateien aus diesem Build nehmen.
         string system = OperatingSystem.IsWindows() ? "win" : "ubuntu";
@@ -387,7 +387,7 @@ internal sealed partial class Updater : IDisposable
             Match b = Regex.Match(rel.Text, @"\bb(\d{4,6})\b");
             if (b.Success)
             {
-                ProgressInfo = $"suche Build b{b.Groups[1].Value} …";
+                ProgressInfo = Lang.T("update.searchingBuildB0", b.Groups[1].Value);
                 Release? build = await ReleaseAsync("ggml-org/llama.cpp", "b" + b.Groups[1].Value);
                 if (build != null) rel = build with { Tag = $"{rel.Tag} (b{b.Groups[1].Value})" };
             }
@@ -399,12 +399,12 @@ internal sealed partial class Updater : IDisposable
         var cudart = cudartPattern == null ? default
             : rel.Files.Where(d => Regex.IsMatch(d.Name, cudartPattern)).OrderByDescending(d => d.Name).FirstOrDefault();
         if (main.Url == null)
-            throw new Exception($"Im Release {rel.Tag} gibt es keinen Build „{variant}“. Dateien: "
+            throw new Exception(Lang.T("update.release0HasNo", rel.Tag, variant)
                                 + string.Join(", ", rel.Files.Select(d => d.Name).Where(n => n.Contains(system)).Take(8)));
         string archive1 = await LoadAsync(main.Url, main.Name, main.Size);
         string? archive2 = cudart.Url != null ? await LoadAsync(cudart.Url, cudart.Name, cudart.Size) : null;
 
-        ProgressInfo = "beende llama-swap …";
+        ProgressInfo = Lang.T("update.stoppingLlamaSwap");
         await StopAllAsync(swap);
         foreach (Process p in Process.GetProcessesByName("llama-server")) { Platform.Terminate(p, 3000); p.Dispose(); }
         await Task.Delay(1500);
@@ -414,11 +414,11 @@ internal sealed partial class Updater : IDisposable
         string updated = folder + "_neu";
         string serverName = Platform.Exe("llama-server");
         if (Directory.Exists(updated)) Directory.Delete(updated, true);
-        ProgressInfo = "entpacke llama.cpp …";
+        ProgressInfo = Lang.T("update.unpackingLlamaCpp");
         ExtractTo(archive1, updated);
         // Die Linux-Archive enthalten einen Unterordner: das Programm samt Bibliotheken nach oben holen
         string? server = Directory.GetFiles(updated, serverName, SearchOption.AllDirectories).FirstOrDefault();
-        if (server == null) throw new Exception(serverName + " fehlt im neuen Build, alte Version bleibt");
+        if (server == null) throw new Exception(serverName + Lang.T("update.missingInTheNew"));
         string binFolder = Path.GetDirectoryName(server)!;
         if (!string.Equals(binFolder, updated, StringComparison.Ordinal))
         {
@@ -452,7 +452,7 @@ internal sealed partial class Updater : IDisposable
         File.Delete(archive1);
         if (archive2 != null) File.Delete(archive2);
         if (!start) return;
-        ProgressInfo = "starte llama-swap …";
+        ProgressInfo = Lang.T("update.startingLlamaSwap");
         SwapClient.Launch();
     }
 
@@ -523,14 +523,14 @@ internal sealed partial class Updater : IDisposable
 
     private async Task ComfyAsync(SwapClient swap)
     {
-        ProgressInfo = "entlade ComfyUI …";
+        ProgressInfo = Lang.T("update.unloadingComfyui");
         if (SwapClient.ProcessRunning()) await swap.UnloadAsync("comfyui_auto");
         await Task.Delay(3000);
         if (!OperatingSystem.IsWindows())
         {
             // Linux: auf den neuesten Release-Tag wechseln, danach fehlende Python-Pakete nachinstallieren
-            Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception("kein Release gefunden");
-            ProgressInfo = "ComfyUI wird aktualisiert (Terminalfenster) …";
+            Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception(Lang.T("update.noReleaseFound"));
+            ProgressInfo = Lang.T("update.updatingComfyuiTerminalWindow");
             string tag = Platform.Quote(rel.Tag);
             int c = await Platform.TerminalAsync(
                 "set -e\n" +
@@ -539,28 +539,28 @@ internal sealed partial class Updater : IDisposable
                 $"git checkout -f {tag}\n" +
                 "../venv/bin/python -m pip install -r requirements.txt",
                 "ComfyUI-Update", Paths.ComfyUI, Paths.Log("comfyui-update.log"));
-            if (c != 0) throw new Exception($"Update endete mit Code {c} (Protokoll: Data/Logs/comfyui-update.log, falls kein Terminal da war)");
+            if (c != 0) throw new Exception(Lang.T("update.updateEndedWithCode", c));
             await RecipeNodesAsync();   // fehlende Zusatzknoten und Pakete nachholen (ältere Installationen)
             return;
         }
         string upd = Path.Combine(Paths.ComfyUI, "update");
-        ProgressInfo = "ComfyUI wird aktualisiert (Konsolenfenster) …";
+        ProgressInfo = Lang.T("update.updatingComfyuiConsoleWindow");
         // Stabile Version (letzter Release-Tag), danach fehlende Python-Pakete nachinstallieren
         int code = await VisibleAsync("cmd.exe",
             "/c title ComfyUI-Update && update_comfyui_stable.bat nopause && " +
             "..\\python_embeded\\python.exe -s -m pip install -r ..\\ComfyUI\\requirements.txt", upd);
-        if (code != 0) throw new Exception($"Update-Skript endete mit Code {code}");
+        if (code != 0) throw new Exception(Lang.T("update.updateScriptEndedWith", code));
         await RecipeNodesAsync();   // fehlende Zusatzknoten und Pakete nachholen (ältere Installationen)
     }
 
     private async Task StrataAsync(SwapClient swap)
     {
-        ProgressInfo = "beende Strata …";
+        ProgressInfo = Lang.T("update.stoppingStrata");
         if (SwapClient.ProcessRunning()) await swap.UnloadAsync();
         else await Task.Run(() => Platform.StopStrata(30000));
-        ProgressInfo = OperatingSystem.IsWindows() ? "Strata wird aktualisiert (Konsolenfenster) …" : "Strata wird aktualisiert (Terminalfenster) …";
+        ProgressInfo = OperatingSystem.IsWindows() ? Lang.T("update.updatingStrataConsoleWindow") : Lang.T("update.updatingStrataTerminalWindow");
         int code = await Platform.TerminalAsync("strata update", "Strata-Update", Paths.Root, Paths.Log("strata-update.log"));
-        if (code != 0) throw new Exception($"strata update endete mit Code {code}");
+        if (code != 0) throw new Exception(Lang.T("update.strataUpdateEndedWith", code));
     }
 
     // ------------------------------------------------------------------ Neu installieren
@@ -570,20 +570,20 @@ internal sealed partial class Updater : IDisposable
     {
         if (!OperatingSystem.IsWindows()) { await InstallComfyLinuxAsync(); return; }
         const string name = "ComfyUI_windows_portable_nvidia.7z";
-        Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception("kein Release gefunden");
+        Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception(Lang.T("update.noReleaseFound"));
         var file = rel.Files.FirstOrDefault(d => d.Name == name);
-        if (file.Url == null) throw new Exception($"{name} fehlt im Release {rel.Tag}");
+        if (file.Url == null) throw new Exception(Lang.T("update.0MissingInRelease", name, rel.Tag));
         string archive = await LoadAsync(file.Url, file.Name, file.Size);
 
         string disabled = Path.Combine(WorkFolder, "ComfyUI_entpackt");
         if (Directory.Exists(disabled)) Directory.Delete(disabled, true);
         Directory.CreateDirectory(disabled);
-        ProgressInfo = "entpacke ComfyUI … (einige Minuten)";
+        ProgressInfo = Lang.T("update.unpackingComfyuiAFew");
         // Windows-eigenes tar (bsdtar) kann 7z – kein 7-Zip nötig
         int code = await ProcessAsync(Path.Combine(Environment.SystemDirectory, "tar.exe"), $"-xf \"{archive}\" -C \"{disabled}\"");
-        if (code != 0) throw new Exception($"Entpacken fehlgeschlagen (tar Code {code}). Windows 10 kann evtl. kein 7z – dann {name} von Hand nach Tools\\ComfyUI entpacken.");
+        if (code != 0) throw new Exception(Lang.T("update.unpackingFailedTarCode", code, name));
         string source = Directory.GetDirectories(disabled).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "python_embeded")))
-                        ?? throw new Exception("python_embeded nicht im Archiv gefunden");
+                        ?? throw new Exception(Lang.T("update.pythonEmbededNotFound"));
         bool leftover = ComfyIsLeftover();   // Rest einer Deinstallation: Modelle, eigene Knoten usw. übernehmen
         string? aside = Directory.Exists(Paths.ComfyUI) ? Paths.ComfyUI + "_alt_" + DateTime.Now.ToString("yyyyMMdd-HHmmss") : null;
         if (aside != null) Directory.Move(Paths.ComfyUI, aside);
@@ -603,15 +603,15 @@ internal sealed partial class Updater : IDisposable
     /// </summary>
     private async Task InstallComfyLinuxAsync()
     {
-        if (Setup.FindInPath("git") == null) throw new Exception("git fehlt: sudo apt install git");
-        if (Setup.FindInPath("python3") == null) throw new Exception("python3 fehlt: sudo apt install python3 python3-venv");
-        Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception("kein Release gefunden");
+        if (Setup.FindInPath("git") == null) throw new Exception(Lang.T("update.gitMissingSudoApt"));
+        if (Setup.FindInPath("python3") == null) throw new Exception(Lang.T("update.python3MissingSudoApt"));
+        Release rel = await ReleaseAsync("comfyanonymous/ComfyUI") ?? throw new Exception(Lang.T("update.noReleaseFound"));
         string index = await TorchIndexAsync();
         bool leftover = ComfyIsLeftover();   // Rest einer Deinstallation: Modelle, eigene Knoten usw. übernehmen
         string? aside = Directory.Exists(Paths.ComfyUI) ? Paths.ComfyUI + "_alt_" + DateTime.Now.ToString("yyyyMMdd-HHmmss") : null;
         if (aside != null) Directory.Move(Paths.ComfyUI, aside);
         Directory.CreateDirectory(Paths.ComfyUI);
-        ProgressInfo = "ComfyUI wird installiert (Terminalfenster, einige Minuten) …";
+        ProgressInfo = Lang.T("update.installingComfyuiTerminalWindow");
         int code = await Platform.TerminalAsync(
             "set -e\n" +
             $"git clone --depth 1 --branch {Platform.Quote(rel.Tag)} https://github.com/comfyanonymous/ComfyUI.git ComfyUI\n" +
@@ -621,8 +621,8 @@ internal sealed partial class Updater : IDisposable
             "venv/bin/python -m pip install -r ComfyUI/requirements.txt",
             "ComfyUI-Installation", Paths.ComfyUI, Paths.Log("comfyui-install.log"));
         if (code != 0 || !Setup.ComfyPresent())
-            throw new Exception($"Installation endete mit Code {code}. Fehlt python3-venv? sudo apt install python3-venv " +
-                                "(Protokoll: Data/Logs/comfyui-install.log, falls kein Terminal da war)");
+            throw new Exception(Lang.T("update.installationEndedWithCode", code) +
+                                Lang.T("update.logDataLogsComfyui"));
         if (leftover) RestoreComfyLeftovers(aside);
 
         // Zusatzknoten, die Rezepte brauchen (Hochskalieren in Kacheln); eigene Knoten verknüpft CustomNodes.Check
@@ -651,14 +651,14 @@ internal sealed partial class Updater : IDisposable
 
     private async Task RecipePackagesAsync()
     {
-        ProgressInfo = "installiere Python-Pakete für die Rezepte …";
+        ProgressInfo = Lang.T("update.installingPythonPackagesFor");
         int code = OperatingSystem.IsWindows()
             ? await VisibleAsync("cmd.exe", "/c title ComfyUI-Pakete && python_embeded\\python.exe -s -m pip install matplotlib && " +
                                  "python_embeded\\python.exe -s -m pip install --no-deps " + DetectPackages, Paths.ComfyUI)
             : await Platform.TerminalAsync("set -e\nvenv/bin/python -m pip install matplotlib\n" +
                                            "venv/bin/python -m pip install --no-deps " + DetectPackages,
                                            "ComfyUI-Pakete", Paths.ComfyUI, Paths.Log("comfyui-packages.log"));
-        if (code != 0) throw new Exception($"Python-Pakete für die Rezepte: Installation endete mit Code {code}");
+        if (code != 0) throw new Exception(Lang.T("update.pythonPackagesForThe", code));
     }
 
     /// <summary>ComfyUI-Knoten als ZIP vom GitHub-Repo (Standardzweig) nach custom_nodes\name.</summary>
@@ -666,7 +666,7 @@ internal sealed partial class Updater : IDisposable
     {
         string target = Path.Combine(Paths.ComfyUI, "ComfyUI", "custom_nodes", name);
         if (Directory.Exists(target)) return;
-        ProgressInfo = $"lade Knoten {name} …";
+        ProgressInfo = Lang.T("update.loadingNode0", name);
         string zip = await LoadAsync($"https://api.github.com/repos/{repo}/zipball", name + ".zip", 0);
         string tmp = Extract(zip);
         string content = Directory.GetDirectories(tmp).FirstOrDefault() ?? tmp;   // GitHub packt alles in <repo>-<commit>\
@@ -677,14 +677,14 @@ internal sealed partial class Updater : IDisposable
     /// <summary>ffmpeg (essentials, gyan.dev) nach Tools\ffmpeg – neu oder als Update (alte Version: ffmpeg_alt).</summary>
     private async Task FfmpegAsync()
     {
-        Release rel = await ReleaseAsync("GyanD/codexffmpeg") ?? throw new Exception("kein Release gefunden");
+        Release rel = await ReleaseAsync("GyanD/codexffmpeg") ?? throw new Exception(Lang.T("update.noReleaseFound"));
         var file = rel.Files.FirstOrDefault(d => Regex.IsMatch(d.Name, @"^ffmpeg-.*-essentials_build\.zip$"));
-        if (file.Url == null) throw new Exception("keine essentials-ZIP im Release " + rel.Tag);
+        if (file.Url == null) throw new Exception(Lang.T("update.noEssentialsZipIn") + rel.Tag);
         string zip = await LoadAsync(file.Url, file.Name, file.Size);
-        ProgressInfo = "entpacke ffmpeg …";
+        ProgressInfo = Lang.T("update.unpackingFfmpeg");
         string tmp = Extract(zip);
         string source = Directory.GetDirectories(tmp).FirstOrDefault(d => File.Exists(Path.Combine(d, "bin", "ffmpeg.exe")))
-                        ?? throw new Exception("bin\\ffmpeg.exe nicht im ZIP");
+                        ?? throw new Exception(Lang.T("update.binFfmpegExeNot"));
         string target = Path.GetDirectoryName(Path.GetDirectoryName(FfmpegExe))!;
         if (Directory.Exists(target))
         {
@@ -703,21 +703,21 @@ internal sealed partial class Updater : IDisposable
         {
             // Linux: install.sh von Strata laden und im Terminalfenster ausführen (kann Rückfragen stellen)
             string script = await LoadAsync("https://github.com/Niko1221/Strata/releases/latest/download/install.sh", "strata-install.sh", 0);
-            ProgressInfo = "Strata wird installiert (Terminalfenster) …";
+            ProgressInfo = Lang.T("update.installingStrataTerminalWindow");
             int c = await Platform.TerminalAsync($"sh {Platform.Quote(script)}", "Strata-Installation", Paths.Root,
                                                  Paths.Log("strata-install.log"));
             try { File.Delete(script); } catch { }
             Setup.RefreshPath();
-            if (!Setup.StrataPresent()) throw new Exception($"Strata ist nach der Installation nicht zu finden (Code {c}).");
+            if (!Setup.StrataPresent()) throw new Exception(Lang.T("update.strataCannotBeFound", c));
             return;
         }
-        ProgressInfo = "Strata wird installiert (Konsolenfenster) …";
+        ProgressInfo = Lang.T("update.installingStrataConsoleWindow");
         int code = await VisibleAsync("powershell.exe",
             "-NoProfile -ExecutionPolicy Bypass -Command \"irm -TimeoutSec 120 https://github.com/Niko1221/Strata/releases/latest/download/install.ps1 | iex; " +
-            "Write-Host ''; Write-Host 'Fertig. Modell einrichten: siehe docs\\install-windows.de.md, Schritt 4 (Datenordner Data\\Strata).'; Read-Host 'Enter schliesst das Fenster'\"",
+            Lang.T("update.writeHostWriteHost"),
             Paths.Root);
         Setup.RefreshPath();
-        if (!Setup.StrataPresent()) throw new Exception($"Strata ist nach der Installation nicht zu finden (Code {code}).");
+        if (!Setup.StrataPresent()) throw new Exception(Lang.T("update.strataCannotBeFound", code));
     }
 
     /// <summary>
@@ -732,15 +732,15 @@ internal sealed partial class Updater : IDisposable
         await UvAsync();
 
         // TabbyAPI: Quelltext des Zweigs main
-        ProgressInfo = "lade TabbyAPI …";
+        ProgressInfo = Lang.T("update.loadingTabbyapi");
         string zip = await LoadAsync("https://api.github.com/repos/theroyallab/tabbyAPI/zipball/main", "tabbyAPI.zip", 0);
         string tmp = Extract(zip);
         string source = Directory.GetDirectories(tmp).FirstOrDefault(d => File.Exists(Path.Combine(d, "main.py")))
-                        ?? throw new Exception("main.py nicht im TabbyAPI-Archiv");
+                        ?? throw new Exception(Lang.T("update.mainPyNotIn"));
 
         if (!install)
         {
-            ProgressInfo = "entlade die Modelle …";
+            ProgressInfo = Lang.T("update.unloadingTheModels");
             if (SwapClient.ProcessRunning()) await swap.UnloadAsync();
             await Task.Delay(2000);
         }
@@ -759,28 +759,28 @@ internal sealed partial class Updater : IDisposable
                 if (File.Exists(Path.Combine(old, f))) File.Copy(Path.Combine(old, f), Path.Combine(folder, f), true);
         }
 
-        ProgressInfo = (install ? "exllamav3 wird installiert" : "exllamav3 wird aktualisiert")
-                       + (OperatingSystem.IsWindows() ? " (Konsolenfenster, einige Minuten) …" : " (Terminalfenster, einige Minuten) …");
+        ProgressInfo = (install ? Lang.T("update.installingExllamav3") : Lang.T("update.updatingExllamav3"))
+                       + (OperatingSystem.IsWindows() ? Lang.T("update.consoleWindowAFew") : Lang.T("update.terminalWindowAFew"));
         int code = await TabbyPackagesAsync(folder, extra);
         if (code != 0 || !Setup.TabbyPresent() || ExLlama.InstalledVersion() == null)
-            throw new Exception($"Die Installation endete mit Code {code}." +
-                                (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
-                                (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\TabbyAPI_alt." : ""));
+            throw new Exception(Lang.T("update.theInstallationEndedWith", code) +
+                                (OperatingSystem.IsWindows() ? "" : Lang.T("update.logDataLogsExllamav3")) +
+                                (Directory.Exists(old) ? Lang.T("update.theOldStateIs") : ""));
         Directory.CreateDirectory(Paths.Exl3Models);
     }
 
     /// <summary>uv (astral-sh/uv) nach Tools\uv – klein, wird bei jeder Installation frisch geladen. Gemeinsam für exllamav3 und SearXNG.</summary>
     private async Task UvAsync()
     {
-        ProgressInfo = "lade uv …";
-        Release uvRelease = await ReleaseAsync("astral-sh/uv") ?? throw new Exception("kein uv-Release gefunden");
+        ProgressInfo = Lang.T("update.loadingUv");
+        Release uvRelease = await ReleaseAsync("astral-sh/uv") ?? throw new Exception(Lang.T("update.noUvReleaseFound"));
         string uvName = OperatingSystem.IsWindows() ? "uv-x86_64-pc-windows-msvc.zip" : "uv-x86_64-unknown-linux-gnu.tar.gz";
         var uvFile = uvRelease.Files.FirstOrDefault(d => d.Name == uvName);
-        if (uvFile.Url == null) throw new Exception($"{uvName} fehlt im uv-Release {uvRelease.Tag}");
+        if (uvFile.Url == null) throw new Exception(Lang.T("update.0MissingInUv", uvName, uvRelease.Tag));
         string uvTmp = Extract(await LoadAsync(uvFile.Url, uvFile.Name, uvFile.Size));
         string uvExe = Platform.Exe("uv");
         string uvSource = Directory.GetFiles(uvTmp, uvExe, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new Exception(uvExe + " nicht im uv-Archiv");
+                          ?? throw new Exception(uvExe + Lang.T("update.notInTheUv"));
         Directory.CreateDirectory(Paths.Uv);
         foreach (string f in Directory.GetFiles(Path.GetDirectoryName(uvSource)!))   // uv und uvx
             File.Copy(f, Path.Combine(Paths.Uv, Path.GetFileName(f)), true);
@@ -791,7 +791,7 @@ internal sealed partial class Updater : IDisposable
     private async Task<(string Version, string Sha)> SearXngLatestAsync()
     {
         using JsonDocument doc = JsonDocument.Parse(await gh.GetStringAsync("https://api.github.com/repos/searxng/searxng/commits/master"));
-        string sha = Json.Text(doc.RootElement, "sha") ?? throw new Exception("kein Commit von SearXNG gefunden");
+        string sha = Json.Text(doc.RootElement, "sha") ?? throw new Exception(Lang.T("update.noSearxngCommitFound"));
         string? date = doc.RootElement.TryGetProperty("commit", out JsonElement c) && c.TryGetProperty("committer", out JsonElement who)
             ? Json.Text(who, "date") : null;
         string day = DateTime.TryParse(date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out DateTime d)
@@ -808,7 +808,7 @@ internal sealed partial class Updater : IDisposable
     {
         await UvAsync();
         (string version, string sha) = await SearXngLatestAsync();
-        ProgressInfo = "lade SearXNG …";
+        ProgressInfo = Lang.T("update.loadingSearxng");
         string zip = await LoadAsync($"https://api.github.com/repos/searxng/searxng/zipball/{sha}", "searxng.zip", 0);
         string source = Path.Combine(WorkFolder, "searxng");
         if (Directory.Exists(source)) Directory.Delete(source, true);
@@ -830,12 +830,12 @@ internal sealed partial class Updater : IDisposable
             else if (File.Exists(from)) File.Copy(from, to, true);
         }
 
-        ProgressInfo = (install ? "SearXNG wird installiert" : "SearXNG wird aktualisiert")
-                       + (OperatingSystem.IsWindows() ? " (Konsolenfenster, etwa eine Minute) …" : " (Terminalfenster, etwa eine Minute) …");
+        ProgressInfo = (install ? Lang.T("update.installingSearxng") : Lang.T("update.updatingSearxng"))
+                       + (OperatingSystem.IsWindows() ? Lang.T("update.consoleWindowAboutA") : Lang.T("update.terminalWindowAboutA"));
         int code = await SearXngPackagesAsync(folder);
         if (code != 0 || !SearXng.Present())
-            throw new Exception($"Die Installation endete mit Code {code}. Protokoll: Data/Logs/searxng-install.log." +
-                                (Directory.Exists(old) ? " Der alte Stand liegt in Tools\\SearXNG_alt." : ""));
+            throw new Exception(Lang.T("update.theInstallationEndedWith2", code) +
+                                (Directory.Exists(old) ? Lang.T("update.theOldStateIs2") : ""));
     }
 
     /// <summary>venv in &lt;folder&gt; anlegen (falls sie fehlt) und die Pakete aus requirements.txt per uv abgleichen. Rückgabe: Exit-Code.</summary>
@@ -858,11 +858,11 @@ internal sealed partial class Updater : IDisposable
                 "set tries=0\r\n:install\r\nset /a tries+=1\r\n" +
                 $"\"{uv}\" pip install --python venv\\Scripts\\python.exe -r requirements.txt && goto installed\r\n" +
                 "if %tries% geq 3 goto error\r\n" +
-                "echo.\r\necho Fehler beim Installieren - neuer Versuch in 5 Sekunden (%tries% von 3 fehlgeschlagen) ...\r\n" +
+                Lang.T("update.echoRNechoError") +
                 "ping -n 6 127.0.0.1 >nul\r\ngoto install\r\n:installed\r\n" +
                 $"venv\\Scripts\\python.exe -c \"{check}\" || goto error\r\n" +
                 "exit /b 0\r\n" +
-                ":error\r\necho.\r\necho Installation fehlgeschlagen - Fenster schliesst nach Tastendruck.\r\npause >nul\r\nexit /b 1\r\n",
+                Lang.T("update.errorRNechoR"),
                 new UTF8Encoding(false));
             int code = await Platform.TerminalAsync($"\"{script}\"", "SearXNG-Installation", folder, Paths.Log("searxng-install.log"));
             try { File.Delete(script); } catch { }
@@ -878,7 +878,7 @@ internal sealed partial class Updater : IDisposable
             "for i in 1 2 3; do\n" +
             $"  {uvLinux} pip install --python venv/bin/python -r requirements.txt && break\n" +
             "  [ \"$i\" = 3 ] && exit 1\n" +
-            "  echo; echo \"Fehler beim Installieren - neuer Versuch in 5 Sekunden ($i von 3 fehlgeschlagen) ...\"; sleep 5\n" +
+            Lang.T("update.echoEchoErrorWhile") +
             "done\n" +
             $"venv/bin/python -c \"{check}\"",
             "SearXNG-Installation", folder, Paths.Log("searxng-install.log"));
@@ -889,9 +889,9 @@ internal sealed partial class Updater : IDisposable
     {
         (int Major, int Minor)? cuda = await SystemInfo.DriverCudaAsync();
         if (cuda == null)
-            throw new Exception("exllamav3 braucht eine NVIDIA-Grafikkarte mit Treiber – nvidia-smi fehlt oder nennt keine CUDA-Version.");
+            throw new Exception(Lang.T("update.exllamav3NeedsAnNvidia"));
         if (cuda is { Major: < 12 } or { Major: 12, Minor: < 8 })
-            throw new Exception($"Der NVIDIA-Treiber kann nur CUDA {cuda.Value.Major}.{cuda.Value.Minor} – exllamav3 braucht mindestens CUDA 12.8. Bitte den Treiber aktualisieren.");
+            throw new Exception(Lang.T("update.theNvidiaDriverOnly", cuda.Value.Major, cuda.Value.Minor));
         return cuda.Value.Major >= 13 ? "cu13" : "cu12";
     }
 
@@ -921,11 +921,11 @@ internal sealed partial class Updater : IDisposable
                 "set tries=0\r\n:install\r\nset /a tries+=1\r\n" +
                 $"\"{uv}\" pip install --python venv\\Scripts\\python.exe \".[{extra}]\" && goto installed\r\n" +
                 "if %tries% geq 3 goto error\r\n" +
-                "echo.\r\necho Fehler beim Installieren - neuer Versuch in 5 Sekunden (%tries% von 3 fehlgeschlagen) ...\r\n" +
+                Lang.T("update.echoRNechoError") +
                 "ping -n 6 127.0.0.1 >nul\r\ngoto install\r\n:installed\r\n" +   // 5 s warten, auch ohne Konsoleneingabe
                 $"venv\\Scripts\\python.exe -c \"{check}\" || goto error\r\n" +
                 "exit /b 0\r\n" +
-                ":error\r\necho.\r\necho Installation fehlgeschlagen - Fenster schliesst nach Tastendruck.\r\npause >nul\r\nexit /b 1\r\n",
+                Lang.T("update.errorRNechoR"),
                 new UTF8Encoding(false));
             code = await Platform.TerminalAsync($"\"{script}\"", "exllamav3-Installation", folder, Paths.Log("exllamav3-install.log"));
             try { File.Delete(script); } catch { }
@@ -943,7 +943,7 @@ internal sealed partial class Updater : IDisposable
                 "for i in 1 2 3; do\n" +
                 $"  {uv} pip install --python venv/bin/python '.[{extra}]' && break\n" +
                 "  [ \"$i\" = 3 ] && exit 1\n" +
-                "  echo; echo \"Fehler beim Installieren - neuer Versuch in 5 Sekunden ($i von 3 fehlgeschlagen) ...\"; sleep 5\n" +
+                Lang.T("update.echoEchoErrorWhile") +
                 "done\n" +
                 $"venv/bin/python -c \"{check}\"",
                 "exllamav3-Installation", folder, Paths.Log("exllamav3-install.log"));
@@ -958,47 +958,47 @@ internal sealed partial class Updater : IDisposable
     /// </summary>
     private async Task FlmAsync(SwapClient swap, bool install)
     {
-        Release rel = await ReleaseAsync(Flm.Repo) ?? throw new Exception("kein FastFlowLM-Release gefunden");
+        Release rel = await ReleaseAsync(Flm.Repo) ?? throw new Exception(Lang.T("update.noFastflowlmReleaseFound"));
         if (!install)
         {
-            ProgressInfo = "beende FastFlowLM …";
+            ProgressInfo = Lang.T("update.stoppingFastflowlm");
             await StopFlmAsync(swap);
         }
         if (OperatingSystem.IsWindows())
         {
             var file = rel.Files.FirstOrDefault(d => d.Name.Equals("flm-setup.msi", StringComparison.OrdinalIgnoreCase));
             if (file.Url == null) file = rel.Files.FirstOrDefault(d => d.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
-            if (file.Url == null) throw new Exception("kein Installationsprogramm (.msi) im Release " + rel.Tag);
+            if (file.Url == null) throw new Exception(Lang.T("update.noInstallerMsiIn") + rel.Tag);
             string msi = await LoadAsync(file.Url, file.Name, file.Size);
-            ProgressInfo = (install ? "FastFlowLM wird installiert" : "FastFlowLM wird aktualisiert") + " (Fenster von Windows, Administratorrechte) …";
+            ProgressInfo = (install ? Lang.T("update.installingFastflowlm") : Lang.T("update.updatingFastflowlm")) + Lang.T("update.windowsWindowAdministratorRights");
             string log = Paths.Log("flm-install.log");
             int code = await ElevatedAsync("msiexec.exe", $"/i \"{msi}\" /qb /norestart /l*v \"{log}\"");
             try { File.Delete(msi); } catch { }
-            if (code is 1223 or 1602) throw new Exception("Abgebrochen – die Installation braucht Administratorrechte.");
+            if (code is 1223 or 1602) throw new Exception(Lang.T("update.cancelledTheInstallationNeeds"));
             if (code is not (0 or 3010 or 1641))
-                throw new Exception($"Das Installationsprogramm endete mit Code {code}"
-                                    + (code is 1625 or 1730 or 1925 ? " (Administratorrechte fehlen oder sind per Richtlinie gesperrt)" : "")
-                                    + ". Protokoll: Data\\Logs\\flm-install.log");
+                throw new Exception(Lang.T("update.theInstallerEndedWith", code)
+                                    + (code is 1625 or 1730 or 1925 ? Lang.T("update.administratorRightsMissingOr") : "")
+                                    + Lang.T("update.flmInstallLog"));
             Setup.RefreshPath();
             Flm.Forget();
-            if (!Flm.Present()) throw new Exception("flm.exe ist nach der Installation nicht zu finden. Protokoll: Data\\Logs\\flm-install.log");
-            if (code is 3010 or 1641) ProgressInfo = "FastFlowLM installiert – Windows möchte neu starten";
+            if (!Flm.Present()) throw new Exception(Lang.T("update.flmExeCannotBe"));
+            if (code is 3010 or 1641) ProgressInfo = Lang.T("update.fastflowlmInstalledWindowsWants");
         }
         else
         {
             var debs = rel.Files.Where(d => d.Name.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) && d.Name.Contains("amd64", StringComparison.OrdinalIgnoreCase)).ToList();
             if (debs.Count == 0) debs = rel.Files.Where(d => d.Name.EndsWith(".deb", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (debs.Count == 0) throw new Exception($"kein .deb im Release {rel.Tag} – Anleitung: https://fastflowlm.com/docs/install_lin/");
+            if (debs.Count == 0) throw new Exception(Lang.T("update.noDebInRelease", rel.Tag));
             string? osVersion = OsReleaseValue("VERSION_ID");   // z. B. 24.04, 26.04
             var deb = debs.FirstOrDefault(d => osVersion != null && d.Name.Contains(osVersion));
             if (deb.Url == null) deb = debs[0];
             string file = await LoadAsync(deb.Url, deb.Name, deb.Size);
-            ProgressInfo = (install ? "FastFlowLM wird installiert" : "FastFlowLM wird aktualisiert") + " (Terminalfenster, sudo) …";
+            ProgressInfo = (install ? Lang.T("update.installingFastflowlm") : Lang.T("update.updatingFastflowlm")) + Lang.T("update.terminalSudo");
             int code = await Platform.TerminalAsync(
                 "set -e\n" +
                 "command -v apt-get >/dev/null || { echo 'Automatisch geht das nur mit apt (Ubuntu/Debian). Anleitung: https://fastflowlm.com/docs/install_lin/'; exit 2; }\n" +
                 (install
-                    ? "echo 'FastFlowLM braucht den NPU-Treiber (amdxdna) und XRT aus der Paketquelle ppa:lemonade-team/stable.'\n" +
+                    ? Lang.T("update.echoFastflowlmNeedsThe") +
                       "command -v add-apt-repository >/dev/null || sudo apt-get install -y software-properties-common\n" +
                       "sudo add-apt-repository -y ppa:lemonade-team/stable\n" +
                       "sudo apt-get update\n" +
@@ -1010,15 +1010,15 @@ internal sealed partial class Updater : IDisposable
                 $"sudo apt-get install -y {Platform.Quote(file)}\n" +
                 "if [ \"$(ulimit -l)\" != unlimited ]; then\n" +
                 "  printf '* soft memlock unlimited\\n* hard memlock unlimited\\n' | sudo tee /etc/security/limits.d/99-fastflowlm.conf >/dev/null\n" +
-                "  echo; echo 'Speicherlimit (memlock) für die NPU gesetzt – gilt nach dem nächsten Anmelden bzw. Neustart.'\n" +
+                Lang.T("update.echoEchoMemoryLimit") +
                 "fi\n" +
-                "echo; flm validate || echo 'flm validate meldet ein Problem – evtl. erst nach einem Neustart in Ordnung.'",
+                Lang.T("update.echoFlmValidateEcho"),
                 "FastFlowLM-Installation", Paths.Root, Paths.Log("flm-install.log"));
             try { File.Delete(file); } catch { }
             Setup.RefreshPath();
             Flm.Forget();
             if (code != 0 || !Flm.Present())
-                throw new Exception($"Die Installation endete mit Code {code} (Protokoll: Data/Logs/flm-install.log, falls kein Terminal da war).");
+                throw new Exception(Lang.T("update.theInstallationEndedWith3", code));
         }
         await Flm.ReadAsync();
     }
@@ -1049,7 +1049,7 @@ internal sealed partial class Updater : IDisposable
         try
         {
             using Process p = Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = true, Verb = "runas" })
-                              ?? throw new Exception(file + " startet nicht");
+                              ?? throw new Exception(file + Lang.T("update.doesNotStart"));
             await p.WaitForExitAsync();
             return p.ExitCode;
         }
@@ -1086,7 +1086,7 @@ internal sealed partial class Updater : IDisposable
         {
             await fs.WriteAsync(buffer.AsMemory(0, n));
             readBytes += n;
-            ProgressInfo = total > 0 ? $"lade {name} … {100 * readBytes / total} %" : $"lade {name} … {readBytes >> 20} MB";
+            ProgressInfo = total > 0 ? Lang.T("update.loadingPercent", name, 100 * readBytes / total) : Lang.T("update.loadingMb", name, readBytes >> 20);
         }
         return target;
     }
@@ -1125,7 +1125,7 @@ internal sealed partial class Updater : IDisposable
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError = true;
         psi.CreateNoWindow = true;
-        using Process p = Process.Start(psi) ?? throw new Exception(psi.FileName + " startet nicht");
+        using Process p = Process.Start(psi) ?? throw new Exception(psi.FileName + Lang.T("update.doesNotStart"));
         Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(ms);
         try { await p.WaitForExitAsync(cts.Token); }
@@ -1140,7 +1140,7 @@ internal sealed partial class Updater : IDisposable
         {
             UseShellExecute = false,
             CreateNoWindow = true,
-        }) ?? throw new Exception(file + " startet nicht");
+        }) ?? throw new Exception(file + Lang.T("update.doesNotStart"));
         await p.WaitForExitAsync();
         return p.ExitCode;
     }
@@ -1153,7 +1153,7 @@ internal sealed partial class Updater : IDisposable
             UseShellExecute = true,
             WorkingDirectory = folder,
             WindowStyle = ProcessWindowStyle.Normal,
-        }) ?? throw new Exception(file + " startet nicht");
+        }) ?? throw new Exception(file + Lang.T("update.doesNotStart"));
         await p.WaitForExitAsync();
         return p.ExitCode;
     }

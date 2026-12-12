@@ -7,6 +7,8 @@
   "status": "untested",
   "title": "Anime-Bild mit Anima fuer Grafikkarten mit 6 GB",
   "usage": "wie anima-anime-normal, fuer Notebooks bzw. Grafikkarten mit 6 GB (z. B. RTX 3060 Mobile): Anima Base mit Turbo-LoRA v0.2 (10 Schritte, CFG 1), 1 MP plus leichter Hires-Fix auf ca. 1,5K, VAE gekachelt. Nur waehlen, wenn ausdruecklich gewuenscht (mobil/6 GB).",
+  "title_en": "Anime image with Anima for 6 GB graphics cards",
+  "usage_en": "like anima-anime-normal, for notebooks or graphics cards with 6 GB (e.g. RTX 3060 Mobile): Anima Base with Turbo LoRA v0.2 (10 steps, CFG 1), 1 MP plus a light hires fix to approx. 1.5K, tiled VAE. Only choose when explicitly asked for (mobile/6 GB).",
   "not_for": "sehr bekannte oder neue Nischen-Charaktere (dann illustrious).",
   "prompt_hint": "Aufbau: Anzahl-Tag (1girl, 1boy, 2girls ...; eine Person zusaetzlich solo), dann lowercase Danbooru-Tags mit Leerzeichen statt Unterstrichen (Haare, Augen, Kleidung, Pose, Ort), dann 2-4 ausfuehrliche englische Saetze zu Handlung, Hintergrund, Licht und Stimmung. Mehrere Personen einzeln beschreiben und anordnen (on the left / on the right).\nBeispiel: 1girl, solo, long silver hair, green eyes, school uniform, cherry blossoms, riverside, outdoors. A cheerful girl walks along a riverside path lined with blooming cherry trees, petals drifting in warm afternoon light. She looks back over her shoulder with a soft smile.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept.\nVermeiden: Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst. Kurze Prompts aus 3-4 Tags ergeben flache Bilder. Bildgroesse/Format nicht in den Prompt.",
   "styles": {

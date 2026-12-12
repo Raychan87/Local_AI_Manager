@@ -33,7 +33,7 @@ internal static class ConfigFile
         var lines = File.ReadAllLines(file).ToList();
 
         int models = lines.FindIndex(z => z.StartsWith("models:", StringComparison.Ordinal));
-        if (models < 0) throw new Exception("config.yaml hat keinen Abschnitt models:");
+        if (models < 0) throw new Exception(Lang.T("core.configYamlHasNo"));
         // Ende des Abschnitts: unter der eigenen Markierung zuerst deren Ende, sonst das Ende von models:
         int end = lines.FindIndex(models + 1, z => z.Length > 0 && !char.IsWhiteSpace(z[0]) && !z.StartsWith('#'));
         if (end < 0) end = lines.Count;
@@ -138,7 +138,7 @@ internal static class ConfigFile
     {
         var lines = File.ReadAllLines(Paths.SwapConfig).ToList();
         int i = HeaderRow(lines, id);
-        if (i < 0) throw new Exception($"Modell {id} steht nicht in config.yaml.");
+        if (i < 0) throw new Exception(Lang.T("core.model0IsNot", id));
         int j = BlockEnd(lines.ToArray(), i);
         lines.RemoveRange(i, j - i);
         lines.InsertRange(i, updated);
@@ -180,7 +180,7 @@ internal static class ConfigFile
                        : ExLlama.IsBlock(b) ? "exllamav3"
                        : Flm.IsBlock(b) ? "FastFlowLM"
                        : b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase) ? "llama.cpp"
-                       : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : "anderes";
+                       : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : Lang.T("models.kindOther");
             string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;
             var gguf = Regex.Matches(b, @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)").Select(m => LlamaModels.RelOfCmd(m.Groups[1].Value)).ToList();   // relativ zum Modellordner
             list.Add(new Model(header.Groups[1].Value.Trim().Trim('"'), name, kind, preset.Success ? Strata.PresetName(preset) : null, gguf,
@@ -201,7 +201,7 @@ internal static class ConfigFile
         foreach (string id in ids)
         {
             int i = lines.FindIndex(z => Regex.IsMatch(z, $@"^  ""?{Regex.Escape(id)}""?:\s*(#.*)?$"));
-            if (i < 0) throw new Exception($"Modell {id} steht nicht in config.yaml.");
+            if (i < 0) throw new Exception(Lang.T("core.model0IsNot", id));
             int j = BlockEnd(lines.ToArray(), i);
             // Kommentarzeilen direkt darüber (Beschreibung des Modells, Einrückung 2) und eine Leerzeile gehören dazu
             int src = i;
@@ -276,7 +276,7 @@ internal static class ConfigFile
         foreach (var (id, updated, groupName) in blocks)
         {
             int i = HeaderRow(lines, id);
-            if (i < 0) throw new Exception($"Modell {id} steht nicht in config.yaml.");
+            if (i < 0) throw new Exception(Lang.T("core.model0IsNot", id));
             int j = BlockEnd(lines.ToArray(), i);
             lines.RemoveRange(i, j - i);
             lines.InsertRange(i, updated);
@@ -294,8 +294,8 @@ internal static class ConfigFile
     {
         var lines = File.ReadAllLines(Paths.SwapConfig).ToList();
         int i = HeaderRow(lines, afterId);
-        if (i < 0) throw new Exception($"Modell {afterId} steht nicht in config.yaml.");
-        if (HeaderRow(lines, id) >= 0) throw new Exception($"Die ID {id} gibt es schon.");
+        if (i < 0) throw new Exception(Lang.T("core.model0IsNot", afterId));
+        if (HeaderRow(lines, id) >= 0) throw new Exception(Lang.T("core.theId0Already", id));
         string? groupName = GroupOf(lines, afterId);
         int j = BlockEnd(lines.ToArray(), i);
         var insert = new List<string> { "" };

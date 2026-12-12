@@ -318,7 +318,7 @@ internal static class ExLlama
         else
         {
             int models = lines.FindIndex(z => z.StartsWith("models:", StringComparison.Ordinal));
-            if (models < 0) throw new Exception("config.yaml hat keinen Abschnitt models:");
+            if (models < 0) throw new Exception(Lang.T("core.configYamlHasNo"));
             lines.InsertRange(models, new[] { "macros:", macro, "" });
         }
         File.WriteAllLines(Paths.SwapConfig, lines, new UTF8Encoding(false));
@@ -355,37 +355,37 @@ internal static class ExLlama
         ExlSettings v = e.Copy();
         v.MoeLayers = v.MoeExperts = 0;
         Estimate ve = Est(0, 0);
-        ExlModeCheck vram = budget <= 0 ? new(Fitness.Unknown, "keine Grafikkarte", v, ve)
-            : ve.Gpu <= budget * 0.92 ? new(Fitness.Good, "passt", v, ve)
-            : ve.Gpu <= budget + LlamaModels.Reserve ? new(Fitness.Tight, "knapp", v, ve)
-            : new(Fitness.Bad, "zu groß", v, ve);
+        ExlModeCheck vram = budget <= 0 ? new(Fitness.Unknown, Lang.T("models.noGraphicsCard"), v, ve)
+            : ve.Gpu <= budget * 0.92 ? new(Fitness.Good, Lang.T("fit.good"), v, ve)
+            : ve.Gpu <= budget + LlamaModels.Reserve ? new(Fitness.Tight, Lang.T("fit.tight"), v, ve)
+            : new(Fitness.Bad, Lang.T("models.tooLarge"), v, ve);
 
         ExlSettings h = e.Copy();
         h.MoeLayers = h.MoeExperts = 0;
         int max = c == null ? 0 : layers ? c.MoeLayers : c.Experts;
         void Set(int n) { if (layers) h.MoeLayers = n; else h.MoeExperts = n; }
         Estimate HEst() => Est(h.MoeLayers, h.MoeExperts);
-        string Unit(int n) => layers ? $"{n} Sch." : $"{n}/{max} Exp.";
+        string Unit(int n) => layers ? Lang.T("models.layersShort", n) : $"{n}/{max} Exp.";
         ExlModeCheck hybrid;
-        if (c == null || !c.IsMoe) hybrid = new(Fitness.Unknown, "nur bei MoE-Modellen", h, ve);
-        else if (budget <= 0) hybrid = new(Fitness.Unknown, "keine Grafikkarte", h, ve);
+        if (c == null || !c.IsMoe) hybrid = new(Fitness.Unknown, Lang.T("models.onlyForMoeModels"), h, ve);
+        else if (budget <= 0) hybrid = new(Fitness.Unknown, Lang.T("models.noGraphicsCard"), h, ve);
         else if (vram.Fit == Fitness.Good)
         {
             // passt ganz in den VRAM: RAM + VRAM nur als Wahl, z. B. für mehr Kontext; Vorschlag = ein Viertel
             Set(Math.Max(1, max / 4));
-            hybrid = new(Fitness.NotNeeded, "nicht nötig", h, HEst());
+            hybrid = new(Fitness.NotNeeded, Lang.T("models.notNeeded"), h, HEst());
         }
         else
         {
             int found = 0;
             for (int n = 1; n <= max && found == 0; n++) if (Est(layers ? n : 0, layers ? 0 : n).Gpu <= budget) found = n;
-            if (found == 0) { Set(max); hybrid = new(Fitness.Bad, "passt nicht", h, HEst()); }
+            if (found == 0) { Set(max); hybrid = new(Fitness.Bad, Lang.T("models.doesNotFit"), h, HEst()); }
             else
             {
                 Set(found);
                 Estimate x = HEst();
-                hybrid = x.Ram > ramBudget ? new(Fitness.Bad, "zu wenig RAM", h, x)
-                    : new(Fitness.Good, $"geeignet · {Unit(found)} im RAM", h, x);
+                hybrid = x.Ram > ramBudget ? new(Fitness.Bad, Lang.T("models.tooLittleRam"), h, x)
+                    : new(Fitness.Good, Lang.T("models.suitable0InRam", Unit(found)), h, x);
             }
         }
         return new[] { vram, hybrid };
@@ -443,7 +443,7 @@ internal static class ExLlama
             cts.CancelAfter(TimeSpan.FromSeconds(30));
             using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/api/models/{repo}/refs", cts.Token);
             if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
-            if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
+            if ((int)r.StatusCode == 404) throw new Exception(Lang.T("models.repo0NotFound", repo));
             r.EnsureSuccessStatusCode();
             using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
             if (Json.Field(doc.RootElement, "branches") is JsonElement arr && arr.ValueKind == JsonValueKind.Array)

@@ -8,7 +8,9 @@
   "megapixel": 2.0,
   "family": "krea2",
   "title": "Anime-Szene mit mehreren Figuren in 2K-8K",
-  "usage": "mehrere Anime-Figuren mit raeumlicher Logik und Handlung; 2K-8K (target_size).",
+  "usage": "mehrere Anime-Figuren mit raeumlicher Logik und Handlung; 2K-8K (target_size).",
+  "title_en": "Anime scene with several characters in 2K-8K",
+  "usage_en": "several anime characters with spatial logic and action; 2K-8K (target_size).",
   "prompt_hint": "Aufbau: ausfuehrliche englische Saetze (60-150 Woerter): Anzahl der Figuren ausdruecklich ('two girls'), jede einzeln (Aussehen, Kleidung, Ausdruck), Anordnung im Raum (left/right/foreground/background), Handlung zwischen ihnen, Ort, Tageszeit und Licht, Kamerawinkel, Stil.\nBeispiel: Two anime girls sit on a wooden bench in a park at dusk. On the left, a girl with short red hair in a green jacket laughs and points at the sky; on the right, a girl with long black hair in a white dress holds a paper cup and looks up. Fireflies glow around them, warm orange light, anime style, medium shot.\nNegativ: wirkt hier nicht (CFG 1) - Unerwuenschtes stattdessen positiv umschreiben (statt 'no people' -> 'empty street').\nVermeiden: Tag-Listen statt Saetzen; mehr als 4-5 Figuren; unklare Zuordnung (wer traegt was).",
   "default": false,
   "old_names": [

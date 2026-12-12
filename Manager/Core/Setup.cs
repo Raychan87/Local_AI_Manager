@@ -183,29 +183,29 @@ internal static class Setup
             bool isStrata = b.Contains("strata-serve", StringComparison.OrdinalIgnoreCase) || b.Contains("strata launch", StringComparison.OrdinalIgnoreCase);
             Match preset = Regex.Match(b, Strata.PresetPattern);
             if (!strata && isStrata)
-                reason = "Strata fehlt";
+                reason = Lang.T("setup.strataMissing");
             else if (isStrata && preset.Success && Strata.Presets is List<StrataPreset> exists
                      && !exists.Any(p => string.Equals(p.Name, Strata.PresetName(preset), StringComparison.OrdinalIgnoreCase)))
-                reason = "Strata-Preset fehlt: " + Strata.PresetName(preset);
+                reason = Lang.T("setup.strataPresetMissing") + Strata.PresetName(preset);
             else if (!comfy && (id == "comfyui_auto" || b.Contains("Tools/ComfyUI", StringComparison.OrdinalIgnoreCase)))
-                reason = "ComfyUI fehlt";
+                reason = Lang.T("setup.comfyuiMissing");
             else if (!llama && (b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase)))
-                reason = "llama.cpp fehlt";
+                reason = Lang.T("setup.llamaCppMissing");
             else if (Flm.IsBlock(b) && !flm)
-                reason = "FastFlowLM fehlt";
+                reason = Lang.T("setup.fastflowlmMissing");
             else if (Flm.IsBlock(b) && Flm.TagOf(b) is string tag && Flm.Installed is List<string> have
                      && !have.Contains(tag, StringComparer.OrdinalIgnoreCase))
-                reason = "FastFlowLM-Modell fehlt: " + tag;
+                reason = Lang.T("setup.fastflowlmModelMissing") + tag;
             else if (ExLlama.IsBlock(b) && !tabby)
-                reason = "exllamav3 fehlt";
+                reason = Lang.T("setup.exllamav3Missing");
             else if (ExLlama.IsBlock(b) && ExLlama.Folder(b) is string folder && !File.Exists(Path.Combine(Paths.Exl3Models, folder, "config.json")))
-                reason = "Modellordner fehlt: " + folder;
+                reason = Lang.T("setup.modelFolderMissing") + folder;
             else
                 foreach (Match m in Regex.Matches(b, "-m\\s+(\\S+\\.gguf)"))
                 {
                     string p = m.Groups[1].Value.Replace("${modelle}", models2 ?? LlamaModels.MacroValue);
                     if (!Path.IsPathRooted(p)) p = Path.Combine(Paths.Root, p);
-                    if (!File.Exists(p)) { reason = "Modelldatei fehlt: " + Path.GetFileName(p); break; }
+                    if (!File.Exists(p)) { reason = Lang.T("setup.modelFileMissing") + Path.GetFileName(p); break; }
                 }
 
             if (reason != null && !Regex.IsMatch(b, "(?m)^\\s+unlisted:\\s*true"))

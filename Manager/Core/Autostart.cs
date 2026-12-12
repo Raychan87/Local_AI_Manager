@@ -61,13 +61,13 @@ internal static class Autostart
     public static void DesktopShortcut()
     {
         string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Local AI Manager.lnk");
-        Type t = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("WScript.Shell fehlt");
-        dynamic shell = Activator.CreateInstance(t) ?? throw new InvalidOperationException("WScript.Shell fehlt");
+        Type t = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException(Lang.T("settings.wscriptShellMissing"));
+        dynamic shell = Activator.CreateInstance(t) ?? throw new InvalidOperationException(Lang.T("settings.wscriptShellMissing"));
         dynamic lnk = shell.CreateShortcut(target);
         lnk.TargetPath = Paths.ExePath;
         lnk.WorkingDirectory = Paths.Root;
         lnk.IconLocation = Paths.ExePath + ",0";
-        lnk.Description = "Local AI Manager im Infobereich (Tray)";
+        lnk.Description = Lang.T("settings.localAiManagerIn");
         lnk.Save();
     }
 
@@ -107,7 +107,7 @@ internal static class Autostart
             "[Desktop Entry]\n" +
             "Type=Application\n" +
             "Name=Local AI Manager\n" +
-            "Comment=Lokale KI im Infobereich (Tray)\n" +
+            Lang.T("settings.commentLocalAiIn") +
             $"Exec={exec}\n" +
             "Icon=local-ai-manager\n" +
             "Terminal=false\n" +

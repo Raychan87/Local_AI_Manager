@@ -48,8 +48,8 @@ internal static class Hardware
     public static string Summary()
     {
         var parts = Gpus.Select(g => g.Name).Distinct().ToList();
-        if (Npu is NpuDevice n) parts.Add(n.Xdna2 ? "NPU XDNA2" : "NPU (XDNA1, nicht für FastFlowLM)");
-        return parts.Count == 0 ? "keine Grafik erkannt" : string.Join(", ", parts);
+        if (Npu is NpuDevice n) parts.Add(n.Xdna2 ? "NPU XDNA2" : Lang.T("core.npuXdna1NotFor"));
+        return parts.Count == 0 ? Lang.T("core.noGraphicsDetected") : string.Join(", ", parts);
     }
 
     // ------------------------------------------------------------------ llama.cpp-Variante
@@ -93,7 +93,7 @@ internal static class Hardware
                     string? vendor = ReadHex(Path.Combine(card, "device", "vendor"));
                     if (vendor == null || vendor is not ("10de" or "1002" or "8086")) continue;
                     string? device = ReadHex(Path.Combine(card, "device", "device"));
-                    string name = vendor switch { "10de" => "NVIDIA", "1002" => "AMD", _ => "Intel" } + $" Grafik ({vendor}:{device})";
+                    string name = vendor switch { "10de" => "NVIDIA", "1002" => "AMD", _ => "Intel" } + Lang.T("hardware.graphics", vendor, device);
                     list.Add(new GpuDevice(vendor, name));
                 }
             }
@@ -117,7 +117,7 @@ internal static class Hardware
             if (!m.Success) continue;
             string vendor = m.Groups[1].Value.ToLowerInvariant();
             if (vendor is not ("10de" or "1002" or "8086")) continue;   // z. B. Microsoft Basic Display, Remote-Adapter
-            yield return new GpuDevice(vendor, k.GetValue("DriverDesc") as string ?? "Grafik " + vendor);
+            yield return new GpuDevice(vendor, k.GetValue("DriverDesc") as string ?? Lang.T("core.graphics") + vendor);
         }
     }
 

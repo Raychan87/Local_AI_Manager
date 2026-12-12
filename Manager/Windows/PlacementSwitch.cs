@@ -8,7 +8,7 @@ namespace Local_AI_Manager;
 /// </summary>
 internal sealed class PlacementSwitch : Control
 {
-    private string[] titles = { "Nur VRAM", "RAM + VRAM", "Nur CPU" };
+    private string[] titles = { Lang.T("models.vramOnly"), "RAM + VRAM", Lang.T("models.cpuOnly") };
     private (Fitness Fit, string Text)?[] checks = new (Fitness, string)?[3];
     private int selected, hover = -1;
 

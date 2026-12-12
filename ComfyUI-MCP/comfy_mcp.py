@@ -2095,6 +2095,7 @@ def catalog():
         recipes.append({
             "name": r["name"], "folder": r["_folder"], "area": r.get("area"), "title": r.get("title", ""),
             "usage": r.get("usage", ""), "prompt_hint": r.get("prompt_hint", ""),
+            "title_en": r.get("title_en", ""), "usage_en": r.get("usage_en", ""),   # Anzeige im Manager (englische Oberflaeche)
             "prompt_hint_recipe": raw.get("prompt_hint", ""), "model": r.get("model"),
             "family": family(r), "tier": r.get("tier"), "status": raw.get("status", ""), "nsfw": bool(r.get("nsfw")),
             "default_recipe": bool(raw.get("default")), "default": bool(r.get("default")), "disabled": bool(r.get("_disabled")),

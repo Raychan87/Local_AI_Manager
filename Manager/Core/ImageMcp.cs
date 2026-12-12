@@ -53,7 +53,7 @@ internal sealed class ImageMcp : IDisposable
             {
                 int code = -1;
                 try { code = process.ExitCode; } catch { }
-                Error = $"beendet (Code {code}) – Details in Data\\Logs\\comfy-mcp.log";
+                Error = Lang.T("images.stoppedCode0Details", code);
                 process.Dispose();
                 process = null;
             }
@@ -110,9 +110,9 @@ internal sealed class ImageMcp : IDisposable
         // Nach Fehlstarts länger warten: 5 s, 10 s, … höchstens 60 s
         failedStarts++;
         nextAttempt = DateTime.Now.AddSeconds(Math.Min(60, 5 * failedStarts));
-        if (!File.Exists(Python)) { Error = "Python von ComfyUI fehlt: " + Python; return; }
-        if (!File.Exists(Script)) { Error = "comfy_mcp.py fehlt: " + Script; return; }
-        if (!LocalPorts.IsFree(Port)) { Error = $"Port {Port} ist belegt – in den Einstellungen des Managers einen anderen wählen."; return; }
+        if (!File.Exists(Python)) { Error = Lang.T("images.comfyuiSPythonMissing") + Python; return; }
+        if (!File.Exists(Script)) { Error = Lang.T("images.comfyMcpPyMissing") + Script; return; }
+        if (!LocalPorts.IsFree(Port)) { Error = Lang.T("images.port0IsIn", Port); return; }
         try
         {
             lock (logLock)
@@ -166,7 +166,7 @@ internal sealed class ImageMcp : IDisposable
         }
         catch (Exception ex)
         {
-            Error = "startet nicht: " + ex.Message;
+            Error = Lang.T("images.doesNotStart") + ex.Message;
         }
     }
 

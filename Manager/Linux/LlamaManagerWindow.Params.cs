@@ -71,15 +71,15 @@ internal sealed partial class LlamaManagerWindow
 
     private void BuildParamArea(Canvas f)
     {
-        const string tempTip = "temperature – Zufall: niedrig (0.2) = sachlich und gleichbleibend, hoch (1.0) = kreativer.\nLeer = Wert vom Programm (Chat, VS Code …) bzw. vom Modell.";
-        const string thinkTip = "Denkmodus und Denktiefe (reasoning_effort bzw. enable_thinking). Die Stufen stammen aus der Chat-Vorlage des Modells – " +
-                                "nur die gehen, andere Werte lassen manche Modelle mit einem Fehler abbrechen.\n" +
-                                "Höhere Stufe = gründlicher, aber langsamer und mehr Token. Standard = was die Vorlage ohne Angabe nimmt.";
-        Caption(f, "Temperatur", 14, 14, tempTip);
+        string tempTip = Lang.T("models.temperatureRandomnessLow0");
+        string thinkTip = Lang.T("models.thinkingModeAndDepth") +
+                                Lang.T("models.onlyThoseWorkOther") +
+                                Lang.T("models.higherLevelMoreThorough");
+        Caption(f, Lang.T("models.temperature"), 14, 14, tempTip);
         pTemp = At(f, Input(""), GField, 14, 70, 32);
         Tip(pTemp, tempTip);
         pTemp.OnText(() => ParamsChanged());
-        Caption(f, "Denken", 14, 14 + GRowH, thinkTip);
+        Caption(f, Lang.T("models.thinking"), 14, 14 + GRowH, thinkTip);
         pThinking = At(f, Dropdown(200), GField, 14 + GRowH);
         Tip(pThinking, thinkTip);
         pThinking.SelectionChanged += (_, _) => ParamsChanged();
@@ -87,11 +87,11 @@ internal sealed partial class LlamaManagerWindow
         At(f, new Border { Height = 1 }.Bg(K.Border), 14, 96, GInner, 1);
 
         pAdd = At(f, MakeButton("+ Parameter"), 14, PButtonsY, 0, 32);
-        Tip(pAdd, "Weiteren Anfrage-Parameter hinzufügen (Top-P, Wiederholungsstrafe, DRY …) – mit Erklärung beim Darüberfahren");
+        Tip(pAdd, Lang.T("models.addAnotherRequestParameter"));
         pAdd.Click += (_, _) => ShowAddMenu();
-        pSuggest = At(f, MakeButton("Herstellerwerte übernehmen"), 14 + 130, PButtonsY, 0, 32);
-        Tip(pSuggest, "Empfohlene Werte des Herstellers eintragen (GGUF-Kopf, Modellordner, Strata-Pack oder generation_config.json auf Hugging Face). " +
-                      "Parameter aus der Liste, die der Hersteller angibt, kommen automatisch dazu.");
+        pSuggest = At(f, MakeButton(Lang.T("models.applyMakerValues")), 14 + 130, PButtonsY, 0, 32);
+        Tip(pSuggest, Lang.T("models.enterTheMakerS") +
+                      Lang.T("models.parametersFromTheList"));
         pSuggest.Click += async (_, _) => await SuggestAsync();
         pSource = Hint(f, "", 14 + 130 + 220, PButtonsY, GInner + 14 - 364);
         LayoutParams();
@@ -115,7 +115,7 @@ internal sealed partial class LlamaManagerWindow
         {
             ParamRow r = rows[i];
             int x = 14 + (i / perColumn) * PCol2, y = PListTop + (i % perColumn) * rowH;
-            string tip = r.Def != null ? $"{r.Api} – {r.Def.Tip}" : $"{r.Api} – kein bekannter Parameter für {kind}; geht unverändert mit jeder Anfrage mit.";
+            string tip = r.Def != null ? $"{r.Api} – {r.Def.Tip}" : Lang.T("models.0NotAKnown", r.Api, kind);
             TextBlock cap = At(paramArea, Label(r.Def?.Label ?? r.Api, K.Dimmed, trim: true), x, y + 7, 116, 20);
             Tip(cap, tip);
             int boxH = Math.Min(32, rowH - 3);
@@ -125,7 +125,7 @@ internal sealed partial class LlamaManagerWindow
             Button del = At(paramArea, MakeButton("✕"), x + 202, y, 32, boxH);
             del.MinHeight = boxH;
             del.Padding = new Thickness(0);
-            Tip(del, "Parameter entfernen");
+            Tip(del, Lang.T("models.removeParameter"));
             ParamRow row = r;
             del.Click += (_, _) => { pRows.Remove(row); paramArea.Children.Remove(row.Box); LayoutParams(); ParamsChanged(); };
             pRowControls.Add(cap);
@@ -158,7 +158,7 @@ internal sealed partial class LlamaManagerWindow
             item.Click += (_, _) => AddParam(def, def.Example);
             menu.Items.Add(item);
         }
-        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Alle Parameter sind schon eingetragen", IsEnabled = false });
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = Lang.T("models.allParametersAreAlready"), IsEnabled = false });
         menu.Open(pAdd);
     }
 
@@ -179,19 +179,19 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Strata (und andere Modelle): Bild und Entladen nach, darunter die Angaben des Presets; bei anderen nur ein Hinweis.</summary>
     private void BuildStrataForm(Canvas f)
     {
-        const string visTip = "Für den Local AI Chat als bildfähig markieren (metadata.vision) – nur, wenn das Preset Bilder versteht.";
-        const string ttlTip = "Nach so vielen Minuten ohne Anfrage entlädt llama-swap das Modell. 0 = nie entladen.";
-        strataRows.Add(Caption(f, "Bildverständnis", 14, 14, visTip));
-        sVision = At(f, Dropdown(0, "aus", "an"), GField, 14);
+        string visTip = Lang.T("models.markAsImageCapable");
+        string ttlTip = Lang.T("models.afterThisManyMinutes");
+        strataRows.Add(Caption(f, Lang.T("models.imageUnderstanding"), 14, 14, visTip));
+        sVision = At(f, Dropdown(0, Lang.T("status.off"), Lang.T("models.on2")), GField, 14);
         FitWidth(sVision, 80);
         Tip(sVision, visTip);
         strataRows.Add(sVision);
-        strataRows.Add(Caption(f, "Entladen nach", GCol2Label, 14, ttlTip));
+        strataRows.Add(Caption(f, Lang.T("models.unloadAfter"), GCol2Label, 14, ttlTip));
         sTtl = At(f, Number(0, 10000), GCol2Field, 14, 64, 32);
         Tip(sTtl, ttlTip);
         strataRows.Add(sTtl);
         strataRows.Add(Hint(f, "Min.", GCol2Field + 72, 14, GInner + 14 - GCol2Field - 72));
-        infoSection = At(f, SectionLabel("Strata-Preset"), 14, 62);
+        infoSection = At(f, SectionLabel(Lang.T("models.strataPreset")), 14, 62);
         infoTable = At(f, new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto") }, 14, 92);
         otherText = At(f, Label("", K.Dimmed), 14, 14, GInner, 80);
         otherText.IsVisible = false;
@@ -250,11 +250,11 @@ internal sealed partial class LlamaManagerWindow
 
     private static string LevelText(string level) => level switch
     {
-        "minimal" => "minimal – kaum",
-        "low" => "low – wenig",
-        "medium" => "medium – mittel",
-        "high" => "high – gründlich",
-        "xhigh" => "xhigh – sehr gründlich",
+        "minimal" => Lang.T("models.effortMinimal"),
+        "low" => Lang.T("models.effortLow"),
+        "medium" => Lang.T("models.effortMedium"),
+        "high" => Lang.T("models.highThorough"),
+        "xhigh" => Lang.T("models.xhighVeryThorough"),
         "max" => "max – maximal",
         _ => level,
     };
@@ -267,10 +267,10 @@ internal sealed partial class LlamaManagerWindow
     private void FillThinking(string effort, string think)
     {
         bool flm = IsFlmCurrent;
-        ThinkChoice Off() => flm ? new ThinkChoice("Aus", RequestParams.Effort, "none") : new ThinkChoice("Aus", RequestParams.Thinking, "false");
-        ThinkChoice On() => flm ? new ThinkChoice("An", RequestParams.Effort, "medium") : new ThinkChoice("An", RequestParams.Thinking, "true");
+        ThinkChoice Off() => flm ? new ThinkChoice(Lang.T("models.off"), RequestParams.Effort, "none") : new ThinkChoice(Lang.T("models.off"), RequestParams.Thinking, "false");
+        ThinkChoice On() => flm ? new ThinkChoice(Lang.T("models.on3"), RequestParams.Effort, "medium") : new ThinkChoice(Lang.T("models.on3"), RequestParams.Thinking, "true");
         var c = new List<ThinkChoice>();
-        string std = thinking.Default != null ? $"Standard ({thinking.Default})" : "Standard";
+        string std = thinking.Default != null ? Lang.T("models.default0", thinking.Default) : Lang.T("models.default");
         c.Add(new ThinkChoice(std, null, null));
         if (!thinking.Known)
         {
@@ -279,16 +279,16 @@ internal sealed partial class LlamaManagerWindow
         }
         else if (thinking.Thinks)
         {
-            if (thinking.OffLevel is string off) c.Add(new ThinkChoice("Aus", RequestParams.Effort, off));
+            if (thinking.OffLevel is string off) c.Add(new ThinkChoice(Lang.T("models.off"), RequestParams.Effort, off));
             else if (thinking.Switch) c.Add(Off());
             if (thinking.Levels.Count == 0 && thinking.Switch) c.Add(On());
             foreach (string l in thinking.Levels.Where(l => l != thinking.OffLevel))
                 c.Add(new ThinkChoice(LevelText(l), RequestParams.Effort, l));
         }
         if (effort.Length > 0 && !c.Any(x => x.Key == RequestParams.Effort && x.Value == effort))
-            c.Add(new ThinkChoice($"{effort} (gespeichert, nicht in der Vorlage)", RequestParams.Effort, effort));
+            c.Add(new ThinkChoice(Lang.T("models.0SavedNotIn", effort), RequestParams.Effort, effort));
         if (think.Length > 0 && !c.Any(x => x.Key == RequestParams.Thinking && x.Value == think))
-            c.Add(new ThinkChoice(think == "false" ? "Aus (gespeichert)" : $"An (gespeichert: {think})", RequestParams.Thinking, think));
+            c.Add(new ThinkChoice(think == "false" ? Lang.T("models.offSaved") : Lang.T("models.onSaved0", think), RequestParams.Thinking, think));
         thinkChoices = c;
         pThinking.Items.Clear();
         foreach (ThinkChoice x in c) pThinking.Items.Add(x.Text);
@@ -299,10 +299,10 @@ internal sealed partial class LlamaManagerWindow
         FitWidth(pThinking, 250);
         double hintLeft = GField + pThinking.Width + 8;
         Move(pThinkHint, hintLeft, GInner + 14 - hintLeft);
-        pThinkHint.Text = !thinking.Known ? "Chat-Vorlage nicht gefunden"
-            : !thinking.Thinks ? (thinkingFromCatalog ? "kein Denkmodus (laut Katalog)" : "kein Denkmodus")
-            : thinkingFromCatalog ? "Schalter laut Katalog (Modell nicht geladen)"
-            : thinking.Levels.Count > 0 ? "Stufen aus der Chat-Vorlage" : "Schalter aus der Chat-Vorlage";
+        pThinkHint.Text = !thinking.Known ? Lang.T("models.chatTemplateNotFound")
+            : !thinking.Thinks ? (thinkingFromCatalog ? Lang.T("models.noThinkingModeAccording") : Lang.T("models.noThinkingMode"))
+            : thinkingFromCatalog ? Lang.T("models.switchAccordingToThe")
+            : thinking.Levels.Count > 0 ? Lang.T("models.levelsFromTheChat") : Lang.T("models.switchFromTheChat");
     }
 
     private void FillParams(IReadOnlyList<KeyValuePair<string, string>> p, bool canSuggest)
@@ -321,7 +321,7 @@ internal sealed partial class LlamaManagerWindow
         }
         LayoutParams();
         pSuggest.IsEnabled = canSuggest;
-        pSource.Text = canSuggest ? "" : "keine Herkunft bekannt";
+        pSource.Text = canSuggest ? "" : Lang.T("models.noOriginKnown");
         paramsAvailable = true;
     }
 
@@ -333,7 +333,7 @@ internal sealed partial class LlamaManagerWindow
         string temp = (pTemp.Text ?? "").Trim().Replace(',', '.');
         if (temp.Length > 0)
         {
-            if (!IsNumber(temp)) errors?.Add($"Temperatur: „{(pTemp.Text ?? "").Trim()}“ ist keine Zahl");
+            if (!IsNumber(temp)) errors?.Add(Lang.T("models.temperature0IsNot", (pTemp.Text ?? "").Trim()));
             p.Add(new(RequestParams.Temperature, temp));
         }
         if (pThinking.SelectedIndex >= 0 && pThinking.SelectedIndex < thinkChoices.Count && thinkChoices[pThinking.SelectedIndex] is { Key: string k, Value: string v })
@@ -343,8 +343,8 @@ internal sealed partial class LlamaManagerWindow
             string value = (r.Box.Text ?? "").Trim();
             string label = r.Def?.Label ?? r.Api;
             if (r.Def != null) value = value.Replace(',', '.');
-            if (value.Length == 0) { errors?.Add($"{label}: bitte einen Wert eintragen oder mit ✕ entfernen"); continue; }
-            if (r.Def != null && !IsNumber(value)) errors?.Add($"{label}: „{(r.Box.Text ?? "").Trim()}“ ist keine Zahl");
+            if (value.Length == 0) { errors?.Add(Lang.T("models.0PleaseEnterA", label)); continue; }
+            if (r.Def != null && !IsNumber(value)) errors?.Add(Lang.T("models.01IsNot", label, (r.Box.Text ?? "").Trim()));
             p.Add(new(r.Api, value.Trim('"')));
         }
         return p;
@@ -368,21 +368,21 @@ internal sealed partial class LlamaManagerWindow
         Item? target = current;
         Dictionary<string, string> values = new();
         string? source = null;
-        if (target is ModelItem { IsLlama: true, Info: GgufInfo info } && info.Sampling.Count > 0) { values = info.Sampling; source = "GGUF-Kopf"; }
-        else if (target is FileItem { Info: GgufInfo fi } && fi.Sampling.Count > 0) { values = fi.Sampling; source = "GGUF-Kopf"; }
-        else if (target is ModelItem { X: ExlSettings x } && SamplingDefaults.FromFolder(x.FolderPath) is { Count: > 0 } xv) { values = xv; source = "generation_config.json im Modellordner"; }
-        else if (target is ExlFolderItem xf && SamplingDefaults.FromFolder(Path.Combine(Paths.Exl3Models, xf.Folder)) is { Count: > 0 } xfv) { values = xfv; source = "generation_config.json im Modellordner"; }
+        if (target is ModelItem { IsLlama: true, Info: GgufInfo info } && info.Sampling.Count > 0) { values = info.Sampling; source = Lang.T("models.ggufHeader"); }
+        else if (target is FileItem { Info: GgufInfo fi } && fi.Sampling.Count > 0) { values = fi.Sampling; source = Lang.T("models.ggufHeader"); }
+        else if (target is ModelItem { X: ExlSettings x } && SamplingDefaults.FromFolder(x.FolderPath) is { Count: > 0 } xv) { values = xv; source = Lang.T("models.generationConfigJsonIn"); }
+        else if (target is ExlFolderItem xf && SamplingDefaults.FromFolder(Path.Combine(Paths.Exl3Models, xf.Folder)) is { Count: > 0 } xfv) { values = xfv; source = Lang.T("models.generationConfigJsonIn"); }
         else if (target is ModelItem { Model.Kind: "Strata" } sm
                  && ChatTemplate.StrataFolders(Strata.Find(sm.Model.StrataPreset)).Select(SamplingDefaults.FromFolder).FirstOrDefault(v => v.Count > 0) is { } sv)
-        { values = sv; source = "generation_config.json im Strata-Pack"; }
+        { values = sv; source = Lang.T("models.generationConfigJsonIn2"); }
         else if (IsFlmCurrent && Flm.FolderOf(CurrentFlmTag) is string ff && SamplingDefaults.FromFolder(ff) is { Count: > 0 } fv)
-        { values = fv; source = "generation_config.json im Modellordner"; }
+        { values = fv; source = Lang.T("models.generationConfigJsonIn"); }
         else if ((IsFlmCurrent ? Flm.RepoOf(CurrentFlmTag) : (target as ModelItem)?.Origin) is string repo)
         {
             suggestCts?.Cancel();
             suggestCts = new CancellationTokenSource();
             pSuggest.IsEnabled = false;
-            pSource.Text = "frage Hugging Face …";
+            pSource.Text = Lang.T("models.askingHuggingFace");
             try
             {
                 (values, string? from) = await SamplingDefaults.FromHfAsync(repo, suggestCts.Token);
@@ -392,7 +392,7 @@ internal sealed partial class LlamaManagerWindow
             finally { if (!closed) pSuggest.IsEnabled = true; }
         }
         if (closed || current != target) return;
-        if (values.Count == 0) { pSource.Text = "keine Herstellerwerte gefunden"; return; }
+        if (values.Count == 0) { pSource.Text = Lang.T("models.noMakerValuesFound"); return; }
 
         string kind = ParamKind();
         int added = 0;
@@ -411,7 +411,7 @@ internal sealed partial class LlamaManagerWindow
         finally { filling = false; }
         if (added > 0) LayoutParams();
         ParamsChanged();
-        pSource.Text = "aus " + source;
+        pSource.Text = Lang.T("models.from") + source;
     }
 
     /// <summary>Herstellerwerte für Strata: generation_config.json im Pack vorhanden?</summary>
@@ -449,21 +449,21 @@ internal sealed partial class LlamaManagerWindow
     private async Task SaveStrataAsync()
     {
         if (sEdited == null || current is not ModelItem mp) return;
-        if (ModelBlock.WithoutPrefix(sEdited.Name).Length == 0) { Status("Bitte einen Namen angeben.", K.Red); return; }
+        if (ModelBlock.WithoutPrefix(sEdited.Name).Length == 0) { Status(Lang.T("models.pleaseEnterAName"), K.Red); return; }
         if (!ParamsValid()) return;
         save.IsEnabled = false;
         try
         {
-            List<string> b = ConfigFile.Block(mp.Model.Id) ?? throw new Exception($"Modell {mp.Model.Id} steht nicht in config.yaml.");
+            List<string> b = ConfigFile.Block(mp.Model.Id) ?? throw new Exception(Lang.T("core.model0IsNot", mp.Model.Id));
             ModelBlock.SetCommon(b, sEdited.Name, sEdited.Ttl, sEdited.Vision);
             ModelBlock.SetParams(b, sEdited.Params);
             ConfigFile.ReplaceBlock(mp.Model.Id, b, null);
             changed = false;
-            Status("Gespeichert – llama-swap startet neu …", K.Yellow);
+            Status(Lang.T("models.savedLlamaSwapRestarts"), K.Yellow);
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: mp.Model.Id);
-            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet.", K.Green);
-            else Status("Gespeichert." + RestartDeferred, K.Yellow);
+            if (restarted) Status(Lang.T("models.savedLlamaSwapHas3"), K.Green);
+            else Status(Lang.T("models.saved") + RestartDeferred, K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); save.IsEnabled = true; }
     }
@@ -475,7 +475,7 @@ internal sealed partial class LlamaManagerWindow
         var errors = new List<string>();
         ReadParamsForm(errors);
         if (errors.Count == 0) return true;
-        Status("Anfrage-Parameter: " + string.Join(" · ", errors), K.Red);
+        Status(Lang.T("models.requestParameters2") + string.Join(" · ", errors), K.Red);
         return false;
     }
 
@@ -485,9 +485,9 @@ internal sealed partial class LlamaManagerWindow
     private async Task CreateAliasAsync()
     {
         if (current is not ModelItem mp || ModelBlock.Prefix(mp.Model.Kind) is not string prefix) return;
-        if (changed) { Status("Erst speichern oder verwerfen – der Alias wird vom gespeicherten Stand kopiert.", K.Yellow); return; }
+        if (changed) { Status(Lang.T("models.saveOrDiscardFirst"), K.Yellow); return; }
         List<string>? block = ConfigFile.Block(mp.Model.Id);
-        if (block == null) { Status($"Modell {mp.Model.Id} steht nicht in config.yaml.", K.Red); return; }
+        if (block == null) { Status(Lang.T("core.model0IsNot", mp.Model.Id), K.Red); return; }
         HashSet<string> ids = ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig));
         string baseId = ModelBlock.AliasOf(block) ?? mp.Model.Id;
         if (await AliasWindow.ShowAsync(this, prefix, mp.Name, baseId, ids) is not (string aliasName, string aliasId)) return;
@@ -495,10 +495,10 @@ internal sealed partial class LlamaManagerWindow
         try
         {
             ConfigFile.InsertAfter(mp.Model.Id, aliasId, ModelBlock.AliasBlock(block, baseId, aliasId, aliasName));
-            Status($"Alias „{aliasName}“ angelegt – llama-swap startet neu …", K.Yellow);
+            Status(Lang.T("models.alias0CreatedLlama", aliasName), K.Yellow);
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: aliasId);
-            Status($"Alias „{aliasName}“ ({aliasId}) angelegt. Jetzt hier die Einstellungen ändern und speichern." + (restarted ? "" : RestartDeferred),
+            Status(Lang.T("models.alias01Created", aliasName, aliasId) + (restarted ? "" : RestartDeferred),
                    restarted ? K.Green : K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); }
@@ -513,8 +513,8 @@ internal sealed partial class LlamaManagerWindow
         List<string> aliases = ConfigFile.AliasesOf(mp.Model.Id);
         if (aliases.Count == 0) return new();
         bool? r = await YesNoCancel(
-            $"„{mp.Name}“ hat {aliases.Count} Alias(e):\n" + string.Join("\n", aliases.Select(a => "  • " + a)) +
-            "\n\nAliase mit entfernen?\n\nJa = Modell und Aliase   ·   Nein = nur das Modell (Aliase bleiben als eigene Einträge)", HintKind.Info);
+            Lang.T("models.0Has1Alias", mp.Name, aliases.Count) + string.Join("\n", aliases.Select(a => "  • " + a)) +
+            Lang.T("models.nNremoveAliasesToo"), HintKind.Info);
         return r switch { true => aliases, false => new(), _ => null };
     }
 

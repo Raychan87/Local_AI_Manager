@@ -11,7 +11,9 @@
   "megapixel": 2.0,
   "family": "krea2",
   "title": "Foto mit Krea 2 in 2K-8K",
-  "usage": "anspruchsvolle realistische Fotos (Licht, Details), liefert direkt ca. 2 MP; 2K-8K (target_size).",
+  "usage": "anspruchsvolle realistische Fotos (Licht, Details), liefert direkt ca. 2 MP; 2K-8K (target_size).",
+  "title_en": "Photo with Krea 2 in 2K-8K",
+  "usage_en": "demanding realistic photos (light, details), delivers approx. 2 MP directly; 2K-8K (target_size).",
   "prompt_hint": "Aufbau: englische Saetze wie eine Fotobeschreibung: Person (ungefaehres Alter, Aussehen, Kleidung, Ausdruck), Pose, Ort, Tageszeit/Licht, Bildausschnitt (close-up portrait, full body), Kamera und Objektiv (shot on 35mm, shallow depth of field). Anzahl der Personen ausdruecklich nennen ('a single woman, alone').\nBeispiel: A close-up portrait of a single woman in her thirties with curly red hair and freckles, wearing a grey wool sweater, smiling softly at the camera. She sits by a rainy window in a cafe, soft daylight from the side, shot on 85mm, shallow depth of field.\nNegativ: wirkt hier nicht (CFG 1) - Unerwuenschtes stattdessen positiv umschreiben (statt 'no people' -> 'empty street').\nVermeiden: echte, bekannte Personen; Tag-Listen; Woerter wie 'photorealistic, 8k, masterpiece' (bringen nichts).",
   "aliases": [
     "krea",

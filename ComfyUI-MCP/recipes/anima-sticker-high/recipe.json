@@ -13,6 +13,8 @@
   ],
   "title": "Sticker zum Drucken",
   "usage": "Druck-Aufkleber: Groesse per cm (300 dpi), freigestellt; Kontur per border (white = weisser Rand wie gestanzt)",
+  "title_en": "Sticker for printing",
+  "usage_en": "print sticker: size in cm (300 dpi), cut out; outline via border (white = white die-cut border)",
   "prompt_hint": "Aufbau: Anzahl-Tag (1girl, 1boy ...; eine Person zusaetzlich solo), Figur-Tags (Haare, Augen, Kleidung), Gesichtsausdruck und Pose (laughing, crying, angry, thumbs up, peace sign, sleeping), optional 1 Satz zur Geste. Ein klares Gefuehl je Sticker.\nBeispiel: 1girl, solo, long pink hair, blue eyes, track jacket, laughing, thumbs up. She laughs and gives a big thumbs up.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept.\nVermeiden: Hintergrund und Bildausschnitt im Prompt - Ausschnitt ueber crop (Emoji/bis zur Schulter = shoulders), Rand ueber border. 'Emoji' meint meist einen normalen Sticker (512 px); output emoji (100x100) nur fuer ein ausdrueckliches Telegram-Emoji-Set. Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "modern": {

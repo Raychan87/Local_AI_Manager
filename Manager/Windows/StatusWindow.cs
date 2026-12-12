@@ -22,12 +22,12 @@ internal sealed class StatusWindow : Form
     private readonly LinkLabel repoLink = new(), websiteLink = new();
     private readonly Panel strip = new() { Dock = DockStyle.Bottom, BackColor = ThemeColors.Background };
     private readonly ThemedComboBox selection = new();
-    private readonly Button load = new() { Text = "Laden" };
-    private readonly Button unload = new() { Text = "Entladen" };
+    private readonly Button load = new() { Text = Lang.T("images.load") };
+    private readonly Button unload = new() { Text = Lang.T("status.unload") };
 
     // Kopfzeile: Chat starten und Modelle verwalten (rechts neben dem Titel)
     private readonly Button chat = new() { Text = "Chat" };
-    private readonly Button models2 = new() { Text = "Modelle" };
+    private readonly Button models2 = new() { Text = Lang.T("images.models") };
     private readonly Button images = new() { Text = "ComfyUI" };
     private readonly Button translate = new() { Text = "Translate" };
 
@@ -60,7 +60,7 @@ internal sealed class StatusWindow : Form
     private readonly ToolTip tip = new();
     private (Tool W, ToolAction A)? hover;
     private bool overImages;
-    private const string NoComfy = "ComfyUI ist nicht installiert – unter „Versionen“ installieren.";
+    private static readonly string NoComfy = Lang.T("status.comfyuiIsNotInstalled");
 
     /// <summary>Klick auf „jetzt neu starten“: vorgemerkten Neustart von llama-swap sofort ausführen.</summary>
     public event Action? RestartSwapClicked;
@@ -112,7 +112,7 @@ internal sealed class StatusWindow : Form
         unload.Click += (_, _) => { if (selection.SelectedItem is ModelEntry m) UnloadClicked?.Invoke(m.Id); };
         selection.SelectedIndexChanged += (_, _) => CheckButtons();
         // dezente Links ganz unten: Projekt auf GitHub und Webseite des Autors
-        foreach (var (text, url, link) in new[] { ("Projekt", AppInfo.RepoUrl, repoLink), ("Fototour und Technik", AppInfo.WebsiteUrl, websiteLink) })
+        foreach (var (text, url, link) in new[] { (Lang.T("status.project"), AppInfo.RepoUrl, repoLink), ("Fototour und Technik", AppInfo.WebsiteUrl, websiteLink) })
         {
             link.Text = text;
             link.AutoSize = true;
@@ -178,7 +178,7 @@ internal sealed class StatusWindow : Form
         load.Enabled = id != null && z.SwapRunning && run is not { Ready: true };
         unload.Enabled = run != null;
         images.Enabled = !z.ComfyMissing;   // ohne ComfyUI gibt es keine Bilder und Rezepte
-        load.Text = run is { Switching: true } ? "lädt …" : run is { Ready: true } ? "geladen" : "Laden";
+        load.Text = run is { Switching: true } ? Lang.T("status.loading") : run is { Ready: true } ? Lang.T("status.loaded") : Lang.T("images.load");
     }
 
     private void DrawSelection(object? sender, DrawItemEventArgs e)
@@ -260,7 +260,7 @@ internal sealed class StatusWindow : Form
         Versions();
 
         y += S(8);
-        Section("Modell vorladen");
+        Section(Lang.T("status.preloadModel"));
         g = null;
 
         // Höhe an den Inhalt anpassen (wächst nach oben, damit das Fenster am Rand bleibt)
@@ -280,19 +280,19 @@ internal sealed class StatusWindow : Form
         y += height + S(2);
 
         if (z.KeyMissing)
-            TextLine("API-Key fehlt:  setx LLAMA_SWAP_KEY \"<Key>\"", null, ThemeColors.Red, fSmall);
+            TextLine(Lang.T("status.apiKeyMissingSetx"), null, ThemeColors.Red, fSmall);
     }
 
     private void Models()
     {
-        Section("Modelle (llama-swap)");
+        Section(Lang.T("status.modelsLlamaSwap"));
         if (!z.SwapRunning)
         {
-            TextLine(z.SwapStarting ? "llama-swap wird gestartet …" : "llama-swap ist aus", null, z.SwapStarting ? ThemeColors.Yellow : ThemeColors.Dimmed);
+            TextLine(z.SwapStarting ? Lang.T("status.llamaSwapIsStarting") : Lang.T("status.llamaSwapIsOff"), null, z.SwapStarting ? ThemeColors.Yellow : ThemeColors.Dimmed);
             return;
         }
         if (z.Models.Count == 0)
-            TextLine("kein Modell geladen – Grafikkarte frei", null, ThemeColors.Dimmed);
+            TextLine(Lang.T("status.noModelLoadedGraphics"), null, ThemeColors.Dimmed);
         foreach (RunningModel m in z.Models)
         {
             Color c = m.Ready ? ThemeColors.Green : m.Switching ? ThemeColors.Yellow : ThemeColors.Dimmed;
@@ -301,22 +301,22 @@ internal sealed class StatusWindow : Form
         // Modelle fehlender Teile bietet llama-swap nicht an (config.aktiv.yaml) – nach Grund zusammengefasst
         // „ComfyUI fehlt“ nicht: das steht schon in der Werkzeugliste (ComfyUI nicht installiert)
         foreach (var groupName in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
-                                            .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
-            TextLine($"ausgeblendet ({groupName.Key}): " + string.Join(", ", groupName.Select(a => a.Id)), null, ThemeColors.Dimmed, fSmall);
+                                            .Where(a => a.Reason != Lang.T("setup.comfyuiMissing")).GroupBy(a => a.Reason))
+            TextLine(Lang.T("status.hiddenGroup", groupName.Key) + string.Join(", ", groupName.Select(a => a.Id)), null, ThemeColors.Dimmed, fSmall);
         if (z.SwapRestartPending) RestartPending();
     }
 
     /// <summary>Neue/geänderte Modelle warten auf den Neustart von llama-swap: Grund und Link „jetzt neu starten“.</summary>
     private void RestartPending()
     {
-        const string link = "→ jetzt neu starten";
+        string link = Lang.T("status.restartNow");
         int h = TextRenderer.MeasureText("Ag", fSmall).Height + S(2);
         Size gl = TextRenderer.MeasureText(link, fSmall);
         restartLink = new Rectangle(width - S(16) - gl.Width, y, gl.Width, h);
         TextRenderer.DrawText(g!, link, fSmall, restartLink, ThemeColors.Yellow, AlignRight);
         using (var p = new Pen(ThemeColors.Yellow, 1))
             g!.DrawLine(p, restartLink.Left, restartLink.Bottom - S(3), restartLink.Right, restartLink.Bottom - S(3));
-        string text = "Neue/geänderte Modelle: Neustart, sobald frei" + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
+        string text = Lang.T("status.newChangedModelsRestart") + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
         TextRenderer.DrawText(g!, text, fSmall, new Rectangle(S(16), y, Math.Max(10, restartLink.Left - S(26)), h), ThemeColors.Yellow,
                               AlignLeft | TextFormatFlags.EndEllipsis);
         y += h;
@@ -326,7 +326,7 @@ internal sealed class StatusWindow : Form
     {
         // Aufbau: Prozessor-Kopfzeile (Name · °C · W), CPU, NPU, RAM; dann je Grafik Kopfzeile, GPU, VRAM.
         // NVIDIA aus nvidia-smi, andere Hersteller (z. B. Radeon 860M: VRAM = zugewiesener Speicher) aus Sensors.
-        Section("Auslastung");
+        Section(Lang.T("status.utilization"));
         SensorReading s = z.Sensors;
         if (s.CpuName != null) TextLine(DeviceHeader(s.CpuName, s.CpuTemperature, s.CpuWatt), null, ThemeColors.Dimmed, fSmall);
         Bar("CPU", (z.CpuPercent ?? 0) / 100.0, z.CpuPercent is double cpu ? $"{cpu:0} %" : "…");
@@ -345,7 +345,7 @@ internal sealed class StatusWindow : Form
                 Bar("VRAM", (double)gpu.VramUsedMb / gpu.VramTotalMb, $"{gpu.VramUsedMb / 1024.0:0.0} / {gpu.VramTotalMb / 1024.0:0.#} GB");
         }
         if (z.Gpu == null && z.GpuMissing)
-            TextLine(Hardware.HasNvidia ? "Grafikkarte: nvidia-smi nicht gefunden"
+            TextLine(Hardware.HasNvidia ? Lang.T("status.graphicsCardNvidiaSmi")
                      : (gpus.Count == 0 ? $"{Hardware.Summary()}   ·   " : "") + $"llama.cpp: {Hardware.BackendName(Hardware.WantedBackend)}", null, ThemeColors.Dimmed, fSmall);
     }
 
@@ -358,40 +358,40 @@ internal sealed class StatusWindow : Form
         Section("ComfyUI");
         RunningModel? cm = z.ComfyModel;
         if (z.ComfyMissing)
-            TextLine("ComfyUI nicht installiert (optional)", null, ThemeColors.Dimmed);
+            TextLine(Lang.T("status.comfyuiNotInstalledOptional"), null, ThemeColors.Dimmed);
         else if (cm == null && z.Mcp is { Running: true })
-            TextLine("ComfyUI wird gleich gestartet (GPU wird frei gemacht) …", null, ThemeColors.Yellow);
+            TextLine(Lang.T("status.comfyuiIsAboutTo"), null, ThemeColors.Yellow);
         else if (cm == null)
-            TextLine("ComfyUI aus – startet automatisch beim nächsten Bild", null, ThemeColors.Dimmed);
+            TextLine(Lang.T("status.comfyuiOffStartsAutomatically"), null, ThemeColors.Dimmed);
         else if (!cm.Ready) TextLine("ComfyUI " + cm.StatusText, null, ThemeColors.Yellow);
         else if (z.Comfy is ComfyState c)
         {
             // Auftrag des Bild-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
             if (c.Computing && c.Parts > 0)
-                Bar("Gesamt", c.Done, $"Teil {c.Part}/{c.Parts}  ·  {c.Done * 100:0} %", ThemeColors.Blue);
+                Bar(Lang.T("status.total"), c.Done, Lang.T("status.part012", c.Part, c.Parts, c.Done * 100), ThemeColors.Blue);
             if (c.Computing && c.Step is int s && c.Max is int mx && mx > 0)
-                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? $"  ·  Kachel {c.Tile}/{c.Tiles}" : "")
-                                                                 : c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), ThemeColors.Blue);
+                Bar(Lang.T("status.step"), (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? Lang.T("status.tile", c.Tile, c.Tiles) : "")
+                                                                 : c.Pass > 1 ? Lang.T("status.pass", c.Pass) : ""), ThemeColors.Blue);
             else if (c.Computing)
-                TextLine("rechnet …", null, ThemeColors.Blue);
+                TextLine(Lang.T("status.computingDots"), null, ThemeColors.Blue);
             else
-                TextLine("bereit – wartet auf Aufträge", null, ThemeColors.Green);
+                TextLine(Lang.T("status.readyWaitingForJobs"), null, ThemeColors.Green);
             if (c.Queued > 0)
-                TextLine($"Warteschlange: {c.Queued} weitere(r) Auftrag/Aufträge", null, ThemeColors.Text, fSmall);
+                TextLine(Lang.T("status.queue0MoreJob", c.Queued), null, ThemeColors.Text, fSmall);
         }
-        else TextLine("ComfyUI bereit", null, ThemeColors.Green);
+        else TextLine(Lang.T("status.comfyuiReady"), null, ThemeColors.Green);
 
         // Bild-MCP als Dauerdienst (läuft zusammen mit llama-swap)
         if (z.ComfyMissing)
-            TextLine("Bild-MCP aus – ComfyUI ist nicht installiert (optional, siehe Versionen)", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Lang.T("status.imageMcpOffComfyui"), null, ThemeColors.Dimmed, fSmall);
         else if (z.McpServiceError != null)
-            TextLine($"Bild-MCP (Port {ImageMcp.Port}):  " + z.McpServiceError, null, ThemeColors.Red, fSmall);
+            TextLine(Lang.T("status.imageMcpPort0", ImageMcp.Port) + z.McpServiceError, null, ThemeColors.Red, fSmall);
         else if (z.McpServiceReady)
-            TextLine($"Bild-MCP bereit  ·  Port {ImageMcp.Port}", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Lang.T("status.imageMcpReadyPort", ImageMcp.Port), null, ThemeColors.Dimmed, fSmall);
         else if (z.McpServiceRunning)
-            TextLine("Bild-MCP startet …", null, ThemeColors.Yellow, fSmall);
+            TextLine(Lang.T("status.imageMcpStarting"), null, ThemeColors.Yellow, fSmall);
         else
-            TextLine("Bild-MCP aus (startet mit llama-swap)", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Lang.T("status.imageMcpOffStarts"), null, ThemeColors.Dimmed, fSmall);
 
         // Suchdienst für den Chat (läuft mit dem Manager, sobald installiert)
         if (Updater.Exists(Tool.SearXng))
@@ -399,9 +399,9 @@ internal sealed class StatusWindow : Form
             if (z.SearchError != null)
                 TextLine($"SearXNG (Port {SearXng.Port}):  " + z.SearchError, null, ThemeColors.Red, fSmall);
             else if (z.SearchReady)
-                TextLine($"SearXNG bereit (Websuche)  ·  Port {SearXng.Port}", null, ThemeColors.Dimmed, fSmall);
+                TextLine(Lang.T("status.searxngReadyWebSearch", SearXng.Port), null, ThemeColors.Dimmed, fSmall);
             else
-                TextLine("SearXNG startet …", null, ThemeColors.Yellow, fSmall);
+                TextLine(Lang.T("status.searxngStarting"), null, ThemeColors.Yellow, fSmall);
         }
 
         // Rezept aus comfy-mcp
@@ -410,28 +410,28 @@ internal sealed class StatusWindow : Form
         y += S(4);
         if (r.Running)
         {
-            TextLine("Rezept:  " + r.Recipe, "läuft " + TimeText.Duration(DateTime.Now - r.Start), ThemeColors.Accent, fText, ThemeColors.Accent);
+            TextLine(Lang.T("status.recipe") + r.Recipe, Lang.T("status.running2") + TimeText.Duration(DateTime.Now - r.Start), ThemeColors.Accent, fText, ThemeColors.Accent);
         }
         else if (r.State == "done")
         {
             string duration = r.End is DateTime end ? $"{(int)(end - r.Start).TotalSeconds} s" : "";
-            TextLine("Zuletzt:  " + r.Recipe, $"{duration}  ·  {TimeText.Ago(r.End ?? r.Start)}", ThemeColors.Text, fText, ThemeColors.Dimmed);
+            TextLine(Lang.T("status.last") + r.Recipe, $"{duration}  ·  {TimeText.Ago(r.End ?? r.Start)}", ThemeColors.Text, fText, ThemeColors.Dimmed);
         }
         else if (r.State == "error")
         {
-            TextLine("Fehler:  " + r.Recipe, TimeText.Ago(r.End ?? r.Start), ThemeColors.Red, fText, ThemeColors.Dimmed);
+            TextLine(Lang.T("status.error") + r.Recipe, TimeText.Ago(r.End ?? r.Start), ThemeColors.Red, fText, ThemeColors.Dimmed);
             if (!string.IsNullOrEmpty(r.Error)) TextLine(r.Error, null, ThemeColors.Red, fSmall);
         }
         else if (r.Hung)
         {
-            TextLine("Rezept:  " + r.Recipe, "keine Rückmeldung", ThemeColors.Yellow, fText, ThemeColors.Yellow);
+            TextLine(Lang.T("status.recipe") + r.Recipe, Lang.T("status.noResponse"), ThemeColors.Yellow, fText, ThemeColors.Yellow);
         }
 
-        if (r.Models.Length > 0) TextLine("Modell:  " + string.Join(", ", r.Models), null, ThemeColors.Dimmed, fSmall);
+        if (r.Models.Length > 0) TextLine(Lang.T("status.model") + string.Join(", ", r.Models), null, ThemeColors.Dimmed, fSmall);
         var extra = new List<string>();
         if (r.Loras.Length > 0) extra.Add("LoRA: " + string.Join(", ", r.Loras));
-        if (!string.IsNullOrEmpty(r.Style) && r.Style != "ohne") extra.Add("Stil: " + r.Style);
-        if (!string.IsNullOrEmpty(r.Character) && r.Character != "keine") extra.Add("Figur: " + r.Character);
+        if (!string.IsNullOrEmpty(r.Style) && r.Style != "ohne") extra.Add(Lang.T("status.style") + r.Style);
+        if (!string.IsNullOrEmpty(r.Character) && r.Character != "keine") extra.Add(Lang.T("status.character") + r.Character);
         if (extra.Count > 0) TextLine(string.Join("   ·   ", extra), null, ThemeColors.Dimmed, fSmall);
         var info = new List<string>();
         if (!string.IsNullOrEmpty(r.Size)) info.Add(r.Size.Replace("Groesse ", ""));
@@ -443,55 +443,55 @@ internal sealed class StatusWindow : Form
     {
         if (z.TextLive is TextLive l)
         {
-            Section("Text (läuft)");
-            string status = l.Phase == "Antwort" ? "schreibt …" : "liest den Prompt …";
-            if (l.QueueCount > 0) status += $"  ·  {l.QueueCount} warten";
+            Section(Lang.T("status.textRunning"));
+            string status = l.Phase == Lang.T("status.answer") ? Lang.T("status.writing") : Lang.T("status.readingThePrompt");
+            if (l.QueueCount > 0) status += Lang.T("status.waiting", l.QueueCount);
             TextLine(l.Model, status, ThemeColors.Text, fText, ThemeColors.Accent);
 
             if (l.PromptTotal is int total && total > 0)
             {
-                if (l.Phase == "Antwort" || l.PromptRead is int)
+                if (l.Phase == Lang.T("status.answer") || l.PromptRead is int)
                 {
-                    int readBytes = l.Phase == "Antwort" ? total : Math.Min(l.PromptRead ?? 0, total);
+                    int readBytes = l.Phase == Lang.T("status.answer") ? total : Math.Min(l.PromptRead ?? 0, total);
                     Bar("Prompt", (double)readBytes / total, $"{readBytes:N0} / {total:N0}", ThemeColors.Blue);
                 }
                 else TextLine("Prompt", $"{total:N0} Token", ThemeColors.Dimmed, fText, ThemeColors.Text);   // Fortschritt liefert die Engine nicht
             }
             var prompt = new List<string>();
-            if (l.PromptTokS is double ps) prompt.Add((l.Phase == "Antwort" ? "ca. " : "") + $"{ps:N0} Token/s");
-            if (l.Reused > 0) prompt.Add($"{l.Reused:N0} aus Cache");
-            if (prompt.Count > 0) TextLine("Prompt lesen", string.Join("  ·  ", prompt), ThemeColors.Dimmed, fSmall, ThemeColors.Text);
+            if (l.PromptTokS is double ps) prompt.Add((l.Phase == Lang.T("status.answer") ? Lang.T("status.approx") : "") + $"{ps:N0} Token/s");
+            if (l.Reused > 0) prompt.Add(Lang.T("status.0N0FromCache", l.Reused));
+            if (prompt.Count > 0) TextLine(Lang.T("status.readPrompt"), string.Join("  ·  ", prompt), ThemeColors.Dimmed, fSmall, ThemeColors.Text);
 
-            if (l.Phase == "Antwort")
-                TextLine($"Antwort   {l.Generated:N0} Token", l.TokS is double ts ? $"{ts:0.0} Token/s" : "…",
+            if (l.Phase == Lang.T("status.answer"))
+                TextLine(Lang.T("status.answer0N0Tokens", l.Generated), l.TokS is double ts ? $"{ts:0.0} Token/s" : "…",
                       ThemeColors.Text, fText, ThemeColors.Accent);
             var info = new List<string>();
-            if (l.TokSAverage is double medium) info.Add($"Mittel {medium:0.0} Token/s");
-            if (l.Seconds is double sec) info.Add("läuft " + TimeText.Duration(TimeSpan.FromSeconds(sec)));
+            if (l.TokSAverage is double medium) info.Add(Lang.T("status.average000", medium));
+            if (l.Seconds is double sec) info.Add(Lang.T("status.running2") + TimeText.Duration(TimeSpan.FromSeconds(sec)));
             if (info.Count > 0) TextLine(string.Join("   ·   ", info), null, ThemeColors.Dimmed, fSmall);
             return;
         }
 
-        Section("Text (letzte Anfrage)");
+        Section(Lang.T("status.textLastRequest"));
         if (z.TextLast is TextLast e)
         {
             TextLine(e.Model, TimeText.Ago(e.End), ThemeColors.Text, fText, ThemeColors.Dimmed);
-            string prompt = $"Prompt lesen   {e.PromptTokens:N0} Token";
-            if (e.Reused > 0) prompt += $" ({e.Reused:N0} aus Cache)";
+            string prompt = Lang.T("status.readPrompt0N0", e.PromptTokens);
+            if (e.Reused > 0) prompt += Lang.T("status.0N0FromCache2", e.Reused);
             if (e.PromptSec is double ps) prompt += $"  ·  {ps:0.0} s";
             TextLine(prompt, e.PromptTokS is double pts ? $"{pts:N0} Token/s" : "–", ThemeColors.Dimmed, fSmall, ThemeColors.Text);
-            string response = $"Antwort   {e.Output:N0} Token";
+            string response = Lang.T("status.answer0N0Tokens", e.Output);
             if (e.ResponseSec is double responseSec) response += $"  ·  {responseSec:0.0} s";
             TextLine(response, e.TokS is double ts ? $"{ts:0.0} Token/s" : "–", ThemeColors.Dimmed, fText, ThemeColors.Accent);
         }
         else if (z.TokenUnavailable)
-            TextLine("llama-swap liefert keine Token-Werte (/api/metrics/activity fehlt)", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Lang.T("status.llamaSwapReturnsNo"), null, ThemeColors.Dimmed, fSmall);
         else
-            TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, ThemeColors.Dimmed);
+            TextLine(z.SwapRunning ? Lang.T("status.noRequestYet") : "–", null, ThemeColors.Dimmed);
     }
 
     /// <summary>Breite, die <see cref="SwapStatus"/> rechts neben dem Namen belegt (für die Spalten der Versionen).</summary>
-    private int SwapStatusWidth() => S(10) + S(9) + S(5) + TextRenderer.MeasureText("startet …", fSmall).Width;
+    private int SwapStatusWidth() => S(10) + S(9) + S(5) + TextRenderer.MeasureText(Lang.T("status.starting"), fSmall).Width;
 
     /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
     private void SwapStatus(int nameRight, int rowY, int h)
@@ -499,10 +499,10 @@ internal sealed class StatusWindow : Form
         Color color = ThemeColors.From(z.Led);
         string status = z.Led switch
         {
-            Led.Red => "aus",
-            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
-            Led.Blue => "rechnet",
-            _ => "bereit",
+            Led.Red => Lang.T("status.off"),
+            Led.Yellow => z.SwapRunning ? Lang.T("status.loading") : Lang.T("status.starting"),
+            Led.Blue => Lang.T("status.computing"),
+            _ => Lang.T("status.ready"),
         };
         int d = S(9);
         int x = nameRight + S(10);
@@ -514,7 +514,7 @@ internal sealed class StatusWindow : Form
 
     private void Versions()
     {
-        Section("Versionen");
+        Section(Lang.T("status.versions"));
         updateFields.Clear();
         releaseFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
@@ -524,7 +524,7 @@ internal sealed class StatusWindow : Form
             TextRenderer.DrawText(g!, "llama-swap", fText, new Rectangle(S(16), y, S(110), hs), ThemeColors.Text, AlignLeft);
             SwapStatus(S(16) + TextRenderer.MeasureText("llama-swap", fText).Width, y, hs);
             y += hs;
-            TextLine("wird geprüft …", null, ThemeColors.Dimmed, fSmall);
+            TextLine(Lang.T("status.checking"), null, ThemeColors.Dimmed, fSmall);
             return;
         }
         ProgramVersions();
@@ -536,22 +536,22 @@ internal sealed class StatusWindow : Form
             bool missing = !Updater.Exists(v.Tool), running = z.UpdateRunning == v.Tool;
             var actions = new List<(string Text, Font Font, Color Color, ToolAction? Action, bool Underline)>();
             if (running)
-                actions.Add((z.UpdateText ?? "wird aktualisiert …", fSmall, ThemeColors.Yellow, null, false));
+                actions.Add((z.UpdateText ?? Lang.T("status.updating"), fSmall, ThemeColors.Yellow, null, false));
             else if (v.IsNew != null || missing)
                 // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
-                actions.Add((missing ? "→ installieren" : "→ " + v.IsNew + " (Update)", fText,
+                actions.Add((missing ? Lang.T("status.install") : "→ " + v.IsNew + " (Update)", fText,
                              missing && !Updater.Required(v.Tool) ? ThemeColors.Accent : ThemeColors.Red, ToolAction.Update, true));
             // „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
             if (!running && Updater.RollbackSource(v.Tool) != null)
-                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)", fText, ThemeColors.Dimmed, ToolAction.Rollback, true));
-            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
+                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : Lang.T("status.oldVersion")) + " (Downgrade)", fText, ThemeColors.Dimmed, ToolAction.Rollback, true));
+            string inst = missing ? (Updater.Required(v.Tool) ? Lang.T("images.missing") : "(optional)") : v.Installed ?? "?";
             int name = TextRenderer.MeasureText(v.Name, fText).Width + (v.Tool == Tool.LlamaSwap ? SwapStatusWidth() : 0);
             int action = actions.Sum(a => TextRenderer.MeasureText(a.Text, a.Font).Width) + Math.Max(0, actions.Count - 1) * S(10);
             return (v, missing, inst, actions, old: !running && Updater.OldVersions(v.Tool).Count > 0,
                     remove: !missing && Updater.Uninstallable(v.Tool) && !running,
                     measure: new VersionColumns.Row(name, TextRenderer.MeasureText(inst, fText).Width, action, false, false));
         }).ToList();
-        const string oldText = "alt löschen";
+        string oldText = Lang.T("status.deleteOld");
         VersionColumns.Plan plan = VersionColumns.Make(
             rows.Select(r => r.measure with { Old = r.old, Remove = r.remove }).ToList(), S(16), width - S(16),
             TextRenderer.MeasureText("✕", fText).Width, TextRenderer.MeasureText(oldText, fSmall).Width, S(10));
@@ -667,13 +667,13 @@ internal sealed class StatusWindow : Form
         if (onRelease != overRelease)
         {
             overRelease = onRelease;
-            tip.SetToolTip(this, onRelease ? "Neueste Release auf GitHub öffnen" : null);
+            tip.SetToolTip(this, onRelease ? Lang.T("status.openTheLatestRelease") : null);
         }
         if (onRelease) return;
         if (onRestart != overRestart)
         {
             overRestart = onRestart;
-            tip.SetToolTip(this, onRestart ? "llama-swap jetzt neu starten – entlädt alle Modelle, ein laufendes Bild bricht ab" : null);
+            tip.SetToolTip(this, onRestart ? Lang.T("status.restartLlamaSwapNow") : null);
         }
         if (onRestart) return;
         // Gesperrte Knöpfe bekommen keine Mausereignisse – die Bewegung kommt hier an: Tooltip für „ComfyUI“, wenn es nicht installiert ist
@@ -693,10 +693,10 @@ internal sealed class StatusWindow : Form
             tip.SetToolTip(this, hit is (Tool w, ToolAction a)
                 ? a switch
                 {
-                    ToolAction.Uninstall => Updater.ToolName(w) + " deinstallieren …",
-                    ToolAction.DeleteOld => "Alte Versionen von " + Updater.ToolName(w) + " löschen …",
+                    ToolAction.Uninstall => Updater.ToolName(w) + Lang.T("status.uninstallDots"),
+                    ToolAction.DeleteOld => Lang.T("status.deleteOldVersionsOf") + Updater.ToolName(w) + Lang.T("status.text"),
                     ToolAction.Rollback => RollbackTip(w),
-                    ToolAction.OpenRepo => "GitHub-Seite von " + Updater.ToolName(w) + " öffnen",
+                    ToolAction.OpenRepo => Lang.T("status.openTheGithubPage") + Updater.ToolName(w) + Lang.T("status.text2"),
                     _ => null,
                 }
                 : null);
@@ -741,7 +741,7 @@ internal sealed class StatusWindow : Form
 
     /// <summary>Tooltip für „→ … (Downgrade)“: Werkzeug und volle alte Version.</summary>
     private string RollbackTip(Tool w) =>
-        Updater.ToolName(w) + " auf " + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? "die alte Version") + " zurücksetzen …";
+        Updater.ToolName(w) + Lang.T("status.resetTo") + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? Lang.T("manager.theOldVersion")) + Lang.T("status.text3");
 
     // ------------------------------------------------------------------ Bausteine
 

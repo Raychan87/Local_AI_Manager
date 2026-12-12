@@ -67,33 +67,33 @@ internal sealed partial class LlamaManagerWindow
         }
         (leftA.Text, leftB.Text) = engine switch
         {
-            Engine.Llama => ("+ Hugging Face …", "+ GGUF-Datei …"),
-            Engine.Strata => ("+ Strata-Launcher …", "Neu einlesen"),
-            Engine.Flm => ("+ Modell laden …", "Neu einlesen"),
-            _ => ("+ Hugging Face …", "+ EXL3-Ordner …"),
+            Engine.Llama => ("+ Hugging Face …", Lang.T("models.ggufFile")),
+            Engine.Strata => ("+ Strata-Launcher …", Lang.T("models.readAgain")),
+            Engine.Flm => (Lang.T("models.loadModel"), Lang.T("models.readAgain")),
+            _ => ("+ Hugging Face …", Lang.T("models.exl3Folder")),
         };
         leftTips.SetToolTip(leftA, engine switch
         {
-            Engine.Llama => "GGUF-Modell auf Hugging Face suchen, ansehen und herunterladen",
-            Engine.Strata => "Strata-Launcher öffnen: Modell einrichten (lädt es herunter) und als Preset speichern",
-            Engine.Flm => "Modelle von FastFlowLM für die NPU ansehen und laden (von Hugging Face)",
-            _ => "EXL3-Modell auf Hugging Face suchen, ansehen und herunterladen",
+            Engine.Llama => Lang.T("models.searchViewAndDownload"),
+            Engine.Strata => Lang.T("models.openTheStrataLauncher"),
+            Engine.Flm => Lang.T("models.viewAndLoadFastflowlm"),
+            _ => Lang.T("models.searchViewAndDownload2"),
         });
         leftTips.SetToolTip(leftB, engine switch
         {
-            Engine.Llama => "Eine GGUF-Datei von der Platte wählen (wird nach Data\\Models\\llama.cpp verschoben)",
-            Engine.Strata => "Die Strata-Presets neu lesen",
-            Engine.Flm => "Die Modelle von FastFlowLM neu lesen (z. B. nach „flm pull“ in der Konsole)",
-            _ => "Einen Ordner mit einem EXL3-Modell wählen (wird nach Data\\Models\\exl3 verschoben)",
+            Engine.Llama => Lang.T("models.chooseAGgufFile"),
+            Engine.Strata => Lang.T("models.readTheStrataPresets"),
+            Engine.Flm => Lang.T("models.readTheFastflowlmModels"),
+            _ => Lang.T("models.chooseAFolderWith"),
         });
     }
 
     private async Task SwitchEngineAsync(Engine e)
     {
         if (e == engine) return;
-        if (download != null) { HfReport("Erst den Download abwarten oder abbrechen.", ThemeColors.Yellow); return; }
+        if (download != null) { HfReport(Lang.T("models.waitForTheDownload"), ThemeColors.Yellow); return; }
         if (changed && detail.Visible && current is ModelItem &&
-            MessageBox.Show(this, "Die Änderungen sind noch nicht gespeichert. Verwerfen?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            MessageBox.Show(this, Lang.T("images.theChangesAreNot"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         changed = false;
         hfCts?.Cancel();
@@ -147,10 +147,10 @@ internal sealed partial class LlamaManagerWindow
         if (EngineMissing(engine)) { ShowMissing(); return; }
         if (engine == Engine.Strata)
         {
-            ShowNote("Noch keine Strata-Modelle",
-                "Strata-Modelle richtet der Strata-Launcher ein: „von vorne einrichten“ wählen, ein Modell aussuchen (lädt es " +
-                "herunter) und am Ende als Preset speichern. Der Manager übernimmt neue Presets danach automatisch als Modell.",
-                "Strata-Launcher …");
+            ShowNote(Lang.T("models.noStrataModelsYet"),
+                Lang.T("models.strataModelsAreSet") +
+                Lang.T("models.andSaveItAs"),
+                Lang.T("models.strataLauncher2"));
             return;
         }
         ShowHf();
@@ -160,21 +160,21 @@ internal sealed partial class LlamaManagerWindow
     {
         string text = engine switch
         {
-            Engine.Llama => "llama.cpp führt GGUF-Modelle aus – ganz auf der Grafikkarte, gemischt oder nur auf dem Prozessor. " +
+            Engine.Llama => Lang.T("models.llamaCppRunsGguf") +
                             Updater.LlamaBuildText,
-            Engine.Strata => "Strata führt schnelle Code- und Agent-Modelle aus und wird fest installiert (Konsolenfenster). " +
-                             "Modelle richtet danach der Strata-Launcher ein.",
-            Engine.Flm => (Updater.Available(Tool.Flm) ? "" : "Keine passende NPU erkannt (" + Hardware.Summary() + ") – FastFlowLM braucht AMD Ryzen AI 300/400 (XDNA2).\n\n") +
-                          "FastFlowLM führt kleine Sprachmodelle auf der NPU von AMD Ryzen AI aus – sparsam und neben einem Modell auf der " +
-                          "Grafikkarte. Der Manager installiert es von GitHub (Installationsprogramm, fragt nach Administratorrechten). " +
-                          "Modelle lädt man danach hier im Reiter.",
-            _ => "exllamav3 führt EXL3-Modelle aus – sehr schnell, aber nur auf NVIDIA-Grafikkarten und ganz im Grafikspeicher " +
-                 "(kein Auslagern auf den Prozessor). Der Manager installiert dafür TabbyAPI, den Server für exllamav3, mit eigener " +
-                 "Python-Umgebung (PyTorch mit CUDA) über uv – im Konsolenfenster, einige Minuten, ca. 6 GB.",
+            Engine.Strata => Lang.T("models.strataRunsFastCode") +
+                             Lang.T("models.theStrataLauncherThen"),
+            Engine.Flm => (Updater.Available(Tool.Flm) ? "" : Lang.T("models.noSuitableNpuDetected") + Hardware.Summary() + Lang.T("models.fastflowlmNeedsAmdRyzen")) +
+                          Lang.T("models.fastflowlmRunsSmallLanguage") +
+                          Lang.T("models.graphicsCardTheManager") +
+                          Lang.T("models.modelsAreThenLoaded"),
+            _ => Lang.T("models.exllamav3RunsExl3Models") +
+                 Lang.T("models.noOffloadingToThe") +
+                 Lang.T("models.pythonEnvironmentPytorchWith"),
         };
-        if (list.Items.Count > 0) text += "\n\nEingetragene Modelle sind so lange ausgeblendet; links lassen sie sich trotzdem ansehen und einstellen.";
-        if (engine == Engine.Exl) text += "\n\nEXL3-Modelle lassen sich auch vorher schon herunterladen („+ Hugging Face …“).";
-        ShowNote($"{Updater.ToolName(ToolOf(engine))} ist nicht installiert (optional)", text, "Installieren …");
+        if (list.Items.Count > 0) text += Lang.T("models.nNaddedModelsAre");
+        if (engine == Engine.Exl) text += Lang.T("models.nNexl3ModelsCan");
+        ShowNote(Lang.T("models.0IsNotInstalled", Updater.ToolName(ToolOf(engine))), text, Lang.T("models.install"));
     }
 
     private void ShowNote(string heading, string text, string? button)
@@ -213,32 +213,32 @@ internal sealed partial class LlamaManagerWindow
     {
         int y0 = 14, y1 = 78, y2 = y1 + GRowH, y3 = y2 + GRowH, y4 = y3 + GRowH;
         // Zeile 0: Betriebsart – nur VRAM oder (bei MoE-Modellen) Experten teils im RAM
-        Caption(f, "Läuft auf", 14, y0 + 9, "Wo das Modell läuft – unter jedem Feld steht, ob es mit diesem Kontext und KV-Cache dafür geeignet ist.");
-        xPlacement = At(f, new PlacementSwitch { Titles = new[] { "Nur VRAM", "RAM + VRAM" } }, GField, y0, GInner - GField + 14, 50);
-        tips.SetToolTip(xPlacement, "Nur VRAM = alles auf der Grafikkarte (am schnellsten). RAM + VRAM = nur bei MoE-Modellen: ein Teil der Experten " +
-                                    "liegt im Arbeitsspeicher und rechnet auf dem Prozessor – langsamer, aber größere Modelle passen. " +
-                                    "Ein Klick stellt die kleinste passende Auslagerung ein.");
+        Caption(f, Lang.T("models.runsOn"), 14, y0 + 9, Lang.T("models.whereTheModelRuns"));
+        xPlacement = At(f, new PlacementSwitch { Titles = new[] { Lang.T("models.vramOnly"), "RAM + VRAM" } }, GField, y0, GInner - GField + 14, 50);
+        tips.SetToolTip(xPlacement, Lang.T("models.vramOnlyEverythingOn") +
+                                    Lang.T("models.isInRamAnd") +
+                                    Lang.T("models.oneClickSetsThe"));
         xPlacement.Chosen += ExlModeChosen;
 
         // Zeile 1: MoE im RAM – Art und Anzahl
-        const string moeTip = "Welche Experten im Arbeitsspeicher liegen (nur MoE-Modelle):\n" +
-                              "• Experten je Schicht: in jeder Schicht die N selten genutzten Experten (--cpu-moe-split-experts) – häufig genutzte " +
-                              "bleiben dynamisch im VRAM, CPU und GPU rechnen gleichzeitig; meist schneller.\n" +
-                              "• Ganze Schichten: alle Experten der ersten N Schichten (--cpu-moe-offload-layers) – wie „MoE im RAM“ bei llama.cpp.";
-        xMoeLabel = Caption(f, "MoE im RAM", 14, y1, moeTip);
-        xMoeKind = At(f, Dropdown(0, "Experten je Schicht", "Ganze Schichten"), GField, y1);
+        string moeTip = Lang.T("models.whichExpertsAreIn") +
+                              Lang.T("models.expertsPerLayerIn") +
+                              Lang.T("models.stayDynamicallyInVram") +
+                              Lang.T("models.wholeLayersAllExperts");
+        xMoeLabel = Caption(f, Lang.T("models.moeInRam"), 14, y1, moeTip);
+        xMoeKind = At(f, Dropdown(0, Lang.T("models.expertsPerLayer"), Lang.T("models.wholeLayers")), GField, y1);
         FitWidth(xMoeKind, 200);
         tips.SetToolTip(xMoeKind, moeTip);
         int countX = GField + (int)Math.Round(xMoeKind.Width * 96.0 / DeviceDpi) + 8;
         xMoeCount = At(f, Number(0, 999), countX, y1, 64, 32);
-        tips.SetToolTip(xMoeCount, "Anzahl der ausgelagerten Experten je Schicht bzw. der ausgelagerten Schichten – mehr = weniger VRAM, aber langsamer");
+        tips.SetToolTip(xMoeCount, Lang.T("models.numberOfOffloadedExperts"));
         xMoeHint = Hint(f, "", GField, y1, GInner + 14 - GField);
         xMoeHintRight = countX + 72;
 
         // Zeile 2: Kontext | KV-Cache
-        const string ctxTip = "Wie viel Text das Modell auf einmal sieht (Eingabe + Antwort), in Token. Mehr Kontext braucht mehr Grafikspeicher.";
-        const string cacheTip = "KV-Cache von TabbyAPI (--cache-mode): Bits je Schlüssel und Wert. FP16 = genau, groß · 8 Bit = kaum Unterschied (empfohlen) · 4 Bit = klein, etwas ungenauer.";
-        Caption(f, "Kontext", 14, y2, ctxTip);
+        string ctxTip = Lang.T("models.howMuchTextThe");
+        string cacheTip = Lang.T("models.tabbyapiSKvCache");
+        Caption(f, Lang.T("models.context"), 14, y2, ctxTip);
         xContext = At(f, new ThemedComboBox { DropDownStyle = ComboBoxStyle.DropDown, BackColor = ThemeColors.Surface, ForeColor = ThemeColors.Text }, GField, y2, 84);
         tips.SetToolTip(xContext, ctxTip);
         xContextHint = Hint(f, "", GField + 90, y2, GCol2Label - GField - 98);
@@ -248,22 +248,22 @@ internal sealed partial class LlamaManagerWindow
         tips.SetToolTip(xCache, cacheTip);
 
         // Zeile 3: Bild | Entladen nach
-        const string visTip = "Bilder verstehen (--vision true) – nur, wenn das Modell einen Bild-Encoder hat; braucht etwas mehr Grafikspeicher.";
-        const string ttlTip = "Nach so vielen Minuten ohne Anfrage entlädt llama-swap das Modell. 0 = nie entladen.";
-        Caption(f, "Bildverständnis", 14, y3, visTip);
-        xVision = At(f, Dropdown(0, "aus", "an"), GField, y3);
+        string visTip = Lang.T("models.understandImagesVisionTrue");
+        string ttlTip = Lang.T("models.afterThisManyMinutes");
+        Caption(f, Lang.T("models.imageUnderstanding"), 14, y3, visTip);
+        xVision = At(f, Dropdown(0, Lang.T("status.off"), Lang.T("models.on2")), GField, y3);
         FitWidth(xVision, 80);
         tips.SetToolTip(xVision, visTip);
         xVisionHint = Hint(f, "", GField + 88, y3, GCol2Label - GField - 96);
-        Caption(f, "Entladen nach", GCol2Label, y3, ttlTip);
+        Caption(f, Lang.T("models.unloadAfter"), GCol2Label, y3, ttlTip);
         xTtl = At(f, Number(0, 10000), GCol2Field, y3, 64, 32);
         tips.SetToolTip(xTtl, ttlTip);
         Hint(f, "Min.", GCol2Field + 72, y3, GInner + 14 - GCol2Field - 72);
 
         // Zeile 4: Startparameter
-        const string moreTip = "Weitere Schalter für TabbyAPI, z. B. --chunk-size 1024 (Übersicht: Tools\\TabbyAPI\\config_sample.yml)";
-        Caption(f, "Startparameter", 14, y4, moreTip);
-        xMore = At(f, Input("leer = Standard", 0), GField, y4, GInner + 14 - GField, 64);
+        string moreTip = Lang.T("models.moreSwitchesForTabbyapi");
+        Caption(f, Lang.T("models.startParameters"), 14, y4, moreTip);
+        xMore = At(f, Input(Lang.T("models.emptyDefault"), 0), GField, y4, GInner + 14 - GField, 64);
         xMore.Multiline = true;
         xMore.WordWrap = true;
         xMore.Height = S(64);
@@ -282,7 +282,7 @@ internal sealed partial class LlamaManagerWindow
     {
         if (xEdited == null) return;
         var (cfg, weights, _) = CurrentExl;
-        if (mode == 1 && cfg?.IsMoe != true) { Status("RAM + VRAM geht bei exllamav3 nur mit MoE-Modellen.", ThemeColors.Dimmed); return; }
+        if (mode == 1 && cfg?.IsMoe != true) { Status(Lang.T("models.withExllamav3RamVram"), ThemeColors.Dimmed); return; }
         ExlSettings ideal = mode == 0 ? xEdited.Copy() : ExlCheck(xEdited, weights, cfg)[1].Ideal;
         filling = true;
         try
@@ -314,9 +314,9 @@ internal sealed partial class LlamaManagerWindow
             xMoeCount.Maximum = Math.Max(1, layers ? cfg!.MoeLayers : cfg!.Experts);
             xMoeCount.Value = Math.Clamp(layers ? x.MoeLayers : x.MoeExperts, 1, (int)xMoeCount.Maximum);
         }
-        xMoeHint.Text = hybrid ? (layers ? $"von {cfg!.MoeLayers} Schichten" : $"von {cfg!.Experts} je Schicht")
-            : moe ? "keine – alles im VRAM"
-            : "entfällt – kein MoE-Modell";
+        xMoeHint.Text = hybrid ? (layers ? Lang.T("models.of0Layers", cfg!.MoeLayers) : Lang.T("models.of0PerLayer", cfg!.Experts))
+            : moe ? Lang.T("models.noneEverythingInVram")
+            : Lang.T("models.notApplicableNotA");
         xMoeHint.ForeColor = hybrid ? ThemeColors.Dimmed : ThemeColors.Text;
         int left = hybrid ? xMoeHintRight : GField;
         xMoeHint.SetBounds(S(left), xMoeHint.Top, S(GInner + 14 - left), xMoeHint.Height);
@@ -345,9 +345,9 @@ internal sealed partial class LlamaManagerWindow
             xId.Text = mp.Model.Id;
             subtitle.Text = $"{mp.Model.Id}  ·  Data\\Models\\exl3\\{mp.X.Folder}" + (weights > 0 ? $"  ·  {Gb(weights)}" : "");
             ShowRunning(mp);
-            save.Text = "Speichern";
+            save.Text = Lang.T("images.save");
             measure.Visible = true;
-            remove.Text = "Entfernen …";
+            remove.Text = Lang.T("images.remove");
             changed = false;
         }
         else
@@ -358,12 +358,12 @@ internal sealed partial class LlamaManagerWindow
             xEdited = ExLlama.Defaults(x.Folder, cfg, 32768);
             FitExl(xEdited, weights, cfg, allowRam: true);
             title.Text = ModelBlock.WithoutPrefix(xEdited.Name);
-            xId.Text = "(wird beim Eintragen vergeben: " + ConfigFile.FreeId(x.Folder, ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig))) + ")";
-            subtitle.Text = $"Data\\Models\\exl3\\{x.Folder}  ·  {Gb(weights)}  ·  noch nicht in config.yaml";
+            xId.Text = Lang.T("models.assignedWhenAdding") + ConfigFile.FreeId(x.Folder, ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig))) + ")";
+            subtitle.Text = Lang.T("models.dataModelsExl30", x.Folder, Gb(weights));
             runningText.Text = "";
-            save.Text = "Eintragen";
+            save.Text = Lang.T("models.add");
             measure.Visible = false;
-            remove.Text = "Ordner löschen …";
+            remove.Text = Lang.T("models.deleteFolder");
             changed = true;
         }
         ShowExlCapabilities(cfg, xEdited, origin);
@@ -388,20 +388,20 @@ internal sealed partial class LlamaManagerWindow
         int max = cfg?.ContextTrained > 0 ? cfg.ContextTrained : int.MaxValue;
         foreach (int k in ContextSteps.Where(k => k * 1024 <= max)) xContext.Items.Add(k + "k");
         xContext.Text = x.Context % 1024 == 0 ? x.Context / 1024 + "k" : x.Context.ToString();
-        xContextHint.Text = cfg?.ContextTrained > 0 ? "bis " + ContextShort(cfg.ContextTrained) : "";
+        xContextHint.Text = cfg?.ContextTrained > 0 ? Lang.T("models.upTo") + ContextShort(cfg.ContextTrained) : "";
         // Eigene Kombination (z. B. 8,4) als fünfter Eintrag – bleibt, solange er gewählt ist
         while (xCache.Items.Count > 4) xCache.Items.RemoveAt(4);
         int ci = Array.IndexOf(ExLlama.CacheModes, x.CacheMode);
         if (ci < 0)
         {
             (int k, int v) = ExLlama.CacheBits(x.CacheMode);
-            xCache.Items.Add($"K {k} / V {v} Bit (eigene)");
+            xCache.Items.Add(Lang.T("models.cacheBitsOwn", k, v));
             xCache.SelectedIndex = 4;
         }
         else xCache.SelectedIndex = ci;
         xVision.SelectedIndex = x.Vision ? 1 : 0;
         ShowExlMoe(x, cfg);
-        xVisionHint.Text = cfg == null ? "" : cfg.Vision ? "das Modell kann Bilder" : "das Modell kann keine Bilder";
+        xVisionHint.Text = cfg == null ? "" : cfg.Vision ? Lang.T("models.theModelUnderstandsImages") : Lang.T("models.theModelDoesNot");
         xTtl.Value = Math.Clamp(x.Ttl / 60, 0, 10000);
         xMore.Text = string.Join(" ", x.More);
     }
@@ -420,7 +420,7 @@ internal sealed partial class LlamaManagerWindow
         bool layers = xMoeKind.SelectedIndex == 1;
         x.MoeLayers = hybrid && layers ? (int)xMoeCount.Value : 0;
         x.MoeExperts = hybrid && !layers ? (int)xMoeCount.Value : 0;
-        if (hybrid) xMoeHint.Text = layers ? $"von {(int)xMoeCount.Maximum} Schichten" : $"von {(int)xMoeCount.Maximum} je Schicht";
+        if (hybrid) xMoeHint.Text = layers ? Lang.T("models.of0Layers", (int)xMoeCount.Maximum) : Lang.T("models.of0PerLayer", (int)xMoeCount.Maximum);
         changed = true;
         save.Enabled = true;
         discard.Enabled = current is ModelItem;
@@ -436,28 +436,28 @@ internal sealed partial class LlamaManagerWindow
     {
         capabilities.Controls.Clear();
         capabilities.Controls.Add(Chip("Text", ThemeColors.Text));
-        if (x.Vision && cfg?.Vision != false) capabilities.Controls.Add(Chip("Bild ✓", ThemeColors.Green, "Bildverständnis ist eingeschaltet (--vision true)"));
-        else if (cfg?.Vision == true) capabilities.Controls.Add(Chip("Bild (aus)", ThemeColors.Yellow, "Das Modell kann Bilder – dafür „Bildverständnis“ einschalten"));
-        else capabilities.Controls.Add(Chip("kein Bild", ThemeColors.Dimmed));
+        if (x.Vision && cfg?.Vision != false) capabilities.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.imageUnderstandingIsOn")));
+        else if (cfg?.Vision == true) capabilities.Controls.Add(Chip(Lang.T("models.imageOff"), ThemeColors.Yellow, Lang.T("models.theModelUnderstandsImages2")));
+        else capabilities.Controls.Add(Chip(Lang.T("models.noImage"), ThemeColors.Dimmed));
         capabilities.Controls.Add(cfg?.IsMoe == true
-            ? Chip("EXL3", ThemeColors.Blue, "exllamav3 über TabbyAPI – MoE-Experten können teils im Arbeitsspeicher liegen")
-            : Chip("EXL3 · nur GPU", ThemeColors.Blue, "exllamav3 über TabbyAPI – läuft ganz im Grafikspeicher"));
+            ? Chip("EXL3", ThemeColors.Blue, Lang.T("models.exllamav3ViaTabbyapiMoe"))
+            : Chip(Lang.T("models.exl3GpuOnly"), ThemeColors.Blue, Lang.T("models.exllamav3ViaTabbyapiRuns")));
         if (cfg?.IsMoe == true)
-            capabilities.Controls.Add(Chip($"MoE {cfg.ExpertsActive}/{cfg.Experts} Experten", ThemeColors.Yellow,
-                                           "Mixture of Experts: viele Gewichte, aber nur wenige je Token aktiv – Experten können in den RAM"));
+            capabilities.Controls.Add(Chip(Lang.T("models.moeExperts", cfg.ExpertsActive, cfg.Experts), ThemeColors.Yellow,
+                                           Lang.T("models.mixtureOfExpertsMany")));
         if (cfg != null)
         {
-            if (cfg.Bpw is double b) capabilities.Controls.Add(Chip($"{b:0.##} bpw", ThemeColors.Text, "Bits je Gewicht (Quantisierung)"));
-            if (cfg.Architecture != null) capabilities.Controls.Add(Chip(cfg.Architecture, ThemeColors.Dimmed, "Architektur"));
-            if (cfg.Layers > 0) capabilities.Controls.Add(Chip($"{cfg.Layers} Schichten", ThemeColors.Dimmed));
+            if (cfg.Bpw is double b) capabilities.Controls.Add(Chip($"{b:0.##} bpw", ThemeColors.Text, Lang.T("models.bitsPerWeightQuantization")));
+            if (cfg.Architecture != null) capabilities.Controls.Add(Chip(cfg.Architecture, ThemeColors.Dimmed, Lang.T("models.architecture")));
+            if (cfg.Layers > 0) capabilities.Controls.Add(Chip(Lang.T("models.layersCount", cfg.Layers), ThemeColors.Dimmed));
             if (cfg.AttentionLayers > 0 && cfg.AttentionLayers < cfg.Layers)
-                capabilities.Controls.Add(Chip($"{cfg.AttentionLayers} mit KV-Cache", ThemeColors.Dimmed, "Hybrides Modell: nur diese Schichten brauchen KV-Cache"));
-            if (cfg.ContextTrained > 0) capabilities.Controls.Add(Chip($"max. {cfg.ContextTrained / 1024}k Kontext", ThemeColors.Dimmed, "trainierte Kontextlänge"));
+                capabilities.Controls.Add(Chip(Lang.T("models.0WithKvCache", cfg.AttentionLayers), ThemeColors.Dimmed, Lang.T("models.hybridModelOnlyThese")));
+            if (cfg.ContextTrained > 0) capabilities.Controls.Add(Chip(Lang.T("models.maxContext", cfg.ContextTrained / 1024), ThemeColors.Dimmed, Lang.T("models.trainedContextLength")));
         }
         if (ExLlama.NgramBytes(x.FolderPath) is long ng and > 0)
-            capabilities.Controls.Add(Chip($"n-gram {Gb(ng)} (Platte)", ThemeColors.Dimmed,
-                                           "n-gram-Tabelle: exllamav3 liest sie je Token von der Platte (SSD empfohlen) – belegt weder VRAM noch RAM. " +
-                                           "Mit dem Startparameter --ngram-ram true liegt sie im Arbeitsspeicher (schneller, braucht so viel RAM)."));
+            capabilities.Controls.Add(Chip(Lang.T("models.ngramDisk", Gb(ng)), ThemeColors.Dimmed,
+                                           Lang.T("models.nGramTableExllamav3") +
+                                           Lang.T("models.withTheStartParameter")));
         if (origin != null)
         {
             sourceLink.Text = "Hugging Face: " + origin;
@@ -476,7 +476,7 @@ internal sealed partial class LlamaManagerWindow
         if (weights <= 0)
         {
             bar.Set(null, total, measVram, RamBytes(), RamFreeBytes(), measRam);
-            vramText.Text = "Ordner fehlt oder ohne Gewichte (safetensors) – keine Schätzung.";
+            vramText.Text = Lang.T("models.folderMissingOrWithout");
             fit.Visible = false;
             return;
         }
@@ -485,21 +485,21 @@ internal sealed partial class LlamaManagerWindow
         xPlacement.SetChecks(ExlCheck(x, weights, cfg));
         var t = new List<string>();
         (string rating, _) = Rating(s.Gpu);
-        t.Add($"Grafikkarte ≈ {Gb(s.Gpu)}" + (rating.Length > 0 ? $" – {rating}" : ""));
+        t.Add(Lang.T("models.graphicsCard0", Gb(s.Gpu)) + (rating.Length > 0 ? $" – {rating}" : ""));
         if (s.Ram > 64L << 20)
         {
             (double ramUsed, double ramTotal) = SystemInfo.Ram();
-            t.Add($"Arbeitsspeicher ≈ {Gb(s.Ram)} (frei {ramTotal - ramUsed:0.0} GB)" + (s.Ram > LlamaModels.RamBudget(ramTotal) ? " – zu wenig RAM" : ""));
+            t.Add(Lang.T("models.ram0Free1", Gb(s.Ram), ramTotal - ramUsed) + (s.Ram > LlamaModels.RamBudget(ramTotal) ? Lang.T("models.tooLittleRam2") : ""));
         }
         long budget = Budget;
         if (budget > 0 && cfg != null)
         {
             int maxK = ExLlama.MaxContext(weights, cfg, x.CacheMode, budget, x.MoeLayers, x.MoeExperts);
             t.Add(maxK == 0
-                ? (cfg.IsMoe && !x.Hybrid ? "Passt nicht in den VRAM – „RAM + VRAM“ lagert Experten aus." : "Passt nicht in die Grafikkarte – kleinere Variante (weniger bpw) nehmen.")
-                : $"Kontext passt bis ca. {maxK / 1024}k" + (cfg.ContextTrained > 0 && maxK >= cfg.ContextTrained ? " (= Maximum des Modells)" : ""));
+                ? (cfg.IsMoe && !x.Hybrid ? Lang.T("models.doesNotFitInto2") : Lang.T("models.doesNotFitInto3"))
+                : Lang.T("models.contextFitsUpTo", maxK / 1024) + (cfg.ContextTrained > 0 && maxK >= cfg.ContextTrained ? Lang.T("models.maximumOfTheModel") : ""));
         }
-        if (cfg == null) t.Add("config.json ist nicht lesbar – ohne KV-Cache geschätzt.");
+        if (cfg == null) t.Add(Lang.T("models.configJsonIsNot"));
         vramText.Text = string.Join("\n", t);
         fit.Visible = budget > 0 && cfg != null && s.Gpu > budget;
     }
@@ -512,13 +512,13 @@ internal sealed partial class LlamaManagerWindow
         Color color = ThemeColors.Yellow;
         if (current is ModelItem { FileMissing: true, X: ExlSettings mx })
         {
-            w.Add($"Der Modellordner fehlt: Data\\Models\\exl3\\{mx.Folder} (oder darin config.json) – das Modell ist in llama-swap ausgeblendet.");
+            w.Add(Lang.T("models.theModelFolderIs", mx.Folder));
             color = ThemeColors.Red;
         }
         if (!Setup.TabbyPresent())
-            w.Add("exllamav3 ist nicht installiert – das Modell ist ausgeblendet, bis es installiert ist (Statusfenster → Versionen).");
+            w.Add(Lang.T("models.exllamav3IsNotInstalled"));
         if (xEdited.Vision && cfg != null && !cfg.Vision)
-            w.Add("Bildverständnis ist an, aber das Modell hat keinen Bild-Encoder (vision_config fehlt in config.json).");
+            w.Add(Lang.T("models.imageUnderstandingIsOn2"));
         Warn(w.Count > 0 ? string.Join("\n", w) : null, color);
     }
 
@@ -534,7 +534,7 @@ internal sealed partial class LlamaManagerWindow
         try { FillExlForm(xEdited, cfg); } finally { filling = false; }
         ExlFormChanged();
         bool fits = Budget > 0 && ExLlama.Calculate(weights, cfg, xEdited).Gpu <= Budget;
-        if (!fits) Status("Passt auch mit kleinem Kontext nicht – eine kleinere Variante (weniger bpw) nehmen.", ThemeColors.Red);
+        if (!fits) Status(Lang.T("models.doesNotFitEven"), ThemeColors.Red);
     }
 
     // ================================================================== Speichern, Entfernen, Ordner übernehmen
@@ -543,9 +543,9 @@ internal sealed partial class LlamaManagerWindow
     {
         if (xEdited == null || current == null) return;
         ExlSettings x = xEdited;
-        if (ModelBlock.WithoutPrefix(x.Name).Length == 0) { Status("Bitte einen Namen angeben.", ThemeColors.Red); return; }
+        if (ModelBlock.WithoutPrefix(x.Name).Length == 0) { Status(Lang.T("models.pleaseEnterAName"), ThemeColors.Red); return; }
         if (!ParamsValid()) return;
-        if (ReadContext(xContext.Text) == null) { Status("Kontext bitte als Zahl angeben, z. B. 32k oder 32768.", ThemeColors.Red); return; }
+        if (ReadContext(xContext.Text) == null) { Status(Lang.T("models.pleaseEnterTheContext"), ThemeColors.Red); return; }
         save.Enabled = false;
         try
         {
@@ -558,11 +558,11 @@ internal sealed partial class LlamaManagerWindow
             }
             else id = ExLlama.AddEntry(x, null);
             changed = false;
-            Status("Gespeichert – llama-swap startet neu …", ThemeColors.Yellow);
+            Status(Lang.T("models.savedLlamaSwapRestarts"), ThemeColors.Yellow);
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst den echten Verbrauch und das Tempo.", ThemeColors.Green);
-            else Status("Gespeichert." + RestartDeferred, ThemeColors.Yellow);
+            if (restarted) Status(Lang.T("models.savedLlamaSwapHas"), ThemeColors.Green);
+            else Status(Lang.T("models.saved") + RestartDeferred, ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); save.Enabled = true; }
     }
@@ -572,7 +572,7 @@ internal sealed partial class LlamaManagerWindow
         if (current is ExlFolderItem f)
         {
             string path = Path.Combine(Paths.Exl3Models, f.Folder);
-            if (MessageBox.Show(this, $"Ordner Data\\Models\\exl3\\{f.Folder} ({Gb(f.Weights + ExLlama.NgramBytes(path))}) in den Papierkorb legen?", Text,
+            if (MessageBox.Show(this, Lang.T("models.moveFolderDataModels", f.Folder, Gb(f.Weights + ExLlama.NgramBytes(path))), Text,
                                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try { await Task.Run(() => ToRecycleBin(path)); }
             catch (Exception ex) { Status(ex.Message, ThemeColors.Red); return; }
@@ -593,10 +593,10 @@ internal sealed partial class LlamaManagerWindow
         bool offer = Directory.Exists(x.FolderPath) && !shared;
         DialogResult response = offer
             ? MessageBox.Show(this,
-                $"„{mp.Name}“ ({m.Id}) aus config.yaml entfernen.\n\nAuch den Modellordner in den Papierkorb legen?\n  • Data\\Models\\exl3\\{x.Folder}" +
-                (mp.XWeights > 0 ? $" ({Gb(mp.XWeights)})" : "") + "\n\nJa = Eintrag und Ordner   ·   Nein = nur den Eintrag",
+                Lang.T("models.remove01From2", mp.Name, m.Id, x.Folder) +
+                (mp.XWeights > 0 ? $" ({Gb(mp.XWeights)})" : "") + Lang.T("models.nNyesEntryAnd"),
                 Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning)
-            : MessageBox.Show(this, $"„{mp.Name}“ ({m.Id}) wirklich entfernen?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK
+            : MessageBox.Show(this, Lang.T("models.reallyRemove01", mp.Name, m.Id), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK
                 ? DialogResult.No : DialogResult.Cancel;
         if (response == DialogResult.Cancel) return;
         remove.Enabled = false;
@@ -607,12 +607,12 @@ internal sealed partial class LlamaManagerWindow
             foreach (string id in ids) ModelTests.Forget(id);
             current = null;
             changed = false;
-            Status("Entfernt – llama-swap startet neu …", ThemeColors.Yellow);
+            Status(Lang.T("models.removedLlamaSwapRestarts"), ThemeColors.Yellow);
             // Ordner löschen: sofort neu starten (TabbyAPI ist danach beendet, der Ordner nicht mehr gesperrt)
             bool restarted = await RestartAsync(now: response == DialogResult.Yes);
             if (response == DialogResult.Yes) await Task.Run(() => ToRecycleBin(x.FolderPath));
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (response == DialogResult.Yes ? ", Ordner im Papierkorb." : ".") + (restarted ? "" : RestartDeferred), restarted ? ThemeColors.Green : ThemeColors.Yellow);
+            Status(Lang.T("models.removedId", m.Id) + (response == DialogResult.Yes ? Lang.T("models.folderInTheRecycle") : ".") + (restarted ? "" : RestartDeferred), restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, ThemeColors.Red); }
         finally { remove.Enabled = true; }
@@ -623,7 +623,7 @@ internal sealed partial class LlamaManagerWindow
     {
         using var d = new FolderBrowserDialog
         {
-            Description = "Ordner mit einem EXL3-Modell wählen (config.json und .safetensors)",
+            Description = Lang.T("models.chooseAFolderWith2"),
             UseDescriptionForTitle = true,
             InitialDirectory = Directory.Exists(Paths.Downloads) ? Paths.Downloads : Paths.Root,
         };
@@ -633,21 +633,21 @@ internal sealed partial class LlamaManagerWindow
         string config = Path.Combine(source, "config.json");
         if (!File.Exists(config) || Directory.GetFiles(source, "*.safetensors", SearchOption.AllDirectories).Length == 0)
         {
-            MessageBox.Show(this, "Der Ordner enthält kein Modell: config.json und .safetensors-Dateien fehlen.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, Lang.T("models.theFolderContainsNo"), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (!File.ReadAllText(config).Contains("exl3", StringComparison.OrdinalIgnoreCase)
-            && MessageBox.Show(this, "In config.json steht nichts von EXL3 – das ist vermutlich kein exllamav3-Modell. Trotzdem übernehmen?", Text,
+            && MessageBox.Show(this, Lang.T("models.configJsonSaysNothing"), Text,
                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         if (!string.Equals(Path.GetDirectoryName(source), Paths.Exl3Models, StringComparison.OrdinalIgnoreCase))
         {
             string target = Path.Combine(Paths.Exl3Models, name);
-            if (Directory.Exists(target)) { MessageBox.Show(this, $"In Data\\Models\\exl3 liegt schon ein Ordner {name}.", Text); return; }
-            if (MessageBox.Show(this, $"{name} nach Data\\Models\\exl3 verschieben (dort sucht TabbyAPI die Modelle)?", Text,
+            if (Directory.Exists(target)) { MessageBox.Show(this, Lang.T("models.dataModelsExl3Already", name), Text); return; }
+            if (MessageBox.Show(this, Lang.T("models.move0ToData2", name), Text,
                                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Directory.CreateDirectory(Paths.Exl3Models);
-            Status("verschiebe nach Data\\Models\\exl3 … (über Laufwerke hinweg dauert das)", ThemeColors.Yellow);
+            Status(Lang.T("models.movingToDataModels2"), ThemeColors.Yellow);
             try { await Task.Run(() => Microsoft.VisualBasic.FileIO.FileSystem.MoveDirectory(source, target)); }
             catch (Exception ex) { Status(ex.Message, ThemeColors.Red); return; }
         }
@@ -675,20 +675,20 @@ internal sealed partial class LlamaManagerWindow
             HfReport("", ThemeColors.Dimmed);
             FillHfContext(0);
         }
-        hfHeading.Text = "Von Hugging Face hinzufügen";
-        hfVariantsTitle.Text = "Variante (Quantisierung)";
+        hfHeading.Text = Lang.T("models.addFromHuggingFace");
+        hfVariantsTitle.Text = Lang.T("models.variantQuantization");
         hfSort.Visible = hfSettingsLine.Visible = true;
         hfDescription.Text = exl
-            ? "Nur Repos mit EXL3-Modellen (exllamav3, nur NVIDIA). Ohne Download: Varianten (bpw), Größe und ob sie in die Grafikkarte passen."
-            : "Nur Repos mit GGUF-Dateien. Ohne Download: Fähigkeiten, Größe und ob es in die Grafikkarte passt.";
+            ? Lang.T("models.onlyReposWithExl3")
+            : Lang.T("models.onlyReposWithGguf");
         hfSearch.PlaceholderText = exl
-            ? "Suchbegriff (z. B. qwen3), Repo/Adresse (turboderp/Qwen3-8B-exl3) oder leer für alle"
-            : "Suchbegriff (z. B. qwen3 vl), Repo/Adresse (unsloth/Qwen3-8B-GGUF) oder leer für alle";
+            ? Lang.T("models.searchTermEG2")
+            : Lang.T("models.searchTermEG3");
         hfVariantsHint.Text = exl
-            ? "mehr bpw = genauer, aber größer · 4 bpw ist meist ein guter Kompromiss"
-            : "kleiner = weniger Speicher, etwas ungenauer · Q4_K_M ist meist ein guter Kompromiss";
+            ? Lang.T("models.moreBpwMoreExact")
+            : Lang.T("models.smallerLessMemoryA");
         // „Läuft auf“: bei GGUF nur VRAM, RAM + VRAM oder nur CPU, bei EXL3 nur VRAM bzw. RAM + VRAM (nur MoE-Modelle)
-        string[] places = exl ? new[] { "Nur VRAM", "RAM + VRAM" } : HfGgufPlaces;
+        string[] places = exl ? new[] { Lang.T("models.vramOnly"), "RAM + VRAM" } : HfGgufPlaces;
         if (!hfPlacement.Items.Cast<object>().Select(o => o.ToString()).SequenceEqual(places))
         {
             hfPlacement.Items.Clear();
@@ -721,10 +721,10 @@ internal sealed partial class LlamaManagerWindow
         hfTitle.Text = selection.Id;
         hfInfo.Text = "";
         hfLink.Tag = "https://huggingface.co/" + selection.Id;
-        hfLink.Text = "Auf Hugging Face öffnen";
+        hfLink.Text = Lang.T("models.openOnHuggingFace");
         hfLink.Visible = true;
         CheckHfButton();
-        HfReport("lade Angaben und Varianten (Zweige) …", ThemeColors.Yellow);
+        HfReport(Lang.T("models.loadingDetailsAndVariants"), ThemeColors.Yellow);
         try
         {
             Task<HfModel> infoT = HuggingFace.InfoAsync(selection.Id, ct);
@@ -737,20 +737,20 @@ internal sealed partial class LlamaManagerWindow
             hfCache[m.Id] = m;
             ShowHfExlChips(m, null);
             var info = new List<string>();
-            if (m.Base != null) info.Add("Basismodell: " + m.Base);
-            if (m.License != null) info.Add("Lizenz: " + m.License);
-            if (m.MarkChanged is DateTime d) info.Add("aktualisiert " + d.ToString("dd.MM.yyyy"));
+            if (m.Base != null) info.Add(Lang.T("models.baseModel") + m.Base);
+            if (m.License != null) info.Add(Lang.T("images.license2") + m.License);
+            if (m.MarkChanged is DateTime d) info.Add(Lang.T("models.updatedOn") + d.ToString("dd.MM.yyyy"));
             if (m.Downloads > 0) info.Add($"↓ {HuggingFace.Number(m.Downloads)} Downloads (30 Tage)");
             if (m.Likes > 0) info.Add($"♥ {HuggingFace.Number(m.Likes)}");
-            if (m.Locked) info.Add("⚠ Zugang nur nach Anmeldung/Lizenz-Bestätigung (HF_TOKEN)");
+            if (m.Locked) info.Add(Lang.T("models.accessOnlyAfterLogin"));
             hfInfo.Text = string.Join("   ·   ", info);
 
             foreach (Exl3Variant v in variants) hfVariants.Items.Add(v);
-            if (variants.Count == 0) { HfReport("Keine EXL3-Varianten in diesem Repo (Ordner mit config.json und .safetensors).", ThemeColors.Red); return; }
+            if (variants.Count == 0) { HfReport(Lang.T("models.noExl3VariantsIn"), ThemeColors.Red); return; }
             Exl3Variant sample = variants.FirstOrDefault(v => v.Bpw is >= 3.9 and <= 4.3) ?? variants[variants.Count / 2];
             hfVariants.SelectedItem = sample;
 
-            HfReport("lese config.json für die Speicher-Schätzung …", ThemeColors.Yellow);
+            HfReport(Lang.T("models.readingConfigJsonFor"), ThemeColors.Yellow);
             hfExlConfig = await ExLlama.ConfigAsync(m.Id, sample, ct);
             if (ct.IsCancellationRequested) return;
             ShowHfExlChips(m, hfExlConfig);
@@ -768,9 +768,9 @@ internal sealed partial class LlamaManagerWindow
                     hfPlacement.SelectedIndex = 1;
                 }
             }
-            HfReport(hfExlConfig == null ? "Variante wählen. config.json war nicht lesbar – die Schätzung fehlt."
-                : HfExlMoe ? "Variante wählen. Rechts: Bedarf nur im VRAM und mit Experten teils im RAM (bei gewähltem Kontext, KV-Cache 8 Bit)."
-                : "Variante wählen. Rechts steht der geschätzte Grafikspeicher bei gewähltem Kontext (KV-Cache 8 Bit).", ThemeColors.Dimmed);
+            HfReport(hfExlConfig == null ? Lang.T("models.chooseAVariantConfig")
+                : HfExlMoe ? Lang.T("models.chooseAVariantRight2")
+                : Lang.T("models.chooseAVariantOn"), ThemeColors.Dimmed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { HfReport(ex.Message, ThemeColors.Red); }
@@ -791,18 +791,18 @@ internal sealed partial class LlamaManagerWindow
     {
         hfChips.Controls.Clear();
         hfChips.Controls.Add(Chip("Text", ThemeColors.Text));
-        hfChips.Controls.Add(cfg?.Vision == true || (cfg == null && m.Image) ? Chip("Bild ✓", ThemeColors.Green, "Hat einen Bild-Encoder (vision_config)") : Chip("kein Bild", ThemeColors.Dimmed));
-        if (m.Tools) hfChips.Controls.Add(Chip("Werkzeuge", ThemeColors.Blue));
-        if (m.Thinking) hfChips.Controls.Add(Chip("Denken", ThemeColors.Blue));
+        hfChips.Controls.Add(cfg?.Vision == true || (cfg == null && m.Image) ? Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.hasAnImageEncoder")) : Chip(Lang.T("models.noImage"), ThemeColors.Dimmed));
+        if (m.Tools) hfChips.Controls.Add(Chip(Lang.T("models.tools"), ThemeColors.Blue));
+        if (m.Thinking) hfChips.Controls.Add(Chip(Lang.T("models.thinking"), ThemeColors.Blue));
         if (cfg?.Architecture != null) hfChips.Controls.Add(Chip(cfg.Architecture, ThemeColors.Dimmed));
-        if (cfg?.IsMoe == true) hfChips.Controls.Add(Chip($"MoE {cfg.ExpertsActive}/{cfg.Experts} Experten", ThemeColors.Yellow,
-                                                           "Mixture of Experts: Experten können teils in den RAM (Betriebsart „RAM + VRAM“)"));
-        if (cfg?.Layers > 0) hfChips.Controls.Add(Chip($"{cfg.Layers} Schichten", ThemeColors.Dimmed));
+        if (cfg?.IsMoe == true) hfChips.Controls.Add(Chip(Lang.T("models.moeExperts", cfg.ExpertsActive, cfg.Experts), ThemeColors.Yellow,
+                                                           Lang.T("models.mixtureOfExpertsExperts")));
+        if (cfg?.Layers > 0) hfChips.Controls.Add(Chip(Lang.T("models.layersCount", cfg.Layers), ThemeColors.Dimmed));
         if (hfVariants.Items.OfType<Exl3Variant>().Select(v => v.Ngram).FirstOrDefault(n => n > 0) is long ng and > 0)
-            hfChips.Controls.Add(Chip($"n-gram {Gb(ng)} (Platte)", ThemeColors.Dimmed,
-                                      "n-gram-Tabelle: wird mit heruntergeladen, exllamav3 liest sie je Token von der Platte – belegt weder VRAM noch RAM. " +
-                                      "Die Größe links ist der ganze Download, die Schätzung rechts zählt sie nicht mit."));
-        if (cfg?.ContextTrained > 0) hfChips.Controls.Add(Chip($"max. {cfg.ContextTrained / 1024}k Kontext", ThemeColors.Dimmed));
+            hfChips.Controls.Add(Chip(Lang.T("models.ngramDisk", Gb(ng)), ThemeColors.Dimmed,
+                                      Lang.T("models.nGramTableDownloaded") +
+                                      Lang.T("models.theSizeOnThe")));
+        if (cfg?.ContextTrained > 0) hfChips.Controls.Add(Chip(Lang.T("models.maxContext", cfg.ContextTrained / 1024), ThemeColors.Dimmed));
     }
 
     private Estimate? HfExlEstimate(Exl3Variant v)
@@ -833,14 +833,14 @@ internal sealed partial class LlamaManagerWindow
         // MoE: zwei Spalten – nur VRAM und RAM + VRAM
         bool moe = HfExlMoe;
         int cols = moe ? S(460) : S(210);
-        TextRenderer.DrawText(g, v.Label + (exists ? "   (schon geladen)" : ""), Font, new Rectangle(r.X + S(10), r.Y, r.Width - cols - S(150), r.Height), ThemeColors.Text, tf);
+        TextRenderer.DrawText(g, v.Label + (exists ? Lang.T("models.alreadyLoaded") : ""), Font, new Rectangle(r.X + S(10), r.Y, r.Width - cols - S(150), r.Height), ThemeColors.Text, tf);
         TextRenderer.DrawText(g, Gb(v.Size), Font, new Rectangle(r.Right - cols - S(140), r.Y, S(130), r.Height), ThemeColors.Dimmed, tf | TextFormatFlags.Right);
         string text;
         Color color;
         if (HfExlEstimate(v) is Estimate s)
         {
             (string rating, Color f) = Rating(s.Gpu);
-            text = (moe ? "VRAM " : "") + $"≈ {Gb(s.Gpu)}" + (rating.Length > 0 ? $"  {(rating == "passt" ? "✓" : rating == "knapp" ? "~" : "✗")} {rating}" : "");
+            text = (moe ? "VRAM " : "") + $"≈ {Gb(s.Gpu)}" + (rating.Length > 0 ? $"  {(rating == Lang.T("fit.good") ? "✓" : rating == Lang.T("fit.tight") ? "~" : "✗")} {rating}" : "");
             color = f;
         }
         else { text = hfModel == null ? "…" : ""; color = ThemeColors.Dimmed; }
@@ -849,7 +849,7 @@ internal sealed partial class LlamaManagerWindow
         {
             string ht = h.Fit switch
             {
-                Fitness.NotNeeded => "RAM + VRAM: nicht nötig",
+                Fitness.NotNeeded => Lang.T("models.ramVramNotNeeded"),
                 Fitness.Good => $"{Gb(h.Use.Gpu)} + {Gb(h.Use.Ram)} RAM  ✓",
                 _ => $"RAM + VRAM  ✗ {h.Text}",
             };
@@ -863,12 +863,12 @@ internal sealed partial class LlamaManagerWindow
         if (!hfExl || download != null || hfVariants.SelectedItem is not Exl3Variant v || HfExlEstimate(v) is not Estimate s) return;
         if (HfExlMoe && hfPlacement.SelectedIndex == 1 && HfExlHybrid(v) is { } h)
         {
-            string count = h.Ideal.MoeExperts > 0 ? $"{h.Ideal.MoeExperts} von {hfExlConfig!.Experts} Experten je Schicht im RAM" : "";
+            string count = h.Ideal.MoeExperts > 0 ? Lang.T("models.0Of1Experts", h.Ideal.MoeExperts, hfExlConfig!.Experts) : "";
             HfReport($"{v.Label}, RAM + VRAM: VRAM ≈ {Gb(h.Use.Gpu)} + RAM ≈ {Gb(h.Use.Ram)}" + (count.Length > 0 ? $" ({count})" : $" – {h.Text}"),
                      h.Fit == Fitness.Bad ? ThemeColors.Red : ThemeColors.Dimmed);
             return;
         }
-        HfReport($"{v.Label}: Gewichte {Gb(s.Weights)} + KV-Cache {Gb(s.Context)} + Puffer {Gb(s.Buffer)} ≈ {Gb(s.Gpu)}", ThemeColors.Dimmed);
+        HfReport(Lang.T("models.vramBreakdown", v.Label, Gb(s.Weights), Gb(s.Context), Gb(s.Buffer), Gb(s.Gpu)), ThemeColors.Dimmed);
     }
 
     private async Task HfExlDownloadAsync()
@@ -877,14 +877,14 @@ internal sealed partial class LlamaManagerWindow
         string repo = hfModel.Id;
         string folder = ExLlama.FolderName(repo, v);
         if (ExLlama.Used().Contains(folder)
-            && MessageBox.Show(this, $"{folder} ist schon als Modell eingetragen. Trotzdem ein weiteres Modell damit anlegen (z. B. mit anderem Kontext)?",
+            && MessageBox.Show(this, Lang.T("models.0IsAlreadyAdded2", folder),
                                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         int ctx = Math.Min(HfContextValue, hfExlConfig?.ContextTrained > 0 ? hfExlConfig.ContextTrained : int.MaxValue);
 
         download = new CancellationTokenSource();
         hfLoad.Enabled = false;
-        hfCancel.Text = "Download abbrechen";
+        hfCancel.Text = Lang.T("models.cancelDownload");
         hfProgress.Visible = true;
         hfProgress.Maximum = 1000;
         hfProgress.Value = 0;
@@ -905,21 +905,21 @@ internal sealed partial class LlamaManagerWindow
             string id = ExLlama.AddEntry(e, repo);
             download.Dispose();
             download = null;
-            HfReport("Eingetragen.", ThemeColors.Yellow);
+            HfReport(Lang.T("models.added"), ThemeColors.Yellow);
             hfProgress.Visible = false;
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status($"„{id}“ ist eingetragen" + (e.Hybrid ? " – Experten teils im RAM, damit es passt." : e.Context < before || e.CacheMode != "8,8" ? " – Kontext bzw. KV-Cache automatisch so eingestellt, dass es in die Grafikkarte passt." : ".") +
-                   (!Setup.TabbyPresent() ? " exllamav3 ist noch nicht installiert – bis dahin bleibt das Modell ausgeblendet." : restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred),
+            Status(Lang.T("models.0IsAdded", id) + (e.Hybrid ? Lang.T("models.expertsPartlyInRam") : e.Context < before || e.CacheMode != "8,8" ? Lang.T("models.contextAndKvCache") : ".") +
+                   (!Setup.TabbyPresent() ? Lang.T("models.exllamav3IsNotInstalled2") : restarted ? Lang.T("models.adjustTheSettingsHere") : RestartDeferred),
                    restarted ? ThemeColors.Green : ThemeColors.Yellow);
         }
-        catch (OperationCanceledException) { HfReport($"Abgebrochen. Halb geladene Dateien (.part) liegen in Data\\Models\\exl3\\{folder} und können gelöscht werden.", ThemeColors.Red); }
+        catch (OperationCanceledException) { HfReport(Lang.T("models.cancelledPartlyDownloadedFiles2", folder), ThemeColors.Red); }
         catch (Exception ex) { HfReport(ex.Message, ThemeColors.Red); }
         finally
         {
             download?.Dispose();
             download = null;
-            hfCancel.Text = "Abbrechen";
+            hfCancel.Text = Lang.T("models.cancel");
             if (!IsDisposed) { hfProgress.Visible = false; CheckHfButton(); }
         }
     }

@@ -108,7 +108,7 @@ internal sealed class Card : Border
 /// </summary>
 internal sealed class PlacementSwitch : Control
 {
-    private string[] titles = { "Nur VRAM", "RAM + VRAM", "Nur CPU" };
+    private string[] titles = { Lang.T("models.vramOnly"), "RAM + VRAM", Lang.T("models.cpuOnly") };
     private (Fitness Fit, string Text)?[] checks = new (Fitness, string)?[3];
     private int selected, hover = -1;
 
@@ -258,20 +258,20 @@ internal sealed class MemoryBar : Control
 
         var vram = s == null ? Array.Empty<(string, long, IBrush)>() : new (string Name, long Bytes, IBrush Color)[]
         {
-            ("Gewichte", s.Weights, Ui.Brush(K.Purple)), ("Kontext", s.Context, Ui.Brush(K.Blue)),
-            ("Puffer", s.Buffer, Ui.Brush(K.Yellow)), ("Bild", s.Image, Ui.Brush(K.Green)),
+            (Lang.T("models.weights"), s.Weights, Ui.Brush(K.Purple)), (Lang.T("models.context"), s.Context, Ui.Brush(K.Blue)),
+            (Lang.T("models.buffer"), s.Buffer, Ui.Brush(K.Yellow)), (Lang.T("models.image"), s.Image, Ui.Brush(K.Green)),
         };
         long gpuUse = s?.Gpu ?? 0;
         Row(0, "VRAM", vram, gpuUse, gpuTotal, gpuTotal > 0 ? gpuTotal - LlamaModels.Reserve : 0, measuredGpu,
-            gpuTotal > 0 ? $"{G(gpuUse)} / {G(gpuTotal)} GB" : $"{G(gpuUse)} GB", gpuUse == 0 ? "nicht genutzt" : null);
+            gpuTotal > 0 ? $"{G(gpuUse)} / {G(gpuTotal)} GB" : $"{G(gpuUse)} GB", gpuUse == 0 ? Lang.T("models.notUsed") : null);
 
         var ram = s == null ? Array.Empty<(string, long, IBrush)>() : new (string Name, long Bytes, IBrush Color)[]
         {
-            ("Gewichte", s.WeightsRam, Ui.Brush(K.Purple)), ("Kontext", s.ContextRam, Ui.Brush(K.Blue)),
+            (Lang.T("models.weights"), s.WeightsRam, Ui.Brush(K.Purple)), (Lang.T("models.context"), s.ContextRam, Ui.Brush(K.Blue)),
         };
         long ramUse = s?.Ram ?? 0;
         Row(32, "RAM", ram, ramUse, ramTotal, ramTotal > 0 ? ramFree : 0, measuredRam,
-            ramTotal > 0 ? $"{G(ramUse)} / {G(ramTotal)} GB" : $"{G(ramUse)} GB", ramUse < (64L << 20) ? "kaum genutzt" : null);
+            ramTotal > 0 ? $"{G(ramUse)} / {G(ramTotal)} GB" : $"{G(ramUse)} GB", ramUse < (64L << 20) ? Lang.T("models.hardlyUsed") : null);
 
         // Legende: je Speicher eine Zeile mit den Anteilen in GB (bricht bei Platzmangel um), dann die Messwerte
         double lx = 0, ly = 66;
@@ -295,22 +295,22 @@ internal sealed class MemoryBar : Control
         if (s != null)
         {
             Lead("VRAM");
-            Dot(Ui.Brush(K.Purple), "Gewichte", s.Weights);
-            Dot(Ui.Brush(K.Blue), "Kontext", s.Context);
-            Dot(Ui.Brush(K.Yellow), "Puffer", s.Buffer);
-            if (s.Image > 0) Dot(Ui.Brush(K.Green), "Bild", s.Image);
+            Dot(Ui.Brush(K.Purple), Lang.T("models.weights"), s.Weights);
+            Dot(Ui.Brush(K.Blue), Lang.T("models.context"), s.Context);
+            Dot(Ui.Brush(K.Yellow), Lang.T("models.buffer"), s.Buffer);
+            if (s.Image > 0) Dot(Ui.Brush(K.Green), Lang.T("models.image"), s.Image);
             ly += lineH;
             Lead("RAM");
-            Dot(Ui.Brush(K.Purple), "Gewichte", s.WeightsRam);
-            Dot(Ui.Brush(K.Blue), "Kontext", s.ContextRam);
+            Dot(Ui.Brush(K.Purple), Lang.T("models.weights"), s.WeightsRam);
+            Dot(Ui.Brush(K.Blue), Lang.T("models.context"), s.ContextRam);
             if (ramTotal > 0)
-                Item(x => g.DrawLine(new Pen(Ui.Brush(K.Dimmed), 1) { DashStyle = Dashes }, new Point(x + 5, ly + 3), new Point(x + 5, ly + 16)), "frei jetzt");
+                Item(x => g.DrawLine(new Pen(Ui.Brush(K.Dimmed), 1) { DashStyle = Dashes }, new Point(x + 5, ly + 3), new Point(x + 5, ly + 16)), Lang.T("models.freeNow"));
             ly += lineH;
         }
         if (measuredGpu != null || measuredRam != null)
         {
             Triangle(g, Ui.Brush(K.Yellow), new Point(0, ly + 15), new Point(10, ly + 15), new Point(5, ly + 5));
-            string t = "gemessen:" + (measuredGpu is long mg ? $" VRAM {G(mg)} GB" : "") + (measuredGpu != null && measuredRam != null ? " ·" : "") +
+            string t = Lang.T("models.measured") + (measuredGpu is long mg ? $" VRAM {G(mg)} GB" : "") + (measuredGpu != null && measuredRam != null ? " ·" : "") +
                        (measuredRam is long mr ? $" RAM {G(mr)} GB" : "");
             g.DrawText(Draw.Format(t, small, Ui.Brush(K.Yellow)), new Point(14, ly + 2));
         }
@@ -377,16 +377,16 @@ internal sealed class AliasWindow : Window
 
     private AliasWindow(string prefix, string baseName, string baseId, ISet<string> usedIds)
     {
-        Title = AppInfo.Versioned("Alias anlegen");
+        Title = AppInfo.Versioned(Lang.T("models.createAlias"));
         Icon = Ui.AppIcon();
         SizeToContent = SizeToContent.WidthAndHeight;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var panel = new StackPanel { Margin = new Thickness(20), Spacing = 10, Width = 540 };
-        panel.Children.Add(Ui.Text($"Kopie von „{baseName}“ mit eigenem Namen, eigener ID und eigenen Einstellungen (z. B. andere Temperatur oder " +
-                                   "anderer Kontext). Erscheint im Chat, in VS Code und über die API als eigenes Modell. Wechsel zwischen Modell und " +
-                                   "Alias lädt neu."));
+        panel.Children.Add(Ui.Text(Lang.T("models.copyOf0With", baseName) +
+                                   Lang.T("models.differentContextAppearsIn") +
+                                   Lang.T("models.aliasReloads")));
         var name = new TextBox { Width = 300 };
         var id = new TextBox { Width = 300 };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 14, RowSpacing = 6 };
@@ -398,8 +398,8 @@ internal sealed class AliasWindow : Window
             grid.Children.Add(c);
             return c;
         }
-        Caption("Name", 0);
-        Caption("ID (für die API)", 1);
+        Caption(Lang.T("models.name"), 0);
+        Caption(Lang.T("models.idForTheApi"), 1);
         TextBlock pre = Ui.Text(prefix.Trim(), "dimmed");
         pre.VerticalAlignment = VerticalAlignment.Center;
         StackPanel nameRow = Ui.Row(pre, name);
@@ -424,14 +424,14 @@ internal sealed class AliasWindow : Window
         id.Text = Suggest("");
         setting = false;
 
-        Button cancel = Ui.Button("Abbrechen", Close);
+        Button cancel = Ui.Button(Lang.T("models.cancel"), Close);
         cancel.IsCancel = true;
-        Button ok = Ui.Button("Alias anlegen", () =>
+        Button ok = Ui.Button(Lang.T("models.createAlias"), () =>
         {
             string n = (name.Text ?? "").Trim(), i = (id.Text ?? "").Trim();
-            if (n.Length == 0) { error.Text = "Bitte einen Namen angeben."; return; }
-            if (!Regex.IsMatch(i, @"^[A-Za-z0-9][A-Za-z0-9._-]*$")) { error.Text = "Die ID darf nur Buchstaben, Ziffern, Punkt, - und _ enthalten."; return; }
-            if (usedIds.Contains(i)) { error.Text = $"Die ID „{i}“ gibt es schon."; return; }
+            if (n.Length == 0) { error.Text = Lang.T("models.pleaseEnterAName"); return; }
+            if (!Regex.IsMatch(i, @"^[A-Za-z0-9][A-Za-z0-9._-]*$")) { error.Text = Lang.T("models.theIdMayOnly"); return; }
+            if (usedIds.Contains(i)) { error.Text = Lang.T("models.theId0Already", i); return; }
             result.TrySetResult((prefix + n, i));
             Close();
         }, accent: true);
@@ -463,13 +463,13 @@ internal static class FileOps
         foreach (string a in new[] { "trash", "--", path }) info.ArgumentList.Add(a);
         Process? p;
         try { p = Process.Start(info); }
-        catch (Exception ex) { throw new Exception("Papierkorb nicht möglich (gio fehlt?): " + ex.Message); }
+        catch (Exception ex) { throw new Exception(Lang.T("models.recycleBinNotPossible") + ex.Message); }
         using (p)
         {
-            if (p == null) throw new Exception("Papierkorb nicht möglich (gio startet nicht).");
+            if (p == null) throw new Exception(Lang.T("models.recycleBinNotPossible2"));
             string err = p.StandardError.ReadToEnd();
             p.WaitForExit();
-            if (p.ExitCode != 0) throw new Exception($"{Path.GetFileName(path)} ließ sich nicht in den Papierkorb legen: {err.Trim()}");
+            if (p.ExitCode != 0) throw new Exception(Lang.T("models.0CouldNotBe", Path.GetFileName(path), err.Trim()));
         }
         ManagerLog.Event($"Papierkorb: {path}");
     }

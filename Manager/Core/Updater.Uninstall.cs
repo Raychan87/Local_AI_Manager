@@ -79,7 +79,7 @@ internal sealed partial class Updater
                     models.AddRange(Directory.GetFiles(LlamaModels.ModelFolder, "*.gguf"));
                     modelCount = models.Count(f => !Path.GetFileName(f).Contains("mmproj", StringComparison.OrdinalIgnoreCase));
                 }
-                modelLabel = $"{Rel(LlamaModels.ModelFolder)} – {modelCount} Modelle";
+                modelLabel = Lang.T("update.01Models", Rel(LlamaModels.ModelFolder), modelCount);
                 break;
 
             case Tool.ComfyUI:
@@ -101,7 +101,7 @@ internal sealed partial class Updater
                 if (models.Count > 0)
                 {
                     modelCount = SafeFiles(models[0]).Count(f => Path.GetExtension(f).ToLowerInvariant() is ".safetensors" or ".gguf" or ".ckpt" or ".pt" or ".pth" or ".bin" or ".onnx");
-                    modelLabel = $"{Rel(models[0])} – {modelCount} Modelldateien";
+                    modelLabel = Lang.T("update.modelFiles", Rel(models[0]), modelCount);
                 }
                 break;
 
@@ -117,7 +117,7 @@ internal sealed partial class Updater
                     foreach (string e in Directory.EnumerateFileSystemEntries(strataData))
                         if (!Path.GetFileName(e).Equals("LIESMICH.txt", StringComparison.OrdinalIgnoreCase)) models.Add(e);
                 modelCount = models.Count;
-                modelLabel = $"{Rel(strataData)} – Modelle und Daten von Strata";
+                modelLabel = Lang.T("update.0ModelsAndData", Rel(strataData));
                 break;
 
             case Tool.Flm:
@@ -127,7 +127,7 @@ internal sealed partial class Updater
                 if (Directory.Exists(Flm.ModelFolder))
                     models.AddRange(Directory.EnumerateFileSystemEntries(Flm.ModelFolder));
                 modelCount = models.Count(Directory.Exists);
-                modelLabel = $"{Flm.ModelFolder} – {modelCount} Modelle";
+                modelLabel = Lang.T("update.01Models", Flm.ModelFolder, modelCount);
                 break;
 
             case Tool.ExLlama:
@@ -137,7 +137,7 @@ internal sealed partial class Updater
                 if (Directory.Exists(Paths.Exl3Models))
                     models.AddRange(Directory.GetDirectories(Paths.Exl3Models));
                 modelCount = models.Count;
-                modelLabel = $"{Rel(Paths.Exl3Models)} – {modelCount} Modelle";
+                modelLabel = Lang.T("update.01Models", Rel(Paths.Exl3Models), modelCount);
                 break;
 
             case Tool.SearXng:
@@ -176,20 +176,20 @@ internal sealed partial class Updater
     /// <summary>Werkzeug entfernen. Vorher entlädt bzw. beendet der Aufrufer, was die Dateien benutzt.</summary>
     public async Task<string?> UninstallAsync(UninstallPlan plan, bool models, bool entries, SwapClient swap)
     {
-        if (Running != null) return "Es läuft schon ein Update.";
+        if (Running != null) return Lang.T("update.anUpdateIsAlready");
         Running = plan.Tool;
         var errors = new List<string>();
         try
         {
             bool unload = plan.Tool != Tool.SearXng;   // SearXNG hat mit Modellen und llama-swap nichts zu tun
-            ProgressInfo = unload ? "entlade Modelle …" : "beende SearXNG …";
+            ProgressInfo = unload ? Lang.T("update.unloadingModels") : Lang.T("update.stoppingSearxng");
             if (unload && SwapClient.ProcessRunning()) await swap.UnloadAsync();
             if (plan.Tool == Tool.Strata) await Task.Run(() => Platform.StopStrata(30000));
             await Task.Delay(2000);   // Prozesse Dateien freigeben lassen
 
             if (entries && plan.Entries.Count > 0)
             {
-                ProgressInfo = "entferne Einträge aus config.yaml …";
+                ProgressInfo = Lang.T("update.removingEntriesFromConfig");
                 try { ConfigFile.Remove(plan.Entries); }
                 catch (Exception ex) { errors.Add("config.yaml: " + ex.Message); }
             }
@@ -198,14 +198,14 @@ internal sealed partial class Updater
             if (plan.Tool == Tool.Flm)
             {
                 await StopFlmAsync(swap);
-                ProgressInfo = OperatingSystem.IsWindows() ? "FastFlowLM wird entfernt (Fenster von Windows) …" : "FastFlowLM wird entfernt (Terminalfenster, sudo) …";
+                ProgressInfo = OperatingSystem.IsWindows() ? Lang.T("update.removingFastflowlmWindowsWindow") : Lang.T("update.removingFastflowlmTerminalWindow");
                 if (await UninstallFlmAsync() is string e) errors.Add(e);
                 Flm.Forget();
             }
             var paths = plan.Tool == Tool.Flm ? new List<string>() : new List<string>(plan.Program);
             paths.AddRange(OldVersions(plan.Tool));
             if (models) paths.AddRange(plan.Models);
-            ProgressInfo = "lösche Dateien …";
+            ProgressInfo = Lang.T("update.deletingFiles");
             await Task.Run(() =>
             {
                 foreach (string p in paths)
@@ -217,7 +217,7 @@ internal sealed partial class Updater
             // llama-swap neu starten: Einträge des entfernten Werkzeugs werden dann ausgeblendet bzw. sind weg
             if (unload && File.Exists(SwapClient.Exe) && SwapClient.ProcessRunning())
             {
-                ProgressInfo = "starte llama-swap neu …";
+                ProgressInfo = Lang.T("update.restartingLlamaSwap");
                 await StopAllAsync(swap);
                 SwapClient.Launch();
             }
@@ -229,7 +229,7 @@ internal sealed partial class Updater
             ProgressInfo = null;
             CheckedAt = DateTime.MinValue;
         }
-        return errors.Count == 0 ? null : string.Join("\n", errors.Take(8)) + (errors.Count > 8 ? $"\n… und {errors.Count - 8} weitere" : "");
+        return errors.Count == 0 ? null : string.Join("\n", errors.Take(8)) + (errors.Count > 8 ? Lang.T("update.nAnd0More", errors.Count - 8) : "");
     }
 
     /// <summary>FastFlowLM entfernen: Windows msiexec /x (Administratorrechte), Linux apt remove des Pakets von flm. Fehlertext oder null.</summary>
@@ -238,21 +238,21 @@ internal sealed partial class Updater
         if (OperatingSystem.IsWindows())
         {
             if (Flm.WindowsUninstallEntry() is not (string code, _, _))
-                return "FastFlowLM steht nicht unter „Apps“ von Windows – bitte dort von Hand entfernen.";
+                return Lang.T("update.fastflowlmIsNotListed");
             int c = code.StartsWith('{')
                 ? await ElevatedAsync("msiexec.exe", $"/x {code} /qb /norestart")
                 : -1;
-            if (c == -1) return "FastFlowLM bitte unter Einstellungen → Apps entfernen (kein MSI-Eintrag).";
+            if (c == -1) return Lang.T("update.pleaseRemoveFastflowlmUnder");
             return c is 0 or 3010 or 1605 ? null
-                 : c is 1223 or 1602 ? "Abgebrochen – das Entfernen braucht Administratorrechte."
-                 : $"Das Deinstallationsprogramm endete mit Code {c}.";
+                 : c is 1223 or 1602 ? Lang.T("update.cancelledRemovingNeedsAdministrator")
+                 : Lang.T("update.theUninstallerEndedWith", c);
         }
         int r = await Platform.TerminalAsync(
             "exe=$(readlink -f \"$(command -v flm)\")\n" +
             "pkg=$(dpkg -S \"$exe\" 2>/dev/null | cut -d: -f1 | head -n1)\n" +
-            "if [ -n \"$pkg\" ]; then sudo apt-get remove -y \"$pkg\"; else echo \"flm ($exe) gehört zu keinem Paket - bitte von Hand entfernen.\"; exit 1; fi",
-            "FastFlowLM entfernen", Paths.Root, Paths.Log("flm-uninstall.log"));
-        return r == 0 ? null : $"Entfernen endete mit Code {r}.";
+            Lang.T("update.ifNPkgThen"),
+            Lang.T("update.removeFastflowlm"), Paths.Root, Paths.Log("flm-uninstall.log"));
+        return r == 0 ? null : Lang.T("update.removingEndedWithCode", r);
     }
 
     /// <summary>Alte Versionen eines Werkzeugs löschen.</summary>

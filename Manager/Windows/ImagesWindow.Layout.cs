@@ -151,17 +151,17 @@ internal sealed partial class ImagesWindow
 
     private void BuildRecipePage(Control d)
     {
-        rSave = MakeButton("Speichern", ThemeColors.AccentDark);
-        rDiscard = MakeButton("Verwerfen", ThemeColors.Surface);
-        rCopy = MakeButton("Kopieren …", ThemeColors.Surface);
-        tips.SetToolTip(rCopy, "Eigenes Rezept auf Basis von diesem anlegen (z. B. mit festem Stil, anderen Sampler-Werten oder eigenem Prompt-Hinweis)");
-        rFolder = MakeButton("Rezept-Ordner öffnen", ThemeColors.Surface);
-        rRemove = MakeButton("Entfernen …", ThemeColors.Red);
+        rSave = MakeButton(Lang.T("images.save"), ThemeColors.AccentDark);
+        rDiscard = MakeButton(Lang.T("images.discard"), ThemeColors.Surface);
+        rCopy = MakeButton(Lang.T("images.copy2"), ThemeColors.Surface);
+        tips.SetToolTip(rCopy, Lang.T("images.createAnOwnRecipe"));
+        rFolder = MakeButton(Lang.T("images.openRecipeFolder"), ThemeColors.Surface);
+        rRemove = MakeButton(Lang.T("images.remove"), ThemeColors.Red);
         recipePage = NewPage(d, rSave, rDiscard, rCopy, rFolder, rRemove);
 
         // ---------------- Karte „Rezept“ mit drei Reitern
         Card card = At(recipePage, new Card(), 0, 0, GLW, GCardH);
-        string[] names = { "Modelldateien", "Einstellungen", "Prompt-Hinweis" };
+        string[] names = { Lang.T("images.modelFiles"), Lang.T("images.settings"), Lang.T("images.promptHint") };
         int[] widths = { 140, 130, 150 };
         for (int i = 0, x = 14; i < 3; x += widths[i] + 8, i++)
         {
@@ -182,22 +182,22 @@ internal sealed partial class ImagesWindow
             DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(46), BackColor = ThemeColors.Surface, ForeColor = ThemeColors.Text,
             BorderStyle = BorderStyle.None, IntegralHeight = false,
         }, 0, 0, GInner, 460);
-        tips.SetToolTip(rFiles, "Doppelklick: Datei im Reiter „Modelle“ zeigen");
+        tips.SetToolTip(rFiles, Lang.T("images.doubleClickShowThe"));
         rFilesInfo = Line(rTabFiles, 0, 478, 380);
-        rLoadMissing = At(rTabFiles, MakeButton("Fehlende laden", ThemeColors.AccentDark), GInner - 160, 470, 160, 34);
+        rLoadMissing = At(rTabFiles, MakeButton(Lang.T("images.loadMissing"), ThemeColors.AccentDark), GInner - 160, 470, 160, 34);
         rLoadMissing.AutoSize = false;
 
         // Reiter „Einstellungen“
-        rOn = At(rTabSettings, MakeCheckBox("Eingeschaltet – der Bild-MCP bietet das Rezept an"), 0, 4);
-        rDefault = At(rTabSettings, MakeCheckBox("Standard im Bereich"), 0, 34);
-        tips.SetToolTip(rDefault, "Wird genommen, wenn im Chat kein Rezept genannt ist. Die anderen Rezepte des Bereichs verlieren dann den Standard.");
+        rOn = At(rTabSettings, MakeCheckBox(Lang.T("images.enabledTheImageMcp")), 0, 4);
+        rDefault = At(rTabSettings, MakeCheckBox(Lang.T("images.defaultInTheArea2")), 0, 34);
+        tips.SetToolTip(rDefault, Lang.T("images.usedWhenNoRecipe2"));
         At(rTabSettings, new Label { Text = "Sampler", AutoSize = true, Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = ThemeColors.Accent }, 0, 76);
-        Line(rTabSettings, 0, 100, GInner).Text = "Gelb = eigener Wert statt Rezeptwert. Mehr Schritte = genauer, aber langsamer.";
+        Line(rTabSettings, 0, 100, GInner).Text = Lang.T("images.yellowOwnValueInstead");
         rSampler = At(rTabSettings, new TableLayoutPanel { AutoSize = true, ColumnCount = 6 }, 0, 128);
         for (int c = 0; c < 6; c++) rSampler.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        rRecipeValues = At(rTabSettings, MakeButton("Werte aus dem Rezept", ThemeColors.Surface), 0, 492, 200, 34);
+        rRecipeValues = At(rTabSettings, MakeButton(Lang.T("images.valuesFromTheRecipe"), ThemeColors.Surface), 0, 492, 200, 34);
         rRecipeValues.AutoSize = false;
-        tips.SetToolTip(rRecipeValues, "Eigene Sampler-Werte verwerfen (gilt nach dem Speichern)");
+        tips.SetToolTip(rRecipeValues, Lang.T("images.discardOwnSamplerValues"));
 
         // Reiter „Prompt-Hinweis“
         // Textfeld mit Innenrand: Fläche in Feldfarbe, das Feld selbst ohne Rahmen darin
@@ -207,49 +207,49 @@ internal sealed partial class ImagesWindow
             Multiline = true, ScrollBars = ScrollBars.None, BorderStyle = BorderStyle.None, WordWrap = true, AcceptsReturn = true,
             BackColor = ThemeColors.Surface, ForeColor = ThemeColors.Text,
         }, 12, 10, GInner - 18, 450);
-        tips.SetToolTip(rHint, "So schreibt die KI im Chat den Prompt für dieses Rezept. Der Bild-MCP setzt den Text in die Werkzeugbeschreibung.");
+        tips.SetToolTip(rHint, Lang.T("images.thisIsHowThe"));
         rHintInfo = Line(rTabHint, 0, 500, GInner - 190);
-        rHintReset = At(rTabHint, MakeButton("Text aus dem Rezept", ThemeColors.Surface), GInner - 180, 492, 180, 34);
+        rHintReset = At(rTabHint, MakeButton(Lang.T("images.textFromTheRecipe"), ThemeColors.Surface), GInner - 180, 492, 180, 34);
         rHintReset.AutoSize = false;
-        tips.SetToolTip(rHintReset, "Eigene Fassung verwerfen und den Hinweis aus recipe.json nehmen (gilt nach dem Speichern)");
+        tips.SetToolTip(rHintReset, Lang.T("images.discardOwnVersionAnd"));
 
         // ---------------- Karte „Grafikspeicher“
-        Card mem = NewCard(recipePage, "Grafikspeicher", GRX, 0, GRW, 330);
+        Card mem = NewCard(recipePage, Lang.T("images.graphicsMemory"), GRX, 0, GRW, 330);
         rMemory = At(mem, new RecipeMemoryView(), 14, 40, GRInner, 280);
 
         // ---------------- Karte „Stile“
-        Card st = NewCard(recipePage, "Stile", GRX, 346, GRW, GCardH - 346);
+        Card st = NewCard(recipePage, Lang.T("images.styles"), GRX, 346, GRW, GCardH - 346);
         rRecipeStyles = Block(st, 14, 40, GRInner, 38);
         rStyles = At(st, new FlowLayoutPanel { WrapContents = true, AutoSize = false }, 14, 80, GRInner, 60);
         rNewStyle = At(st, Dropdown(S(236)), 14, 146);
         rNewStyle.DropDownWidth = S(360);
-        rAddStyle = At(st, MakeButton("+ Stil", ThemeColors.Surface), 258, 146, 100, 32);
+        rAddStyle = At(st, MakeButton(Lang.T("images.addStyle"), ThemeColors.Surface), 258, 146, 100, 32);
         rAddStyle.AutoSize = false;
-        tips.SetToolTip(rAddStyle, "Stil-Extra (LoRA) diesem Rezept hinzufügen – die KI kann ihn dann mit dem Parameter style wählen");
-        rDefaultStyleCaption = Caption(st, "Standard-Stil", 14, 190);
+        tips.SetToolTip(rAddStyle, Lang.T("images.addAStyleExtra"));
+        rDefaultStyleCaption = Caption(st, Lang.T("images.defaultStyle"), 14, 190);
         rDefaultStyle = At(st, Dropdown(S(236)), 122, 190);
-        tips.SetToolTip(rDefaultStyle, "Dieser Stil wird immer genommen, wenn im Chat kein anderer genannt wird");
+        tips.SetToolTip(rDefaultStyle, Lang.T("images.thisStyleIsAlways"));
         rStyleHint = Block(st, 14, 152, GRInner, 36);
     }
 
     private void BuildFilePage(Control d)
     {
-        dLoad = MakeButton("Herunterladen", ThemeColors.AccentDark);
-        dVerify = MakeButton("Prüfsumme prüfen", ThemeColors.Surface);
-        tips.SetToolTip(dVerify, "SHA256 der Datei mit der bekannten Prüfsumme vergleichen (findet beschädigte Downloads)");
-        dExplorer = MakeButton("Im Explorer zeigen", ThemeColors.Surface);
-        dDelete = MakeButton("In den Papierkorb …", ThemeColors.Red);
+        dLoad = MakeButton(Lang.T("images.download2"), ThemeColors.AccentDark);
+        dVerify = MakeButton(Lang.T("images.verifyChecksum"), ThemeColors.Surface);
+        tips.SetToolTip(dVerify, Lang.T("images.compareTheFileS"));
+        dExplorer = MakeButton(Lang.T("images.showInExplorer"), ThemeColors.Surface);
+        dDelete = MakeButton(Lang.T("images.toRecycleBin"), ThemeColors.Red);
         filePage = NewPage(d, dLoad, dVerify, dExplorer, dDelete);
 
-        Card users = NewCard(filePage, "Genutzt von", 0, 0, GLW, GCardH);
+        Card users = NewCard(filePage, Lang.T("images.usedBy"), 0, 0, GLW, GCardH);
         dUsers = At(users, new ListBox
         {
             DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(30), BackColor = ThemeColors.Surface, ForeColor = ThemeColors.Text,
             BorderStyle = BorderStyle.None, IntegralHeight = false,
         }, 14, 44, GInner, GCardH - 58);
-        tips.SetToolTip(dUsers, "Doppelklick: Rezept, Figur bzw. Extra zeigen");
+        tips.SetToolTip(dUsers, Lang.T("images.doubleClickShowRecipe"));
 
-        Card source = NewCard(filePage, "Quelle", GRX, 0, GRW, GCardH);
+        Card source = NewCard(filePage, Lang.T("images.source"), GRX, 0, GRW, GCardH);
         dSource = Block(source, 14, 44, GRInner, 480);
         dSource.ForeColor = ThemeColors.Text;
         dPage = At(source, new LinkLabel { AutoSize = false, AutoEllipsis = true, LinkColor = ThemeColors.Accent, ActiveLinkColor = ThemeColors.Text }, 14, 540, GRInner, 40);
@@ -257,64 +257,64 @@ internal sealed partial class ImagesWindow
 
     private void BuildCharacterPage(Control d)
     {
-        fSave = MakeButton("Speichern", ThemeColors.AccentDark);
-        fDiscard = MakeButton("Verwerfen", ThemeColors.Surface);
-        fFolder = MakeButton("Figur-Ordner öffnen", ThemeColors.Surface);
-        fRemove = MakeButton("Entfernen …", ThemeColors.Red);
+        fSave = MakeButton(Lang.T("images.save"), ThemeColors.AccentDark);
+        fDiscard = MakeButton(Lang.T("images.discard"), ThemeColors.Surface);
+        fFolder = MakeButton(Lang.T("images.openCharacterFolder"), ThemeColors.Surface);
+        fRemove = MakeButton(Lang.T("images.remove"), ThemeColors.Red);
         characterPage = NewPage(d, fSave, fDiscard, fFolder, fRemove);
 
-        Card c = NewCard(characterPage, "Figur", 0, 0, GLW, 320);
+        Card c = NewCard(characterPage, Lang.T("images.character2"), 0, 0, GLW, 320);
         int fw = GLW - GField - 14;
-        Caption(c, "Anzeigename", 14, 44);
-        fLabel = At(c, Input("Anzeigename", 0), GField, 44, fw, 32);
-        Caption(c, "Aliase", 14, 84);
-        fAliases = At(c, Input("weitere Namen, mit Komma getrennt", 0), GField, 84, fw, 32);
-        Caption(c, "Alter", 14, 120);
-        fAdult = At(c, MakeCheckBox("eindeutig erwachsen"), GField, 126);
-        tips.SetToolTip(fAdult, "Nur dann darf die Figur in NSFW-Rezepten vorkommen.");
-        Caption(c, "Geschlecht", GField + fw - 140 - 100, 120);
+        Caption(c, Lang.T("images.displayName"), 14, 44);
+        fLabel = At(c, Input(Lang.T("images.displayName"), 0), GField, 44, fw, 32);
+        Caption(c, Lang.T("images.aliases"), 14, 84);
+        fAliases = At(c, Input(Lang.T("images.moreNamesSeparatedBy"), 0), GField, 84, fw, 32);
+        Caption(c, Lang.T("images.age"), 14, 120);
+        fAdult = At(c, MakeCheckBox(Lang.T("images.clearlyAdult")), GField, 126);
+        tips.SetToolTip(fAdult, Lang.T("images.onlyThenMayThe"));
+        Caption(c, Lang.T("images.gender"), GField + fw - 140 - 100, 120);
         fGender = At(c, Dropdown(S(140), ImageCatalog.Genders.Select(g => g.Label).ToArray()), GField + fw - 140, 120);
-        tips.SetToolTip(fGender, "Daraus setzt der Bild-MCP die Personenzahl (1girl, 1boy, 2girls …).");
-        Caption(c, "Beschreibung", 14, 156);
-        fDescription = At(c, Multiline("Tags für Rezepte ohne passende LoRA, z. B. 1girl, short silver hair, green eyes", 2), GField, 160, fw, 0);
-        Caption(c, "Outfits", 14, 214);
-        fOutfits = At(c, Multiline("je Zeile:  name: tags   (standard: … wird automatisch gesetzt)", 4), GField, 218, fw, 0);
+        tips.SetToolTip(fGender, Lang.T("images.fromThisTheImage"));
+        Caption(c, Lang.T("images.description"), 14, 156);
+        fDescription = At(c, Multiline(Lang.T("images.tagsForRecipesWithout"), 2), GField, 160, fw, 0);
+        Caption(c, Lang.T("images.outfits"), 14, 214);
+        fOutfits = At(c, Multiline(Lang.T("images.onePerLineName"), 4), GField, 218, fw, 0);
         foreach (TextBox t in new[] { fDescription, fOutfits }) t.TextChanged += (_, _) => ScrollWhenNeeded(t);
 
-        Card img = NewCard(characterPage, "Referenzbild", GRX, 0, GRW, 320);
+        Card img = NewCard(characterPage, Lang.T("images.referenceImage"), GRX, 0, GRW, 320);
         fImage = At(img, new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, BackColor = ThemeColors.Surface }, 14, 44, GRInner, 262);
         fNoImage = Block(img, 14, 44, GRInner, 60);
         fImage.Click += (_, _) => RevealCharacterImage();
         fNoImage.Click += (_, _) => RevealCharacterImage();
 
-        Card l = NewCard(characterPage, "LoRAs je Modell-Familie", 0, 336, GW, GCardH - 336);
+        Card l = NewCard(characterPage, Lang.T("images.lorasPerModelFamily"), 0, 336, GW, GCardH - 336);
         fLoras = At(l, new Panel { AutoScroll = true }, 14, 40, GW - 28, GCardH - 336 - 52);
     }
 
     private void BuildExtraPage(Control d)
     {
-        xSave = MakeButton("Speichern", ThemeColors.AccentDark);
-        xDiscard = MakeButton("Verwerfen", ThemeColors.Surface);
-        xFolder = MakeButton("Extra-Ordner öffnen", ThemeColors.Surface);
-        xRemove = MakeButton("Entfernen …", ThemeColors.Red);
+        xSave = MakeButton(Lang.T("images.save"), ThemeColors.AccentDark);
+        xDiscard = MakeButton(Lang.T("images.discard"), ThemeColors.Surface);
+        xFolder = MakeButton(Lang.T("images.openExtraFolder"), ThemeColors.Surface);
+        xRemove = MakeButton(Lang.T("images.remove"), ThemeColors.Red);
         extraPage = NewPage(d, xSave, xDiscard, xFolder, xRemove);
 
-        Card c = NewCard(extraPage, "Extra", 0, 0, GLW, 320);
+        Card c = NewCard(extraPage, Lang.T("images.extra3"), 0, 0, GLW, 320);
         int fw = GLW - GField - 14;
-        Caption(c, "Anzeigename", 14, 44);
-        xLabel = At(c, Input("Anzeigename", 0), GField, 44, fw, 32);
-        Caption(c, "Art", 14, 84);
+        Caption(c, Lang.T("images.displayName"), 14, 44);
+        xLabel = At(c, Input(Lang.T("images.displayName"), 0), GField, 44, fw, 32);
+        Caption(c, Lang.T("images.type"), 14, 84);
         xKind = At(c, Dropdown(S(220)), GField, 84);
-        Caption(c, "Beschreibung", 14, 124);
-        xDescription = At(c, Multiline("Wofür? Hilft der KI beim Auswählen, z. B. „französisches Dienstmädchenkleid mit Rüschen“", 3), GField, 128, fw, 0);
+        Caption(c, Lang.T("images.description"), 14, 124);
+        xDescription = At(c, Multiline(Lang.T("images.whatForHelpsThe"), 3), GField, 128, fw, 0);
         xDescription.TextChanged += (_, _) => ScrollWhenNeeded(xDescription);
-        Caption(c, "Ersatz-Tags", 14, 204);
-        xTags = At(c, Input("Tags für Familien ohne passende LoRA (leer = dann Fehlermeldung an die KI)", 0), GField, 204, fw, 32);
+        Caption(c, Lang.T("images.replacementTags"), 14, 204);
+        xTags = At(c, Input(Lang.T("images.tagsForFamiliesWithout"), 0), GField, 204, fw, 32);
 
-        Card chat = NewCard(extraPage, "Im Chat", GRX, 0, GRW, 320);
+        Card chat = NewCard(extraPage, Lang.T("images.inTheChat"), GRX, 0, GRW, 320);
         xChat = Block(chat, 14, 44, GRInner, 262);
 
-        Card l = NewCard(extraPage, "LoRAs je Modell-Familie", 0, 336, GW, GCardH - 336);
+        Card l = NewCard(extraPage, Lang.T("images.lorasPerModelFamily"), 0, 336, GW, GCardH - 336);
         xLoras = At(l, new Panel { AutoScroll = true }, 14, 40, GW - 28, GCardH - 336 - 52);
     }
 
@@ -437,7 +437,7 @@ internal sealed partial class ImagesWindow
 
             // Legende
             int lx = labelW, ly = S(52);
-            foreach (var (name, bytes, color) in new[] { ("Modell", p.Weights, ThemeColors.Purple), ("VAE", p.Vae, ThemeColors.Yellow), ("Rechnen", p.Work, ThemeColors.Blue) })
+            foreach (var (name, bytes, color) in new[] { (Lang.T("images.model"), p.Weights, ThemeColors.Purple), ("VAE", p.Vae, ThemeColors.Yellow), (Lang.T("images.compute"), p.Work, ThemeColors.Blue) })
             {
                 using var b = new SolidBrush(color);
                 using var dot = Skin.RoundedRect(new RectangleF(lx, ly + S(4), S(10), S(10)), Skin.ControlRadius(this) > 0 ? S(3) : 0);
@@ -449,7 +449,7 @@ internal sealed partial class ImagesWindow
 
             // Schritte: der größte zählt
             int sy = S(82);
-            TextRenderer.DrawText(g, "Größter Schritt zählt – ComfyUI lädt nacheinander:", small, new Rectangle(0, sy, Width, S(18)), ThemeColors.Dimmed, tf);
+            TextRenderer.DrawText(g, Lang.T("images.largestStepCountsComfyui"), small, new Rectangle(0, sy, Width, S(18)), ThemeColors.Dimmed, tf);
             sy += S(22);
             const int maxRows = 6;
             var rows = e.Stages.Count <= maxRows ? e.Stages : e.Stages.Take(maxRows - 1).ToList();
@@ -467,10 +467,10 @@ internal sealed partial class ImagesWindow
             }
             if (rows.Count < e.Stages.Count)
             {
-                TextRenderer.DrawText(g, $"… und {e.Stages.Count - rows.Count} weitere", small, new Rectangle(0, sy, Width, S(18)), ThemeColors.Dimmed, tf);
+                TextRenderer.DrawText(g, Lang.T("images.and0More", e.Stages.Count - rows.Count), small, new Rectangle(0, sy, Width, S(18)), ThemeColors.Dimmed, tf);
                 sy += S(21);
             }
-            TextRenderer.DrawText(g, "Schätzung aus den Dateigrößen (ca. 1 Megapixel bzw. Kachel). Ein Sprachmodell wird vorher entladen.",
+            TextRenderer.DrawText(g, Lang.T("images.estimateFromTheFile"),
                                   small, new Rectangle(0, Math.Max(sy + S(4), Height - S(36)), Width, S(36)), ThemeColors.Dimmed, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }

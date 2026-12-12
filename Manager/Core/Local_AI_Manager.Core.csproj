@@ -24,6 +24,11 @@
     <EmbeddedResource Include="../../Config/TabbyAPI/tabby-serve.py" LogicalName="template/Config/TabbyAPI/tabby-serve.py" />
   </ItemGroup>
 
+  <!-- Texte (Deutsch/Englisch), siehe Lang.cs -->
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Die Klassen bleiben internal; die beiden Programme dürfen sie benutzen -->
   <ItemGroup>
     <InternalsVisibleTo Include="Local_AI_Manager" />

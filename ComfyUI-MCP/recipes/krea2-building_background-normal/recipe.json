@@ -11,7 +11,9 @@
   "megapixel": 2.0,
   "family": "krea2",
   "title": "Gebaeude/Innenraum mit korrekter Perspektive",
-  "usage": "Gebaeude, Strassen, Innenraeume mit korrekter Perspektive, ohne Personen, Standard 16:9.",
+  "usage": "Gebaeude, Strassen, Innenraeume mit korrekter Perspektive, ohne Personen, Standard 16:9.",
+  "title_en": "Building/interior with correct perspective",
+  "usage_en": "buildings, streets, interiors with correct perspective, without people, default 16:9.",
   "prompt_hint": "Aufbau: ausfuehrliche englische Saetze: Art des Ortes, Architektur und Materialien, was vorne/in der Mitte/hinten ist, Perspektive (eye level, wide angle, one-point perspective), Tageszeit, Wetter, Licht, Stil (photo oder anime background). Ausdruecklich 'empty, no people' schreiben.\nBeispiel: An empty narrow street in an old Japanese town at night, wooden houses with glowing paper lanterns on both sides, wet cobblestones reflecting the light, one-point perspective, no people, anime background art.\nNegativ: wirkt hier nicht (CFG 1) - Unerwuenschtes stattdessen positiv umschreiben (statt 'no people' -> 'empty street').\nVermeiden: Personen erwaehnen (auch nicht 'without a man'); Tag-Listen.",
   "aliases": [
     "krea",

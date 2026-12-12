@@ -13,6 +13,8 @@
     "zimage"
   ],
   "title": "Modernes Programm-Icon",
-  "usage": "flaches, modernes Symbol-Icon, freigestellt, als ICO (16-256 px) + PNG",
+  "usage": "flaches, modernes Symbol-Icon, freigestellt, als ICO (16-256 px) + PNG",
+  "title_en": "Modern program icon",
+  "usage_en": "flat, modern symbol icon, cut out, as ICO (16-256 px) + PNG",
   "prompt_hint": "Aufbau: 1-2 englische Saetze: welches Symbol, Grundform, Farben (2-4), Stil (flat, minimal, rounded corners, app icon). Ein Motiv, gross und mittig - das Icon wird bis 16 px verkleinert.\nBeispiel: A flat minimal app icon of a white paper airplane on a rounded purple square, simple shapes, no text.\nNegativ: wirkt hier nicht (CFG 1) - Unerwuenschtes stattdessen positiv umschreiben (statt 'no people' -> 'empty street').\nVermeiden: Text und Buchstaben (werden unleserlich); viele kleine Details; Schatten und Verlaeufe."
 }

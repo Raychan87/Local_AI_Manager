@@ -10,7 +10,9 @@
     "wai"
   ],
   "title": "Anime-Bild mit Illustrious (WAI)",
-  "usage": "bekannte Anime-/Game-Charaktere, saubere Linien.",
+  "usage": "bekannte Anime-/Game-Charaktere, saubere Linien.",
+  "title_en": "Anime image with Illustrious (WAI)",
+  "usage_en": "well-known anime/game characters, clean lines.",
   "prompt_hint": "Aufbau: nur Danbooru-Tags, kommagetrennt, lowercase mit Leerzeichen: Anzahl (1girl, solo), bekannte Figur als Danbooru-Tag mit Serie (hatsune miku, vocaloid / character name (series)), Aussehen, Kleidung, Pose, Gesichtsausdruck, Ort, Licht, Bildausschnitt (upper body, full body, from above). Wichtiges nach vorn. Ganze Saetze versteht das Modell kaum.\nBeispiel: 1girl, solo, hatsune miku, vocaloid, twintails, aqua hair, smile, singing, holding microphone, stage, spotlight, upper body\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept.\nVermeiden: Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst. Lange Saetze; widerspruechliche Tags (short hair + long hair).",
   "styles": {
     "modern": {

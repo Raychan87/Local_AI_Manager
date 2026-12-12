@@ -92,7 +92,7 @@ internal static class ModelTest
         int port = FreePort();
         string cmd = Expand(req.Cmd, port);
         List<string> words = LlamaSettings.Words(cmd).Select(w => w.Length >= 2 && w[0] == '"' && w[^1] == '"' ? w[1..^1] : w).ToList();
-        if (words.Count == 0) throw new Exception("Kein Startbefehl.");
+        if (words.Count == 0) throw new Exception(Lang.T("test.noStartCommand"));
         string exe = words[0];
         if (exe.Contains('/') || exe.Contains('\\')) exe = Path.GetFullPath(Path.Combine(Paths.Root, exe));
 
@@ -117,14 +117,14 @@ internal static class ModelTest
         proc.ErrorDataReceived += (_, e) => Log(e.Data);
         try
         {
-            progress.Report("starte den Server …");
-            if (!proc.Start()) throw new Exception("Der Server ließ sich nicht starten.");
+            progress.Report(Lang.T("test.startingTheServer"));
+            if (!proc.Start()) throw new Exception(Lang.T("test.theServerCouldNot"));
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
 
             // ---- Laden abwarten
             string baseUrl = $"http://127.0.0.1:{port}";
-            string shown = "Test: " + (req.Name.Length > 0 ? req.Name : req.Id);
+            string shown = Lang.T("test.test") + (req.Name.Length > 0 ? req.Name : req.Id);
             Current = new RunningModel(req.Id, "starting", baseUrl, cmd, shown);
             var load = Stopwatch.StartNew();
             string? lastAnswer = null;   // Antwort der Prüfadresse – ins Protokoll, sobald sie sich ändert
@@ -132,13 +132,13 @@ internal static class ModelTest
             {
                 ct.ThrowIfCancellationRequested();
                 if (proc.HasExited && req.Kind != "Strata")   // Strata: das Skript bleibt offen; ein Ende heißt Fehler
-                    throw new Exception($"Der Server hat sich beendet (Code {proc.ExitCode}) – Details in Data\\Logs\\model-test.log.");
-                if (proc.HasExited) throw new Exception("Strata ließ sich nicht starten – Details in Data\\Logs\\model-test.log.");
-                if (load.Elapsed > TimeSpan.FromMinutes(15)) throw new Exception("Das Modell war nach 15 Minuten nicht geladen.");
+                    throw new Exception(Lang.T("test.theServerStoppedCode", proc.ExitCode));
+                if (proc.HasExited) throw new Exception(Lang.T("test.strataCouldNotBe"));
+                if (load.Elapsed > TimeSpan.FromMinutes(15)) throw new Exception(Lang.T("test.theModelWasNot"));
                 // Strata nach Updates: Teile nachladen bzw. Tuning (dauert Minuten) statt nur „lade“
                 progress.Report(StrataPhase.Of(cmd) is string phase
                     ? $"Strata {phase.TrimEnd(' ', '…')} … {load.Elapsed.TotalSeconds:0} s"
-                    : $"lade das Modell … {load.Elapsed.TotalSeconds:0} s");
+                    : Lang.T("test.loadingTheModel0", load.Elapsed.TotalSeconds));
                 try
                 {
                     using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -149,7 +149,7 @@ internal static class ModelTest
                     if (answer != lastAnswer)
                     {
                         lastAnswer = answer;
-                        Log($"{DateTime.Now:HH:mm:ss}  Prüfung {req.HealthPath}: {answer} – {Shorten(await r.Content.ReadAsStringAsync(ct))}");
+                        Log(Lang.T("test.0HhMmSs", DateTime.Now, req.HealthPath, answer, Shorten(await r.Content.ReadAsStringAsync(ct))));
                     }
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
@@ -165,27 +165,27 @@ internal static class ModelTest
             (double ramAfter, _) = SystemInfo.Ram();
             double vram = gpuBefore != null && gpuAfter != null ? Math.Max(0, (gpuAfter.VramUsedMb - gpuBefore.VramUsedMb) / 1024.0) : 0;
             double ram = Math.Max(0, ramAfter - ramBefore);
-            Log($"Speicher: VRAM +{vram:0.00} GB, RAM +{ram:0.00} GB, geladen in {load.Elapsed.TotalSeconds:0} s");
+            Log(Lang.T("test.memoryVram00", vram, ram, load.Elapsed.TotalSeconds));
 
             // ---- Aufwärmen (kurz), dann der eigentliche Lauf
-            progress.Report("wärme auf …");
+            progress.Report(Lang.T("test.warmingUp"));
             await ChatAsync(baseUrl, model, req.Kind, "Sag kurz Hallo.", 8, ct);
-            progress.Report($"Test läuft: {PromptTarget / 1024}k Prompt + {GenTokens} Token Antwort …");
+            progress.Report(Lang.T("test.testRunning0K", PromptTarget / 1024, GenTokens));
             TestSpeed s = await ChatAsync(baseUrl, model, req.Kind, Prompt(PromptTarget, 0), GenTokens, ct);
-            Log($"Tempo {PromptTarget / 1024}k: Prompt {s.PromptTokens} Token mit {s.PromptTps:0.0} t/s, Antwort {s.GenTokens} Token mit {s.GenTps:0.0} t/s");
+            Log(Lang.T("test.speed0KPrompt", PromptTarget / 1024, s.PromptTokens, s.PromptTps, s.GenTokens, s.GenTps));
             Remember(shown, s);
 
             // ---- Langer Lauf nur bei schnellen Modellen: geschätzte Dauer aus dem Tempo des kurzen Laufs
             TestSpeed? longRun = null;
             double estimate = s.PromptTps > 0 && s.GenTps > 0 ? LongPromptTarget / s.PromptTps + LongGenTokens / s.GenTps : double.MaxValue;
-            if (!req.LongAllowed) Log("Langer Lauf: übersprungen – der Kontext ist zu klein.");
-            else if (estimate > LongMaxSeconds) Log($"Langer Lauf: übersprungen – würde etwa {Math.Min(estimate, 99999):0} s dauern.");
+            if (!req.LongAllowed) Log(Lang.T("test.longRunSkippedThe"));
+            else if (estimate > LongMaxSeconds) Log(Lang.T("test.longRunSkippedWould", Math.Min(estimate, 99999)));
             else
             {
-                progress.Report($"Test läuft: {LongPromptTarget / 1024}k Prompt + {LongGenTokens / 1024}k Antwort …");
+                progress.Report(Lang.T("test.testRunning0K2", LongPromptTarget / 1024, LongGenTokens / 1024));
                 longRun = await ChatAsync(baseUrl, model, req.Kind, Prompt(LongPromptTarget, 1), LongGenTokens, ct);
-                Log($"Tempo {LongPromptTarget / 1024}k: Prompt {longRun.PromptTokens} Token mit {longRun.PromptTps:0.0} t/s, " +
-                    $"Antwort {longRun.GenTokens} Token mit {longRun.GenTps:0.0} t/s");
+                Log(Lang.T("test.speed0KPrompt2", LongPromptTarget / 1024, longRun.PromptTokens, longRun.PromptTps) +
+                    Lang.T("test.answer0TokensAt", longRun.GenTokens, longRun.GenTps));
                 Remember(shown, longRun);
             }
             return new TestResult(req.Mode, vram, ram, load.Elapsed.TotalSeconds, s.PromptTokens, s.PromptTps, s.GenTokens, s.GenTps,
@@ -193,7 +193,7 @@ internal static class ModelTest
         }
         finally
         {
-            progress.Report("beende den Testserver …");
+            progress.Report(Lang.T("test.stoppingTheTestServer"));
             if (Current != null) Current = Current with { Status = "stopping" };
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             if (req.CmdStop != null) await StopAsync(req.CmdStop, Log);
@@ -210,7 +210,7 @@ internal static class ModelTest
     {
         try
         {
-            log($"{DateTime.Now:HH:mm:ss}  Beenden: {cmdStop}");
+            log(Lang.T("test.0HhMmSs2", DateTime.Now, cmdStop));
             ProcessStartInfo psi = Platform.Shell(cmdStop);
             psi.WorkingDirectory = Paths.Root;
             psi.RedirectStandardOutput = psi.RedirectStandardError = true;
@@ -222,9 +222,9 @@ internal static class ModelTest
             p.BeginErrorReadLine();
             using var cts = new CancellationTokenSource(60000);
             await p.WaitForExitAsync(cts.Token);
-            log($"Beenden fertig (Code {p.ExitCode}).");
+            log(Lang.T("test.stopFinishedCode0", p.ExitCode));
         }
-        catch (Exception ex) { log("Beenden fehlgeschlagen: " + ex.Message); }
+        catch (Exception ex) { log(Lang.T("test.stopFailed") + ex.Message); }
     }
 
     private static async Task<string?> ModelNameAsync(string baseUrl, CancellationToken ct)
@@ -284,7 +284,7 @@ internal static class ModelTest
         var clock = Stopwatch.StartNew();
         using HttpResponseMessage r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!r.IsSuccessStatusCode)
-            throw new Exception($"Der Server antwortet mit {(int)r.StatusCode}: " + Shorten(await r.Content.ReadAsStringAsync(ct)));
+            throw new Exception(Lang.T("test.theServerAnswersWith", (int)r.StatusCode) + Shorten(await r.Content.ReadAsStringAsync(ct)));
         using var reader = new StreamReader(await r.Content.ReadAsStreamAsync(ct));
         double? first = null;
         int chunks = 0, promptTokens = 0, genTokens = 0;

@@ -13,6 +13,8 @@
   ],
   "title": "Sticker bekannter Charaktere",
   "usage": "freigestellter Sticker bekannter Anime-/Game-Charaktere, komplett transparent ohne weissen Rand (PNG oder WebP 512 px)",
+  "title_en": "Sticker of well-known characters",
+  "usage_en": "cut-out sticker of well-known anime/game characters, fully transparent without white border (PNG or WebP 512 px)",
   "prompt_hint": "Aufbau: Danbooru-Tags: Anzahl (1girl, solo), bekannte Figur mit Serie (frieren, sousou no frieren), Ausdruck und Pose (smile, crying, thumbs up, peace sign). Ein klares Gefuehl je Sticker.\nBeispiel: 1girl, solo, hatsune miku, vocaloid, twintails, smile, peace sign, upper body\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept.\nVermeiden: Hintergrund und Bildausschnitt im Prompt - Ausschnitt ueber crop, Rand ueber border. Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "modern": {

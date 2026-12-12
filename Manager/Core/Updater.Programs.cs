@@ -49,7 +49,7 @@ internal sealed partial class Updater
                 foreach (JsonElement a in assets.EnumerateArray())
                     if (a.GetProperty("name").GetString() == "versions.json") file = a.GetProperty("browser_download_url").GetString();
             if (file == null || !file.StartsWith("https://github.com/", StringComparison.Ordinal))
-                error = "Neueste Release ohne versions.json – neue Versionen der Programme unbekannt.";
+                error = Lang.T("update.latestReleaseWithoutVersions");
             else
             {
                 using JsonDocument v = JsonDocument.Parse(await dl.GetStringAsync(file));

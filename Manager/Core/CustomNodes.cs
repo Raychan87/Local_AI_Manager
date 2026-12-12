@@ -38,12 +38,12 @@ internal static class CustomNodes
                 }
                 else if (info.Exists)
                 {
-                    hints.Add($"{name}: in ComfyUI liegt eine Kopie statt einer Verknüpfung – Änderungen in ComfyUI-MCP kommen dort nicht an.");
+                    hints.Add(Lang.T("images.0ComfyuiContainsA", name));
                     continue;
                 }
                 if (OperatingSystem.IsWindows()) Run($"mklink /J \"{link}\" \"{nodes}\"");
                 else Directory.CreateSymbolicLink(link, nodes);
-                if (!Directory.Exists(link)) hints.Add($"{name}: Verknüpfung nach ComfyUI konnte nicht angelegt werden.");
+                if (!Directory.Exists(link)) hints.Add(Lang.T("images.0LinkToComfyui", name));
             }
             catch (Exception ex)
             {

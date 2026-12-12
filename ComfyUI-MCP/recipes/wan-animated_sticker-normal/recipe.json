@@ -18,6 +18,8 @@
   ],
   "title": "Animierter Sticker (Wan 2.2 I2V 14B, 4 Schritte)",
   "usage": "aufwendige kurze Schleife (Gesten, Mimik, Haare, Ohren), endet wieder in der Ausgangshaltung; Wan 2.2 14B mit Lightning-LoRA, Standard",
+  "title_en": "Animated sticker (Wan 2.2 I2V 14B, 4 steps)",
+  "usage_en": "elaborate short loop (gestures, facial expressions, hair, ears), ends in the starting pose again; Wan 2.2 14B with Lightning LoRA, default",
   "motion_hint": "Englische Saetze, NUR die Bewegung, kraeftig und konkret, mit Ablauf: 'She raises her right arm high and waves energetically, her cat ears twitch and her long hair swings, she winks and smiles, then lowers her arm back to the starting pose.' Keine Kamerafahrt, keinen Hintergrund, nicht die Figur selbst beschreiben (die zeigt das Startbild). Gut: winken, lachen, huepfen, nicken, Kopf neigen, Ohren/Schwanz bewegen, Herz formen, Daumen hoch.",
   "anime_style": {
     "trigger": "An1meStyl3, AnimeStyle",

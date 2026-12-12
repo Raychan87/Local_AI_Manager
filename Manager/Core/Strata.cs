@@ -45,7 +45,7 @@ internal static class Strata
             ProcessStartInfo psi = Platform.Shell("strata launch --list-presets --output json");
             psi.RedirectStandardOutput = psi.RedirectStandardError = true;
             psi.StandardOutputEncoding = Encoding.UTF8;
-            using Process p = Process.Start(psi) ?? throw new Exception("strata startet nicht");
+            using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("models.strataDoesNotStart"));
             Task<string> disabled = p.StandardOutput.ReadToEndAsync();
             _ = p.StandardError.ReadToEndAsync();
             using var cts = new CancellationTokenSource(30000);
@@ -80,7 +80,7 @@ internal static class Strata
     {
         ProcessStartInfo psi = Platform.Shell($"strata launch --delete-preset \"{name}\" --yes");
         psi.RedirectStandardOutput = psi.RedirectStandardError = true;
-        using Process p = Process.Start(psi) ?? throw new Exception("strata startet nicht");
+        using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("models.strataDoesNotStart"));
         _ = p.StandardOutput.ReadToEndAsync();
         _ = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(30000);
@@ -92,7 +92,7 @@ internal static class Strata
     /// <summary>Strata-Launcher (geführte Bildschirme) im Konsolen- bzw. Terminalfenster öffnen und warten, bis er geschlossen wird.</summary>
     public static async Task LauncherAsync()
     {
-        await Platform.TerminalAsync("strata launch", "Strata-Launcher", Paths.Root, Paths.Log("strata-launcher.log"));
+        await Platform.TerminalAsync("strata launch", Lang.T("models.strataLauncher"), Paths.Root, Paths.Log("strata-launcher.log"));
     }
 
     /// <summary>Gespeichertes Preset zu einem Namen (aus der zuletzt gelesenen Liste); null = unbekannt.</summary>
@@ -109,9 +109,9 @@ internal static class Strata
         string mode = thorough ? "thorough" : "quick";
         // Windows: Fenster bleibt am Ende offen (pause), damit das Ergebnis lesbar ist
         string command = OperatingSystem.IsWindows()
-            ? $"call strata tune auto \"{preset}\" --mode {mode} & echo. & pause"
-            : $"strata tune auto \"{preset}\" --mode {mode}; echo; read -p 'Enter zum Schließen …' _";
-        await Platform.TerminalAsync(command, "Strata optimieren", Paths.Root, Paths.Log("strata-tune.log"));
+            ? Lang.T("models.callStrataTuneAuto", preset, mode)
+            : Lang.T("models.strataTuneAuto0", preset, mode);
+        await Platform.TerminalAsync(command, Lang.T("models.optimizeStrata"), Paths.Root, Paths.Log("strata-tune.log"));
         await ReadAsync();
     }
 
@@ -269,15 +269,15 @@ internal static class StrataPhase
                 if (l.Contains("laeuft auf Port") || Regex.IsMatch(l, @"\b(loading|starting|serving|listening|ready)\b", RegexOptions.IgnoreCase))
                     return null;   // Tuning/Update vorbei: normales Laden
                 Match r = Regex.Match(l, @"^Trying:.*\(round (\d+) of (\d+)\)");
-                if (r.Success) return $"tunt (Runde {r.Groups[1].Value} von {r.Groups[2].Value}) …";
+                if (r.Success) return Lang.T("models.tuningRound0Of", r.Groups[1].Value, r.Groups[2].Value);
                 if (l.StartsWith("Tuning for the best speed") || l.StartsWith("Measuring your current settings") || l.StartsWith("Trying"))
-                    return "tunt …";
+                    return Lang.T("status.tuning");
                 Match d = Regex.Match(l, @"^MTP draft layer:.*\((\d+)%\)");
-                if (d.Success) return $"lädt Update {d.Groups[1].Value} % …";
+                if (d.Success) return Lang.T("models.loadingUpdate0", d.Groups[1].Value);
                 if (l.StartsWith("Updating the draft layer") || l.StartsWith("fetching") || l.StartsWith("Download source"))
-                    return "lädt Update …";
+                    return Lang.T("models.loadingUpdate");
                 if (l.StartsWith("packing the draft layer") || l.StartsWith("making the draft layer") || l.StartsWith("wrote "))
-                    return "richtet Update ein …";
+                    return Lang.T("models.settingUpUpdate");
             }
         }
         catch { }

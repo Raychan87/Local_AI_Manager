@@ -24,12 +24,12 @@ internal sealed class HfModel
     public string TaskText => PipelineTask switch
     {
         "text-generation" => "Text",
-        "image-text-to-text" => "Bild + Text",
-        "any-to-any" => "Bild/Audio + Text",
-        "audio-text-to-text" => "Audio + Text",
-        "video-text-to-text" => "Video + Text",
-        "visual-question-answering" => "Bild + Text",
-        null => "unbekannt",
+        "image-text-to-text" => Lang.T("models.imageText"),
+        "any-to-any" => Lang.T("models.imageAudioText"),
+        "audio-text-to-text" => Lang.T("models.audioText"),
+        "video-text-to-text" => Lang.T("models.videoText"),
+        "visual-question-answering" => Lang.T("models.imageText"),
+        null => Lang.T("models.unknown"),
         _ => PipelineTask!,
     };
 }
@@ -61,7 +61,7 @@ internal static class HuggingFace
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await Http.GetAsync($"https://huggingface.co/api/models/{repo}?{Fields[1..]}&expand[]=cardData&expand[]=gated&expand[]=baseModels", cts.Token);
         if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
-        if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
+        if ((int)r.StatusCode == 404) throw new Exception(Lang.T("models.repo0NotFound", repo));
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
         HfModel m = Read(doc.RootElement);
@@ -127,12 +127,12 @@ internal static class HuggingFace
     {
         // kurz halten: steht in einer Zeile unten im Modelle-Fenster
         if (AccessKeys.Read("HF_TOKEN") == null)
-            return new Exception("Geschütztes Repo: Hugging-Face-Token unter Einstellungen → Zugangsschlüssel eintragen und auf der Seite Zugang anfordern.");
+            return new Exception(Lang.T("models.protectedRepoEnterA"));
         if ((int)r.StatusCode == 401)
-            return new Exception("Hugging Face nimmt den Token nicht an (ungültig oder abgelaufen) – Einstellungen → Zugangsschlüssel prüfen.");
+            return new Exception(Lang.T("models.huggingFaceDoesNot"));
         // Bei einem fine-grained Token führt auch das fehlende Recht „Read access to contents of all public gated repos
         // you can access“ zu 403 – steht nicht in der Meldung (zu lang), aber in der Anleitung.
-        return new Exception("Kein Zugang: Der Token gilt, aber dein Konto ist für dieses Repo nicht freigeschaltet – auf Hugging Face Zugang anfordern.");
+        return new Exception(Lang.T("models.noAccessTheToken"));
     }
 
     /// <summary>GGUF-Kopf einer Datei im Repo lesen, ohne sie ganz zu laden (bricht nach dem Kopf ab).</summary>

@@ -54,7 +54,7 @@ internal sealed class ChoiceDialog : Form
 
         var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Margin = new Padding(0, 16, 0, 0) };
         Button ok = MakeButton(okText, ThemeColors.Red);
-        Button cancel = MakeButton("Abbrechen", ThemeColors.Surface);
+        Button cancel = MakeButton(Lang.T("models.cancel"), ThemeColors.Surface);
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
         column.Controls.Add(buttons);

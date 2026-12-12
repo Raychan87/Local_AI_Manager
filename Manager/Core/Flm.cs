@@ -232,7 +232,7 @@ internal static partial class Flm
         {
             string target = Path.Combine(to, Path.GetFileName(entry));
             if (Path.Exists(target)) { skipped++; continue; }
-            progress.Report("FastFlowLM-Modelle: verschiebe " + Path.GetFileName(entry) + " …");
+            progress.Report(Lang.T("models.fastflowlmModelsMoving") + Path.GetFileName(entry) + " …");
             bool isDir = Directory.Exists(entry);
             if (sameDrive)
             {
@@ -406,7 +406,7 @@ internal static partial class Flm
     public static string AddEntry(string tag, string name, int ttl, bool vision, int? context)
     {
         string file = Paths.SwapConfig;
-        if (!File.Exists(file)) throw new Exception("config.yaml fehlt.");
+        if (!File.Exists(file)) throw new Exception(Lang.T("models.configYamlMissing"));
         HashSet<string> ids = ConfigFile.ModelIds(File.ReadAllLines(file));
         string id = ConfigFile.FreeId(SuggestId(tag), ids);
         List<string> b = NewBlock(id, tag);
@@ -486,7 +486,7 @@ internal static partial class Flm
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         psi.Environment["FLM_DISABLE_UPDATE_CHECK"] = "1";
-        using Process p = Process.Start(psi) ?? throw new Exception("flm startet nicht");
+        using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("models.flmDoesNotStart"));
         Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(ms);
         try { await p.WaitForExitAsync(cts.Token); }

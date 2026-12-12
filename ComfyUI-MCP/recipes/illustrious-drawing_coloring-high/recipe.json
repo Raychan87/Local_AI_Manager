@@ -17,7 +17,9 @@
     "zeichnung"
   ],
   "title": "Zeichnung kolorieren in 2K-8K",
-  "usage": "Linienzeichnung/Skizze farbig machen, die Linien bleiben (Lineart-ControlNet). Prompt = Tags des gewuenschten Ergebnisses inkl. Farben (blue hair, red dress ...). Ergebnis 2K-8K.",
+  "usage": "Linienzeichnung/Skizze farbig machen, die Linien bleiben (Lineart-ControlNet). Prompt = Tags des gewuenschten Ergebnisses inkl. Farben (blue hair, red dress ...). Ergebnis 2K-8K.",
+  "title_en": "Color a drawing in 2K-8K",
+  "usage_en": "color a line drawing/sketch, the lines stay (lineart ControlNet). Prompt = tags of the desired result including colors (blue hair, red dress ...). Result 2K-8K.",
   "prompt_hint": "Aufbau: Danbooru-Tags des gewuenschten FERTIGEN Bildes inkl. Farben je Teil (blue hair, red dress, yellow ribbon, green background). Was die Linien zeigen, mit Tags benennen; ohne Farbangabe waehlt das Modell selbst.\nBeispiel: 1girl, solo, long blue hair, red dress, white apron, yellow ribbon, brown boots, flower field, blue sky\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept.\nVermeiden: Anweisungen ('make it colorful') - nur Tags; neue Objekte, die nicht in der Zeichnung sind; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "modern": {

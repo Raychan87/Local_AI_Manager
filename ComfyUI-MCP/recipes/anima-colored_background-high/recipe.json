@@ -15,7 +15,9 @@
     "hintergrund"
   ],
   "title": "Farbiger Anime-Hintergrund in 2K-8K",
-  "usage": "farbige Anime-Hintergruende ohne Figuren: Natur, Fantasy, Stadt, Zimmer; Standard 16:9, 2K-8K (target_size).",
+  "usage": "farbige Anime-Hintergruende ohne Figuren: Natur, Fantasy, Stadt, Zimmer; Standard 16:9, 2K-8K (target_size).",
+  "title_en": "Colored anime background in 2K-8K",
+  "usage_en": "colored anime backgrounds without characters: nature, fantasy, city, room; default 16:9, 2K-8K (target_size).",
   "prompt_hint": "Aufbau: no humans, scenery, dann lowercase Danbooru-Tags fuer Ort, Wetter, Tageszeit (forest, river, sunset, cloudy sky), dann 2-4 ausfuehrliche englische Saetze: was vorne, in der Mitte, hinten liegt, Licht, Farben und Stimmung.\nBeispiel: no humans, scenery, fantasy, castle, cliff, waterfall, sunset, clouds. A white castle stands on a cliff above a roaring waterfall, the sky glowing orange and pink at sunset, mist rising from the valley below.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept. Personen ggf. zusaetzlich mit 1girl, 1boy, people ins Negativ.\nVermeiden: Figuren und Personen; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "modern": {

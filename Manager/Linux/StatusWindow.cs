@@ -17,8 +17,8 @@ internal sealed class StatusWindow : Window
 {
     private readonly StatusView view = new();
     private readonly ComboBox selection = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly Button load = new() { Content = "Laden", Width = 84 };
-    private readonly Button unload = new() { Content = "Entladen", Width = 84 };
+    private readonly Button load = new() { Content = Lang.T("images.load"), Width = 84 };
+    private readonly Button unload = new() { Content = Lang.T("status.unload"), Width = 84 };
     private readonly Button images;
     private AppState z = new();
 
@@ -49,13 +49,13 @@ internal sealed class StatusWindow : Window
         var title = new TextBlock { Text = "Local AI Manager", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(SmallButton("Chat", () => ChatClicked?.Invoke()));
-        buttons.Children.Add(SmallButton("Modelle", () => ModelsClicked?.Invoke()));
+        buttons.Children.Add(SmallButton(Lang.T("images.models"), () => ModelsClicked?.Invoke()));
         images = SmallButton("ComfyUI", () => ImagesClicked?.Invoke());
         buttons.Children.Add(images);
         buttons.Children.Add(SmallButton("Translate", () => TranslateClicked?.Invoke()));
         if (menuButton)
         {
-            var more = new Button { Content = "☰ Menü", Padding = new Thickness(10, 2), MinHeight = 28 };
+            var more = new Button { Content = Lang.T("status.menu"), Padding = new Thickness(10, 2), MinHeight = 28 };
             more.Click += (_, _) => { ContextMenu c = menu(); c.Open(more); };
             buttons.Children.Add(more);
         }
@@ -80,7 +80,7 @@ internal sealed class StatusWindow : Window
         // dezente Info-Zeile ganz unten: Projektseite und Webseite des Autors
         // Projekt links, Webseite rechts
         var info = new DockPanel { LastChildFill = false, Margin = new Thickness(16, 0, 16, 8) };
-        var repo = new HyperlinkButton { Content = "Projekt", NavigateUri = new Uri(AppInfo.RepoUrl), Padding = new Thickness(0), FontSize = 11 };
+        var repo = new HyperlinkButton { Content = Lang.T("status.project"), NavigateUri = new Uri(AppInfo.RepoUrl), Padding = new Thickness(0), FontSize = 11 };
         var website = new HyperlinkButton { Content = "Fototour und Technik", NavigateUri = new Uri(AppInfo.WebsiteUrl), Padding = new Thickness(0), FontSize = 11 };
         DockPanel.SetDock(repo, Dock.Left);
         DockPanel.SetDock(website, Dock.Right);
@@ -147,7 +147,7 @@ internal sealed class StatusWindow : Window
         RunningModel? run = id == null ? null : z.Models.FirstOrDefault(m => m.Id == id);
         load.IsEnabled = id != null && z.SwapRunning && run is not { Ready: true };
         unload.IsEnabled = run != null;
-        load.Content = run is { Switching: true } ? "lädt …" : run is { Ready: true } ? "geladen" : "Laden";
+        load.Content = run is { Switching: true } ? Lang.T("status.loading") : run is { Ready: true } ? Lang.T("status.loaded") : Lang.T("images.load");
     }
 
     public void Display(AppState updated)
@@ -157,7 +157,7 @@ internal sealed class StatusWindow : Window
         CheckButtons();
         // ohne ComfyUI gibt es keine Bilder und Rezepte
         images.IsEnabled = !z.ComfyMissing;
-        ToolTip.SetTip(images, z.ComfyMissing ? "ComfyUI ist nicht installiert – unter „Versionen“ installieren." : "Rezepte, Modelle, Figuren und Extras des Bild-MCP");
+        ToolTip.SetTip(images, z.ComfyMissing ? Lang.T("status.comfyuiIsNotInstalled") : Lang.T("status.recipesModelsCharactersAnd"));
         view.Display(z);
     }
 }
@@ -237,14 +237,14 @@ internal sealed class StatusView : Control
         restartLink = default;
 
         if (z.KeyMissing)
-            TextLine("API-Key fehlt: im Menü unter „Einstellungen …“ → „Zugangsschlüssel“ bzw. Data/keys.json", null, Red, FSmall);
+            TextLine(Lang.T("status.apiKeyMissingIn"), null, Red, FSmall);
         Models();
         Utilization();
         Images();
         TextModels();
         Versions();
         y += 8;
-        Section("Modell vorladen");
+        Section(Lang.T("status.preloadModel"));
         y += 4;
         g = null;
 
@@ -260,14 +260,14 @@ internal sealed class StatusView : Control
 
     private void Models()
     {
-        Section("Modelle (llama-swap)");
+        Section(Lang.T("status.modelsLlamaSwap"));
         if (!z.SwapRunning)
         {
-            TextLine(z.SwapStarting ? "llama-swap wird gestartet …" : "llama-swap ist aus", null, z.SwapStarting ? Yellow : Dimmed);
+            TextLine(z.SwapStarting ? Lang.T("status.llamaSwapIsStarting") : Lang.T("status.llamaSwapIsOff"), null, z.SwapStarting ? Yellow : Dimmed);
             return;
         }
         if (z.Models.Count == 0)
-            TextLine("kein Modell geladen – Grafikkarte frei", null, Dimmed);
+            TextLine(Lang.T("status.noModelLoadedGraphics"), null, Dimmed);
         foreach (RunningModel m in z.Models)
         {
             IBrush c = m.Ready ? Green : m.Switching ? Yellow : Dimmed;
@@ -276,8 +276,8 @@ internal sealed class StatusView : Control
         // Modelle fehlender Teile bietet llama-swap nicht an (config.aktiv.yaml) – nach Grund zusammengefasst
         // „ComfyUI fehlt“ nicht: das steht schon in der Werkzeugliste (ComfyUI nicht installiert)
         foreach (var group in z.Hidden.Select(a => (Id: a[..Math.Max(0, a.IndexOf(" ("))], Reason: a[(a.IndexOf(" (") + 2)..].TrimEnd(')')))
-                                      .Where(a => a.Reason != "ComfyUI fehlt").GroupBy(a => a.Reason))
-            TextLine($"ausgeblendet ({group.Key}): " + string.Join(", ", group.Select(a => a.Id)), null, Dimmed, FSmall);
+                                      .Where(a => a.Reason != Lang.T("setup.comfyuiMissing")).GroupBy(a => a.Reason))
+            TextLine(Lang.T("status.hiddenGroup", group.Key) + string.Join(", ", group.Select(a => a.Id)), null, Dimmed, FSmall);
         if (z.SwapRestartPending) RestartPending();
     }
 
@@ -285,11 +285,11 @@ internal sealed class StatusView : Control
     private void RestartPending()
     {
         double h = LineHeight(FSmall) + 2;
-        FormattedText fl = Format("→ jetzt neu starten", FSmall, Yellow);
+        FormattedText fl = Format(Lang.T("status.restartNow"), FSmall, Yellow);
         restartLink = new Rect(width - 16 - fl.Width, y, fl.Width, h);
         g!.DrawText(fl, new Point(restartLink.X, y + 1));
         g.DrawLine(new Pen(Yellow, 1), new Point(restartLink.Left, restartLink.Bottom - 2), new Point(restartLink.Right, restartLink.Bottom - 2));
-        string text = "Neue/geänderte Modelle: Neustart, sobald frei" + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
+        string text = Lang.T("status.newChangedModelsRestart") + (z.SwapRestartWaitingFor is string why ? $" ({why})" : "");
         g.DrawText(Format(text, FSmall, Yellow, restartLink.Left - 26), new Point(16, y + 1));
         y += h;
     }
@@ -298,7 +298,7 @@ internal sealed class StatusView : Control
     {
         // Aufbau: Prozessor-Kopfzeile (Name · °C · W), CPU, NPU, RAM; dann je Grafik Kopfzeile, GPU, VRAM.
         // NVIDIA aus nvidia-smi, andere Hersteller (z. B. Radeon 860M: VRAM = zugewiesener Speicher) aus Sensors.
-        Section("Auslastung");
+        Section(Lang.T("status.utilization"));
         SensorReading s = z.Sensors;
         if (s.CpuName != null) TextLine(DeviceHeader(s.CpuName, s.CpuTemperature, s.CpuWatt), null, Dimmed, FSmall);
         Bar("CPU", (z.CpuPercent ?? 0) / 100.0, z.CpuPercent is double cpu ? $"{cpu:0} %" : "…");
@@ -317,7 +317,7 @@ internal sealed class StatusView : Control
                 Bar("VRAM", (double)gpu.VramUsedMb / gpu.VramTotalMb, $"{gpu.VramUsedMb / 1024.0:0.0} / {gpu.VramTotalMb / 1024.0:0.#} GB");
         }
         if (z.Gpu == null && z.GpuMissing)
-            TextLine(Hardware.HasNvidia ? "Grafikkarte: nvidia-smi nicht gefunden"
+            TextLine(Hardware.HasNvidia ? Lang.T("status.graphicsCardNvidiaSmi")
                      : (gpus.Count == 0 ? $"{Hardware.Summary()}   ·   " : "") + $"llama.cpp: {Hardware.BackendName(Hardware.WantedBackend)}", null, Dimmed, FSmall);
     }
 
@@ -330,42 +330,42 @@ internal sealed class StatusView : Control
         Section("ComfyUI");
         RunningModel? cm = z.ComfyModel;
         if (z.ComfyMissing)
-            TextLine("ComfyUI nicht installiert (optional)", null, Dimmed);
+            TextLine(Lang.T("status.comfyuiNotInstalledOptional"), null, Dimmed);
         else if (cm == null && z.Mcp is { Running: true })
-            TextLine("ComfyUI wird gleich gestartet (GPU wird frei gemacht) …", null, Yellow);
+            TextLine(Lang.T("status.comfyuiIsAboutTo"), null, Yellow);
         else if (cm == null)
-            TextLine("ComfyUI aus – startet automatisch beim nächsten Bild", null, Dimmed);
+            TextLine(Lang.T("status.comfyuiOffStartsAutomatically"), null, Dimmed);
         else if (!cm.Ready) TextLine("ComfyUI " + cm.StatusText, null, Yellow);
         else if (z.Comfy is ComfyState c)
         {
             // Auftrag des Bild-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
             if (c.Computing && c.Parts > 0)
-                Bar("Gesamt", c.Done, $"Teil {c.Part}/{c.Parts}  ·  {c.Done * 100:0} %", Blue);
+                Bar(Lang.T("status.total"), c.Done, Lang.T("status.part012", c.Part, c.Parts, c.Done * 100), Blue);
             if (c.Computing && c.Step is int s && c.Max is int mx && mx > 0)
-                Bar("Schritt", (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? $"  ·  Kachel {c.Tile}/{c.Tiles}" : "")
-                                                                 : c.Pass > 1 ? $"  (Teil {c.Pass})" : ""), Blue);
+                Bar(Lang.T("status.step"), (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? Lang.T("status.tile", c.Tile, c.Tiles) : "")
+                                                                 : c.Pass > 1 ? Lang.T("status.pass", c.Pass) : ""), Blue);
             else if (c.Computing)
-                TextLine("rechnet …", null, Blue);
+                TextLine(Lang.T("status.computingDots"), null, Blue);
             else
-                TextLine("bereit – wartet auf Aufträge", null, Green);
+                TextLine(Lang.T("status.readyWaitingForJobs"), null, Green);
             if (c.Queued > 0)
-                TextLine($"Warteschlange: {c.Queued} weitere(r) Auftrag/Aufträge", null, TextBrush, FSmall);
+                TextLine(Lang.T("status.queue0MoreJob", c.Queued), null, TextBrush, FSmall);
         }
-        else TextLine("ComfyUI bereit", null, Green);
+        else TextLine(Lang.T("status.comfyuiReady"), null, Green);
 
         // Bild-MCP als Dauerdienst (läuft zusammen mit llama-swap)
         if (z.McpMissing)
-            TextLine("Bild-MCP: unter Linux noch nicht eingerichtet (kommt in einer späteren Version)", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.imageMcpNotSet"), null, Dimmed, FSmall);
         else if (z.ComfyMissing)
-            TextLine("Bild-MCP aus – ComfyUI ist nicht installiert (optional, siehe Versionen)", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.imageMcpOffComfyui"), null, Dimmed, FSmall);
         else if (z.McpServiceError != null)
-            TextLine($"Bild-MCP (Port {ImageMcp.Port}):  " + z.McpServiceError, null, Red, FSmall);
+            TextLine(Lang.T("status.imageMcpPort0", ImageMcp.Port) + z.McpServiceError, null, Red, FSmall);
         else if (z.McpServiceReady)
-            TextLine($"Bild-MCP bereit  ·  Port {ImageMcp.Port}", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.imageMcpReadyPort", ImageMcp.Port), null, Dimmed, FSmall);
         else if (z.McpServiceRunning)
-            TextLine("Bild-MCP startet …", null, Yellow, FSmall);
+            TextLine(Lang.T("status.imageMcpStarting"), null, Yellow, FSmall);
         else
-            TextLine("Bild-MCP aus (startet mit llama-swap)", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.imageMcpOffStarts"), null, Dimmed, FSmall);
 
         // Suchdienst für den Chat (läuft mit dem Manager, sobald installiert)
         if (Updater.Exists(Tool.SearXng))
@@ -373,9 +373,9 @@ internal sealed class StatusView : Control
             if (z.SearchError != null)
                 TextLine($"SearXNG (Port {SearXng.Port}):  " + z.SearchError, null, Red, FSmall);
             else if (z.SearchReady)
-                TextLine($"SearXNG bereit (Websuche)  ·  Port {SearXng.Port}", null, Dimmed, FSmall);
+                TextLine(Lang.T("status.searxngReadyWebSearch", SearXng.Port), null, Dimmed, FSmall);
             else
-                TextLine("SearXNG startet …", null, Yellow, FSmall);
+                TextLine(Lang.T("status.searxngStarting"), null, Yellow, FSmall);
         }
 
         // Rezept aus comfy-mcp
@@ -383,25 +383,25 @@ internal sealed class StatusView : Control
         if (r == null) return;
         y += 4;
         if (r.Running)
-            TextLine("Rezept:  " + r.Recipe, "läuft " + TimeText.Duration(DateTime.Now - r.Start), Accent, FText, Accent);
+            TextLine(Lang.T("status.recipe") + r.Recipe, Lang.T("status.running2") + TimeText.Duration(DateTime.Now - r.Start), Accent, FText, Accent);
         else if (r.State == "done")
         {
             string duration = r.End is DateTime end ? $"{(int)(end - r.Start).TotalSeconds} s" : "";
-            TextLine("Zuletzt:  " + r.Recipe, $"{duration}  ·  {TimeText.Ago(r.End ?? r.Start)}", TextBrush, FText, Dimmed);
+            TextLine(Lang.T("status.last") + r.Recipe, $"{duration}  ·  {TimeText.Ago(r.End ?? r.Start)}", TextBrush, FText, Dimmed);
         }
         else if (r.State == "error")
         {
-            TextLine("Fehler:  " + r.Recipe, TimeText.Ago(r.End ?? r.Start), Red, FText, Dimmed);
+            TextLine(Lang.T("status.error") + r.Recipe, TimeText.Ago(r.End ?? r.Start), Red, FText, Dimmed);
             if (!string.IsNullOrEmpty(r.Error)) TextLine(r.Error, null, Red, FSmall);
         }
         else if (r.Hung)
-            TextLine("Rezept:  " + r.Recipe, "keine Rückmeldung", Yellow, FText, Yellow);
+            TextLine(Lang.T("status.recipe") + r.Recipe, Lang.T("status.noResponse"), Yellow, FText, Yellow);
 
-        if (r.Models.Length > 0) TextLine("Modell:  " + string.Join(", ", r.Models), null, Dimmed, FSmall);
+        if (r.Models.Length > 0) TextLine(Lang.T("status.model") + string.Join(", ", r.Models), null, Dimmed, FSmall);
         var extra = new List<string>();
         if (r.Loras.Length > 0) extra.Add("LoRA: " + string.Join(", ", r.Loras));
-        if (!string.IsNullOrEmpty(r.Style) && r.Style != "ohne") extra.Add("Stil: " + r.Style);
-        if (!string.IsNullOrEmpty(r.Character) && r.Character != "keine") extra.Add("Figur: " + r.Character);
+        if (!string.IsNullOrEmpty(r.Style) && r.Style != "ohne") extra.Add(Lang.T("status.style") + r.Style);
+        if (!string.IsNullOrEmpty(r.Character) && r.Character != "keine") extra.Add(Lang.T("status.character") + r.Character);
         if (extra.Count > 0) TextLine(string.Join("   ·   ", extra), null, Dimmed, FSmall);
         var info = new List<string>();
         if (!string.IsNullOrEmpty(r.Size)) info.Add(r.Size.Replace("Groesse ", ""));
@@ -413,54 +413,54 @@ internal sealed class StatusView : Control
     {
         if (z.TextLive is TextLive l)
         {
-            Section("Text (läuft)");
-            string status = l.Phase == "Antwort" ? "schreibt …" : "liest den Prompt …";
-            if (l.QueueCount > 0) status += $"  ·  {l.QueueCount} warten";
+            Section(Lang.T("status.textRunning"));
+            string status = l.Phase == Lang.T("status.answer") ? Lang.T("status.writing") : Lang.T("status.readingThePrompt");
+            if (l.QueueCount > 0) status += Lang.T("status.waiting", l.QueueCount);
             TextLine(l.Model, status, TextBrush, FText, Accent);
 
             if (l.PromptTotal is int total && total > 0)
             {
-                if (l.Phase == "Antwort" || l.PromptRead is int)
+                if (l.Phase == Lang.T("status.answer") || l.PromptRead is int)
                 {
-                    int read = l.Phase == "Antwort" ? total : Math.Min(l.PromptRead ?? 0, total);
+                    int read = l.Phase == Lang.T("status.answer") ? total : Math.Min(l.PromptRead ?? 0, total);
                     Bar("Prompt", (double)read / total, $"{read:N0} / {total:N0}", Blue);
                 }
                 else TextLine("Prompt", $"{total:N0} Token", Dimmed, FText, TextBrush);   // Fortschritt liefert die Engine nicht
             }
             var prompt = new List<string>();
-            if (l.PromptTokS is double ps) prompt.Add((l.Phase == "Antwort" ? "ca. " : "") + $"{ps:N0} Token/s");
-            if (l.Reused > 0) prompt.Add($"{l.Reused:N0} aus Cache");
-            if (prompt.Count > 0) TextLine("Prompt lesen", string.Join("  ·  ", prompt), Dimmed, FSmall, TextBrush);
+            if (l.PromptTokS is double ps) prompt.Add((l.Phase == Lang.T("status.answer") ? Lang.T("status.approx") : "") + $"{ps:N0} Token/s");
+            if (l.Reused > 0) prompt.Add(Lang.T("status.0N0FromCache", l.Reused));
+            if (prompt.Count > 0) TextLine(Lang.T("status.readPrompt"), string.Join("  ·  ", prompt), Dimmed, FSmall, TextBrush);
 
-            if (l.Phase == "Antwort")
-                TextLine($"Antwort   {l.Generated:N0} Token", l.TokS is double ts ? $"{ts:0.0} Token/s" : "…", TextBrush, FText, Accent);
+            if (l.Phase == Lang.T("status.answer"))
+                TextLine(Lang.T("status.answer0N0Tokens", l.Generated), l.TokS is double ts ? $"{ts:0.0} Token/s" : "…", TextBrush, FText, Accent);
             var info = new List<string>();
-            if (l.TokSAverage is double medium) info.Add($"Mittel {medium:0.0} Token/s");
-            if (l.Seconds is double sec) info.Add("läuft " + TimeText.Duration(TimeSpan.FromSeconds(sec)));
+            if (l.TokSAverage is double medium) info.Add(Lang.T("status.average000", medium));
+            if (l.Seconds is double sec) info.Add(Lang.T("status.running2") + TimeText.Duration(TimeSpan.FromSeconds(sec)));
             if (info.Count > 0) TextLine(string.Join("   ·   ", info), null, Dimmed, FSmall);
             return;
         }
 
-        Section("Text (letzte Anfrage)");
+        Section(Lang.T("status.textLastRequest"));
         if (z.TextLast is TextLast e)
         {
             TextLine(e.Model, TimeText.Ago(e.End), TextBrush, FText, Dimmed);
-            string prompt = $"Prompt lesen   {e.PromptTokens:N0} Token";
-            if (e.Reused > 0) prompt += $" ({e.Reused:N0} aus Cache)";
+            string prompt = Lang.T("status.readPrompt0N0", e.PromptTokens);
+            if (e.Reused > 0) prompt += Lang.T("status.0N0FromCache2", e.Reused);
             if (e.PromptSec is double ps) prompt += $"  ·  {ps:0.0} s";
             TextLine(prompt, e.PromptTokS is double pts ? $"{pts:N0} Token/s" : "–", Dimmed, FSmall, TextBrush);
-            string response = $"Antwort   {e.Output:N0} Token";
+            string response = Lang.T("status.answer0N0Tokens", e.Output);
             if (e.ResponseSec is double responseSec) response += $"  ·  {responseSec:0.0} s";
             TextLine(response, e.TokS is double ts ? $"{ts:0.0} Token/s" : "–", Dimmed, FText, Accent);
         }
         else if (z.TokenUnavailable)
-            TextLine("llama-swap liefert keine Token-Werte (/api/metrics/activity fehlt)", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.llamaSwapReturnsNo"), null, Dimmed, FSmall);
         else
-            TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, Dimmed);
+            TextLine(z.SwapRunning ? Lang.T("status.noRequestYet") : "–", null, Dimmed);
     }
 
     /// <summary>Breite, die <see cref="SwapStatus"/> rechts neben dem Namen belegt (für die Spalten der Versionen).</summary>
-    private static double SwapStatusWidth() => 10 + 9 + 5 + Format("startet …", FSmall, TextBrush).Width;
+    private static double SwapStatusWidth() => 10 + 9 + 5 + Format(Lang.T("status.starting"), FSmall, TextBrush).Width;
 
     /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
     private void SwapStatus(double nameRight, double rowY, double h)
@@ -468,10 +468,10 @@ internal sealed class StatusView : Control
         IBrush color = From(z.Led);
         string status = z.Led switch
         {
-            Led.Red => "aus",
-            Led.Yellow => z.SwapRunning ? "lädt …" : "startet …",
-            Led.Blue => "rechnet",
-            _ => "bereit",
+            Led.Red => Lang.T("status.off"),
+            Led.Yellow => z.SwapRunning ? Lang.T("status.loading") : Lang.T("status.starting"),
+            Led.Blue => Lang.T("status.computing"),
+            _ => Lang.T("status.ready"),
         };
         const double d = 9;
         double x = nameRight + 10;
@@ -482,7 +482,7 @@ internal sealed class StatusView : Control
 
     private void Versions()
     {
-        Section("Versionen");
+        Section(Lang.T("status.versions"));
         updateFields.Clear();
         releaseFields.Clear();
         if (z.Versions.Count == 0 || z.VersionsChecked == DateTime.MinValue)
@@ -493,7 +493,7 @@ internal sealed class StatusView : Control
             g!.DrawText(fl, new Point(16, y + (hs - fl.Height) / 2));
             SwapStatus(16 + fl.Width, y, hs);
             y += hs;
-            TextLine("wird geprüft …", null, Dimmed, FSmall);
+            TextLine(Lang.T("status.checking"), null, Dimmed, FSmall);
             return;
         }
         ProgramVersions();
@@ -505,24 +505,24 @@ internal sealed class StatusView : Control
             bool missing = !Updater.Exists(v.Tool), running = z.UpdateRunning == v.Tool, installable = Updater.Installable(v.Tool);
             var actions = new List<(string Text, double Size, IBrush Brush, ToolAction? Action, bool Underline)>();
             if (running)
-                actions.Add((z.UpdateText ?? "wird aktualisiert …", FSmall, Yellow, null, false));
+                actions.Add((z.UpdateText ?? Lang.T("status.updating"), FSmall, Yellow, null, false));
             else if ((v.IsNew != null || missing) && installable)
                 // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
-                actions.Add((missing ? "→ installieren" : "→ " + v.IsNew + " (Update)", FText,
+                actions.Add((missing ? Lang.T("status.install") : "→ " + v.IsNew + " (Update)", FText,
                              missing && !Updater.Required(v.Tool) ? Accent : Red, ToolAction.Update, true));
             else if (missing && !installable)
                 actions.Add(("sudo apt install " + v.Name, FSmall, Dimmed, null, false));
             // „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
             if (!running && Updater.RollbackSource(v.Tool) != null)
-                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)", FText, Dimmed, ToolAction.Rollback, true));
-            string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
+                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : Lang.T("status.oldVersion")) + " (Downgrade)", FText, Dimmed, ToolAction.Rollback, true));
+            string inst = missing ? (Updater.Required(v.Tool) ? Lang.T("images.missing") : "(optional)") : v.Installed ?? "?";
             double name = Format(v.Name, FText, TextBrush, 110).Width + (v.Tool == Tool.LlamaSwap ? SwapStatusWidth() : 0);
             double action = actions.Sum(a => Format(a.Text, a.Size, a.Brush).Width) + Math.Max(0, actions.Count - 1) * 10;
             return (v, missing, inst, actions, old: !running && Updater.OldVersions(v.Tool).Count > 0,
                     remove: !missing && Updater.Uninstallable(v.Tool) && !running,
                     measure: new VersionColumns.Row(name, Format(inst, FText, TextBrush).Width, action, false, false));
         }).ToList();
-        const string oldText = "alt löschen";
+        string oldText = Lang.T("status.deleteOld");
         VersionColumns.Plan plan = VersionColumns.Make(
             rows.Select(r => r.measure with { Old = r.old, Remove = r.remove }).ToList(), 16, width - 16,
             Format("✕", FText, Dimmed).Width, Format(oldText, FSmall, Dimmed).Width, 10);
@@ -638,14 +638,14 @@ internal sealed class StatusView : Control
         if (onRelease != overRelease)
         {
             overRelease = onRelease;
-            ToolTip.SetTip(this, onRelease ? "Neueste Release auf GitHub öffnen" : null);
+            ToolTip.SetTip(this, onRelease ? Lang.T("status.openTheLatestRelease") : null);
             ToolTip.SetIsOpen(this, onRelease);
         }
         if (onRelease) return;
         if (onRestart != overRestart)
         {
             overRestart = onRestart;
-            ToolTip.SetTip(this, onRestart ? "llama-swap jetzt neu starten – entlädt alle Modelle, ein laufendes Bild bricht ab" : null);
+            ToolTip.SetTip(this, onRestart ? Lang.T("status.restartLlamaSwapNow") : null);
             ToolTip.SetIsOpen(this, onRestart);
         }
         if (onRestart) return;
@@ -657,11 +657,11 @@ internal sealed class StatusView : Control
             ToolTip.SetTip(this, hit is (Tool w, ToolAction a)
                 ? a switch
                 {
-                    ToolAction.Uninstall => Updater.ToolName(w) + " deinstallieren …",
-                    ToolAction.DeleteOld => "Alte Versionen von " + Updater.ToolName(w) + " löschen …",
-                    ToolAction.Rollback => Updater.ToolName(w) + " auf "
-                        + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? "die alte Version") + " zurücksetzen …",
-                    ToolAction.OpenRepo => "GitHub-Seite von " + Updater.ToolName(w) + " öffnen",
+                    ToolAction.Uninstall => Updater.ToolName(w) + Lang.T("status.uninstallDots"),
+                    ToolAction.DeleteOld => Lang.T("status.deleteOldVersionsOf") + Updater.ToolName(w) + Lang.T("status.text"),
+                    ToolAction.Rollback => Updater.ToolName(w) + Lang.T("status.resetTo")
+                        + (z.Versions.FirstOrDefault(x => x.Tool == w)?.Previous ?? Lang.T("manager.theOldVersion")) + Lang.T("status.text3"),
+                    ToolAction.OpenRepo => Lang.T("status.openTheGithubPage") + Updater.ToolName(w) + Lang.T("status.text2"),
                     _ => null,
                 }
                 : null);

@@ -135,7 +135,7 @@ internal static class WindowsSensors
                 {
                     uint flags = (uint)(QueryInt(handle, QueryAdapterType, 4) ?? 0);
                     if ((flags & 0x4) != 0) continue;   // SoftwareDevice
-                    string name = QueryText(handle, QueryDriverDescription) ?? "Grafik";
+                    string name = QueryText(handle, QueryDriverDescription) ?? Lang.T("core.graphics2");
                     long dedicated = (QueryInt(handle, QuerySegmentSize, 24) ?? 0) / 1048576;   // DedicatedVideoMemorySize
                     // D3DKMT_ADAPTER_PERFDATA: Temperature (1/10 °C) bei Byte 56; viele Geräte liefern es nicht
                     int? temperature = QueryBytes(handle, QueryPerfData, 64) is byte[] perf && BitConverter.ToUInt32(perf, 56) is uint t and > 0 and < 1500

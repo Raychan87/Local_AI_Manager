@@ -15,7 +15,9 @@
     "bild"
   ],
   "title": "Manga-Bild S/W",
-  "usage": "fertige Manga-Illustration schwarz-weiss (Stile graustufen, raster, nur_linien).",
+  "usage": "fertige Manga-Illustration schwarz-weiss (Stile graustufen, raster, nur_linien).",
+  "title_en": "Manga image B/W",
+  "usage_en": "finished black-and-white manga illustration (styles graustufen, raster, nur_linien).",
   "prompt_hint": "Aufbau: nur Danbooru-Tags, kommagetrennt, lowercase mit Leerzeichen: Anzahl (1girl, solo), bekannte Figur als Danbooru-Tag mit Serie (hatsune miku, vocaloid / character name (series)), Aussehen, Kleidung, Pose, Gesichtsausdruck, Ort, Licht, Bildausschnitt (upper body, full body, from above). Wichtiges nach vorn. Ganze Saetze versteht das Modell kaum. Der Schwarz-Weiss-Look kommt vom Rezept und vom Stil (graustufen, raster, nur_linien).\nBeispiel: 1boy, solo, spiky hair, school uniform, running, speed lines, city street, dynamic angle, full body\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept.\nVermeiden: Farbangaben (blue hair ...) - stoeren den Manga-Look; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "graustufen": {

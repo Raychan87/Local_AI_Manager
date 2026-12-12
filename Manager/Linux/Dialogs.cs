@@ -137,7 +137,7 @@ internal sealed class ChoiceWindow : Window
                 panel.Children.Add(d);
             }
         }
-        Button cancel = Ui.Button("Abbrechen", Close);
+        Button cancel = Ui.Button(Lang.T("models.cancel"), Close);
         cancel.IsDefault = true;   // Enter bricht ab – die Aktion braucht einen bewussten Klick
         cancel.IsCancel = true;
         Button ok = Ui.Button(okText, () => { result.TrySetResult(boxes.Select(b => b.IsChecked == true).ToArray()); Close(); });
@@ -168,7 +168,7 @@ internal sealed class DataFolderWindow : Window
 
     private DataFolderWindow()
     {
-        Title = AppInfo.Versioned("Local AI Manager – Datenordner");
+        Title = AppInfo.Versioned(Lang.T("settings.localAiManagerData"));
         Icon = Ui.AppIcon();
         SizeToContent = SizeToContent.WidthAndHeight;
         CanResize = false;
@@ -176,14 +176,14 @@ internal sealed class DataFolderWindow : Window
         path.Text = LinuxSettings.DefaultDataFolder;
 
         var panel = new StackPanel { Margin = new Thickness(20), Spacing = 12, MaxWidth = 620 };
-        panel.Children.Add(Ui.Text("Wo sollen die Daten der lokalen KI liegen?", "section"));
-        panel.Children.Add(Ui.Text("Darin liegen Einstellungen (Config), die Programme llama-swap, llama.cpp und ComfyUI (Tools) " +
-                                   "sowie Modelle, Bilder und Protokolle (Data). Modelle brauchen viel Platz (oft über 100 GB) – " +
-                                   "gern eine große Platte wählen.", "hint"));
-        panel.Children.Add(Ui.Row(path, Ui.Button("Auswählen …", () => _ = PickAsync())));
+        panel.Children.Add(Ui.Text(Lang.T("settings.whereShouldTheData"), "section"));
+        panel.Children.Add(Ui.Text(Lang.T("settings.itContainsSettingsConfig") +
+                                   Lang.T("settings.asWellAsModels") +
+                                   Lang.T("settings.preferablyPickALarge"), "hint"));
+        panel.Children.Add(Ui.Row(path, Ui.Button(Lang.T("settings.choose"), () => _ = PickAsync())));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        row.Children.Add(Ui.Button("Beenden", () => { result.TrySetResult(null); Close(); }));
-        Button ok = Ui.Button("Weiter", Accept, accent: true);
+        row.Children.Add(Ui.Button(Lang.T("settings.quit"), () => { result.TrySetResult(null); Close(); }));
+        Button ok = Ui.Button(Lang.T("settings.next"), Accept, accent: true);
         ok.IsDefault = true;
         row.Children.Add(ok);
         panel.Children.Add(row);
@@ -195,7 +195,7 @@ internal sealed class DataFolderWindow : Window
     {
         IReadOnlyList<IStorageFolder> folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Datenordner wählen", AllowMultiple = false,
+            Title = Lang.T("settings.chooseDataFolder"), AllowMultiple = false,
         });
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is string p) path.Text = Path.Combine(p, "Local_AI");
     }
@@ -208,7 +208,7 @@ internal sealed class DataFolderWindow : Window
         try { Directory.CreateDirectory(p); }
         catch (Exception ex)
         {
-            _ = MessageWindow.ShowAsync("Local AI Manager", "Der Ordner lässt sich nicht anlegen:\n" + ex.Message, HintKind.Error, ["OK"]);
+            _ = MessageWindow.ShowAsync("Local AI Manager", Lang.T("settings.theFolderCannotBe") + ex.Message, HintKind.Error, ["OK"]);
             return;
         }
         result.TrySetResult(Path.GetFullPath(p));
@@ -243,20 +243,20 @@ internal sealed class SetupWindow : Window
     {
         this.updater = updater;
         this.swap = swap;
-        Title = AppInfo.Versioned("Local AI Manager – Einrichtung");
+        Title = AppInfo.Versioned(Lang.T("setup.localAiManagerSetup"));
         Icon = Ui.AppIcon();
         SizeToContent = SizeToContent.WidthAndHeight;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         var panel = new StackPanel { Margin = new Thickness(20), Spacing = 4, Width = 600 };
-        panel.Children.Add(Ui.Text("Es fehlen noch Teile. Was soll jetzt installiert werden?", "section"));
+        panel.Children.Add(Ui.Text(Lang.T("setup.somePartsAreStill"), "section"));
         foreach (Tool w in missingList)
         {
             bool required = Updater.Required(w);
             var box = new CheckBox
             {
-                Content = updater.GetName(w) + (required ? "  (Pflicht)" : "  (optional)"),
+                Content = updater.GetName(w) + (required ? Lang.T("setup.required") : "  (optional)"),
                 IsChecked = required || w is Tool.LlamaCpp or Tool.Flm or Tool.SearXng, IsEnabled = !required, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0),
             };
             panel.Children.Add(box);
@@ -267,16 +267,16 @@ internal sealed class SetupWindow : Window
         }
         dontAskAgain = new CheckBox
         {
-            Content = new TextBlock { Text = "Abgewählte optionale Teile nicht mehr anbieten (geht später im Statusfenster unter „Versionen“)", TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock { Text = Lang.T("setup.doNotOfferDeselected"), TextWrapping = TextWrapping.Wrap },
             Margin = new Thickness(0, 14, 0, 0), IsVisible = missingList.Any(w => !Updater.Required(w)),
         };
         panel.Children.Add(dontAskAgain);
         status.Margin = new Thickness(0, 10, 0, 0);
         panel.Children.Add(status);
 
-        install = Ui.Button("Installieren", () => _ = InstallAsync(), accent: true);
+        install = Ui.Button(Lang.T("setup.install"), () => _ = InstallAsync(), accent: true);
         install.IsDefault = true;
-        later = Ui.Button("Später", () => { Remember(); Close(); });
+        later = Ui.Button(Lang.T("setup.later"), () => { Remember(); Close(); });
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         row.Children.Add(later);
         row.Children.Add(install);
@@ -319,7 +319,7 @@ internal sealed class SetupWindow : Window
             status.Classes.Set("red", false);
             status.Classes.Set("green", false);
             status.Classes.Set("yellow", true);
-            status.Text = updater.GetName(w) + " wird installiert …";
+            status.Text = updater.GetName(w) + Lang.T("setup.isBeingInstalled");
             string? error = await updater.RefreshAsync(w, swap, startSwap: false);
             if (error != null) errors.Add($"{updater.GetName(w)}: {error}");
         }
@@ -327,8 +327,8 @@ internal sealed class SetupWindow : Window
         running = false;
         status.Classes.Set("yellow", false);
         status.Classes.Set(errors.Count == 0 ? "green" : "red", true);
-        status.Text = errors.Count == 0 ? "Fertig. llama-swap wird jetzt gestartet." : "Nicht alles hat geklappt:\n" + string.Join("\n", errors);
-        later.Content = "Schließen";
+        status.Text = errors.Count == 0 ? Lang.T("setup.doneLlamaSwapIs") : Lang.T("setup.notEverythingWorkedN") + string.Join("\n", errors);
+        later.Content = Lang.T("images.close");
         later.IsEnabled = true;
         later.IsDefault = true;
         later.Focus();
@@ -345,11 +345,12 @@ internal sealed class SetupWindow : Window
 /// </summary>
 internal sealed class SettingsWindow : Window
 {
-    private static readonly string[] ThemeNames = { "Wie System", "Hell", "Dunkel" };   // Reihenfolge wie AppTheme
+    private static readonly string[] ThemeNames = { Lang.T("settings.likeSystem"), Lang.T("settings.light"), Lang.T("settings.dark") };   // Reihenfolge wie AppTheme
 
     private readonly Action applyTheme;
     private readonly ComboBox theme = new() { Width = 200, ItemsSource = ThemeNames };
-    private readonly CheckBox autostart = new() { Content = "Mit der Anmeldung starten" };
+    private readonly ComboBox language = new() { Width = 320, ItemsSource = Lang.Choices.Select(c => c.Text).ToArray() };   // Reihenfolge wie Lang.Choices
+    private readonly CheckBox autostart = new() { Content = Lang.T("settings.startAtLogin") };
     private readonly List<(string Name, TextBox Field)> fields = new();
     private readonly TextBlock status = Ui.Text("", "dimmed");
     private readonly NumericUpDown swapPort = Fixed.Number(1024, 65535), mcpPort = Fixed.Number(1024, 65535), searchPort = Fixed.Number(1024, 65535);
@@ -362,7 +363,7 @@ internal sealed class SettingsWindow : Window
     {
         this.applyTheme = applyTheme;
         this.changePorts = changePorts;
-        Title = AppInfo.Versioned("Local AI Manager – Einstellungen");
+        Title = AppInfo.Versioned(Lang.T("settings.localAiManagerSettings"));
         Icon = Ui.AppIcon();
         Width = 720;
         Height = 600;
@@ -371,58 +372,64 @@ internal sealed class SettingsWindow : Window
 
         // ---------------- Reiter „Allgemein“
         var general = Page();
-        general.Children.Add(Section("Aussehen", first: true));
+        general.Children.Add(Section(Lang.T("settings.language"), first: true));
+        var languageRow = Ui.Row(Ui.Text(Lang.T("settings.language")), language);
+        languageRow.Children[0].VerticalAlignment = VerticalAlignment.Center;
+        general.Children.Add(languageRow);
+        general.Children.Add(Ui.Text(Lang.T("settings.language.hint"), "hint"));
+
+        general.Children.Add(Section(Lang.T("settings.appearance")));
         var themeRow = Ui.Row(Ui.Text("Design"), theme);
         themeRow.Children[0].VerticalAlignment = VerticalAlignment.Center;
         general.Children.Add(themeRow);
-        general.Children.Add(Ui.Text("„Wie System“ folgt der Hell/Dunkel-Einstellung der Arbeitsumgebung.", "hint"));
+        general.Children.Add(Ui.Text(Lang.T("settings.likeSystemFollowsThe2"), "hint"));
 
         general.Children.Add(Section("Start"));
         general.Children.Add(autostart);
-        general.Children.Add(Ui.Text("Der Manager startet bei der Anmeldung (~/.config/autostart) und startet llama-swap und den Bild-MCP.", "hint"));
+        general.Children.Add(Ui.Text(Lang.T("settings.theManagerStartsAt"), "hint"));
 
-        general.Children.Add(Section("Datenordner"));
+        general.Children.Add(Section(Lang.T("settings.dataFolder")));
         general.Children.Add(Ui.Row(new TextBox { Text = Paths.Root, IsReadOnly = true, Width = 440 },
-                                    Ui.Button("Öffnen", () => { if (!Shell.Open(Paths.Root)) ShowStatus("Öffnen fehlgeschlagen (xdg-open fehlt?)", "red"); })));
-        general.Children.Add(Ui.Text("Config, Tools und Data der lokalen KI. Gewählt beim ersten Start.", "hint"));
+                                    Ui.Button(Lang.T("settings.open"), () => { if (!Shell.Open(Paths.Root)) ShowStatus(Lang.T("tray.openingFailedXdgOpen"), "red"); })));
+        general.Children.Add(Ui.Text(Lang.T("settings.configToolsAndData"), "hint"));
 
         // ---------------- Reiter „Zugangsschlüssel“
         var keys = Page();
         Block(keys, "Civitai (CIVITAI_TOKEN)", "CIVITAI_TOKEN",
-              "Kostenlos. Nötig für LoRAs, deren Ersteller den Download nur angemeldet erlauben. Auf civitai.com anmelden → Einstellungen → „API Keys“ → „Add API key“.",
-              "https://civitai.com/user/account", "API-Key auf civitai.com erzeugen", first: true);
+              Lang.T("settings.freeNeededForLoras"),
+              "https://civitai.com/user/account", Lang.T("settings.createApiKeyOn"), first: true);
         Block(keys, "Hugging Face (HF_TOKEN)", "HF_TOKEN",
-              "Kostenlos. Nötig für Modelle mit Zugangsbeschränkung (Lizenz auf der Modellseite bestätigen). Token mit Leserecht genügt.",
-              "https://huggingface.co/settings/tokens", "Token auf huggingface.co erzeugen");
+              Lang.T("settings.freeNeededForModels"),
+              "https://huggingface.co/settings/tokens", Lang.T("settings.createTokenOnHuggingface"));
         keys.Children.Add(Section("Local AI (LLAMA_SWAP_KEY)"));
-        keys.Children.Add(Ui.Text("Der Schlüssel für VS Code, den Chat auf dem Notebook und andere Programme. Wird hier nur angezeigt.", "hint"));
+        keys.Children.Add(Ui.Text(Lang.T("settings.theKeyForVs"), "hint"));
         var key = new TextBox { Text = swapKey, IsReadOnly = true, PasswordChar = '•', Width = 440 };
-        keys.Children.Add(Ui.Row(key, Ui.Button("Kopieren", () => _ = CopyAsync(swapKey)), ShowToggle(key)));
+        keys.Children.Add(Ui.Row(key, Ui.Button(Lang.T("images.copy"), () => _ = CopyAsync(swapKey)), ShowToggle(key)));
 
         // ---------------- Reiter „Ports“
         var ports = Page();
         ports.Children.Add(Section("Ports", first: true));
-        foreach (var (label, box, standard) in new[] { ("llama-swap", swapPort, LocalPorts.DefaultSwap), ("Bild-MCP", mcpPort, LocalPorts.DefaultMcp), ("SearXNG", searchPort, LocalPorts.DefaultSearch) })
+        foreach (var (label, box, standard) in new[] { ("llama-swap", swapPort, LocalPorts.DefaultSwap), (Lang.T("images.imageMcp"), mcpPort, LocalPorts.DefaultMcp), ("SearXNG", searchPort, LocalPorts.DefaultSearch) })
         {
             box.Width = 110;
             TextBlock caption = Ui.Text(label);
             caption.Width = 90;
             caption.VerticalAlignment = VerticalAlignment.Center;
-            TextBlock hint = Ui.Text($"Standard {standard}", "dimmed");
+            TextBlock hint = Ui.Text(Lang.T("settings.default0", standard), "dimmed");
             hint.VerticalAlignment = VerticalAlignment.Center;
             ports.Children.Add(Ui.Row(caption, box, hint));
         }
-        ports.Children.Add(Ui.Text("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten die Dienste " +
-            "auf den neuen Ports neu; bei llama-swap und Bild-MCP werden geladene Modelle entladen, SearXNG startet allein neu.", "hint"));
-        ports.Children.Add(Ui.Text("Chat und Translate auf diesem PC übernehmen die Ports von selbst. Von Hand anpassen: VS Code " +
-            "(Menü → „VS-Code-Konfiguration …“), Chat und Translate auf dem Notebook, Firewall (ufw).", "hint"));
+        ports.Children.Add(Ui.Text(Lang.T("settings.onlyChangeIfAnother") +
+            Lang.T("settings.onTheNewPorts"), "hint"));
+        ports.Children.Add(Ui.Text(Lang.T("settings.chatAndTranslateOn") +
+            Lang.T("settings.menuVsCodeConfiguration2"), "hint"));
         swapPort.Value = LocalPorts.Swap;
         mcpPort.Value = LocalPorts.Mcp;
         searchPort.Value = LocalPorts.Search;
 
         var tabs = new TabControl { Margin = new Thickness(12, 8, 12, 0) };
-        tabs.Items.Add(new TabItem { Header = "Allgemein", Content = Scroll(general) });
-        tabs.Items.Add(new TabItem { Header = "Zugangsschlüssel", Content = Scroll(keys) });
+        tabs.Items.Add(new TabItem { Header = Lang.T("settings.general"), Content = Scroll(general) });
+        tabs.Items.Add(new TabItem { Header = Lang.T("settings.accessKeys"), Content = Scroll(keys) });
         tabs.Items.Add(new TabItem { Header = "Ports", Content = Scroll(ports) });
         tabs.SelectedIndex = startTab;
 
@@ -430,10 +437,10 @@ internal sealed class SettingsWindow : Window
         status.VerticalAlignment = VerticalAlignment.Center;
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8, Margin = new Thickness(20, 10, 20, 14) };
         bar.Children.Add(status);
-        Button close = Ui.Button("Schließen", Close);
+        Button close = Ui.Button(Lang.T("images.close"), Close);
         Grid.SetColumn(close, 1);
         bar.Children.Add(close);
-        Button save = Ui.Button("Speichern", Save, accent: true);
+        Button save = Ui.Button(Lang.T("images.save"), Save, accent: true);
         Grid.SetColumn(save, 2);
         bar.Children.Add(save);
 
@@ -444,6 +451,7 @@ internal sealed class SettingsWindow : Window
         Content = root;
 
         theme.SelectedIndex = (int)UserSettings.Theme;
+        language.SelectedIndex = Math.Max(0, Lang.Choices.ToList().FindIndex(c => c.Value == Lang.Setting));
         autostart.IsChecked = Autostart.Active;
         KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) Close(); };
     }
@@ -461,17 +469,17 @@ internal sealed class SettingsWindow : Window
 
     private static CheckBox ShowToggle(TextBox box)
     {
-        var show = new CheckBox { Content = "anzeigen", VerticalAlignment = VerticalAlignment.Center };
+        var show = new CheckBox { Content = Lang.T("settings.show"), VerticalAlignment = VerticalAlignment.Center };
         show.IsCheckedChanged += (_, _) => box.PasswordChar = show.IsChecked == true ? '\0' : '•';
         return show;
     }
 
     private void Block(StackPanel panel, string title, string variable, string hint, string page, string pageText, bool first = false)
     {
-        var field = new TextBox { Text = AccessKeys.Read(variable) ?? "", PasswordChar = '•', Width = 440, PlaceholderText = "nicht gesetzt" };
+        var field = new TextBox { Text = AccessKeys.Read(variable) ?? "", PasswordChar = '•', Width = 440, PlaceholderText = Lang.T("settings.notSet") };
         panel.Children.Add(Section(title, first));
         panel.Children.Add(Ui.Text(hint, "hint"));
-        panel.Children.Add(Ui.Row(field, Ui.Button("Kopieren", () => _ = CopyAsync(field.Text ?? "")), ShowToggle(field)));
+        panel.Children.Add(Ui.Row(field, Ui.Button(Lang.T("images.copy"), () => _ = CopyAsync(field.Text ?? "")), ShowToggle(field)));
         var link = new HyperlinkButton { Content = pageText, Padding = new Thickness(0) };
         link.Click += (_, _) => Shell.Open(page);
         panel.Children.Add(link);
@@ -492,34 +500,46 @@ internal sealed class SettingsWindow : Window
             UserSettings.Theme = (AppTheme)Math.Max(0, theme.SelectedIndex);
             applyTheme();
         }
-        catch (Exception ex) { problems.Add("Design: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.design") + ex.Message); }
         try
         {
             bool on = autostart.IsChecked == true;
             if (on != Autostart.Active) Autostart.Set(on);
         }
-        catch (Exception ex) { problems.Add("Autostart: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.autostart") + ex.Message); }
         try
         {
             foreach (var (name, field) in fields) AccessKeys.Set(name, field.Text);
         }
-        catch (Exception ex) { problems.Add("Zugangsschlüssel: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.accessKeys2") + ex.Message); }
         bool portsChanged = Fixed.Val(swapPort) != LocalPorts.Swap || Fixed.Val(mcpPort) != LocalPorts.Mcp || Fixed.Val(searchPort) != LocalPorts.Search;
         if (portsChanged)
         {
-            ShowStatus("Ports werden geändert – die Dienste starten neu …", "dimmed");
-            if (await changePorts(Fixed.Val(swapPort), Fixed.Val(mcpPort), Fixed.Val(searchPort)) is string e) problems.Add("Ports: " + e);
+            ShowStatus(Lang.T("settings.changingPortsTheServices"), "dimmed");
+            if (await changePorts(Fixed.Val(swapPort), Fixed.Val(mcpPort), Fixed.Val(searchPort)) is string e) problems.Add(Lang.T("settings.ports") + e);
             swapPort.Value = LocalPorts.Swap;   // bei einem Fehler die gültigen Werte zeigen
             mcpPort.Value = LocalPorts.Mcp;
             searchPort.Value = LocalPorts.Search;
         }
 
         if (problems.Count == 0)
-            ShowStatus(portsChanged ? $"Gespeichert. Ports: llama-swap {LocalPorts.Swap}, Bild-MCP {LocalPorts.Mcp}, SearXNG {LocalPorts.Search}."
-                                    : "Gespeichert. Neue Schlüssel (Data/keys.json, nur für dich lesbar) gelten sofort für den Manager.", "green");
+            ShowStatus(portsChanged ? Lang.T("settings.savedPortsLlamaSwap", LocalPorts.Swap, LocalPorts.Mcp, LocalPorts.Search)
+                                    : Lang.T("settings.savedNewKeysData"), "green");
         else
-            ShowStatus("Nicht alles gespeichert – " + string.Join(" · ", problems), "red");
+            ShowStatus(Lang.T("settings.notEverythingSaved") + string.Join(" · ", problems), "red");
+
+        // Sprache zuletzt: gilt erst nach einem Neustart, der die Modelle beendet
+        bool languageChanged = false;
+        try { languageChanged = Lang.Save(Lang.Choices[Math.Max(0, language.SelectedIndex)].Value); }
+        catch (Exception ex) { ShowStatus(Lang.T("settings.notEverythingSaved") + Lang.T("settings.language") + ": " + ex.Message, "red"); }
+        if (languageChanged
+            && await MessageWindow.ShowAsync(Lang.T("settings.language"), Lang.T("settings.language.restart"), HintKind.Info,
+                                             new[] { Lang.T("tray.yes"), Lang.T("tray.no") }, 0, owner: this) == 0)
+            RestartRequested?.Invoke();
     }
+
+    /// <summary>Neustart gewünscht (nach dem Sprachwechsel).</summary>
+    public event Action? RestartRequested;
 
     private void ShowStatus(string text, string cssClass)
     {

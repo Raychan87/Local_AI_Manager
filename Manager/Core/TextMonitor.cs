@@ -95,7 +95,7 @@ internal sealed class TextMonitor : IDisposable
                     if (reading > 0.3) promptTokS = gs / reading;
                 }
                 live = new TextLive(
-                    m.DisplayName, writes ? "Antwort" : "Prompt",
+                    m.DisplayName, writes ? Lang.T("status.answer") : "Prompt",
                     readBytes, total, (int)(Json.Number(l, "reused") ?? 0), promptTokS,
                     generated, Positive(Json.Number(l, "tok_s")), tokSAverage, sec, (int)(Json.Number(l, "queued") ?? 0));
             }
@@ -167,7 +167,7 @@ internal sealed class TextMonitor : IDisposable
             tokS = generated > old.N && sec > 0.2 ? (generated - old.N) / sec : old.TokS;
         }
         slotState[m.Id] = (generated, now, start, tokS);
-        return new TextLive(m.DisplayName, generated > 0 ? "Antwort" : "Prompt",
+        return new TextLive(m.DisplayName, generated > 0 ? Lang.T("status.answer") : "Prompt",
             null, prompt > 0 ? prompt : null, 0, null, generated, tokS, null, (now - start).TotalSeconds, 0);
     }
 

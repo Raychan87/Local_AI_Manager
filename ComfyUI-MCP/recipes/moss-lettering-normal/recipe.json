@@ -17,6 +17,8 @@
     "text"
   ],
   "title": "Schriftzug / Schild / Logo-Text",
-  "usage": "einzelne Schriftzuege: Logo-Text, Ladenschild, Banner, Titel-Schrift in einem Stil; Standard 3:2.",
+  "usage": "einzelne Schriftzuege: Logo-Text, Ladenschild, Banner, Titel-Schrift in einem Stil; Standard 3:2.",
+  "title_en": "Lettering / sign / logo text",
+  "usage_en": "single lettering: logo text, shop sign, banner, title font in one style; default 3:2.",
   "prompt_hint": "Aufbau: ausfuehrliche englische Saetze: Motiv, Stil (poster, flyer, sign, logo lettering; anime oder realistisch), Farben, Anordnung. Jeder Text WOERTLICH in Anfuehrungszeichen mit Ort und Groesse (\"title 'SUMMER FEST' in huge bold letters at the top\"). Deutscher Text geht, Englisch ist am sichersten.\nBeispiel: A retro concert poster with an orange sunset over the sea and palm tree silhouettes. At the top the title \"SUMMER FEST\" in huge bold white letters, at the bottom \"July 12 - Beach Stage\" in small yellow letters.\nNegativ: nur bei Bedarf (z. B. blurry text, misspelled words).\nVermeiden: mehr als 3-4 Textbloecke; sehr kleine Schrift; Umlaute ohne Not."
 }

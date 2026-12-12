@@ -17,7 +17,9 @@
     "zeichnung"
   ],
   "title": "Zeichnung in anderen Stil umwandeln in 2K-8K",
-  "usage": "Bildaufbau bleibt (Tile-ControlNet), Stil/Look aendert sich nach Prompt und style; strength 0.4-0.8 (Standard 0.6). Ergebnis 2K-8K.",
+  "usage": "Bildaufbau bleibt (Tile-ControlNet), Stil/Look aendert sich nach Prompt und style; strength 0.4-0.8 (Standard 0.6). Ergebnis 2K-8K.",
+  "title_en": "Convert a drawing to another style in 2K-8K",
+  "usage_en": "composition stays (tile ControlNet), style/look changes by prompt and style; strength 0.4-0.8 (default 0.6). Result 2K-8K.",
   "prompt_hint": "Aufbau: Danbooru-Tags fuer Inhalt UND gewuenschten Look (watercolor, cel shading, thick outlines, pastel colors); Stil auch ueber style. Der Bildaufbau bleibt; strength 0.4 = nah am Original, 0.8 = freier.\nBeispiel: 1girl, solo, school uniform, classroom, window, watercolor, soft lighting, pastel colors\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept.\nVermeiden: Anweisungen in Saetzen; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst.",
   "styles": {
     "modern": {

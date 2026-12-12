@@ -23,7 +23,7 @@ internal static class LlamaLayout
         string? macro = LlamaModels.MacroInConfig()?.Replace('\\', '/').TrimEnd('/');
         if (macro == null) return "config.yaml ohne Makro modelle";
         if (string.Equals(macro, LlamaModels.MacroValue, StringComparison.OrdinalIgnoreCase)) return "schon umgestellt";
-        if (!string.Equals(macro, OldMacro, StringComparison.OrdinalIgnoreCase)) return "eigener Modellordner: " + macro;
+        if (!string.Equals(macro, OldMacro, StringComparison.OrdinalIgnoreCase)) return Lang.T("models.ownModelFolder") + macro;
         if (Process.GetProcessesByName("llama-server").Length > 0) return "llama-server läuft";
         return null;
     }

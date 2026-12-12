@@ -106,14 +106,14 @@ internal static class ImageCatalog
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
         };
         foreach (string a in new[] { "-I", "-X", "utf8", Path.Combine(Paths.Mcp, "comfy_mcp.py"), "--catalog" }) psi.ArgumentList.Add(a);
-        using Process p = Process.Start(psi) ?? throw new Exception("Python von ComfyUI startet nicht");
+        using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("images.comfyuiSPythonDoes"));
         Task<string> disabled = p.StandardOutput.ReadToEndAsync();
         Task<string> err = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(120000);
         await p.WaitForExitAsync(cts.Token);
         string text = await disabled;
         if (p.ExitCode != 0 || !text.TrimStart().StartsWith('{'))
-            throw new Exception("Bild-MCP meldet einen Fehler: " + (await err).Trim().Split('\n').LastOrDefault());
+            throw new Exception(Lang.T("images.imageMcpReportsAn") + (await err).Trim().Split('\n').LastOrDefault());
         return Parse(text);
     }
 
@@ -125,6 +125,9 @@ internal static class ImageCatalog
         if (Json.Field(w, "areas") is JsonElement b && b.ValueKind == JsonValueKind.Object)
             foreach (JsonProperty x in b.EnumerateObject()) d.Areas[x.Name] = x.Value.GetString() ?? "";
 
+        // Englische Oberfläche: „title_en“/„usage_en“ aus recipe.json, sonst der deutsche Text
+        static string Localized(JsonElement e, string n) =>
+            (Lang.IsGerman ? null : Json.Text(e, n + "_en") is { Length: > 0 } en ? en : null) ?? Json.Text(e, n) ?? "";
         static bool IsTrue(JsonElement e, string n) => Json.Field(e, n) is JsonElement v && v.ValueKind == JsonValueKind.True;
         static Dictionary<string, object> Values(JsonElement? e)
         {
@@ -141,7 +144,7 @@ internal static class ImageCatalog
                 var r = new CatalogRecipe
                 {
                     Name = Json.Text(x, "name") ?? "?", Folder = Json.Text(x, "folder") ?? "", Area = Json.Text(x, "area") ?? "",
-                    Title = Json.Text(x, "title") ?? "", Usage = Json.Text(x, "usage") ?? "", PromptHint = Json.Text(x, "prompt_hint") ?? "",
+                    Title = Localized(x, "title"), Usage = Localized(x, "usage"), PromptHint = Json.Text(x, "prompt_hint") ?? "",
                     Model = Json.Text(x, "model") ?? "", Family = Json.Text(x, "family") ?? "", Tier = Json.Text(x, "tier") ?? "",
                     Status = Json.Text(x, "status") ?? "", Nsfw = IsTrue(x, "nsfw"), DefaultRecipe = IsTrue(x, "default_recipe"),
                     IsDefault = IsTrue(x, "default"), Disabled = IsTrue(x, "disabled"), InputImage = IsTrue(x, "input_image"),
@@ -306,7 +309,7 @@ internal static class ImageCatalog
     // ------------------------------------------------------------------ Figuren (character.json) und Extras (extra.json)
 
     /// <summary>Geschlecht einer Figur (character.json "gender"): daraus setzt der Bild-MCP 1girl, 1boy, 2girls …</summary>
-    public static readonly (string Key, string Label)[] Genders = { ("female", "weiblich"), ("male", "männlich"), ("other", "anderes") };
+    public static readonly (string Key, string Label)[] Genders = { ("female", Lang.T("images.female")), ("male", Lang.T("images.male")), ("other", Lang.T("images.otherGender")) };
 
     public static JsonObject ReadCharacter(CatalogCharacter f) => ReadJson(f.FileName);
     public static void WriteCharacter(CatalogCharacter f, JsonObject json) => WriteJson(f.FileName, json);
@@ -342,7 +345,7 @@ internal static class ImageCatalog
     }
 
     public static JsonObject ReadJson(string file) =>
-        JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception(file + " ist kein JSON-Objekt.");
+        JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception(file + Lang.T("images.isNotAJson"));
 
     /// <summary>JSON schreiben (vorher .bak) – unbekannte Felder (z. B. _quelle) bleiben erhalten.</summary>
     public static void WriteJson(string file, JsonObject json)
@@ -394,7 +397,7 @@ internal static class ImageCatalog
             string path = Path.Combine(target, d.Name);
             if (!File.Exists(path))
             {
-                var p = new Progress<(long Read, long Total)>(x => progress.Report(($"lade {d.Name} ({fam})", x.Read, x.Total)));
+                var p = new Progress<(long Read, long Total)>(x => progress.Report((Lang.T("images.loadingFamily", d.Name, fam), x.Read, x.Total)));
                 await DownloadUrlAsync(d.Url, modelsFolder, Path.Combine("loras", sub), d.Name, p, ct, d.Sha256);
             }
             loras[fam] = new JsonObject
@@ -418,7 +421,7 @@ internal static class ImageCatalog
     public static string CopyRecipe(CatalogRecipe r, string updated, string title, string usage, bool overrides)
     {
         string target = Path.Combine(Path.GetDirectoryName(r.Folder)!, updated);
-        if (Directory.Exists(target)) throw new Exception($"Ein Rezept „{updated}“ gibt es schon.");
+        if (Directory.Exists(target)) throw new Exception(Lang.T("images.aRecipe0Already", updated));
         Directory.CreateDirectory(target);
         foreach (string f in Directory.GetFiles(r.Folder)) File.Copy(f, Path.Combine(target, Path.GetFileName(f)));
         JsonObject sb = ReadJson(Path.Combine(target, "recipe.json"));
@@ -427,7 +430,7 @@ internal static class ImageCatalog
         sb["usage"] = usage;
         sb["status"] = "untested";
         sb["_own"] = true;
-        foreach (string k in new[] { "default", "aliases", "old_names" }) sb.Remove(k);
+        foreach (string k in new[] { "default", "aliases", "old_names", "title_en", "usage_en" }) sb.Remove(k);   // eigener Titel gilt für beide Sprachen
         if (overrides && ReadLocal()[r.Name] is JsonObject loc)
         {
             if (loc["styles"] is JsonObject st)
@@ -482,17 +485,17 @@ internal static class ImageCatalog
         if (token != null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         using HttpResponseMessage r = await LlamaModels.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if ((int)r.StatusCode is 401 or 403)
-            throw new Exception("Download verlangt eine Anmeldung (" + (url.Contains("civitai") ? "CIVITAI_TOKEN" : "HF_TOKEN") + " als Umgebungsvariable setzen).");
+            throw new Exception(Lang.T("images.downloadRequiresALogin") + (url.Contains("civitai") ? "CIVITAI_TOKEN" : "HF_TOKEN") + Lang.T("images.asEnvironmentVariable"));
         r.EnsureSuccessStatusCode();
         if (r.Content.Headers.ContentType?.MediaType is "text/html")
-            throw new Exception("Die Adresse liefert eine Webseite, keine Datei. Bei Hugging Face den Link der Datei nehmen (…/resolve/main/…).");
+            throw new Exception(Lang.T("images.theAddressReturnsA"));
         name = string.IsNullOrWhiteSpace(name)
             ? r.Content.Headers.ContentDisposition?.FileNameStar ?? r.Content.Headers.ContentDisposition?.FileName?.Trim('"')
               ?? Uri.UnescapeDataString(Path.GetFileName(r.RequestMessage?.RequestUri?.AbsolutePath ?? url))
             : name.Trim();
-        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new Exception("Kein gültiger Dateiname: " + name);
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new Exception(Lang.T("images.notAValidFile") + name);
         string target = Path.Combine(modelsFolder, folder, name);
-        if (File.Exists(target)) throw new Exception(Path.Combine(folder, name) + " gibt es schon.");
+        if (File.Exists(target)) throw new Exception(Path.Combine(folder, name) + Lang.T("images.alreadyExists"));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         long total = r.Content.Headers.ContentLength ?? 0;
         string part = target + ".part";
@@ -516,7 +519,7 @@ internal static class ImageCatalog
         if (sha256 != null && !string.Equals(actual, sha256, StringComparison.OrdinalIgnoreCase))
         {
             File.Delete(part);
-            throw new Exception($"{name}: Prüfsumme stimmt nicht (Download beschädigt) – gelöscht.");
+            throw new Exception(Lang.T("images.0ChecksumDoesNot", name));
         }
         File.Move(part, target, true);
         return target;

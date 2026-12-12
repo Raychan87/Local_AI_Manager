@@ -104,32 +104,32 @@ internal partial class App : Application, IManagerHost
         ManagerController c = controller!;
         List<(string? Text, Action? Action, Func<bool>? Enabled)> list = new()
         {
-            ("Statusfenster öffnen", ShowWindow, null),
-            ("Chat öffnen", OpenChat, null),
-            ("Translate öffnen", OpenTranslate, null),
+            (Lang.T("tray.openStatusWindow"), ShowWindow, null),
+            (Lang.T("tray.openChat"), OpenChat, null),
+            (Lang.T("tray.openTranslate"), OpenTranslate, null),
             (null, null, null),
-            ("Modelle …", OpenModels, null),
-            ("Strata-Modelle …", () => _ = c.ManageStrataAsync(), null),
-            ("ComfyUI – Rezepte …", () => _ = OpenImagesAsync(), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
+            (Lang.T("tray.models"), OpenModels, null),
+            (Lang.T("tray.strataModels"), () => _ = c.ManageStrataAsync(), null),
+            (Lang.T("tray.comfyuiRecipes2"), () => _ = OpenImagesAsync(), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
             (null, null, null),
-            ("llama-swap-Oberfläche (Browser)", () => Open(c.WithKey("/ui/")), null),
+            (Lang.T("tray.llamaSwapInterfaceBrowser"), () => Open(c.WithKey("/ui/")), null),
             ("ComfyUI (Browser)", () => Open(c.WithKey("/comfyui/")), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
             (null, null, null),
-            ("Alle Modelle entladen (GPU frei)", () => _ = c.UnloadAllAsync(), null),
-            ("KI-Dienste starten", () => _ = c.StartSwapAsync(), () => !swapActive),
-            ("KI-Dienste stoppen", () => _ = c.ExitAllAsync(), () => swapActive),
-            ("Bild-MCP neu starten", c.RestartImageMcp, Setup.ComfyPresent),
+            (Lang.T("tray.unloadAllModelsGpu"), () => _ = c.UnloadAllAsync(), null),
+            (Lang.T("tray.startAiServices"), () => _ = c.StartSwapAsync(), () => !swapActive),
+            (Lang.T("tray.stopAiServices"), () => _ = c.ExitAllAsync(), () => swapActive),
+            (Lang.T("tray.restartImageMcp"), c.RestartImageMcp, Setup.ComfyPresent),
             (null, null, null),
-            ("API-Key kopieren", () => _ = CopyKeyAsync(), null),
-            ("VS-Code-Konfiguration …", OpenVsCode, null),
-            ("Nach Updates suchen", () => _ = c.CheckUpdatesAsync(), null),
-            ("Einstellungen …", () => OpenSettings(), null),
+            (Lang.T("tray.copyApiKey"), () => _ = CopyKeyAsync(), null),
+            (Lang.T("tray.vsCodeConfig"), OpenVsCode, null),
+            (Lang.T("tray.checkForUpdates"), () => _ = c.CheckUpdatesAsync(), null),
+            (Lang.T("tray.settings"), () => OpenSettings(), null),
             (null, null, null),
-            ("Beenden (KI wird gestoppt)", () => _ = ExitAsync(), null),
+            (Lang.T("tray.quitAiIsStopped"), () => _ = ExitAsync(), null),
         };
         // NPU (FastFlowLM): nur mit AMD Ryzen AI 300/400 oder wenn schon installiert
         if (Updater.Shown(Tool.Flm))
-            list.Insert(list.FindIndex(x => x.Text == "Strata-Modelle …") + 1, ("NPU-Modelle (FastFlowLM) …", () => OpenModels(npu: true), null));
+            list.Insert(list.FindIndex(x => x.Text == Lang.T("tray.strataModels")) + 1, (Lang.T("tray.npuModelsFastflowlm"), () => OpenModels(npu: true), null));
         return list;
     }
 
@@ -279,10 +279,10 @@ internal partial class App : Application, IManagerHost
     }
 
     public async Task<bool> AskAsync(string title, string text) =>
-        await MessageWindow.ShowAsync(title, text, HintKind.Info, ["Nein", "Ja"], 1) == 1;
+        await MessageWindow.ShowAsync(title, text, HintKind.Info, [Lang.T("tray.no"), Lang.T("tray.yes")], 1) == 1;
 
     public async Task<bool> ConfirmAsync(string title, string text) =>
-        await MessageWindow.ShowAsync(title, text, HintKind.Info, ["Abbrechen", "OK"], 1) == 1;
+        await MessageWindow.ShowAsync(title, text, HintKind.Info, [Lang.T("models.cancel"), "OK"], 1) == 1;
 
     public Task<bool[]?> ChooseAsync(string title, string text, IReadOnlyList<(string Label, string? Hint)> options, string okText) =>
         ChoiceWindow.ShowAsync(title, text, options, okText);
@@ -291,10 +291,10 @@ internal partial class App : Application, IManagerHost
         MessageWindow.ShowAsync(title, text, kind, ["OK"]);
 
     public Task ShowNewKeyAsync(string key) =>
-        MessageWindow.ShowAsync("Local AI Manager – API-Key",
-            "Für den Zugriff auf die lokale KI wurde ein API-Key erzeugt:\n\n" + key +
-            "\n\nEr ist in der Zwischenablage und steht in Data/keys.json im Datenordner (nur für dich lesbar). " +
-            "Andere Rechner (z. B. das Notebook) und Programme wie Chat, Translate oder VS Code brauchen denselben Key.",
+        MessageWindow.ShowAsync(Lang.T("tray.localAiManagerApi"),
+            Lang.T("tray.anApiKeyWas2") + key +
+            Lang.T("tray.nNitIsIn2") +
+            Lang.T("tray.otherComputersEG"),
             HintKind.Info, ["OK"], 0, async w => { try { if (w.Clipboard != null) await w.Clipboard.SetTextAsync(key); } catch { } });
 
     public Task SetupAsync(IReadOnlyList<Tool> missingList) =>
@@ -310,8 +310,8 @@ internal partial class App : Application, IManagerHost
     private void StartProgram(string command, string name)
     {
         string? exe = Setup.FindInPath(command);
-        if (exe == null) { Hint($"{name} ist nicht installiert (Paket {command}, gebaut mit {name}/build.sh).", HintKind.Warning); return; }
-        if (!Shell.Start(exe)) Hint($"{name} startet nicht.", HintKind.Error);
+        if (exe == null) { Hint(Lang.T("tray.0IsNotInstalled", name, command), HintKind.Warning); return; }
+        if (!Shell.Start(exe)) Hint(Lang.T("tray.0DoesNotStart", name), HintKind.Error);
     }
 
     /// <summary>Modelle verwalten (llama.cpp, Strata, exllamav3, FastFlowLM); ein offenes Fenster wird nur nach vorn geholt.</summary>
@@ -347,7 +347,7 @@ internal partial class App : Application, IManagerHost
     /// <summary>Modell-Einträge für VS Code anzeigen; ein offenes Fenster wird neu erzeugt (aktueller Stand).</summary>
     private void OpenVsCode()
     {
-        if (!File.Exists(Paths.SwapConfig)) { Hint("config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error); return; }
+        if (!File.Exists(Paths.SwapConfig)) { Hint(Lang.T("manager.configYamlMissing") + Paths.SwapConfig, HintKind.Error); return; }
         vsCodeWindow?.Close();
         var window = new VsCodeWindow();
         window.Closed += (_, _) => { if (vsCodeWindow == window) vsCodeWindow = null; };
@@ -362,6 +362,7 @@ internal partial class App : Application, IManagerHost
         if (settingsWindow != null) { settingsWindow.ShowAndFocus(); return; }
         settingsWindow = new SettingsWindow(controller!.Swap.Key, ApplyTheme, controller.ChangePortsAsync, startTab);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
+        settingsWindow.RestartRequested += () => _ = RestartAsync();
         settingsWindow.ShowAndFocus();
     }
 
@@ -377,32 +378,36 @@ internal partial class App : Application, IManagerHost
     private async Task CopyKeyAsync()
     {
         string key = controller!.Swap.Key;
-        if (key.Length == 0) { Hint("Es ist kein API-Key gesetzt.", HintKind.Warning); return; }
+        if (key.Length == 0) { Hint(Lang.T("tray.noApiKeyIs"), HintKind.Warning); return; }
         // Die Zwischenablage gehört unter Linux zu einem Fenster: das Statusfenster nehmen bzw. öffnen
         ShowWindow();
         try
         {
-            if (window?.Clipboard == null) throw new Exception("keine Zwischenablage");
+            if (window?.Clipboard == null) throw new Exception(Lang.T("tray.noClipboard"));
             await window.Clipboard.SetTextAsync(key);
-            Hint("API-Key in der Zwischenablage.", HintKind.Info);
+            Hint(Lang.T("tray.apiKeyInThe"), HintKind.Info);
         }
-        catch (Exception ex) { Hint("Kopieren ging nicht: " + ex.Message, HintKind.Error); }
+        catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
     }
 
     private void Open(string target)
     {
-        if (!Shell.Open(target)) Hint("Öffnen fehlgeschlagen (xdg-open fehlt?)", HintKind.Error);
+        if (!Shell.Open(target)) Hint(Lang.T("tray.openingFailedXdgOpen"), HintKind.Error);
     }
 
+    /// <summary>Neu starten (nach dem Sprachwechsel): wie Beenden, danach eine neue Instanz mit --restart,
+    /// die wartet, bis diese beendet ist.</summary>
+    private Task RestartAsync() => ExitAsync(restart: true);
+
     /// <summary>Programm beenden: vorher alle Modelle entladen und llama-swap stoppen.</summary>
-    private async Task ExitAsync()
+    private async Task ExitAsync(bool restart = false)
     {
         if (exiting) return;
         exiting = true;
         tick.Stop();
         if (tray != null)
         {
-            tray.ToolTipText = "Local AI Manager – wird beendet …";
+            tray.ToolTipText = Lang.T("tray.localAiManagerShutting");
             if (ledIcons.TryGetValue(Led.Yellow, out WindowIcon? icon)) tray.Icon = icon;
         }
         window?.Hide();
@@ -414,6 +419,11 @@ internal partial class App : Application, IManagerHost
         modelsWindow?.Close();
         imagesWindow?.Close();
         window?.Close();
+        if (restart)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart") { UseShellExecute = false }); }
+            catch (Exception ex) { ManagerLog.Write("Neustart fehlgeschlagen: " + ex.Message); }
+        }
         desktop?.Shutdown();
     }
 }

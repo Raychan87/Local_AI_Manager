@@ -14,6 +14,8 @@
     "webseite"
   ],
   "title": "GUI-Entwurf mit lesbarem Text",
-  "usage": "Entwuerfe fuer Desktop-Programme, Webseiten und Handy-Apps mit vielen lesbaren Beschriftungen; Standard 16:9 (format portrait/9:16 fuer Handy).",
+  "usage": "Entwuerfe fuer Desktop-Programme, Webseiten und Handy-Apps mit vielen lesbaren Beschriftungen; Standard 16:9 (format portrait/9:16 fuer Handy).",
+  "title_en": "GUI mockup with readable text",
+  "usage_en": "mockups for desktop programs, websites and phone apps with many readable labels; default 16:9 (format portrait/9:16 for phones).",
   "prompt_hint": "Aufbau: ausfuehrliche englische Saetze: Art der Oberflaeche (desktop app, website, mobile app), Layout von oben nach unten und links nach rechts, Farben/Theme (dark mode, purple accent), jeder sichtbare Text WOERTLICH in Anfuehrungszeichen (a button labeled \"Save\"). Zeilenumbrueche im Text mit \\n.\nBeispiel: A light themed website for a bakery. Top navigation with the logo text \"Sunny Bread\" and links \"Menu\", \"About\", \"Order\". A large hero photo of fresh bread with the headline \"Baked every morning\" and an orange button labeled \"Order now\". Below, three cards titled \"Bread\", \"Cakes\", \"Coffee\".\nNegativ: nur bei Bedarf (z. B. blurry text, distorted letters).\nVermeiden: Texte ohne Anfuehrungszeichen (werden erfunden); sehr viele kleine Beschriftungen; Logos echter Firmen."
 }

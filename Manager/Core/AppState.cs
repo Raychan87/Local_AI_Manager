@@ -64,21 +64,21 @@ internal sealed class AppState
     public string ShortText()
     {
         string t;
-        if (UpdateRunning != null) t = "Update: " + (UpdateText ?? "läuft …");
-        else if (!SwapRunning) t = SwapStarting ? "startet …" : "aus";
+        if (UpdateRunning != null) t = Lang.T("status.update") + (UpdateText ?? Lang.T("status.running"));
+        else if (!SwapRunning) t = SwapStarting ? Lang.T("status.starting") : Lang.T("status.off");
         else if (Models.FirstOrDefault(m => m.Switching) is RunningModel w) t = $"{w.DisplayName} {w.StatusText}";
         else if (Comfy is { Computing: true } c)
         {
             string recipe = Mcp is { Running: true } ? Mcp.Recipe + " " : "";
-            t = c.Step is int sx && c.Max is int mx ? $"Bild {recipe}{sx}/{mx}" : $"Bild {recipe}wird berechnet";
+            t = c.Step is int sx && c.Max is int mx ? Lang.T("status.image012", recipe, sx, mx) : Lang.T("status.image0BeingComputed", recipe);
         }
-        else if (Mcp is { Running: true }) t = $"Bild {Mcp.Recipe} wird vorbereitet";
+        else if (Mcp is { Running: true }) t = Lang.T("status.image0BeingPrepared", Mcp.Recipe);
         else if (TextLive is TextLive l)
-            t = l.Phase == "Antwort"
-                ? $"{l.Model} schreibt" + (l.TokS is double ts ? $" ({ts:0.0} Token/s)" : "")
-                : $"{l.Model} liest den Prompt";
-        else if (Models.Count == 0) t = "bereit, kein Modell geladen";
-        else t = "bereit: " + string.Join(", ", Models.Select(m => m.DisplayName));
+            t = l.Phase == Lang.T("status.answer")
+                ? Lang.T("status.modelWriting", l.Model) + (l.TokS is double ts ? $" ({ts:0.0} Token/s)" : "")
+                : Lang.T("status.0IsReadingThe", l.Model);
+        else if (Models.Count == 0) t = Lang.T("status.readyNoModelLoaded");
+        else t = Lang.T("status.readyModels") + string.Join(", ", Models.Select(m => m.DisplayName));
         t = "Local AI Manager – " + t;
         return t.Length > 120 ? t[..117] + "…" : t;
     }
@@ -92,9 +92,9 @@ internal static class TimeText
     public static string Ago(DateTime t)
     {
         TimeSpan d = DateTime.Now - t;
-        if (d.TotalSeconds < 60) return $"vor {Math.Max(0, (int)d.TotalSeconds)} s";
-        if (d.TotalMinutes < 60) return $"vor {(int)d.TotalMinutes} min";
-        if (d.TotalHours < 24) return $"vor {(int)d.TotalHours} h";
+        if (d.TotalSeconds < 60) return Lang.T("status.0SAgo", Math.Max(0, (int)d.TotalSeconds));
+        if (d.TotalMinutes < 60) return Lang.T("status.0MinAgo", (int)d.TotalMinutes);
+        if (d.TotalHours < 24) return Lang.T("status.0HAgo", (int)d.TotalHours);
         return t.ToString("dd.MM. HH:mm");
     }
 }

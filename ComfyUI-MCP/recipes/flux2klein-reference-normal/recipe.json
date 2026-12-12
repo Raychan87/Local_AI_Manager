@@ -18,6 +18,8 @@
     "figur"
   ],
   "title": "Bild einer Figur nach Referenzbild",
-  "usage": "neue Szene mit einer Figur aus einem Referenzbild (image = Pfad, oder character mit reference.png).",
+  "usage": "neue Szene mit einer Figur aus einem Referenzbild (image = Pfad, oder character mit reference.png).",
+  "title_en": "Image of a character from a reference image",
+  "usage_en": "new scene with a character from a reference image (image = path, or character with reference.png).",
   "prompt_hint": "Aufbau: englische Saetze: was die Figur aus dem Referenzbild tut, wo, Licht und Stil. Aussehen der Figur NICHT neu beschreiben - es kommt aus dem Bild; nur Aenderungen nennen (other clothes ...).\nBeispiel: The girl from the reference image sitting in a cozy cafe, drinking tea by the window, rainy evening, anime style.\nNegativ: wirkt hier nicht.\nVermeiden: widerspruechliche Merkmale zum Referenzbild (andere Haarfarbe), ausser gewollt."
 }

@@ -98,8 +98,8 @@ internal sealed partial class Updater
     /// <summary>Alte Version zurückspielen, die aktuelle danach löschen. null = erfolgreich, sonst Fehlertext.</summary>
     public async Task<string?> RollbackAsync(Tool w, SwapClient swap)
     {
-        if (Running != null) return "Es läuft schon ein Update.";
-        if (RollbackSource(w) is not string source) return "Es gibt keine alte Version zum Zurückspielen.";
+        if (Running != null) return Lang.T("update.anUpdateIsAlready");
+        if (RollbackSource(w) is not string source) return Lang.T("update.thereIsNoOld");
         Running = w;
         string? aside = null;          // aktuelle Version, beiseitegelegt
         bool removeAside = false;      // erst löschen, wenn nichts mehr daraus gebraucht wird (Daten von ComfyUI!)
@@ -110,14 +110,14 @@ internal sealed partial class Updater
             switch (w)
             {
                 case Tool.LlamaSwap:
-                    ProgressInfo = "beende llama-swap …";
+                    ProgressInfo = Lang.T("update.stoppingLlamaSwap");
                     swapStopped = SwapClient.ProcessRunning();
                     await StopAllAsync(swap);
                     File.Move(source, SwapClient.Exe, true);
                     break;
 
                 case Tool.LlamaCpp:
-                    ProgressInfo = "beende llama-swap …";
+                    ProgressInfo = Lang.T("update.stoppingLlamaSwap");
                     swapStopped = SwapClient.ProcessRunning();
                     await StopAllAsync(swap);
                     foreach (Process p in Process.GetProcessesByName("llama-server")) { Platform.Terminate(p, 3000); p.Dispose(); }
@@ -133,7 +133,7 @@ internal sealed partial class Updater
 
                 case Tool.ExLlama:
                     string extra = await TabbyExtraAsync();   // vor dem Tausch: ohne passenden Treiber nichts anfassen
-                    ProgressInfo = "entlade die Modelle …";
+                    ProgressInfo = Lang.T("update.unloadingTheModels");
                     if (SwapClient.ProcessRunning()) await swap.UnloadAsync();
                     await Task.Delay(2000);
                     aside = Exchange(Paths.TabbyApi, source);
@@ -145,23 +145,23 @@ internal sealed partial class Updater
                             if (File.Exists(Path.Combine(aside, f))) File.Copy(Path.Combine(aside, f), Path.Combine(Paths.TabbyApi, f), true);
                     }
                     removeAside = true;
-                    ProgressInfo = "exllamav3 wird zurückgesetzt"
-                                   + (OperatingSystem.IsWindows() ? " (Konsolenfenster, einige Minuten) …" : " (Terminalfenster, einige Minuten) …");
+                    ProgressInfo = Lang.T("update.resettingExllamav3")
+                                   + (OperatingSystem.IsWindows() ? Lang.T("update.consoleWindowAFew") : Lang.T("update.terminalWindowAFew"));
                     int code = await TabbyPackagesAsync(Paths.TabbyApi, extra);
                     if (code != 0 || ExLlama.InstalledVersion() == null)
-                        throw new Exception($"Der Abgleich der Python-Pakete endete mit Code {code}." +
-                                            (OperatingSystem.IsWindows() ? "" : " Protokoll: Data/Logs/exllamav3-install.log, falls kein Terminal da war.") +
-                                            " Abhilfe: exllamav3 neu aktualisieren.");
+                        throw new Exception(Lang.T("update.syncingThePythonPackages", code) +
+                                            (OperatingSystem.IsWindows() ? "" : Lang.T("update.logDataLogsExllamav3")) +
+                                            Lang.T("update.fixUpdateExllamav3Again"));
                     break;
 
                 case Tool.ComfyUI:
-                    ProgressInfo = "entlade ComfyUI …";
+                    ProgressInfo = Lang.T("update.unloadingComfyui");
                     if (SwapClient.ProcessRunning()) await swap.UnloadAsync("comfyui_auto");
                     await Task.Delay(3000);
                     aside = Exchange(Paths.ComfyUI, source);
                     if (aside != null)
                     {
-                        ProgressInfo = "übernehme Modelle und eigene Daten …";
+                        ProgressInfo = Lang.T("update.takingOverModelsAnd");
                         string from = Path.Combine(aside, "ComfyUI"), to = Path.Combine(Paths.ComfyUI, "ComfyUI");
                         await Task.Run(() =>
                         {
@@ -183,14 +183,14 @@ internal sealed partial class Updater
                             else if (File.Exists(from)) File.Copy(from, to, true);
                         }
                     removeAside = true;
-                    ProgressInfo = "SearXNG wird zurückgesetzt" + (OperatingSystem.IsWindows() ? " (Konsolenfenster) …" : " (Terminalfenster) …");
+                    ProgressInfo = Lang.T("update.resettingSearxng") + (OperatingSystem.IsWindows() ? Lang.T("update.consoleWindowDots") : Lang.T("update.terminalWindowDots"));
                     int searxCode = await SearXngPackagesAsync(SearXng.Folder);
                     if (searxCode != 0 || !SearXng.Present())
-                        throw new Exception($"Der Abgleich der Python-Pakete endete mit Code {searxCode}. Abhilfe: SearXNG neu aktualisieren.");
+                        throw new Exception(Lang.T("update.syncingThePythonPackages2", searxCode));
                     break;
 
                 default:
-                    throw new Exception(ToolName(w) + " lässt sich nicht zurückspielen.");
+                    throw new Exception(ToolName(w) + Lang.T("update.cannotBeRestored"));
             }
         }
         catch (Exception ex) { error = ex.Message; }
@@ -200,18 +200,18 @@ internal sealed partial class Updater
             {
                 if (removeAside)
                 {
-                    ProgressInfo = "lösche die aktuelle Version …";
+                    ProgressInfo = Lang.T("update.deletingTheCurrentVersion");
                     if (await Task.Run(() => Delete(aside)) is string e)
                         error = (error != null ? error + "\n\n" : "")
-                                + $"Die aktuelle Version ließ sich nicht ganz löschen – bitte {Rel(aside)} von Hand löschen.\n{e}";
+                                + Lang.T("update.theCurrentVersionCould", Rel(aside), e);
                 }
                 else
-                    error = (error != null ? error + "\n\n" : "") + $"Die aktuelle Version liegt noch in {Rel(aside)} (mit allen Daten).";
+                    error = (error != null ? error + "\n\n" : "") + Lang.T("update.theCurrentVersionIs", Rel(aside));
             }
             // llama-swap wieder starten, wenn er vorher lief (auch nach einem Fehler)
             if (swapStopped && File.Exists(SwapClient.Exe) && !SwapClient.ProcessRunning())
             {
-                ProgressInfo = "starte llama-swap …";
+                ProgressInfo = Lang.T("update.startingLlamaSwap");
                 SwapClient.Launch();
             }
         }

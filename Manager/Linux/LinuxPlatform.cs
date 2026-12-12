@@ -140,6 +140,20 @@ internal sealed class SingleInstance : IDisposable
         catch { return false; }
     }
 
+    /// <summary>true: eine Instanz lauscht noch (Nachricht „ping“ wird ignoriert, das Fenster bleibt zu).</summary>
+    public static bool IsRunning()
+    {
+        try
+        {
+            using var s = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            s.Connect(new UnixDomainSocketEndPoint(SocketPath));
+            s.Send("ping"u8.ToArray());
+            s.Shutdown(SocketShutdown.Send);
+            return true;
+        }
+        catch { return false; }
+    }
+
     /// <summary>Auf weitere Starts lauschen; <paramref name="onShow"/> läuft in einem Fremd-Thread.</summary>
     public void Listen(Action onShow)
     {
@@ -160,7 +174,9 @@ internal sealed class SingleInstance : IDisposable
                 try
                 {
                     using Socket client = await l.AcceptAsync();
-                    onShow();
+                    var buffer = new byte[16];
+                    int read = await client.ReceiveAsync(buffer, SocketFlags.None);
+                    if (System.Text.Encoding.ASCII.GetString(buffer, 0, read) != "ping") onShow();
                 }
                 catch (ObjectDisposedException) { return; }
                 catch { }

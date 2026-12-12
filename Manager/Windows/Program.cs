@@ -3,11 +3,17 @@ namespace Local_AI_Manager;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         // Nur eine Instanz. Ein zweiter Start öffnet das Statusfenster der ersten.
         using var mutex = new Mutex(true, @"Local\Local_AI_Manager", out bool firstInstance);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Local_AI_Manager-Zeigen");
+        // --restart (nach dem Sprachwechsel): warten, bis die alte Instanz beendet ist
+        if (!firstInstance && args.Contains("--restart", StringComparer.OrdinalIgnoreCase))
+        {
+            try { firstInstance = mutex.WaitOne(60000); }
+            catch (AbandonedMutexException) { firstInstance = true; }
+        }
         if (!firstInstance)
         {
             show.Set();

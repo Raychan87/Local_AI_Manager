@@ -9,7 +9,7 @@ namespace Local_AI_Manager;
 /// </summary>
 internal sealed partial class LlamaManagerWindow
 {
-    private static readonly string[] ModeLabels = { "Nur VRAM", "RAM + VRAM", "Nur CPU" };
+    private static readonly string[] ModeLabels = { Lang.T("models.vramOnly"), "RAM + VRAM", Lang.T("models.cpuOnly") };
 
     private Dictionary<string, Dictionary<string, TestResult>> tests = new();
     private CancellationTokenSource? testCts;
@@ -28,14 +28,14 @@ internal sealed partial class LlamaManagerWindow
         CardTitle(card, "Test");
         var sub = At(card, new Label { Text = TestSubtitle, AutoSize = true, ForeColor = ThemeColors.Dimmed }, 74, 14);
         paramTips.SetToolTip(sub, TestSubtitleTip);
-        string[] head = { "Betriebsart", "VRAM", "RAM", "Prompt", "Antwort" };
+        string[] head = { Lang.T("models.mode"), "VRAM", "RAM", "Prompt", Lang.T("status.answer") };
         string[] headTips =
         {
-            "Wo das Modell lief. Hell = die oben gewählte Betriebsart",
-            "Belegter Grafikspeicher während des Tests",
-            "Zusätzlich belegter Arbeitsspeicher während des Tests",
-            "Tempo beim Lesen des Prompts (Token pro Sekunde)",
-            "Tempo beim Schreiben der Antwort (Token pro Sekunde) – das spürt man im Chat",
+            Lang.T("models.whereTheModelRan"),
+            Lang.T("models.graphicsMemoryUsedDuring"),
+            Lang.T("models.additionalRamUsedDuring"),
+            Lang.T("models.speedWhenReadingThe"),
+            Lang.T("models.speedWhenWritingThe"),
         };
         for (int r = 0; r < TestRows; r++)
             for (int c = 0; c < 5; c++)
@@ -53,13 +53,13 @@ internal sealed partial class LlamaManagerWindow
         testNote = At(card, new Label { AutoSize = false, ForeColor = ThemeColors.Dimmed, UseMnemonic = false }, 14, 46 + TestRows * 28 + 6, GRW - 28, 64);
     }
 
-    private static string TestSubtitle => $"{ModelTest.PromptTarget / 1024}k + {ModelTest.GenTokens}, schnelle Modelle auch {LongRunLabel}";
+    private static string TestSubtitle => Lang.T("models.0K1Fast", ModelTest.PromptTarget / 1024, ModelTest.GenTokens, LongRunLabel);
 
     private static string TestSubtitleTip =>
-        $"„Testen“ startet das Modell selbst, schickt einen Prompt mit etwa {ModelTest.PromptTarget:N0} Token und lässt {ModelTest.GenTokens} Token antworten. " +
-        $"Bei schnellen Modellen folgt gleich ein zweiter Lauf mit etwa {ModelTest.LongPromptTarget:N0} Token Prompt und {ModelTest.LongGenTokens:N0} Token Antwort " +
-        $"(wenn er voraussichtlich höchstens {ModelTest.LongMaxSeconds} Sekunden dauert) – das gibt genauere Werte. " +
-        "Gemessen werden VRAM, RAM und das Tempo beim Lesen (Prompt) und Schreiben (Antwort).";
+        Lang.T("models.testStartsTheModel", ModelTest.PromptTarget, ModelTest.GenTokens) +
+        Lang.T("models.forFastModelsA", ModelTest.LongPromptTarget, ModelTest.LongGenTokens) +
+        Lang.T("models.ifItWillProbably", ModelTest.LongMaxSeconds) +
+        Lang.T("models.measuredAreVramRam");
 
     /// <summary>Beschriftung des langen Laufs, z. B. „12k + 1k“.</summary>
     private static string LongRunLabel => $"{ModelTest.LongPromptTarget / 1024}k + {ModelTest.LongGenTokens / 1024}k";
@@ -99,8 +99,8 @@ internal sealed partial class LlamaManagerWindow
         var key = CurrentTestKey();
         if (current is not ModelItem mp || key == null)
         {
-            testNote.Text = current is FileItem or ExlFolderItem ? "Erst eintragen, dann lässt sich das Modell testen."
-                : "Für dieses Modell gibt es hier keinen Test.";
+            testNote.Text = current is FileItem or ExlFolderItem ? Lang.T("models.addItFirstThen")
+                : Lang.T("models.thereIsNoTest");
             return;
         }
         var (mode, cmd) = key.Value;
@@ -130,24 +130,24 @@ internal sealed partial class LlamaManagerWindow
             Set(r, 2, t.RamGb > 0.05 ? $"{t.RamGb:0.0} GB" : "–", val);
             Set(r, 3, $"{t.PromptTps:0} t/s", val);
             Set(r, 4, $"{t.GenTps:0.0} t/s", now && fits ? ThemeColors.Green : val);
-            string tip = $"{ModelTest.PromptTarget / 1024}k + {ModelTest.GenTokens}: getestet am {t.Time:dd.MM.yyyy HH:mm}, geladen in {t.LoadSeconds:0} s" +
-                         (fits ? "" : " – mit anderen Einstellungen");
+            string tip = Lang.T("models.0K1Tested", ModelTest.PromptTarget / 1024, ModelTest.GenTokens, t.Time, t.LoadSeconds) +
+                         (fits ? "" : Lang.T("models.withOtherSettings"));
             for (int c = 0; c < 5; c++) paramTips.SetToolTip(testCells[r, c], tip);
             // 12k-Lauf: gleicher Server, also gleicher Speicher – nur das Tempo
             TestSpeed? lr = t.Long;
             Set(r + 1, 3, lr != null ? $"{lr.PromptTps:0} t/s" : "–", lr != null ? val : ThemeColors.Dimmed);
             Set(r + 1, 4, lr != null ? $"{lr.GenTps:0.0} t/s" : "–", lr == null ? ThemeColors.Dimmed : now && fits ? ThemeColors.Green : val);
             string longTip = lr != null
-                ? $"{LongRunLabel}: Prompt {lr.PromptTokens:N0} Token, Antwort {lr.GenTokens:N0} Token – gleicher Lauf, Speicher wie in der Zeile darüber" +
-                  (fits ? "" : " – mit anderen Einstellungen")
-                : $"{LongRunLabel} läuft nur bei schnellen Modellen (wenn er voraussichtlich höchstens {ModelTest.LongMaxSeconds} s dauert) " +
-                  $"und wenn der Kontext mindestens {LongTestContext / 1024}k beträgt.";
+                ? Lang.T("models.0Prompt1N0", LongRunLabel, lr.PromptTokens, lr.GenTokens) +
+                  (fits ? "" : Lang.T("models.withOtherSettings"))
+                : Lang.T("models.0RunsOnlyFor", LongRunLabel, ModelTest.LongMaxSeconds) +
+                  Lang.T("models.andIfTheContext", LongTestContext / 1024);
             for (int c = 0; c < 5; c++) paramTips.SetToolTip(testCells[r + 1, c], longTip);
         }
-        testNote.Text = testCts != null ? "Test läuft – Fortschritt unten in der Statuszeile."
-            : outdated ? "* mit anderen Einstellungen getestet – „Testen“ misst den aktuellen Stand."
-            : mp.IsLlama ? "„Testen“ misst die gewählte Betriebsart – zum Vergleich umschalten und erneut testen (auch ohne Speichern)."
-            : "„Testen“ misst den aktuellen Stand, auch ohne Speichern.";
+        testNote.Text = testCts != null ? Lang.T("models.testRunningProgressBelow")
+            : outdated ? Lang.T("models.testedWithOtherSettings")
+            : mp.IsLlama ? Lang.T("models.testMeasuresTheChosen")
+            : Lang.T("models.testMeasuresTheCurrent");
     }
 
     /// <summary>Gemessene Werte für die Grafik (gelbe Dreiecke): letzter Test der aktuellen Betriebsart.</summary>
@@ -163,35 +163,35 @@ internal sealed partial class LlamaManagerWindow
     private TestRequest? BuildTestRequest(ModelItem mp, out string? problem)
     {
         problem = null;
-        if (CurrentTestKey() is not var (mode, cmd)) { problem = "Dieses Modell lässt sich hier nicht testen."; return null; }
-        if (mp.FileMissing) { problem = "Die Modelldatei bzw. der Modellordner fehlt."; return null; }
+        if (CurrentTestKey() is not var (mode, cmd)) { problem = Lang.T("models.thisModelCannotBe"); return null; }
+        if (mp.FileMissing) { problem = Lang.T("models.theModelFileOr"); return null; }
         if (mp.IsLlama)
         {
-            if (ReadContext(context.Text) is not int k) { problem = "Kontext bitte als Zahl angeben, z. B. 32k oder 32768."; return null; }
-            if (k < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {k / 1024}k)."; return null; }
-            if (!Setup.LlamaCppPresent()) { problem = "llama.cpp ist nicht installiert."; return null; }
+            if (ReadContext(context.Text) is not int k) { problem = Lang.T("models.pleaseEnterTheContext"); return null; }
+            if (k < TestContext) { problem = Lang.T("models.forTheTestThe", TestContext / 1024, k / 1024); return null; }
+            if (!Setup.LlamaCppPresent()) { problem = Lang.T("models.llamaCppIsNot"); return null; }
             return new TestRequest("llama.cpp", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)),
                                    LongAllowed: k >= LongTestContext);
         }
         if (IsExlCurrent)
         {
-            if (!Setup.TabbyPresent()) { problem = "exllamav3 ist nicht installiert."; return null; }
-            if (xEdited != null && xEdited.Context < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {xEdited.Context / 1024}k)."; return null; }
+            if (!Setup.TabbyPresent()) { problem = Lang.T("models.exllamav3IsNotInstalled3"); return null; }
+            if (xEdited != null && xEdited.Context < TestContext) { problem = Lang.T("models.forTheTestThe", TestContext / 1024, xEdited.Context / 1024); return null; }
             return new TestRequest("exllamav3", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(mp.Model.Kind, ShownName(mp)),
                                    LongAllowed: xEdited == null || xEdited.Context >= LongTestContext);
         }
         if (mp.IsFlm)
         {
-            if (!Flm.Present()) { problem = "FastFlowLM ist nicht installiert."; return null; }
-            if (mp.FlmTag == null) { problem = "Im Eintrag fehlt „flm serve <Modell>“."; return null; }
+            if (!Flm.Present()) { problem = Lang.T("models.fastflowlmIsNotInstalled"); return null; }
+            if (mp.FlmTag == null) { problem = Lang.T("models.theEntryLacksFlm"); return null; }
             int? flmContext = Flm.ReadContext(FlmBlockNow()!);
-            if (flmContext is int fk && fk < TestContext) { problem = $"Für den Test braucht das Modell mindestens {TestContext / 1024}k Kontext (eingestellt: {fk / 1024}k)."; return null; }
+            if (flmContext is int fk && fk < TestContext) { problem = Lang.T("models.forTheTestThe", TestContext / 1024, fk / 1024); return null; }
             // /v1/models statt /health: FLM antwortete im Test auf /health dauerhaft mit einem Fehler, obwohl das Modell geladen war;
             // der Port ist ohnehin erst nach dem Laden offen
             return new TestRequest("FastFlowLM", cmd, "/v1/models", mode, null, mp.Model.Id, ModelBlock.WithPrefix(Flm.PrefixKind(mp.FlmTag), ShownName(mp)), mp.FlmTag,
                                    LongAllowed: flmContext is not int fl || fl >= LongTestContext);
         }
-        if (!Setup.StrataPresent()) { problem = "Strata ist nicht installiert."; return null; }
+        if (!Setup.StrataPresent()) { problem = Lang.T("models.strataIsNotInstalled2"); return null; }
         string? stop = mp.Block is { } b && Regex.Match(string.Join("\n", b), @"(?m)^    cmdStop:\s*(.+?)\s*$") is { Success: true } s ? s.Groups[1].Value : null;
         return new TestRequest("Strata", cmd, "/v1/models", mode, stop, mp.Model.Id, ModelBlock.WithPrefix("Strata", ShownName(mp)));
     }
@@ -207,21 +207,21 @@ internal sealed partial class LlamaManagerWindow
 
     /// <summary>Meldung nach dem Test: Tempo beider Läufe (der lange nur, wenn er lief), Speicher, Ladezeit.</summary>
     private static string TestDoneText(TestResult r) =>
-        $"Test fertig ({r.Mode}): {ModelTest.PromptTarget / 1024}k: Prompt {r.PromptTps:0} t/s, Antwort {r.GenTps:0.0} t/s" +
-        (r.Long is TestSpeed l ? $" · {LongRunLabel}: Prompt {l.PromptTps:0} t/s, Antwort {l.GenTps:0.0} t/s" : "") +
-        $" · VRAM {r.VramGb:0.0} GB, RAM {r.RamGb:0.0} GB, geladen in {r.LoadSeconds:0} s. Der Testserver ist beendet.";
+        Lang.T("models.testFinished01", r.Mode, ModelTest.PromptTarget / 1024, r.PromptTps, r.GenTps) +
+        (r.Long is TestSpeed l ? Lang.T("test.longRun", LongRunLabel, l.PromptTps, l.GenTps) : "") +
+        Lang.T("models.vram000", r.VramGb, r.RamGb, r.LoadSeconds);
 
     /// <summary>Knopf „Testen“ bzw. – während ein Test läuft – „Test abbrechen“.</summary>
     private async Task TestAsync()
     {
-        if (testCts != null) { testCts.Cancel(); measure.Enabled = false; Status("breche den Test ab …", ThemeColors.Yellow); return; }
+        if (testCts != null) { testCts.Cancel(); measure.Enabled = false; Status(Lang.T("models.cancellingTheTest"), ThemeColors.Yellow); return; }
         if (current is not ModelItem mp) return;
         TestRequest? req = BuildTestRequest(mp, out string? problem);
-        if (req == null) { Status(problem ?? "Testen geht hier nicht.", ThemeColors.Red); return; }
+        if (req == null) { Status(problem ?? Lang.T("models.testingIsNotPossible"), ThemeColors.Red); return; }
 
         testCts = new CancellationTokenSource();
         CancellationToken ct = testCts.Token;
-        measure.Text = "Test abbrechen";
+        measure.Text = Lang.T("models.cancelTest");
         measure.BackColor = ThemeColors.Red;
         measure.ForeColor = Color.White;
         foreach (Control c in new Control[] { save, discard, remove, alias, tune, placement, list, leftA, leftB, fit }) c.Enabled = false;
@@ -229,7 +229,7 @@ internal sealed partial class LlamaManagerWindow
         ShowTests();
         try
         {
-            Status("entlade alle Modelle (VRAM und RAM frei machen) …", ThemeColors.Yellow);
+            Status(Lang.T("models.unloadingAllModelsFreeing"), ThemeColors.Yellow);
             await swap.UnloadAsync();
             await Task.Delay(2500, ct);
             var progress = new Progress<string>(t => { if (!IsDisposed && testCts != null) Status(t, ThemeColors.Yellow); });
@@ -239,15 +239,15 @@ internal sealed partial class LlamaManagerWindow
             tests = ModelTests.All();
             Status(TestDoneText(r), ThemeColors.Green);
         }
-        catch (OperationCanceledException) { if (!IsDisposed) Status("Test abgebrochen – der Testserver ist beendet.", ThemeColors.Yellow); }
-        catch (Exception ex) { if (!IsDisposed) Status("Test: " + ex.Message, ThemeColors.Red); }
+        catch (OperationCanceledException) { if (!IsDisposed) Status(Lang.T("models.testCancelledTheTest"), ThemeColors.Yellow); }
+        catch (Exception ex) { if (!IsDisposed) Status(Lang.T("test.test") + ex.Message, ThemeColors.Red); }
         finally
         {
             testCts?.Dispose();
             testCts = null;
             if (!IsDisposed)
             {
-                measure.Text = "Testen";
+                measure.Text = Lang.T("models.test");
                 measure.BackColor = ThemeColors.Surface;
                 measure.ForeColor = ThemeColors.Text;
                 measure.Enabled = true;

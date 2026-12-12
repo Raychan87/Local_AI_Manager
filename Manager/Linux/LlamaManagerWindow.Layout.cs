@@ -43,15 +43,15 @@ internal sealed partial class LlamaManagerWindow
     // ---------------- Meldungen (Avalonia hat kein MessageBox: eigenes Fenster, modal zu diesem)
 
     private Task<int> Dialog(string text, HintKind kind, int defaultButton, params string[] buttons) =>
-        MessageWindow.ShowAsync("Local AI Manager – Modelle", text, kind, buttons, defaultButton, owner: this);
+        MessageWindow.ShowAsync(Lang.T("models.localAiManagerModels"), text, kind, buttons, defaultButton, owner: this);
 
-    private async Task<bool> YesNo(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, "Nein", "Ja") == 1;
+    private async Task<bool> YesNo(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, Lang.T("tray.no"), Lang.T("tray.yes")) == 1;
 
-    private async Task<bool> OkCancel(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, "Abbrechen", "OK") == 1;
+    private async Task<bool> OkCancel(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, Lang.T("models.cancel"), "OK") == 1;
 
     /// <summary>Ja / Nein / Abbrechen: true = Ja, false = Nein, null = abgebrochen.</summary>
     private async Task<bool?> YesNoCancel(string text, HintKind kind = HintKind.Warning) =>
-        await Dialog(text, kind, 2, "Abbrechen", "Nein", "Ja") switch { 2 => true, 1 => false, _ => null };
+        await Dialog(text, kind, 2, Lang.T("models.cancel"), Lang.T("tray.no"), Lang.T("tray.yes")) switch { 2 => true, 1 => false, _ => null };
 
     // ================================================================== Aufbau der Detailseite
 
@@ -78,13 +78,13 @@ internal sealed partial class LlamaManagerWindow
 
         // ---------------- Karte „Modell“: Name und ID (je Engine eigene Felder an derselben Stelle)
         var model = At(d, new Card(), 0, GCardTop, GLW, 92);
-        const string nameTip = "Anzeigename im Chat und in VS Code; dort steht automatisch die Engine davor, z. B. [llama.cpp]. Hier zeigt sie der Reiter links.";
-        const string idTip = "Unter dieser ID sprechen VS Code, der Chat und andere Programme das Modell an (Feld „model“ der API). Der Name ist nur die Anzeige – Umbenennen ändert die ID nicht.";
-        Caption(model.Inner, "Name", 14, 12, nameTip);
-        Caption(model.Inner, "ID (für die API)", 14, 50, idTip);
+        string nameTip = Lang.T("models.displayNameInThe");
+        string idTip = Lang.T("models.vsCodeTheChat");
+        Caption(model.Inner, Lang.T("models.name"), 14, 12, nameTip);
+        Caption(model.Inner, Lang.T("models.idForTheApi"), 14, 50, idTip);
         TextBox NameBox()
         {
-            TextBox t = At(model, Input("Anzeigename"), GField, 12, GInner - GField + 14, 32);
+            TextBox t = At(model, Input(Lang.T("images.displayName")), GField, 12, GInner - GField + 14, 32);
             Tip(t, nameTip);
             return t;
         }
@@ -94,9 +94,9 @@ internal sealed partial class LlamaManagerWindow
             t.IsReadOnly = true;
             t.Fg(K.Dimmed);
             Tip(t, idTip);
-            Button b = At(model, MakeButton("Kopieren"), GLW - 14 - 96, 50, 96, 32);
+            Button b = At(model, MakeButton(Lang.T("images.copy")), GLW - 14 - 96, 50, 96, 32);
             b.Click += (_, _) => { string s = t.Text ?? ""; if (s.Length > 0 && !s.StartsWith('(')) _ = CopyAsync(s); };
-            Tip(b, "ID in die Zwischenablage kopieren");
+            Tip(b, Lang.T("models.copyIdToThe"));
             return (t, b);
         }
         name = NameBox();
@@ -107,10 +107,10 @@ internal sealed partial class LlamaManagerWindow
         (infoId, sIdCopy) = IdBox();
 
         // ---------------- Reiter
-        tabSettings = At(d, MakeButton("Einstellungen"), 0, GTabsY, 180, 34);
-        tabParams = At(d, MakeButton("Anfrage-Parameter"), 188, GTabsY, 180, 34);
-        Tip(tabSettings, "Wie das Modell startet: Betriebsart, Kontext, Bild, Startparameter …");
-        Tip(tabParams, "Was bei jeder Anfrage mitgeht: Temperatur, Denken, Sampling – gilt im Chat, in VS Code und über die API");
+        tabSettings = At(d, MakeButton(Lang.T("images.settings")), 0, GTabsY, 180, 34);
+        tabParams = At(d, MakeButton(Lang.T("models.requestParameters")), 188, GTabsY, 180, 34);
+        Tip(tabSettings, Lang.T("models.howTheModelStarts"));
+        Tip(tabParams, Lang.T("models.whatGoesWithEvery"));
         tabSettings.Click += (_, _) => SetParamTab(false);
         tabParams.Click += (_, _) => SetParamTab(true);
 
@@ -129,36 +129,36 @@ internal sealed partial class LlamaManagerWindow
 
         // ---------------- Speicherbedarf
         memCard = At(d, new Card(), GRX, GCardTop, GRW, 300);
-        CardTitle(memCard, "Speicherbedarf");
+        CardTitle(memCard, Lang.T("models.memoryNeed"));
         gpuText = At(memCard, Label("", K.Dimmed, trim: true), 150, 14, GRW - 164, 20);
         gpuText.TextAlignment = TextAlignment.Right;
         bar = At(memCard, new MemoryBar(), 14, 44, GRW - 28, 140);
-        Tip(bar, "Geschätzter Bedarf aus dem Modellkopf (± 10 %). Senkrechter Strich = Größe von VRAM bzw. RAM, gestrichelt = jetzt frei. " +
-                 "Gelbes Dreieck = mit „Testen“ gemessen. 0,8 GB VRAM und 4 GB RAM bleiben für das System frei.");
+        Tip(bar, Lang.T("models.estimatedNeedFromThe") +
+                 Lang.T("models.yellowTriangleMeasuredWith2"));
         vramText = At(memCard, Label(), 14, 190, GRW - 28, 60);
-        Tip(vramText, "Schätzung aus dem Modellkopf (± 10 %); 0,8 GB VRAM und 4 GB RAM bleiben für das System frei.");
-        fit = At(memCard, MakeButton("Passend einstellen"), 14, 300 - 14 - 32 - 2, 0, 32);
-        Tip(fit, "Betriebsart, Schichten und MoE-Experten so wählen, dass das Modell mit diesem Kontext in die Grafikkarte passt");
+        Tip(vramText, Lang.T("models.estimateFromTheModel2"));
+        fit = At(memCard, MakeButton(Lang.T("models.fitSettings")), 14, 300 - 14 - 32 - 2, 0, 32);
+        Tip(fit, Lang.T("models.chooseModeLayersAnd"));
 
         // ---------------- Test
         var testCard = At(d, new Card(), GRX, GCardTop + 312, GRW, GCardBottom - GCardTop - 312);
         BuildTestArea(testCard);
 
         // ---------------- Knöpfe und Meldung (eine Zeile, Meldung rechts daneben, höchstens zwei Zeilen)
-        save = MakeButton("Speichern", K.AccentDark);
-        discard = MakeButton("Verwerfen");
-        measure = MakeButton("Testen");
-        Tip(measure, "Startet das Modell mit den angezeigten Einstellungen (auch ungespeichert), misst VRAM und RAM und das Tempo " +
-                     $"bei {ModelTest.PromptTarget / 1024}k Prompt + {ModelTest.GenTokens} Token Antwort, bei schnellen Modellen auch {LongRunLabel}. " +
-                     "Vorher werden alle Modelle entladen.");
-        alias = MakeButton("Alias anlegen …");
-        Tip(alias, "Kopie dieses Modells mit eigenem Namen, eigener ID und eigenen Einstellungen (z. B. andere Temperatur) – erscheint im Chat und in VS Code als eigenes Modell");
-        tune = MakeButton("Optimieren …");
-        Tip(tune, "Strata sucht die schnellsten Einstellungen für diesen PC (strata tune auto) und speichert sie beim Preset");
+        save = MakeButton(Lang.T("images.save"), K.AccentDark);
+        discard = MakeButton(Lang.T("images.discard"));
+        measure = MakeButton(Lang.T("models.test"));
+        Tip(measure, Lang.T("models.startsTheModelWith") +
+                     Lang.T("models.at0KPrompt", ModelTest.PromptTarget / 1024, ModelTest.GenTokens, LongRunLabel) +
+                     Lang.T("models.allModelsAreUnloaded2"));
+        alias = MakeButton(Lang.T("models.createAlias2"));
+        Tip(alias, Lang.T("models.copyOfThisModel"));
+        tune = MakeButton(Lang.T("models.optimize2"));
+        Tip(tune, Lang.T("models.strataSearchesTheFastest"));
         tune.IsVisible = false;
-        remove = MakeButton("Entfernen …", K.Red);
-        Tip(save, "Speichern (Strg+S) – llama-swap startet danach neu");
-        Tip(discard, "Änderungen verwerfen und den gespeicherten Stand anzeigen");
+        remove = MakeButton(Lang.T("images.remove"), K.Red);
+        Tip(save, Lang.T("models.saveCtrlSLlama"));
+        Tip(discard, Lang.T("models.discardChangesAndShow"));
         detailButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (Button b in new[] { save, discard, measure, alias, tune, remove })
         {
@@ -213,29 +213,29 @@ internal sealed partial class LlamaManagerWindow
     private void BuildLlamaForm(Canvas f)
     {
         // Zeile 0: Betriebsart (höher)
-        Caption(f, "Läuft auf", 14, 23, "Wo das Modell läuft – unter jedem Feld steht, ob es mit diesem Kontext und KV-Cache dafür geeignet ist.");
+        Caption(f, Lang.T("models.runsOn"), 14, 23, Lang.T("models.whereTheModelRuns"));
         placement = At(f, new PlacementSwitch(), GField, 14, GInner - GField + 14, 50);
-        Tip(placement, "Nur VRAM = alles auf der Grafikkarte (am schnellsten). RAM + VRAM = ein Teil im Arbeitsspeicher (bei MoE die Experten). " +
-                       "Nur CPU = ganz auf dem Prozessor. Ein Klick stellt die ideale Aufteilung ein; feinjustieren mit den Feldern darunter.");
+        Tip(placement, Lang.T("models.vramOnlyEverythingOn2") +
+                       Lang.T("models.cpuOnlyFullyOn"));
         int y1 = 78;
 
         // Zeile 1: GPU-Schichten | MoE im RAM
-        const string layersTip = "Wie viele Schichten des Modells auf der Grafikkarte liegen (-ngl). Der Rest rechnet der Prozessor – langsamer. Einstellbar bei „RAM + VRAM“.";
-        const string moeTip = "MoE-Modelle: Experten-Gewichte der ersten N Schichten bleiben im Arbeitsspeicher (--n-cpu-moe) – spart viel VRAM, kostet etwas Tempo.";
-        Caption(f, "GPU-Schichten", 14, y1, layersTip);
+        string layersTip = Lang.T("models.howManyLayersOf");
+        string moeTip = Lang.T("models.moeModelsExpertWeights");
+        Caption(f, Lang.T("models.gpuLayers"), 14, y1, layersTip);
         layers = At(f, Number(0, 999), GField, y1, 64, 32);
         Tip(layers, layersTip);
         layersHint = Hint(f, "", GField, y1, GCol2Label - GField - 8);
-        moeLabel = Caption(f, "MoE im RAM", GCol2Label, y1, moeTip);
+        moeLabel = Caption(f, Lang.T("models.moeInRam"), GCol2Label, y1, moeTip);
         cpuMoe = At(f, Number(0, 999), GCol2Field, y1, 64, 32);
         Tip(cpuMoe, moeTip);
-        moeHint = Hint(f, "Schichten", GCol2Field, y1, GInner + 14 - GCol2Field);
+        moeHint = Hint(f, Lang.T("models.layers"), GCol2Field, y1, GInner + 14 - GCol2Field);
 
         // Zeile 2: Kontext | KV-Cache
         int y2 = y1 + GRowH;
-        const string ctxTip = "Wie viel Text das Modell auf einmal sieht (Eingabe + Antwort), in Token. Mehr Kontext braucht mehr Speicher. Eigene Werte: z. B. 40k oder 40960.";
-        const string cacheTip = "Speicherformat des Kontexts (KV-Cache): f16 = genau, groß · q8_0 = halb so groß, kaum Unterschied (empfohlen) · q4_0 = klein, etwas ungenauer.";
-        Caption(f, "Kontext", 14, y2, ctxTip);
+        string ctxTip = Lang.T("models.howMuchTextThe3");
+        string cacheTip = Lang.T("models.storageFormatOfThe");
+        Caption(f, Lang.T("models.context"), 14, y2, ctxTip);
         context = At(f, EditableDropdown(84), GField, y2);
         Tip(context, ctxTip);
         contextHint = Hint(f, "", GField + 90, y2, GCol2Label - GField - 98);
@@ -246,10 +246,10 @@ internal sealed partial class LlamaManagerWindow
 
         // Zeile 3: Flash Attention | CPU-Threads
         int y3 = y2 + GRowH;
-        const string flashTip = "Flash Attention: schnellere, sparsamere Berechnung des Kontexts. an = immer, aus = nie, auto = llama.cpp entscheidet. Für q8_0/q4_0-Cache nötig.";
-        const string threadsTip = "Prozessor-Threads für die Berechnung auf der CPU (-t). 0 = llama.cpp wählt selbst (meist am besten).";
+        string flashTip = Lang.T("models.flashAttentionFasterMore");
+        string threadsTip = Lang.T("models.processorThreadsForComputing");
         Caption(f, "Flash Attention", 14, y3, flashTip);
-        flash = At(f, Dropdown(0, "an", "aus", "auto"), GField, y3);
+        flash = At(f, Dropdown(0, Lang.T("models.on2"), Lang.T("status.off"), "auto"), GField, y3);
         FitWidth(flash, 100);
         Tip(flash, flashTip);
         Caption(f, "CPU-Threads", GCol2Label, y3, threadsTip);
@@ -259,35 +259,35 @@ internal sealed partial class LlamaManagerWindow
 
         // Zeile 4: Bildverständnis
         int y4 = y3 + GRowH;
-        const string mmTip = "mmproj-Datei (Bild-Encoder) – ohne sie versteht llama.cpp keine Bilder. Sie muss zum Modell passen.";
-        Caption(f, "Bildverständnis", 14, y4, mmTip);
+        string mmTip = Lang.T("models.mmprojFileImageEncoder");
+        Caption(f, Lang.T("models.imageUnderstanding"), 14, y4, mmTip);
         mmproj = At(f, Dropdown(260), GField, y4);
         Tip(mmproj, mmTip);
-        mmprojLoad = At(f, MakeButton("von HF laden"), GField + 268, y4, 0, 32);
+        mmprojLoad = At(f, MakeButton(Lang.T("models.loadFromHf")), GField + 268, y4, 0, 32);
         mmprojLoad.IsVisible = false;
-        Tip(mmprojLoad, "Die passende mmproj-Datei aus dem Hugging-Face-Repo des Modells laden");
+        Tip(mmprojLoad, Lang.T("models.loadTheMatchingMmproj"));
 
         // Zeile 5: Entladen nach
         int y5 = y4 + GRowH;
-        const string ttlTip = "Nach so vielen Minuten ohne Anfrage entlädt llama-swap das Modell und gibt den Speicher frei. 0 = nie entladen.";
-        Caption(f, "Entladen nach", 14, y5, ttlTip);
+        string ttlTip = Lang.T("models.afterThisManyMinutes2");
+        Caption(f, Lang.T("models.unloadAfter"), 14, y5, ttlTip);
         ttl = At(f, Number(0, 10000), GField, y5, 64, 32);
         Tip(ttl, ttlTip);
-        Hint(f, "Min. ohne Anfrage (0 = nie)", GField + 72, y5, 220);
+        Hint(f, Lang.T("models.minWithoutRequest0"), GField + 72, y5, 220);
 
         // Zeile 6: Startparameter (mehrzeilig, bricht um) + „+“
         int y6 = y5 + GRowH;
-        const string moreTip = "Weitere Startparameter für llama-server, durch Leerzeichen getrennt. „+“ zeigt die 20 gängigsten mit Erklärung; " +
-                               "alle Optionen: Tools/llama.cpp/llama-server --help";
-        Caption(f, "Startparameter", 14, y6, moreTip);
-        additional = At(f, Input("leer = Standard"), GField, y6, GInner + 14 - GField - 40, 64);
+        string moreTip = Lang.T("models.moreStartParametersFor") +
+                               Lang.T("models.allOptionsToolsLlama2");
+        Caption(f, Lang.T("models.startParameters"), 14, y6, moreTip);
+        additional = At(f, Input(Lang.T("models.emptyDefault")), GField, y6, GInner + 14 - GField - 40, 64);
         additional.AcceptsReturn = false;
         additional.TextWrapping = TextWrapping.Wrap;
         additional.VerticalContentAlignment = VerticalAlignment.Top;
         Tip(additional, moreTip);
         var startPlus = At(f, MakeButton("+"), GInner + 14 - 32, y6, 32, 32);
         startPlus.Padding = new Thickness(0);
-        Tip(startPlus, "Gängige Startoptionen an- und abwählen (mit Erklärung beim Darüberfahren)");
+        Tip(startPlus, Lang.T("models.selectAndDeselectCommon"));
         startPlus.Click += (_, _) => ShowStartMenu(startPlus);
         placement.Chosen += ModeChosen;
     }

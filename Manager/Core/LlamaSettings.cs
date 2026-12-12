@@ -44,7 +44,7 @@ internal sealed class LlamaSettings
     public string Short => Placement switch
     {
         Placement.Gpu => "GPU",
-        Placement.Mixed => $"GPU {GpuLayers} Sch.",
+        Placement.Mixed => Lang.T("models.gpu0Layers", GpuLayers),
         _ => "CPU",
     } + $" · {Context / 1024}k" + (CacheK != "f16" ? $" · KV {CacheK}" : "");
 

@@ -126,8 +126,8 @@ internal sealed class ManagerController : IDisposable
         // llama.cpp für andere Hardware installiert (z. B. CUDA, aber nur AMD-Grafik): Update auf die passende Variante anbieten
         if (Updater.Exists(Tool.LlamaCpp) && Updater.InstalledLlamaVariant() is string have
             && !have.StartsWith(Hardware.WantedBackend switch { LlamaBackend.Cuda => "cuda", LlamaBackend.Vulkan => "vulkan", _ => "cpu" }, StringComparison.Ordinal))
-            host.Hint($"llama.cpp ist für {have} installiert, dieser Rechner braucht {Hardware.BackendName(Hardware.WantedBackend)} ({Hardware.Summary()}). "
-                      + "Statusfenster → Versionen → llama.cpp → Update.", HintKind.Warning);
+            host.Hint(Lang.T("manager.llamaCppIsInstalled", have, Hardware.BackendName(Hardware.WantedBackend), Hardware.Summary())
+                      + Lang.T("manager.statusWindowVersionsLlama"), HintKind.Warning);
 
         // In Strata (Launcher oder App) neu angelegte Presets gleich als Modell übernehmen
         bool ran = SwapClient.ProcessRunning();
@@ -147,16 +147,16 @@ internal sealed class ManagerController : IDisposable
             List<StrataPreset>? presets = await Strata.ReadAsync();
             List<string> updated = presets == null ? new() : Strata.Apply(presets);
             if (updated.Count > 0)
-                host.Hint("Neue Strata-Modelle übernommen: " + string.Join(", ", updated), HintKind.Info);
+                host.Hint(Lang.T("manager.newStrataModelsAdded") + string.Join(", ", updated), HintKind.Info);
             // Linux: alte Einträge prüften /v1/models – neuere Strata-Versionen verlangen dort den API-Key
             List<string> repaired = Strata.FixHealthCheck();
             if (repaired.Count > 0)
-                host.Hint("Strata-Modelle angepasst (Startprüfung über /health): " + string.Join(", ", repaired), HintKind.Info);
+                host.Hint(Lang.T("manager.strataModelsAdjustedStart") + string.Join(", ", repaired), HintKind.Info);
             return updated.Concat(repaired).ToList();
         }
         catch (Exception ex)
         {
-            host.Hint("Strata-Presets nicht übernommen: " + ex.Message, HintKind.Warning);
+            host.Hint(Lang.T("manager.strataPresetsNotAdded") + ex.Message, HintKind.Warning);
             return new();
         }
     }
@@ -172,14 +172,14 @@ internal sealed class ManagerController : IDisposable
         {
             List<string>? installed = await Flm.ReadAsync();
             List<string> added = installed == null ? new() : Flm.Apply(installed);
-            if (added.Count > 0) host.Hint("Neue FastFlowLM-Modelle übernommen: " + string.Join(", ", added), HintKind.Info);
+            if (added.Count > 0) host.Hint(Lang.T("manager.newFastflowlmModelsAdded") + string.Join(", ", added), HintKind.Info);
             List<string> moved = Flm.AdjustGroups();
-            if (moved.Count > 0) host.Hint("FastFlowLM-Modelle der Gruppe ihres Geräts (NPU/GPU) zugeordnet: " + string.Join(", ", moved), HintKind.Info);
+            if (moved.Count > 0) host.Hint(Lang.T("manager.fastflowlmModelsAssignedTo") + string.Join(", ", moved), HintKind.Info);
             return added.Concat(moved).ToList();
         }
         catch (Exception ex)
         {
-            host.Hint("FastFlowLM-Modelle nicht übernommen: " + ex.Message, HintKind.Warning);
+            host.Hint(Lang.T("manager.fastflowlmModelsNotAdded") + ex.Message, HintKind.Warning);
             return new();
         }
     }
@@ -192,20 +192,20 @@ internal sealed class ManagerController : IDisposable
     {
         if (!Setup.StrataPresent())
         {
-            if (await host.AskAsync("Local AI Manager", "Strata ist nicht installiert (optional). Jetzt installieren?"))
+            if (await host.AskAsync("Local AI Manager", Lang.T("manager.strataIsNotInstalled")))
                 await UpdateAsync(Tool.Strata);
             return;
         }
-        string window = OperatingSystem.IsWindows() ? "einem Konsolenfenster" : "einem Terminalfenster";
-        if (!await host.ConfirmAsync("Local AI Manager – Strata-Modelle",
-                $"Der Strata-Launcher öffnet sich in {window}.\n\n" +
-                "• Neues Modell: „von vorne einrichten“ wählen, Modell aussuchen (lädt es herunter) und am Ende als Preset speichern.\n" +
-                "• Vorhandene Presets lassen sich dort auch ändern oder löschen.\n\n" +
-                "Vorher werden alle Modelle entladen (Grafikkarte frei). Nach dem Schließen des Fensters übernimmt der Manager " +
-                "neue Presets automatisch als Modell und startet llama-swap neu."))
+        string window = OperatingSystem.IsWindows() ? Lang.T("manager.aConsoleWindow") : Lang.T("manager.aTerminalWindow");
+        if (!await host.ConfirmAsync(Lang.T("manager.localAiManagerStrata"),
+                Lang.T("manager.theStrataLauncherOpens", window) +
+                Lang.T("manager.newModelChooseSet") +
+                Lang.T("manager.existingPresetsCanAlso") +
+                Lang.T("manager.beforeThatAllModels") +
+                Lang.T("manager.addsNewPresetsAutomatically")))
             return;
 
-        host.Hint("Entlade alle Modelle und öffne den Strata-Launcher …", HintKind.Info);
+        host.Hint(Lang.T("manager.unloadingAllModelsAnd"), HintKind.Info);
         if (SwapClient.ProcessRunning()) await Swap.UnloadAsync();
         try { await Strata.LauncherAsync(); }
         catch (Exception ex) { host.Hint(ex.Message, HintKind.Error); return; }
@@ -213,7 +213,7 @@ internal sealed class ManagerController : IDisposable
         await Task.Run(() => Platform.StopStrata(30000));
 
         List<string> updated = await SyncStrataAsync();
-        if (updated.Count == 0) host.Hint("Keine neuen Strata-Presets. Geänderte oder gelöschte Presets gelten nach dem Neustart von llama-swap.", HintKind.Info);
+        if (updated.Count == 0) host.Hint(Lang.T("manager.noNewStrataPresets"), HintKind.Info);
         await RestartSwapAsync();   // auch ohne neue: gelöschte Presets werden ausgeblendet
     }
 
@@ -221,7 +221,7 @@ internal sealed class ManagerController : IDisposable
     public async Task<bool> EnsureComfyAsync()
     {
         if (Setup.ComfyPresent()) return true;
-        if (await host.AskAsync("Local AI Manager", "ComfyUI ist nicht installiert (optional). Jetzt installieren?"))
+        if (await host.AskAsync("Local AI Manager", Lang.T("manager.comfyuiIsNotInstalled")))
             await UpdateAsync(Tool.ComfyUI);
         return false;
     }
@@ -250,36 +250,36 @@ internal sealed class ManagerController : IDisposable
         long size = Flm.FolderSize(current);
         if (size > 0)
         {
-            bool move = await host.AskAsync("FastFlowLM-Modelle",
-                $"FastFlowLM speichert seine Modelle künftig wie die übrigen Werkzeuge unter\n{wanted}\n\n"
-                + $"Im bisherigen Ordner liegen {size / 1e9:0.#} GB Modelle:\n{current}\n\nJetzt dorthin verschieben?\n\n"
-                + "Nein: FastFlowLM bleibt beim bisherigen Ordner (keine weitere Frage).");
+            bool move = await host.AskAsync(Lang.T("manager.fastflowlmModels"),
+                Lang.T("manager.fromNowOnFastflowlm", wanted)
+                + Lang.T("manager.theOldFolderContains", size / 1e9, current)
+                + Lang.T("manager.noFastflowlmKeepsThe"));
             if (!move)
             {
                 Setup.SetSetting("flm_model_folder", "keep");
                 ManagerLog.Info("FastFlowLM-Modellordner: Nutzer behält " + current);
                 return false;
             }
-            host.Hint($"FastFlowLM-Modelle werden verschoben ({size / 1e9:0.#} GB) …", HintKind.Info);
+            host.Hint(Lang.T("manager.movingFastflowlmModels0", size / 1e9), HintKind.Info);
             try
             {
                 int skipped = await Flm.MoveModelsAsync(current, wanted, new Progress<string>(ManagerLog.Info));
                 if (skipped > 0)
-                    host.Hint($"{skipped} Einträge gab es im neuen Ordner schon – sie liegen weiter in {current}.", HintKind.Warning);
+                    host.Hint(Lang.T("manager.0EntriesAlreadyExisted", skipped, current), HintKind.Warning);
             }
             catch (Exception ex)
             {
                 ManagerLog.Write("FastFlowLM-Modelle nicht (ganz) verschoben: " + ex);
                 bool partly = Directory.Exists(wanted) && Directory.EnumerateFileSystemEntries(wanted).Any();
-                host.Hint("FastFlowLM-Modelle nicht (ganz) verschoben: " + ex.Message
-                          + (partly ? $" – der Rest liegt noch in {current}." : " – FastFlowLM bleibt beim bisherigen Ordner."), HintKind.Error);
+                host.Hint(Lang.T("manager.fastflowlmModelsNotFully") + ex.Message
+                          + (partly ? Lang.T("manager.theRestIsStill", current) : Lang.T("manager.fastflowlmKeepsTheOld")), HintKind.Error);
                 if (!partly) return false;   // nichts verschoben: alter Ordner bleibt gültig
             }
         }
         Flm.UseWantedModelFolder();
         RepairFlmModels();
         ManagerLog.Info($"FLM_MODEL_PATH = {Flm.WantedBaseFolder}, Modelle in {wanted} (vorher {current})");
-        host.Hint("FastFlowLM speichert seine Modelle jetzt unter " + wanted, HintKind.Info);
+        host.Hint(Lang.T("manager.fastflowlmNowStoresIts") + wanted, HintKind.Info);
         return true;
     }
 
@@ -295,13 +295,13 @@ internal sealed class ManagerController : IDisposable
             int moved = Flm.MoveMisplacedModels();
             if (moved == 0) return false;
             ManagerLog.Info($"FastFlowLM: {moved} Modelle nach {Flm.WantedModelFolder} verschoben");
-            host.Hint($"{moved} FastFlowLM-Modelle in den richtigen Ordner verschoben ({Flm.WantedModelFolder}).", HintKind.Info);
+            host.Hint(Lang.T("manager.0FastflowlmModelsMoved", moved, Flm.WantedModelFolder), HintKind.Info);
             return true;
         }
         catch (Exception ex)
         {
             ManagerLog.Write("FastFlowLM-Modelle nicht nach models verschoben: " + ex);
-            host.Hint("FastFlowLM-Modelle nicht in den Ordner models verschoben: " + ex.Message, HintKind.Error);
+            host.Hint(Lang.T("manager.fastflowlmModelsNotMoved") + ex.Message, HintKind.Error);
             return false;
         }
     }
@@ -322,13 +322,13 @@ internal sealed class ManagerController : IDisposable
         {
             int moved = await Task.Run(() => LlamaLayout.Run(ManagerLog.Info));
             ManagerLog.Info($"llama.cpp-Ablage umgestellt: {moved} Einträge nach {LlamaModels.MacroValue}");
-            if (moved > 0) host.Hint($"llama.cpp-Modelle liegen jetzt je Modell in einem Ordner unter Data\\Models\\llama.cpp ({moved} verschoben).", HintKind.Info);
+            if (moved > 0) host.Hint(Lang.T("manager.llamaCppModelsAre", moved), HintKind.Info);
             return true;
         }
         catch (Exception ex)
         {
             ManagerLog.Write("llama.cpp-Ablage nicht umgestellt: " + ex);
-            host.Hint("llama.cpp-Modelle nicht umsortiert: " + ex.Message + " – alles bleibt wie bisher.", HintKind.Warning);
+            host.Hint(Lang.T("manager.llamaCppModelsNot") + ex.Message + Lang.T("manager.everythingStaysAsBefore"), HintKind.Warning);
             return false;
         }
     }
@@ -364,12 +364,12 @@ internal sealed class ManagerController : IDisposable
     public async Task RestartSwapNowAsync()
     {
         if (BusyReason(lastState) is string why
-            && !await host.AskAsync("Local AI Manager", $"Gerade: {why}.\n\nDer Neustart von llama-swap entlädt alle Modelle und bricht ein laufendes Bild " +
-                                                        "bzw. eine laufende Anfrage ab.\n\nTrotzdem jetzt neu starten?"))
+            && !await host.AskAsync("Local AI Manager", Lang.T("manager.rightNow0N", why) +
+                                                        Lang.T("manager.orARunningRequest")))
             return;
         ManagerLog.Info("Neustart von llama-swap von Hand (vorgemerkt war: " + (restartWaitingFor ?? "–") + ")");
         await RestartSwapAsync();
-        host.Hint("llama-swap neu gestartet – neue bzw. geänderte Modelle sind jetzt verfügbar.", HintKind.Info);
+        host.Hint(Lang.T("manager.llamaSwapRestartedNew"), HintKind.Info);
     }
 
     /// <summary>Vorgemerkten Neustart nachholen, sobald nichts mehr läuft (aus RefreshAsync).</summary>
@@ -381,7 +381,7 @@ internal sealed class ManagerController : IDisposable
             await Task.Yield();   // erst nach dem Ende der laufenden Abfrage
             ManagerLog.Info("vorgemerkter Neustart von llama-swap: jetzt frei");
             await RestartSwapAsync();
-            host.Hint("llama-swap neu gestartet – neue bzw. geänderte Modelle sind jetzt verfügbar.", HintKind.Info);
+            host.Hint(Lang.T("manager.llamaSwapRestartedNew"), HintKind.Info);
         }
         catch (Exception ex) { ManagerLog.Write("vorgemerkter Neustart von llama-swap: " + ex.Message); }
         finally { autoRestarting = false; }
@@ -392,12 +392,12 @@ internal sealed class ManagerController : IDisposable
     private static string? BusyReason(AppState? z)
     {
         if (z == null) return null;
-        if (z.Mcp is { Running: true } || z.Comfy is { Computing: true } || z.Comfy is { Queued: > 0 }) return "Bild in Arbeit";
-        if (z.TextLive != null) return "Anfrage läuft";
-        if (ModelTest.Current != null) return "„Testen“ läuft";
-        if (z.Models.Any(m => m.Switching)) return "Modell wird geladen";
+        if (z.Mcp is { Running: true } || z.Comfy is { Computing: true } || z.Comfy is { Queued: > 0 }) return Lang.T("manager.imageInProgress");
+        if (z.TextLive != null) return Lang.T("manager.requestRunning");
+        if (ModelTest.Current != null) return Lang.T("manager.testRunning");
+        if (z.Models.Any(m => m.Switching)) return Lang.T("manager.modelIsLoading");
         RunningModel? loaded = z.Models.FirstOrDefault(m => m.Id == "comfyui_auto" || !Persistent(m.Id));
-        return loaded == null ? null : (loaded.Id == "comfyui_auto" ? "ComfyUI" : loaded.DisplayName) + " geladen";
+        return loaded == null ? null : Lang.T("status.modelLoaded", loaded.Id == "comfyui_auto" ? "ComfyUI" : loaded.DisplayName);
 
         static bool Persistent(string id)
         {
@@ -605,13 +605,13 @@ internal sealed class ManagerController : IDisposable
             // würde sonst nie ein neues gestartet – die Anzeige bliebe auf „aus“, ohne Log. Dann beenden und neu starten.
             if (DateTime.Now < startingUntil || await SwapRespondsAsync()) { ManagerLog.Info("llama-swap läuft schon – kein neuer Start"); return; }
             ManagerLog.Write("llama-swap-Prozess läuft, antwortet aber nicht auf Port " + SwapClient.Port + " – wird beendet und neu gestartet");
-            host.Hint("llama-swap lief, antwortete aber nicht – wird neu gestartet …", HintKind.Warning);
+            host.Hint(Lang.T("manager.llamaSwapWasRunning"), HintKind.Warning);
             SwapClient.Exit();
             for (int i = 0; i < 20 && SwapClient.ProcessRunning(); i++) await Task.Delay(250);
             if (SwapClient.ProcessRunning())
             {
                 ManagerLog.Write("hängender llama-swap-Prozess ließ sich nicht beenden");
-                host.Hint("Ein hängendes llama-swap lässt sich nicht beenden (läuft es unter einem anderen Benutzer?). Bitte im Task-Manager beenden.", HintKind.Error);
+                host.Hint(Lang.T("manager.aHangingLlamaSwap"), HintKind.Error);
                 return;
             }
         }
@@ -627,16 +627,16 @@ internal sealed class ManagerController : IDisposable
             {
                 startingUntil = DateTime.MinValue;
                 ManagerLog.Write($"Port {SwapClient.Port} ist belegt – llama-swap wird nicht gestartet");
-                host.Hint($"Port {SwapClient.Port} ist belegt (anderes Programm) – llama-swap startet nicht. "
-                          + "In den Einstellungen des Managers einen anderen Port wählen.", HintKind.Error);
+                host.Hint(Lang.T("manager.port0IsIn", SwapClient.Port)
+                          + Lang.T("manager.chooseAnotherPortIn"), HintKind.Error);
                 return;
             }
             ManagerLog.Info($"starte llama-swap: {SwapClient.Exe} (vorhanden: {File.Exists(SwapClient.Exe)}), config.yaml vorhanden: {File.Exists(Paths.SwapConfig)}");
             if (!SwapClient.Launch())
             {
                 ManagerLog.Write("Start nicht möglich: Programm oder config.yaml fehlt");
-                host.Hint(File.Exists(Paths.SwapConfig) ? Path.GetFileName(SwapClient.Exe) + " nicht gefunden in " + Paths.SwapFolder
-                                                        : "config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error);
+                host.Hint(File.Exists(Paths.SwapConfig) ? Path.GetFileName(SwapClient.Exe) + Lang.T("manager.notFoundIn") + Paths.SwapFolder
+                                                        : Lang.T("manager.configYamlMissing") + Paths.SwapConfig, HintKind.Error);
                 return;
             }
             startingUntil = DateTime.Now.AddSeconds(30);
@@ -648,14 +648,14 @@ internal sealed class ManagerController : IDisposable
             if (SwapClient.ExitCode is int code && !SwapClient.ProcessRunning())
             {
                 startingUntil = DateTime.MinValue;
-                host.Hint($"llama-swap ist gleich wieder beendet (Code {code})" + (SwapClient.LastLine is string z ? ": " + z : "")
+                host.Hint(Lang.T("manager.llamaSwapStoppedRight", code) + (SwapClient.LastLine is string z ? ": " + z : "")
                           + " – Log: " + Paths.Log("llama-swap.log"), HintKind.Error);
             }
         }
         catch (Exception ex)
         {
             ManagerLog.Write("llama-swap startet nicht: " + ex);
-            host.Hint("llama-swap startet nicht: " + ex.Message + " (" + SwapClient.Exe + ")", HintKind.Error);
+            host.Hint(Lang.T("manager.llamaSwapDoesNot") + ex.Message + " (" + SwapClient.Exe + ")", HintKind.Error);
         }
     }
 
@@ -672,18 +672,18 @@ internal sealed class ManagerController : IDisposable
 
     public async Task UnloadAllAsync()
     {
-        host.Hint("Entlade alle Modelle …", HintKind.Info);
+        host.Hint(Lang.T("manager.unloadingAllModels"), HintKind.Info);
         await Swap.UnloadAsync();
-        host.Hint("Grafikkarte ist frei.", HintKind.Info);
+        host.Hint(Lang.T("manager.graphicsCardIsFree"), HintKind.Info);
         await host.RefreshDisplayAsync();
     }
 
     public async Task LoadModelAsync(string id)
     {
-        host.Hint($"Lade {id} … (andere Modelle auf der GPU werden dafür beendet)", HintKind.Info);
+        host.Hint(Lang.T("manager.loading0OtherModels", id), HintKind.Info);
         _ = host.RefreshDisplayAsync();
         string? error = await Swap.LoadAsync(id);
-        host.Hint(error == null ? $"{id} ist geladen." : $"{id} konnte nicht geladen werden: {error}",
+        host.Hint(error == null ? Lang.T("manager.0IsLoaded", id) : Lang.T("manager.0CouldNotBe", id, error),
                   error == null ? HintKind.Info : HintKind.Error);
         await host.RefreshDisplayAsync();
     }
@@ -691,7 +691,7 @@ internal sealed class ManagerController : IDisposable
     public async Task UnloadModelAsync(string id)
     {
         string? error = await Swap.UnloadAsync(id);
-        if (error != null) host.Hint($"{id} nicht entladen: {error}", HintKind.Error);
+        if (error != null) host.Hint(Lang.T("manager.0NotUnloaded1", id, error), HintKind.Error);
         await host.RefreshDisplayAsync();
     }
 
@@ -714,41 +714,41 @@ internal sealed class ManagerController : IDisposable
         }
         string swapExe = Path.GetFileName(SwapClient.Exe);
         string text = updated
-            ? $"{name} {v?.IsNew ?? ""} installieren?\n\n{Updater.Description(w)}"
-              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm ? "\n\nllama-swap wird danach neu gestartet." : "")
-            : $"{name} von {v?.Installed ?? "?"} auf {v?.IsNew ?? "die neueste Version"} aktualisieren?\n\n"
-              + (w == Tool.ComfyUI ? "ComfyUI wird dafür entladen."
-                 : w == Tool.Strata ? "Strata wird dafür beendet."
-                 : w == Tool.ExLlama ? "Alle Modelle werden dafür entladen. Der alte Stand bleibt als TabbyAPI_alt erhalten."
-                 : w == Tool.Ffmpeg ? "Die alte Version bleibt als ffmpeg_alt erhalten."
-                 : w == Tool.Flm ? "Die NPU-Modelle werden dafür entladen. Das Installationsprogramm fragt nach Administratorrechten."
-                 : w == Tool.SearXng ? "Die Websuche ist dafür kurz aus. Der alte Stand bleibt als SearXNG_alt erhalten."
+            ? Lang.T("manager.askInstall", name, v?.IsNew ?? "", Updater.Description(w))
+              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm ? Lang.T("manager.nNllamaSwapIs") : "")
+            : Lang.T("manager.askUpdate", name, v?.Installed ?? "?", v?.IsNew ?? Lang.T("manager.newestVersion"))
+              + (w == Tool.ComfyUI ? Lang.T("manager.comfyuiIsUnloadedFor")
+                 : w == Tool.Strata ? Lang.T("manager.strataIsStoppedFor")
+                 : w == Tool.ExLlama ? Lang.T("manager.allModelsAreUnloaded")
+                 : w == Tool.Ffmpeg ? Lang.T("manager.theOldVersionIs")
+                 : w == Tool.Flm ? Lang.T("manager.theNpuModelsAre")
+                 : w == Tool.SearXng ? Lang.T("manager.webSearchIsOff")
                  : w == Tool.LlamaCpp && v?.IsNew is string n && Regex.IsMatch(n, @"\s(CUDA|Vulkan|CPU)") ?
-                     $"Installiert wird die Variante für diesen Rechner ({Hardware.Summary()}).\nAlle Modelle werden entladen und llama-swap kurz beendet."
-                 : "Alle Modelle werden entladen und llama-swap kurz beendet.")
-              + (w == Tool.LlamaCpp ? "\nDie alte Version bleibt als llama.cpp_alt erhalten." : "")
-              + (w == Tool.LlamaSwap ? $"\nDie alte Version bleibt als {swapExe}.alt erhalten." : "");
-        if (!await host.AskAsync(updated ? "Local AI Manager – Installation" : "Local AI Manager – Update", text))
+                     Lang.T("manager.theVariantForThis", Hardware.Summary())
+                 : Lang.T("manager.allModelsAreUnloaded2"))
+              + (w == Tool.LlamaCpp ? Lang.T("manager.ntheOldVersionIs") : "")
+              + (w == Tool.LlamaSwap ? Lang.T("manager.ntheOldVersionIs2", swapExe) : "");
+        if (!await host.AskAsync(updated ? Lang.T("manager.localAiManagerInstallation") : "Local AI Manager – Update", text))
             return;
         if (updated && !Updater.Required(w))   // ab jetzt gewollt: wieder im Startdialog anbieten
         {
             HashSet<string> list = Setup.DontAsk;
             if (list.Remove(w.ToString())) Setup.DontAsk = list;
         }
-        host.Hint($"{name} wird {(updated ? "installiert" : "aktualisiert")} … (Fortschritt im Statusfenster)", HintKind.Info);
+        host.Hint(Lang.T(updated ? "manager.installing" : "manager.updating", name), HintKind.Info);
         host.ShowStatus();
         if (w == Tool.SearXng) SearXng.Stop();   // Dateien freigeben; startet danach von selbst wieder
         string? error = await Updater.RefreshAsync(w, Swap);
         if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm))
             startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null)
-            host.Hint($"{name} ist {(updated ? "installiert" : "aktualisiert")}."
-                      + (updated && w == Tool.Strata ? " Modell einrichten: docs/install-windows.de.md, Schritt 4." : "")
-                      + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? " Modelle: Rechtsklick → Modelle … → Reiter exllamav3." : "")
-                      + (updated && w == Tool.Flm ? " Modelle laden: Menü → „NPU-Modelle …“." : "")
-                      + (updated && w == Tool.SearXng ? $" Der Chat sucht ab jetzt darüber; für das Notebook Port {SearXng.Port} in der Firewall freigeben." : ""), HintKind.Info);
+            host.Hint(Lang.T(updated ? "manager.installed" : "manager.updated", name)
+                      + (updated && w == Tool.Strata ? Lang.T("manager.setUpAModel") : "")
+                      + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? Lang.T("manager.modelsRightClickModels") : "")
+                      + (updated && w == Tool.Flm ? Lang.T("manager.loadModelsMenuNpu") : "")
+                      + (updated && w == Tool.SearXng ? Lang.T("manager.fromNowOnThe", SearXng.Port) : ""), HintKind.Info);
         else
-            await host.MessageAsync("Local AI Manager", $"{name}: {(updated ? "Die Installation" : "Das Update")} hat nicht geklappt.\n\n{error}",
+            await host.MessageAsync("Local AI Manager", Lang.T(updated ? "manager.installFailed" : "manager.updateFailed", name, error),
                                     HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
@@ -759,59 +759,59 @@ internal sealed class ManagerController : IDisposable
     {
         if (!Updater.Uninstallable(w) || Updater.Running != null) return;
         string name = Updater.GetName(w);
-        host.Hint($"{name}: Größe wird ermittelt …", HintKind.Info);
+        host.Hint(Lang.T("manager.0DeterminingSize", name), HintKind.Info);
         UninstallPlan plan = await Task.Run(() => Updater.Plan(w));
         List<string> old = Updater.OldVersions(w);
         long oldBytes = await Task.Run(() => Updater.Size(old));
 
-        var text = new System.Text.StringBuilder($"{name} wirklich deinstallieren?\n\nGelöscht wird:\n");
-        if (plan.Program.Count == 0 && old.Count == 0) text.Append("  (keine Programmdateien gefunden)\n");
+        var text = new System.Text.StringBuilder(Lang.T("manager.reallyUninstall0N", name));
+        if (plan.Program.Count == 0 && old.Count == 0) text.Append(Lang.T("manager.noProgramFilesFound"));
         else if (w == Tool.ComfyUI)
-            text.Append($"  {Updater.Rel(Paths.ComfyUI)} – Programm und Python ({Updater.SizeText(plan.ProgramBytes)})\n");
+            text.Append(Lang.T("manager.0ProgramAndPython", Updater.Rel(Paths.ComfyUI), Updater.SizeText(plan.ProgramBytes)));
         else
             foreach (string p in plan.Program) text.Append($"  {Updater.Rel(p)}\n");
-        if (w != Tool.ComfyUI && plan.ProgramBytes > 0) text.Append($"  zusammen {Updater.SizeText(plan.ProgramBytes)}\n");
-        foreach (string p in old) text.Append($"  {Updater.Rel(p)} (alte Version)\n");
-        if (old.Count > 0) text.Append($"  alte Versionen zusammen {Updater.SizeText(oldBytes)}\n");
-        if (w == Tool.Strata && OperatingSystem.IsWindows()) text.Append("  der Strata-Eintrag im Benutzer-PATH\n");
-        if (w == Tool.Flm) text.Append(OperatingSystem.IsWindows() ? "  über das Deinstallationsprogramm von Windows (Administratorrechte)\n"
-                                                                   : "  das Paket per apt (sudo); NPU-Treiber und XRT bleiben\n");
+        if (w != Tool.ComfyUI && plan.ProgramBytes > 0) text.Append(Lang.T("manager.totalSize", Updater.SizeText(plan.ProgramBytes)));
+        foreach (string p in old) text.Append(Lang.T("manager.0OldVersionN", Updater.Rel(p)));
+        if (old.Count > 0) text.Append(Lang.T("manager.oldVersionsTogether0", Updater.SizeText(oldBytes)));
+        if (w == Tool.Strata && OperatingSystem.IsWindows()) text.Append(Lang.T("manager.theStrataEntryIn"));
+        if (w == Tool.Flm) text.Append(OperatingSystem.IsWindows() ? Lang.T("manager.viaTheWindowsUninstaller")
+                                                                   : Lang.T("manager.thePackageViaApt"));
         if (plan.Kept.Count > 0)
-            text.Append("\nBleibt erhalten:\n  " + string.Join(", ", plan.Kept.Select(Path.GetFileName)) + " (in " + Updater.Rel(Path.Combine(Paths.ComfyUI, "ComfyUI")) + ")\n"
-                        + "  Eine spätere Neuinstallation übernimmt diese Ordner.\n");
-        text.Append("\nDas lässt sich nicht rückgängig machen.");
+            text.Append(Lang.T("manager.nstaysN") + string.Join(", ", plan.Kept.Select(Path.GetFileName)) + Lang.T("manager.in") + Updater.Rel(Path.Combine(Paths.ComfyUI, "ComfyUI")) + ")\n"
+                        + Lang.T("manager.aLaterReinstallationTakes"));
+        text.Append(Lang.T("manager.nthisCannotBeUndone"));
 
         var options = new List<(string Label, string? Hint)>();
         int modelIndex = -1, entryIndex = -1;
         if (plan.Models.Count > 0)
         {
             modelIndex = options.Count;
-            options.Add(("Auch die Modelle löschen", $"{plan.ModelLabel}, {Updater.SizeText(plan.ModelBytes)}"
-                         + (w == Tool.ComfyUI ? ". Ohne Häkchen bleiben sie für eine Neuinstallation liegen." : "")));
+            options.Add((Lang.T("manager.alsoDeleteTheModels"), $"{plan.ModelLabel}, {Updater.SizeText(plan.ModelBytes)}"
+                         + (w == Tool.ComfyUI ? Lang.T("manager.withoutTheCheckMark") : "")));
         }
         if (plan.Entries.Count > 0)
         {
             entryIndex = options.Count;
-            options.Add(($"Auch die {plan.Entries.Count} Einträge aus config.yaml entfernen",
+            options.Add((Lang.T("manager.alsoRemoveThe0", plan.Entries.Count),
                          string.Join(", ", plan.Entries.Take(6)) + (plan.Entries.Count > 6 ? ", …" : "")
-                         + ". Ohne Häkchen werden sie nur ausgeblendet, solange das Werkzeug fehlt; entfernte Einträge"
-                         + " kommen bei einer Neuinstallation nicht von selbst zurück."));
+                         + Lang.T("manager.withoutTheCheckMark2")
+                         + Lang.T("manager.doNotComeBack")));
         }
 
-        bool[]? choice = await host.ChooseAsync("Local AI Manager – Deinstallieren", text.ToString(), options, "Deinstallieren");
+        bool[]? choice = await host.ChooseAsync(Lang.T("manager.localAiManagerUninstall"), text.ToString(), options, Lang.T("manager.uninstall"));
         if (choice == null) return;
         bool models = modelIndex >= 0 && choice[modelIndex];
         bool entries = entryIndex >= 0 && choice[entryIndex];
 
-        host.Hint($"{name} wird deinstalliert … (Fortschritt im Statusfenster)", HintKind.Info);
+        host.Hint(Lang.T("manager.uninstalling0ProgressIn", name), HintKind.Info);
         host.ShowStatus();
         if (w == Tool.ComfyUI) ImageMcp.Stop();   // der Bild-MCP läuft mit dem Python von ComfyUI
         if (w == Tool.SearXng) SearXng.Stop();
         string? error = await Updater.UninstallAsync(plan, models, entries, Swap);
         startingUntil = DateTime.Now.AddSeconds(30);
-        if (error == null) host.Hint($"{name} ist deinstalliert.", HintKind.Info);
-        else await host.MessageAsync("Local AI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}\n\n"
-                                     + "Läuft noch ein Programm, das die Dateien benutzt? Dann beenden und noch einmal deinstallieren.", HintKind.Error);
+        if (error == null) host.Hint(Lang.T("manager.0IsUninstalled", name), HintKind.Info);
+        else await host.MessageAsync("Local AI Manager", Lang.T("manager.0NotEverythingCould", name, error)
+                                     + Lang.T("manager.isAProgramStill"), HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
     }
@@ -824,12 +824,12 @@ internal sealed class ManagerController : IDisposable
         long bytes = await Task.Run(() => Updater.Size(old));
         string name = Updater.GetName(w);
         string list = string.Join("\n", old.Select(p => "  " + Updater.Rel(p)));
-        if (!await host.AskAsync("Local AI Manager – Alte Versionen löschen",
-                $"Alte Versionen von {name} löschen?\n\n{list}\n\nzusammen {Updater.SizeText(bytes)} – das lässt sich nicht rückgängig machen."))
+        if (!await host.AskAsync(Lang.T("manager.localAiManagerDelete"),
+                Lang.T("manager.deleteOldVersionsOf", name, list, Updater.SizeText(bytes))))
             return;
         string? error = await Updater.DeleteOldAsync(w);
-        if (error == null) host.Hint($"Alte Versionen von {name} gelöscht ({Updater.SizeText(bytes)}).", HintKind.Info);
-        else await host.MessageAsync("Local AI Manager", $"{name}: Nicht alles ließ sich löschen.\n\n{error}", HintKind.Error);
+        if (error == null) host.Hint(Lang.T("manager.oldVersionsOf0", name, Updater.SizeText(bytes)), HintKind.Info);
+        else await host.MessageAsync("Local AI Manager", Lang.T("manager.0NotEverythingCould2", name, error), HintKind.Error);
         await host.RefreshDisplayAsync();
     }
 
@@ -839,41 +839,41 @@ internal sealed class ManagerController : IDisposable
         if (Updater.Running != null || Updater.RollbackSource(w) == null) return;
         VersionRow? v = Updater.Lines.FirstOrDefault(x => x.Tool == w);
         string name = Updater.GetName(w);
-        string to = v?.Previous ?? "die alte Version";
+        string to = v?.Previous ?? Lang.T("manager.theOldVersion");
         List<string> current = await Task.Run(() => Updater.RollbackRemoves(w));
         long bytes = await Task.Run(() => Updater.Size(current));
-        string terminal = OperatingSystem.IsWindows() ? "Konsolenfenster" : "Terminalfenster";
+        string terminal = OperatingSystem.IsWindows() ? Lang.T("manager.consoleWindow") : Lang.T("manager.terminalWindow");
 
-        var text = new System.Text.StringBuilder($"{name} von {v?.Installed ?? "?"} auf {to} zurücksetzen?\n\n");
+        var text = new System.Text.StringBuilder(Lang.T("manager.askRollback", name, v?.Installed ?? "?", to));
         if (current.Count > 0)
         {
-            text.Append("Die aktuelle Version wird gelöscht:\n");
-            if (w is Tool.ComfyUI) text.Append($"  {Updater.Rel(Paths.ComfyUI)} – Programm und Python\n");
-            else if (w is Tool.ExLlama) text.Append($"  {Updater.Rel(Paths.TabbyApi)} – Quelltext (ohne venv)\n");
-            else if (w is Tool.SearXng) text.Append($"  {Updater.Rel(SearXng.Folder)} – Quelltext (ohne venv und settings.yml)\n");
+            text.Append(Lang.T("manager.theCurrentVersionWill"));
+            if (w is Tool.ComfyUI) text.Append(Lang.T("manager.0ProgramAndPython2", Updater.Rel(Paths.ComfyUI)));
+            else if (w is Tool.ExLlama) text.Append(Lang.T("manager.0SourceCodeWithout", Updater.Rel(Paths.TabbyApi)));
+            else if (w is Tool.SearXng) text.Append(Lang.T("manager.0SourceCodeWithout2", Updater.Rel(SearXng.Folder)));
             else foreach (string p in current) text.Append($"  {Updater.Rel(p)}\n");
-            text.Append($"  zusammen {Updater.SizeText(bytes)}\n\n");
+            text.Append(Lang.T("manager.totalSize", Updater.SizeText(bytes)) + "\n");
         }
         text.Append(w switch
         {
-            Tool.LlamaSwap or Tool.LlamaCpp => "Alle Modelle werden entladen und llama-swap kurz beendet.\n\n",
-            Tool.ExLlama => $"Alle Modelle werden entladen. Die Python-Umgebung (venv) und config.yml bleiben; uv passt die Pakete im {terminal} an den alten Stand an (einige Minuten).\n\n",
-            Tool.ComfyUI => "ComfyUI wird entladen. Modelle, eigene Knoten, Ausgabe und Einstellungen (models, custom_nodes, output, user) bleiben unverändert.\n\n",
-            Tool.SearXng => $"Die Websuche ist dafür kurz aus. Python-Umgebung (venv) und settings.yml bleiben; uv passt die Pakete im {terminal} an.\n\n",
+            Tool.LlamaSwap or Tool.LlamaCpp => Lang.T("manager.allModelsAreUnloaded3"),
+            Tool.ExLlama => Lang.T("manager.allModelsAreUnloaded4", terminal),
+            Tool.ComfyUI => Lang.T("manager.comfyuiIsUnloadedModels"),
+            Tool.SearXng => Lang.T("manager.webSearchIsOff2", terminal),
             _ => "",
         });
-        text.Append("Das lässt sich nicht rückgängig machen – zur neuen Version geht es danach nur mit einem neuen Update.");
-        if (!await host.AskAsync("Local AI Manager – Alte Version zurückspielen", text.ToString()))
+        text.Append(Lang.T("manager.thisCannotBeUndone"));
+        if (!await host.AskAsync(Lang.T("manager.localAiManagerRestore"), text.ToString()))
             return;
 
-        host.Hint($"{name} wird auf {to} zurückgesetzt … (Fortschritt im Statusfenster)", HintKind.Info);
+        host.Hint(Lang.T("manager.resetting0To1", name, to), HintKind.Info);
         host.ShowStatus();
         if (w == Tool.ComfyUI) ImageMcp.Stop();   // der Bild-MCP läuft mit dem Python von ComfyUI; startet danach von selbst wieder
         if (w == Tool.SearXng) SearXng.Stop();
         string? error = await Updater.RollbackAsync(w, Swap);
         if (w is Tool.LlamaSwap or Tool.LlamaCpp) startingUntil = DateTime.Now.AddSeconds(30);
-        if (error == null) host.Hint($"{name} ist auf {to} zurückgesetzt.", HintKind.Info);
-        else await host.MessageAsync("Local AI Manager", $"{name}: Beim Zurückspielen gab es ein Problem.\n\n{error}", HintKind.Error);
+        if (error == null) host.Hint(Lang.T("manager.0IsResetTo", name, to), HintKind.Info);
+        else await host.MessageAsync("Local AI Manager", Lang.T("manager.0ThereWasA", name, error), HintKind.Error);
         await Updater.CheckAsync();
         await host.RefreshDisplayAsync();
     }
@@ -887,15 +887,15 @@ internal sealed class ManagerController : IDisposable
     {
         bool swapChanged = swapPort != SwapClient.Port || mcpPort != ImageMcp.Port, searchChanged = searchPort != SearXng.Port;
         if (!swapChanged && !searchChanged) return null;
-        if (new[] { swapPort, mcpPort, searchPort }.Distinct().Count() < 3) return "llama-swap, Bild-MCP und SearXNG brauchen verschiedene Ports.";
-        if (Updater.Running != null) return "Es läuft gerade ein Update – bitte danach noch einmal speichern.";
+        if (new[] { swapPort, mcpPort, searchPort }.Distinct().Count() < 3) return Lang.T("manager.llamaSwapImageMcp");
+        if (Updater.Running != null) return Lang.T("manager.anUpdateIsRunning");
         // Neue Ports müssen frei sein (die eigenen alten Ports zählen nicht, sie werden gleich frei)
         int[] own = { SwapClient.Port, ImageMcp.Port, SearXng.Port };
         foreach (int p in new[] { swapPort, mcpPort, searchPort })
-            if (!own.Contains(p) && !LocalPorts.IsFree(p)) return $"Port {p} ist belegt.";
+            if (!own.Contains(p) && !LocalPorts.IsFree(p)) return Lang.T("manager.port0IsIn2", p);
 
         bool swapRunning = swapChanged && SwapClient.ProcessRunning();
-        host.Hint(swapChanged ? "Ports werden geändert – llama-swap und Bild-MCP starten neu …" : "Port wird geändert – SearXNG startet neu …", HintKind.Info);
+        host.Hint(swapChanged ? Lang.T("manager.changingPortsLlamaSwap") : Lang.T("manager.changingPortSearxngRestarts"), HintKind.Info);
         if (swapRunning)
         {
             await Swap.UnloadAsync();
@@ -911,8 +911,8 @@ internal sealed class ManagerController : IDisposable
         if (swapChanged) ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
         if (searchChanged) SearXng.Restart();  // startet beim nächsten Takt auf dem neuen Port
         if (swapRunning) await StartSwapAsync();
-        host.Hint($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}, SearXNG {searchPort}. Chat und Translate auf diesem PC übernehmen sie; "
-                  + "VS Code, Notebook und Firewall-Regeln bitte anpassen (Menü → VS-Code-Konfiguration …).", HintKind.Info);
+        host.Hint(Lang.T("manager.portsChangedLlamaSwap", swapPort, mcpPort, searchPort)
+                  + Lang.T("manager.pleaseAdjustVsCode"), HintKind.Info);
         await host.RefreshDisplayAsync();
         return null;
     }
@@ -924,14 +924,14 @@ internal sealed class ManagerController : IDisposable
         await Task.Delay(1500);   // Modelle sauber beenden lassen, bevor llama-swap geht
         SwapClient.Exit();
         ImageMcp.Stop();
-        host.Hint("llama-swap, Bild-MCP und alle Modelle beendet.", HintKind.Info);
+        host.Hint(Lang.T("manager.llamaSwapImageMcp2"), HintKind.Info);
         await host.RefreshDisplayAsync();
     }
 
     public void RestartImageMcp()
     {
         ImageMcp.Restart();
-        host.Hint(SwapClient.ProcessRunning() ? "Bild-MCP wird neu gestartet …" : "Bild-MCP startet, sobald llama-swap läuft.",
+        host.Hint(SwapClient.ProcessRunning() ? Lang.T("manager.restartingImageMcp") : Lang.T("manager.imageMcpStartsAs"),
                   HintKind.Info);
         _ = host.RefreshDisplayAsync();
     }

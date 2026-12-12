@@ -15,6 +15,8 @@
     "hintergrund"
   ],
   "title": "Manga-Hintergrund S/W in 2K-8K",
-  "usage": "Manga-Hintergruende schwarz-weiss ohne Figuren, 2K-8K.",
+  "usage": "Manga-Hintergruende schwarz-weiss ohne Figuren, 2K-8K.",
+  "title_en": "Manga background B/W in 2K-8K",
+  "usage_en": "black-and-white manga backgrounds without characters, 2K-8K.",
   "prompt_hint": "Aufbau: no humans, scenery, dann Danbooru-Tags fuer Ort, Gebaeude, Gegenstaende, Wetter, Perspektive (classroom, desk, window, from below, wide shot). Der Schwarz-Weiss-Look kommt vom Rezept.\nBeispiel: no humans, scenery, japanese street, power lines, vending machine, night, wide shot\nNegativ: Tags, die nicht im Bild sein sollen (z. B. hat, glasses, multiple views); ein Standard-Negativ setzt das Rezept. Personen ggf. zusaetzlich mit 1girl, 1boy, people ins Negativ.\nVermeiden: Farbangaben; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst."
 }

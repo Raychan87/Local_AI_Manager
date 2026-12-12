@@ -16,6 +16,8 @@
     "erklaerbild"
   ],
   "title": "Infografik in 2K-4K",
-  "usage": "Infografiken, Erklaerbilder, Schaubilder mit Beschriftungen; Standard hochkant. Danach SeedVR2 auf target_size (Text bleibt scharf).",
+  "usage": "Infografiken, Erklaerbilder, Schaubilder mit Beschriftungen; Standard hochkant. Danach SeedVR2 auf target_size (Text bleibt scharf).",
+  "title_en": "Infographic in 2K-4K",
+  "usage_en": "infographics, explanatory images, diagrams with labels; default portrait. Then SeedVR2 to target_size (text stays sharp).",
   "prompt_hint": "Aufbau: ausfuehrliche englische Saetze: Thema, Aufbau (title at the top, 3 columns, timeline, diagram, icons, arrows), jede Beschriftung WOERTLICH in Anfuehrungszeichen, Farbschema, flat vector style. Pro Abschnitt Ueberschrift + 1 kurze Zeile.\nBeispiel: A vertical infographic titled \"How Plants Grow\" in a flat vector style with green and beige colors. Three steps from top to bottom with icons and arrows: \"1. Seed\", \"2. Sprout\", \"3. Flower\", each with a short line of text below.\nNegativ: nur bei Bedarf (z. B. blurry text, distorted letters).\nVermeiden: lange Fliesstexte; Zahlen und Fakten, die nicht stimmen muessen, ohne Hinweis an den Nutzer."
 }

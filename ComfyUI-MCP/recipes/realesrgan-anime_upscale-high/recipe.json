@@ -19,7 +19,9 @@
     "zeichnung"
   ],
   "title": "Anime/Zeichnung hochrechnen",
-  "usage": "Anime-Bild oder Zeichnung groesser und schaerfer machen (target_size). refine=yes: Anima ergaenzt feine Details (neutraler Kachel-Prompt, kein Prompt noetig, strength 0.2-0.35); ohne Nachschliff bleibt der Inhalt exakt.",
+  "usage": "Anime-Bild oder Zeichnung groesser und schaerfer machen (target_size). refine=yes: Anima ergaenzt feine Details (neutraler Kachel-Prompt, kein Prompt noetig, strength 0.2-0.35); ohne Nachschliff bleibt der Inhalt exakt.",
+  "title_en": "Upscale anime/drawing",
+  "usage_en": "make an anime image or drawing larger and sharper (target_size). refine=yes: Anima adds fine details (neutral tile prompt, no prompt needed, strength 0.2-0.35); without refinement the content stays exact.",
   "not_for": "Fotos.",
   "workflow_when": {
     "refine=yes": "workflow_refine.json"

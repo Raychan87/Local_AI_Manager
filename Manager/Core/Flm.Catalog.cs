@@ -37,7 +37,7 @@ internal static partial class Flm
     /// </summary>
     public static async Task<List<FlmModel>> ReadCatalogAsync()
     {
-        if (Exe is not string exe) throw new Exception("FastFlowLM ist nicht installiert.");
+        if (Exe is not string exe) throw new Exception(Lang.T("models.fastflowlmIsNotInstalled"));
         string raw = await RunAsync(exe, "list --json", 60000);
         try { await File.WriteAllTextAsync(Paths.Log("flm-list.json"), raw, new UTF8Encoding(false)); } catch { }
 
@@ -207,7 +207,7 @@ internal static partial class Flm
     /// </summary>
     public static async Task PullAsync(string tag, IProgress<(string Text, double Share)> progress, CancellationToken ct)
     {
-        if (Exe is not string exe) throw new Exception("FastFlowLM ist nicht installiert.");
+        if (Exe is not string exe) throw new Exception(Lang.T("models.fastflowlmIsNotInstalled"));
         var psi = Start(exe, "pull", tag);
         if (SystemProxy() is string proxy)
         {
@@ -215,8 +215,8 @@ internal static partial class Flm
             psi.Environment["NO_PROXY"] = "localhost,127.0.0.1,::1";
         }
         using var log = new StreamWriter(Paths.Log("flm-pull.log"), true, new UTF8Encoding(false));
-        await log.WriteLineAsync($"{DateTime.Now:dd.MM.yyyy HH:mm:ss}  flm pull {tag}");
-        using Process p = Process.Start(psi) ?? throw new Exception("flm startet nicht");
+        await log.WriteLineAsync(Lang.T("models.0DdMmYyyy", DateTime.Now, tag));
+        using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("models.flmDoesNotStart"));
         string file = "", last = "";
         object gate = new();
         void Line(string raw) { lock (gate) LineCore(raw); }
@@ -227,13 +227,13 @@ internal static partial class Flm
             string text = Regex.Replace(t, @"^\[FLM\]\s*", "");
             Match f = Regex.Match(text, @"Downloading\s+(\d+)/(\d+):\s*(.+)$");
             Match pct = Regex.Match(text, @"Downloading:\s*([\d.]+)%\s*\(([\d.]+)\s*MB\s*/\s*([\d.]+)\s*MB\)");
-            if (f.Success) file = $"Datei {f.Groups[1].Value}/{f.Groups[2].Value} ({f.Groups[3].Value.Trim()})";
+            if (f.Success) file = Lang.T("models.file012", f.Groups[1].Value, f.Groups[2].Value, f.Groups[3].Value.Trim());
             else if (!pct.Success) { log.WriteLine(t); last = text; }
             if (pct.Success)
             {
                 double share = double.Parse(pct.Groups[1].Value, CultureInfo.InvariantCulture) / 100;
                 double now = double.Parse(pct.Groups[2].Value, CultureInfo.InvariantCulture), all = double.Parse(pct.Groups[3].Value, CultureInfo.InvariantCulture);
-                progress.Report(($"lade {tag} – {file}: {share * 100:0.0} % ({now:N0} von {all:N0} MB)", share));
+                progress.Report((Lang.T("models.loading012", tag, file, share * 100, now, all), share));
             }
             else progress.Report(($"{tag}: {text}", -1));
         }
@@ -260,8 +260,8 @@ internal static partial class Flm
             await p.WaitForExitAsync(CancellationToken.None);
         }
         ct.ThrowIfCancellationRequested();
-        await log.WriteLineAsync($"Ende (Code {p.ExitCode})");
-        if (p.ExitCode != 0) throw new Exception($"FastFlowLM konnte {tag} nicht laden: {(last.Length > 0 ? last : "Code " + p.ExitCode)} – Protokoll: Data/Logs/flm-pull.log");
+        await log.WriteLineAsync(Lang.T("models.endCode0", p.ExitCode));
+        if (p.ExitCode != 0) throw new Exception(Lang.T("flm.pullFailed", tag, last.Length > 0 ? last : "Code " + p.ExitCode));
         await ReadAsync();
         if (Catalog != null) Catalog = Catalog.Select(m => string.Equals(m.Tag, tag, StringComparison.OrdinalIgnoreCase) ? m with { Installed = true } : m).ToList();
     }
@@ -269,10 +269,10 @@ internal static partial class Flm
     /// <summary>„flm remove tag“ (Modelldateien löschen). Fragt flm nach, wird mit „y“ bestätigt.</summary>
     public static async Task RemoveModelAsync(string tag)
     {
-        if (Exe is not string exe) throw new Exception("FastFlowLM ist nicht installiert.");
+        if (Exe is not string exe) throw new Exception(Lang.T("models.fastflowlmIsNotInstalled"));
         var psi = Start(exe, "remove", tag);
         psi.RedirectStandardInput = true;
-        using Process p = Process.Start(psi) ?? throw new Exception("flm startet nicht");
+        using Process p = Process.Start(psi) ?? throw new Exception(Lang.T("models.flmDoesNotStart"));
         try { await p.StandardInput.WriteLineAsync("y"); p.StandardInput.Close(); } catch { }
         Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(60000);
@@ -283,7 +283,7 @@ internal static partial class Flm
         (removeCode == 0 ? (Action<string>)ManagerLog.Info : ManagerLog.Write)($"flm remove {tag}: Code {removeCode} {Regex.Replace(text, @"\s+", " ")}");
         await ReadAsync();
         if (Installed?.Contains(tag, StringComparer.OrdinalIgnoreCase) == true)
-            throw new Exception($"FastFlowLM hat {tag} nicht gelöscht: {(text.Length > 0 ? text.Split('\n')[^1] : "ohne Meldung")}");
+            throw new Exception(Lang.T("flm.removeFailed", tag, text.Length > 0 ? text.Split('\n')[^1] : Lang.T("flm.noMessage")));
         if (Catalog != null) Catalog = Catalog.Select(m => string.Equals(m.Tag, tag, StringComparison.OrdinalIgnoreCase) ? m with { Installed = false } : m).ToList();
     }
 

@@ -42,10 +42,10 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Zusätzliche Zeile im Strata-Formular: Kontext (--ctx-len). Nur bei FastFlowLM sichtbar.</summary>
     private void BuildFlmRows(Canvas f)
     {
-        const string ctxTip = "Wie viel Text das Modell auf einmal sieht (flm serve --ctx-len). Standard = Vorgabe des Modells. " +
-                              "Mehr Kontext braucht mehr Arbeitsspeicher.";
-        flmRows.Add(Caption(f, "Kontext", 14, 14 + GRowH, ctxTip));
-        var items = new List<string> { "Standard" };
+        string ctxTip = Lang.T("models.howMuchTextThe2") +
+                              Lang.T("models.moreContextNeedsMore");
+        flmRows.Add(Caption(f, Lang.T("models.context"), 14, 14 + GRowH, ctxTip));
+        var items = new List<string> { Lang.T("models.default") };
         items.AddRange(FlmContextSteps.Select(k => k + "k"));
         fContext = At(f, Dropdown(0, items.ToArray()), GField, 14 + GRowH);
         FitWidth(fContext, 140);
@@ -69,7 +69,7 @@ internal sealed partial class LlamaManagerWindow
         foreach (Control c in flmRows) c.IsVisible = false;
         Canvas.SetTop(infoSection, 62);
         Canvas.SetTop(infoTable, 92);
-        infoSection.Text = "Strata-Preset";
+        infoSection.Text = Lang.T("models.strataPreset");
         vramText.Height = 60;
         flmContext = null;
     }
@@ -86,11 +86,11 @@ internal sealed partial class LlamaManagerWindow
             info = m.F;
             block = m.Block ?? ConfigFile.Block(m.Model.Id);
             title.Text = ModelBlock.WithoutPrefix(m.Name);
-            subtitle.Text = $"{m.Model.Id}  ·  FastFlowLM  ·  {tag}" + (m.Group != null ? $"  ·  Gruppe {m.Group}" : "");
+            subtitle.Text = $"{m.Model.Id}  ·  FastFlowLM  ·  {tag}" + (m.Group != null ? Lang.T("models.group", m.Group) : "");
             ShowRunning(m);
             infoId.Text = m.Model.Id;
-            save.Content = "Speichern";
-            remove.Content = "Entfernen …";
+            save.Content = Lang.T("images.save");
+            remove.Content = Lang.T("images.remove");
             measure.IsVisible = true;
         }
         else
@@ -99,26 +99,26 @@ internal sealed partial class LlamaManagerWindow
             tag = t.Tag;
             info = t.Info;
             title.Text = tag;
-            subtitle.Text = $"{tag}  ·  in FastFlowLM geladen, noch nicht in config.yaml";
+            subtitle.Text = Lang.T("models.0LoadedInFastflowlm", tag);
             runningText.Text = "";
-            infoId.Text = "(wird beim Eintragen vergeben: " + ConfigFile.FreeId(Flm.SuggestId(tag), ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig))) + ")";
-            save.Content = "Eintragen";
-            remove.Content = "Modell löschen …";
+            infoId.Text = Lang.T("models.assignedWhenAdding") + ConfigFile.FreeId(Flm.SuggestId(tag), ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig))) + ")";
+            save.Content = Lang.T("models.add");
+            remove.Content = Lang.T("models.deleteModel");
             measure.IsVisible = false;
             alias.IsVisible = false;
         }
 
         // Fähigkeiten aus dem Katalog
         AddChip(Flm.IsGpu(tag)
-            ? Chip("GPU", K.Blue, "Läuft auf der Radeon-GPU (FastFlowLM, Backend oga-hipep) – neben einem NPU-Modell")
-            : Chip("NPU", K.Blue, "Läuft auf der NPU von AMD Ryzen AI (FastFlowLM) – die Grafikkarte bleibt frei"));
+            ? Chip("GPU", K.Blue, Lang.T("models.runsOnTheRadeon"))
+            : Chip("NPU", K.Blue, Lang.T("models.runsOnTheNpu")));
         AddChip(Chip("Text", K.Text));
-        AddChip(info?.Vision == true ? Chip("Bild ✓", K.Green, "Laut Katalog von FastFlowLM ein Bild-Modell") : Chip("kein Bild", K.Dimmed));
-        if (info?.Tools == true) AddChip(Chip("Werkzeuge", K.Blue, "Unterstützt Tool-Aufrufe"));
-        if (info?.Think == true) AddChip(Chip("Denken", K.Blue, "Kennt einen Denk-/Reasoning-Modus"));
+        AddChip(info?.Vision == true ? Chip(Lang.T("models.image2"), K.Green, Lang.T("models.anImageModelAccording")) : Chip(Lang.T("models.noImage"), K.Dimmed));
+        if (info?.Tools == true) AddChip(Chip(Lang.T("models.tools"), K.Blue, Lang.T("models.supportsToolCalls")));
+        if (info?.Think == true) AddChip(Chip(Lang.T("models.thinking"), K.Blue, Lang.T("models.hasAThinkingReasoning")));
         if (info?.Parameters is string ps) AddChip(Chip(ps + " Parameter", K.Text));
-        if (info?.Quant is string q) AddChip(Chip(q, K.Text, "Quantisierung"));
-        if (info?.Context > 0) AddChip(Chip($"{info.Context / 1024}k Kontext", K.Dimmed, "Standard-Kontext des Modells"));
+        if (info?.Quant is string q) AddChip(Chip(q, K.Text, Lang.T("models.quantization")));
+        if (info?.Context > 0) AddChip(Chip(Lang.T("models.contextK", info.Context / 1024), K.Dimmed, Lang.T("models.defaultContextOfThe")));
         if (info?.Url is string url)
         {
             sourceLink.Content = NoKeys("Hugging Face: " + url.Replace("https://huggingface.co/", ""));
@@ -127,11 +127,11 @@ internal sealed partial class LlamaManagerWindow
         }
         bool missing = p is ModelItem { FileMissing: true };
         Warn(missing
-            ? $"Das Modell {tag} ist in FastFlowLM nicht geladen – „+ Modell laden …“ lädt es (oder Eintrag entfernen)."
+            ? Lang.T("models.theModel0Is", tag)
             : (Flm.IsGpu(tag)
-                ? "Läuft auf der GPU (Radeon, hip-ep) – teilt sie sich mit llama.cpp und ComfyUI, neben einem NPU-Modell. "
-                : "Läuft auf der NPU – neben einem Modell auf der Grafikkarte. ")
-              + "Entfernen löscht auch das Modell in FastFlowLM (wenn kein Alias es nutzt).",
+                ? Lang.T("models.runsOnTheGpu")
+                : Lang.T("models.runsOnTheNpu2"))
+              + Lang.T("models.removingAlsoDeletesThe2"),
             missing ? K.Red : K.Dimmed);
 
         // Formular: Name, Bild, Entladen nach (wie Strata), dazu Kontext
@@ -153,7 +153,7 @@ internal sealed partial class LlamaManagerWindow
         int ci = flmContext is int k ? Array.IndexOf(FlmContextSteps, k / 1024) + 1 : 0;
         fContext.SelectedIndex = ci > 0 ? ci : 0;
         if (flmContext != null && ci <= 0) { fContext.SelectedIndex = 0; flmContext = null; }
-        fContextHint.Text = info?.Context > 0 ? $"Standard: {info.Context / 1024}k" : "";
+        fContextHint.Text = info?.Context > 0 ? Lang.T("models.default0K", info.Context / 1024) : "";
         FillParams(sEdited.Params, Flm.FolderOf(tag) != null || Flm.RepoOf(tag) != null);
         ShowFlmInfo(tag, info);
 
@@ -172,36 +172,36 @@ internal sealed partial class LlamaManagerWindow
     {
         infoTable.Children.Clear();
         infoTable.RowDefinitions.Clear();
-        infoSection.Text = "FastFlowLM-Modell";
+        infoSection.Text = Lang.T("models.fastflowlmModel");
         infoSection.IsVisible = infoTable.IsVisible = true;
-        InfoRow("Modell", tag);
+        InfoRow(Lang.T("images.model"), tag);
         if (f == null)
         {
-            InfoRow("Angaben", Flm.Catalog == null ? "werden gelesen … („Neu einlesen“)" : "nicht im Katalog von FastFlowLM");
+            InfoRow(Lang.T("models.details"), Flm.Catalog == null ? Lang.T("models.beingReadReadAgain") : Lang.T("models.notInTheFastflowlm"));
             return;
         }
-        if (f.Name != null) InfoRow("Repo", f.Name);
-        InfoRow("Familie", f.Family);
-        if (f.Parameters != null) InfoRow("Parameter", f.Parameters);
-        if (f.Quant != null) InfoRow("Quantisierung", f.Quant);
-        if (f.Context > 0) InfoRow("Kontext (Standard)", $"{f.Context:N0} ({f.Context / 1024}k)");
-        if (f.Bytes > 0) InfoRow("Download", Gb(f.Bytes));
-        if (f.Footprint > 0) InfoRow("Arbeitsspeicher", $"≈ {f.Footprint:0.0} GB");
-        if (f.Labels.Count > 0) InfoRow("Fähigkeiten", string.Join(", ", f.Labels.Select(LabelText)));
-        if (f.Base != null) InfoRow("braucht", f.Base);
-        InfoRow("Geladen", f.Installed ? "ja (" + Flm.ModelFolder + ")" : "nein");
+        if (f.Name != null) InfoRow(Lang.T("models.repo"), f.Name);
+        InfoRow(Lang.T("models.family"), f.Family);
+        if (f.Parameters != null) InfoRow(Lang.T("models.parameters"), f.Parameters);
+        if (f.Quant != null) InfoRow(Lang.T("models.quantization"), f.Quant);
+        if (f.Context > 0) InfoRow(Lang.T("models.contextDefault"), $"{f.Context:N0} ({f.Context / 1024}k)");
+        if (f.Bytes > 0) InfoRow(Lang.T("models.download"), Gb(f.Bytes));
+        if (f.Footprint > 0) InfoRow(Lang.T("models.ram"), $"≈ {f.Footprint:0.0} GB");
+        if (f.Labels.Count > 0) InfoRow(Lang.T("models.capabilities"), string.Join(", ", f.Labels.Select(LabelText)));
+        if (f.Base != null) InfoRow(Lang.T("models.needs"), f.Base);
+        InfoRow(Lang.T("models.loaded"), f.Installed ? Lang.T("models.yes") + Flm.ModelFolder + ")" : Lang.T("models.no"));
     }
 
     private static string LabelText(string l) => l.ToLowerInvariant() switch
     {
-        "vision" => "Bild",
-        "reasoning" => "Denken",
-        "tool-calling" => "Werkzeuge",
-        "translation" => "Übersetzen",
-        "single-turn" => "nur eine Frage je Chat",
-        "audio" or "asr" => "Sprache",
-        "embedding" or "embeddings" => "Embeddings",
-        "speculative" or "mtp" => "schneller (spekulativ)",
+        "vision" => Lang.T("models.image"),
+        "reasoning" => Lang.T("models.thinking"),
+        "tool-calling" => Lang.T("models.tools"),
+        "translation" => Lang.T("models.translate"),
+        "single-turn" => Lang.T("models.onlyOneQuestionPer"),
+        "audio" or "asr" => Lang.T("models.language"),
+        "embedding" or "embeddings" => Lang.T("models.embeddings"),
+        "speculative" or "mtp" => Lang.T("models.fasterSpeculative"),
         _ => l,
     };
 
@@ -211,13 +211,13 @@ internal sealed partial class LlamaManagerWindow
     /// </summary>
     private static (string Short, string Color, string Text) FlmFit(FlmModel v)
     {
-        if (v.Footprint <= 0) return ("", K.Dimmed, "Bedarf unbekannt");
+        if (v.Footprint <= 0) return ("", K.Dimmed, Lang.T("models.needUnknown"));
         (double used, double total) = SystemInfo.Ram();
         double free = total - used, usable = total - 4;
-        if (v.Footprint <= free - 2) return ("✓ passt", K.Green, $"passt: braucht ≈ {v.Footprint:0.0} GB, frei sind {free:0.0} von {total:0} GB");
-        if (v.Footprint <= free) return ("~ knapp", K.Yellow, $"knapp: braucht ≈ {v.Footprint:0.0} GB, frei sind nur {free:0.0} GB – andere Programme schließen");
-        if (v.Footprint <= usable) return ("~ RAM belegt", K.Yellow, $"passt in den PC ({total:0} GB), aber jetzt sind nur {free:0.0} GB frei – andere Modelle entladen oder Programme schließen");
-        return ("✗ zu groß", K.Red, $"zu groß: braucht ≈ {v.Footprint:0.0} GB, der PC hat {total:0} GB");
+        if (v.Footprint <= free - 2) return ("✓ " + Lang.T("fit.good"), K.Green, Lang.T("models.fitsNeeds00", v.Footprint, free, total));
+        if (v.Footprint <= free) return ("~ " + Lang.T("fit.tight"), K.Yellow, Lang.T("models.tightNeeds00", v.Footprint, free));
+        if (v.Footprint <= usable) return (Lang.T("models.ramUsed"), K.Yellow, Lang.T("models.fitsIntoThePc", total, free));
+        return (Lang.T("models.tooLarge2"), K.Red, Lang.T("models.tooLargeNeeds0", v.Footprint, total));
     }
 
     /// <summary>Speicherbedarf: kein Balken (die NPU nutzt den Arbeitsspeicher), Angabe aus dem Katalog und gemessener RAM.</summary>
@@ -228,12 +228,12 @@ internal sealed partial class LlamaManagerWindow
         vramText.Height = 200;
         FlmModel? f = current switch { ModelItem m => m.F, FlmTagItem t => t.Info, _ => null };
         string text = Flm.IsGpu(CurrentFlmTag)
-            ? "Läuft auf der GPU (Radeon über hip-ep); bei einer Grafik im Prozessor liegen die Gewichte im gemeinsamen Arbeitsspeicher."
-            : "Läuft auf der NPU; die Gewichte liegen im Arbeitsspeicher, die Grafikkarte bleibt frei.";
-        if (f?.Footprint > 0) text += $"\n\nBedarf laut FastFlowLM: ≈ {f.Footprint:0.0} GB Arbeitsspeicher.";
-        if (MeasuredNow() is { Ram: long ram } && ram > 0) text += $"\nGemessen („Testen“): {ram / 1073741824.0:0.0} GB RAM.";
+            ? Lang.T("models.runsOnTheGpu2")
+            : Lang.T("models.runsOnTheNpu3");
+        if (f?.Footprint > 0) text += Lang.T("models.nNneedAccordingTo", f.Footprint);
+        if (MeasuredNow() is { Ram: long ram } && ram > 0) text += Lang.T("models.nmeasuredTest00", ram / 1073741824.0);
         (double used, double total) = SystemInfo.Ram();
-        text += $"\n\nArbeitsspeicher jetzt: {used:0.0} von {total:0.0} GB belegt.";
+        text += Lang.T("models.nNramNow0", used, total);
         vramText.Text = text;
     }
 
@@ -251,7 +251,7 @@ internal sealed partial class LlamaManagerWindow
     private async Task SaveFlmAsync()
     {
         if (sEdited == null || current == null) return;
-        if (ModelBlock.WithoutPrefix(sEdited.Name).Length == 0) { Status("Bitte einen Namen angeben.", K.Red); return; }
+        if (ModelBlock.WithoutPrefix(sEdited.Name).Length == 0) { Status(Lang.T("models.pleaseEnterAName"), K.Red); return; }
         if (!ParamsValid()) return;
         save.IsEnabled = false;
         try
@@ -260,7 +260,7 @@ internal sealed partial class LlamaManagerWindow
             if (current is ModelItem mp)
             {
                 id = mp.Model.Id;
-                List<string> b = ConfigFile.Block(id) ?? throw new Exception($"Modell {id} steht nicht in config.yaml.");
+                List<string> b = ConfigFile.Block(id) ?? throw new Exception(Lang.T("core.model0IsNot", id));
                 ModelBlock.SetCommon(b, sEdited.Name, sEdited.Ttl, sEdited.Vision);
                 ModelBlock.SetParams(b, sEdited.Params);
                 Flm.SetContext(b, flmContext);
@@ -277,11 +277,11 @@ internal sealed partial class LlamaManagerWindow
                 }
             }
             changed = false;
-            Status("Gespeichert – llama-swap startet neu …", K.Yellow);
+            Status(Lang.T("models.savedLlamaSwapRestarts"), K.Yellow);
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            if (restarted) Status("Gespeichert. llama-swap ist neu gestartet – „Testen“ misst das Tempo auf der " + Flm.Device(CurrentFlmTag) + ".", K.Green);
-            else Status("Gespeichert." + RestartDeferred, K.Yellow);
+            if (restarted) Status(Lang.T("models.savedLlamaSwapHas2") + Flm.Device(CurrentFlmTag) + ".", K.Green);
+            else Status(Lang.T("models.saved") + RestartDeferred, K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); save.IsEnabled = true; }
     }
@@ -290,16 +290,16 @@ internal sealed partial class LlamaManagerWindow
     {
         if (current is FlmTagItem t)
         {
-            if (!await YesNo($"Das Modell {t.Tag}" + (t.Info?.Bytes > 0 ? $" ({Gb(t.Info.Bytes)})" : "") + " in FastFlowLM löschen (flm remove)?", HintKind.Warning)) return;
+            if (!await YesNo(Lang.T("models.theModel0", t.Tag) + (t.Info?.Bytes > 0 ? $" ({Gb(t.Info.Bytes)})" : "") + Lang.T("models.deleteInFastflowlmFlm"), HintKind.Warning)) return;
             remove.IsEnabled = false;
             try
             {
-                Status($"lösche {t.Tag} …", K.Yellow);
+                Status(Lang.T("models.deleting0", t.Tag), K.Yellow);
                 await Flm.RemoveModelAsync(t.Tag);
                 current = null;
                 changed = false;
                 await LoadListAsync();
-                Status($"{t.Tag} gelöscht.", K.Green);
+                Status(Lang.T("models.0Deleted", t.Tag), K.Green);
             }
             catch (Exception ex) { Status(ex.Message, K.Red); }
             finally { remove.IsEnabled = true; }
@@ -317,9 +317,9 @@ internal sealed partial class LlamaManagerWindow
         bool deleteModel = tag != null && Flm.Installed?.Contains(tag, StringComparer.OrdinalIgnoreCase) == true
             && !ConfigFile.Models().Any(o => !ids.Contains(o.Id) && o.Kind == "FastFlowLM" && ConfigFile.Block(o.Id) is { } ob
                                              && string.Equals(Flm.TagOf(string.Join("\n", ob)), tag, StringComparison.OrdinalIgnoreCase));
-        if (!await YesNo($"„{mp.Name}“ ({m.Id}) wirklich entfernen?" +
-                (deleteModel ? $"\n\nDas Modell {tag} wird auch in FastFlowLM gelöscht" + (mp.F?.Bytes > 0 ? $" ({Gb(mp.F.Bytes)} frei)" : "") +
-                               " – sonst trüge der Manager es beim nächsten Start wieder ein." : ""), HintKind.Warning)) return;
+        if (!await YesNo(Lang.T("models.reallyRemove01", mp.Name, m.Id) +
+                (deleteModel ? Lang.T("models.nNtheModel0", tag) + (mp.F?.Bytes > 0 ? Lang.T("models.freeSize", Gb(mp.F.Bytes)) : "") +
+                               Lang.T("models.otherwiseTheManagerWould") : ""), HintKind.Warning)) return;
         remove.IsEnabled = false;
         try
         {
@@ -328,16 +328,16 @@ internal sealed partial class LlamaManagerWindow
             foreach (string id in ids) ModelTests.Forget(id);
             current = null;
             changed = false;
-            Status("Entfernt – llama-swap startet neu …", K.Yellow);
+            Status(Lang.T("models.removedLlamaSwapRestarts"), K.Yellow);
             // Modell löschen: sofort neu starten (beendet auch „flm serve“)
             bool restarted = await RestartAsync(now: deleteModel);
             if (deleteModel)
             {
-                Status($"lösche {tag} in FastFlowLM …", K.Yellow);
+                Status(Lang.T("models.deleting0InFastflowlm", tag), K.Yellow);
                 await Flm.RemoveModelAsync(tag!);
             }
             await LoadListAsync();
-            Status($"„{m.Id}“ entfernt" + (aliases.Count > 0 ? $" (mit {aliases.Count} Alias(en))" : "") + (deleteModel ? $", Modell {tag} gelöscht." : ".") + (restarted ? "" : RestartDeferred),
+            Status(Lang.T("models.removedId", m.Id) + (aliases.Count > 0 ? Lang.T("models.with0AliasEs", aliases.Count) : "") + (deleteModel ? Lang.T("models.model0Deleted", tag) : ".") + (restarted ? "" : RestartDeferred),
                    restarted ? K.Green : K.Yellow);
         }
         catch (Exception ex) { Status(ex.Message, K.Red); await LoadListAsync(); }
@@ -380,28 +380,28 @@ internal sealed partial class LlamaManagerWindow
             HfReport("", K.Dimmed);
             hfSearch.Text = "";
         }
-        hfHeading.Text = "FastFlowLM-Modelle laden";
-        hfDescription.Text = "Modelle aus dem Katalog von FastFlowLM: für die NPU (AMD Ryzen AI) und – Familien auf „-oga-hipep“, nur Windows – für die Radeon-GPU. " +
-                             "Sie kommen von Hugging Face und liegen danach im Modellordner von FastFlowLM (" + Flm.ModelFolder + ").";
-        hfSearch.PlaceholderText = "Filter, z. B. qwen, gemma, llama, Bild …";
+        hfHeading.Text = Lang.T("models.loadFastflowlmModels");
+        hfDescription.Text = Lang.T("models.modelsFromTheFastflowlm") +
+                             Lang.T("models.theyComeFromHugging") + Flm.ModelFolder + ").";
+        hfSearch.PlaceholderText = Lang.T("models.filterEGQwen");
         hfSort.IsVisible = false;
         hfSettingsLine.IsVisible = false;
-        hfVariantsTitle.Text = "Größe";
-        hfVariantsHint.Text = "größer = klüger, aber langsamer und mehr Arbeitsspeicher · ✓ = schon geladen";
+        hfVariantsTitle.Text = Lang.T("models.size");
+        hfVariantsHint.Text = Lang.T("models.largerSmarterButSlower");
         if (Flm.Catalog != null && hfResults.Items.Count == 0) FillFlmFamilies((hfSearch.Text ?? "").Trim());
         CheckHfButton();
     }
 
     private async Task LoadFlmCatalogAsync()
     {
-        if (!Flm.Present()) { HfReport("FastFlowLM ist nicht installiert.", K.Red); return; }
-        HfReport("lese den Katalog von FastFlowLM …", K.Yellow);
+        if (!Flm.Present()) { HfReport(Lang.T("models.fastflowlmIsNotInstalled"), K.Red); return; }
+        HfReport(Lang.T("models.readingTheFastflowlmCatalog"), K.Yellow);
         try
         {
             await Flm.ReadCatalogAsync();
             if (!closed && hfFlm) FillFlmFamilies((hfSearch.Text ?? "").Trim());
         }
-        catch (Exception ex) { HfReport("Katalog nicht lesbar: " + ex.Message, K.Red); }
+        catch (Exception ex) { HfReport(Lang.T("models.catalogNotReadable") + ex.Message, K.Red); }
     }
 
     /// <summary>Familien des Katalogs, gefiltert nach Name, Tag oder Fähigkeit.</summary>
@@ -428,9 +428,9 @@ internal sealed partial class LlamaManagerWindow
             hfLink.IsVisible = false;
         }
         int loadedCount = all.Count(m => m.Installed);
-        HfReport(all.Count == 0 ? "Der Katalog ist leer – „Neu einlesen“ oder FastFlowLM aktualisieren."
-                 : families.Count == 0 ? "Nichts gefunden."
-                 : $"{families.Count} Familien, {all.Count(Match)} Modelle · {loadedCount} geladen – eine Familie auswählen.",
+        HfReport(all.Count == 0 ? Lang.T("models.theCatalogIsEmpty")
+                 : families.Count == 0 ? Lang.T("images.nothingFound")
+                 : Lang.T("models.0Families1Models", families.Count, all.Count(Match), loadedCount),
                  families.Count == 0 ? K.Red : K.Dimmed);
         CheckHfButton();
     }
@@ -439,7 +439,7 @@ internal sealed partial class LlamaManagerWindow
     {
         int have = f.Models.Count(m => m.Installed);
         Draw.Text(g, f.Name, new Rect(10, 4, r.Width - 150, 20), K.Text, bold: true);
-        if (have > 0) Draw.Text(g, $"✓ {have} geladen", new Rect(r.Width - 140, 5, 130, 20), K.Green, Draw.Small, right: true);
+        if (have > 0) Draw.Text(g, Lang.T("models.haveLoaded", have), new Rect(r.Width - 140, 5, 130, 20), K.Green, Draw.Small, right: true);
         var parts = new List<string> { (f.Models.Count > 0 && f.Models[0].Gpu ? "GPU" : "NPU") + ":  " + string.Join(" · ", f.Models.Select(m => m.Size)) };
         var labels = f.Models.SelectMany(m => m.Labels).Distinct(StringComparer.OrdinalIgnoreCase).Select(LabelText).ToList();
         if (labels.Count > 0) parts.Add(string.Join(", ", labels));
@@ -455,8 +455,8 @@ internal sealed partial class LlamaManagerWindow
         foreach (string l in f.Models.SelectMany(m => m.Labels).Distinct(StringComparer.OrdinalIgnoreCase))
             AddHfChip(Chip(LabelText(l), K.Text));
         hfInfo.Text = f.Models.Count > 0 && f.Models[0].Gpu
-            ? $"{f.Models.Count} Größe(n). Läuft auf der GPU (Radeon über hip-ep), neben einem NPU-Modell ({SystemInfo.Ram().Total:0} GB Arbeitsspeicher im PC)."
-            : $"{f.Models.Count} Größe(n). Läuft auf der NPU, die Gewichte liegen im Arbeitsspeicher ({SystemInfo.Ram().Total:0} GB im PC).";
+            ? Lang.T("models.0SizeSRuns", f.Models.Count, SystemInfo.Ram().Total)
+            : Lang.T("models.0SizeSRuns2", f.Models.Count, SystemInfo.Ram().Total);
         hfLink.IsVisible = false;
         hfVariants.Items.Clear();
         ResetScroll(hfVariants);
@@ -466,7 +466,7 @@ internal sealed partial class LlamaManagerWindow
 
     private static void DrawFlmVariant(DrawingContext g, Rect r, FlmModel v)
     {
-        string left = v.Tag + (v.Context > 0 ? $"  ·  {v.Context / 1024}k Kontext" : "") + (v.Installed ? "  ·  geladen ✓" : "");
+        string left = v.Tag + (v.Context > 0 ? "  ·  " + Lang.T("models.contextK", v.Context / 1024) : "") + (v.Installed ? Lang.T("models.loadedCheck") : "");
         Draw.Text(g, left, new Rect(10, 0, r.Width - 380, r.Height), v.Installed ? K.Green : K.Text, vcenter: true);
         if (v.Bytes > 0) Draw.Text(g, "↓ " + Gb(v.Bytes), new Rect(r.Width - 370, 0, 90, r.Height), K.Dimmed, right: true, vcenter: true);
         if (v.Footprint > 0)
@@ -487,26 +487,26 @@ internal sealed partial class LlamaManagerWindow
         }
         var parts = new List<string> { v.Tag };
         if (v.Parameters != null) parts.Add(v.Parameters + " Parameter");
-        if (v.Bytes > 0) parts.Add("Download " + Gb(v.Bytes));
+        if (v.Bytes > 0) parts.Add(Lang.T("models.download2") + Gb(v.Bytes));
         if (v.Footprint > 0) parts.Add(FlmFit(v).Text);
-        if (v.Base != null) parts.Add("braucht " + v.Base);
-        HfReport(string.Join(" · ", parts) + (v.Installed ? " – schon geladen; „Herunterladen & eintragen“ trägt es nur ein." : ""), K.Dimmed);
+        if (v.Base != null) parts.Add(Lang.T("models.needs") + " " + v.Base);
+        HfReport(string.Join(" · ", parts) + (v.Installed ? Lang.T("models.alreadyLoadedDownloadAdd") : ""), K.Dimmed);
     }
 
     /// <summary>Gewähltes Modell mit „flm pull“ laden (falls nötig) und als Modell in config.yaml eintragen.</summary>
     private async Task FlmDownloadAsync()
     {
         if (Selected(hfVariants) is not FlmModel v) return;
-        if (!Flm.Present()) { HfReport("FastFlowLM ist nicht installiert.", K.Red); return; }
+        if (!Flm.Present()) { HfReport(Lang.T("models.fastflowlmIsNotInstalled"), K.Red); return; }
         bool entered = ConfigFile.Models().Any(o => o.Kind == "FastFlowLM" && ConfigFile.Block(o.Id) is { } ob
                                                     && string.Equals(Flm.TagOf(string.Join("\n", ob)), v.Tag, StringComparison.OrdinalIgnoreCase));
         if (entered && v.Installed
-            && !await YesNo($"{v.Tag} ist schon geladen und eingetragen. Trotzdem einen weiteren Eintrag anlegen (z. B. mit anderem Kontext)?"))
+            && !await YesNo(Lang.T("models.0IsAlreadyLoaded", v.Tag)))
             return;
 
         download = new CancellationTokenSource();
         hfLoad.IsEnabled = false;
-        hfCancel.Content = "Download abbrechen";
+        hfCancel.Content = Lang.T("models.cancelDownload");
         hfProgress.IsVisible = true;
         hfProgress.Value = 0;
         var progress = new Progress<(string Text, double Share)>(x =>
@@ -524,20 +524,20 @@ internal sealed partial class LlamaManagerWindow
                                                  && string.Equals(Flm.TagOf(string.Join("\n", ob)), v.Tag, StringComparison.OrdinalIgnoreCase)).Id;
             download.Dispose();
             download = null;
-            HfReport("Eingetragen.", K.Yellow);
+            HfReport(Lang.T("models.added"), K.Yellow);
             hfProgress.IsVisible = false;
             bool restarted = await RestartAsync();
             await LoadListAsync(selectedId: id);
-            Status($"„{id}“ ist eingetragen und läuft über llama-swap auf der {Flm.Device(v.Tag)}." + (restarted ? " Einstellungen hier anpassen, dann „Testen“." : RestartDeferred),
+            Status(Lang.T("models.0IsAddedAnd", id, Flm.Device(v.Tag)) + (restarted ? Lang.T("models.adjustTheSettingsHere") : RestartDeferred),
                    restarted ? K.Green : K.Yellow);
         }
-        catch (OperationCanceledException) { HfReport("Abgebrochen. FastFlowLM setzt den Download beim nächsten Mal fort.", K.Red); }
+        catch (OperationCanceledException) { HfReport(Lang.T("models.cancelledFastflowlmContinuesThe"), K.Red); }
         catch (Exception ex) { HfReport(ex.Message, K.Red); }
         finally
         {
             download?.Dispose();
             download = null;
-            hfCancel.Content = "Abbrechen";
+            hfCancel.Content = Lang.T("models.cancel");
             if (!closed) { hfProgress.IsVisible = false; CheckHfButton(); Redraw(hfVariants); Redraw(hfResults); }
         }
     }

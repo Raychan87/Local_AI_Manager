@@ -17,6 +17,8 @@
     "zeichnung"
   ],
   "title": "Zeichnung korrigieren (Anatomie/Fehler), dann 2K-8K",
-  "usage": "Fehler in einer Zeichnung per Anweisung korrigieren: Haende, Proportionen, Gesicht, z. B. 'Fix the left hand so it has five fingers, keep everything else unchanged.'",
+  "usage": "Fehler in einer Zeichnung per Anweisung korrigieren: Haende, Proportionen, Gesicht, z. B. 'Fix the left hand so it has five fingers, keep everything else unchanged.'",
+  "title_en": "Correct a drawing (anatomy/errors), then 2K-8K",
+  "usage_en": "fix errors in a drawing by instruction: hands, proportions, face, e.g. 'Fix the left hand so it has five fingers, keep everything else unchanged.'",
   "prompt_hint": "Aufbau: eine englische Anweisung: welcher Fehler genau wo (the left hand, the eyes, the right leg) und wie es richtig aussehen soll; dazu, was gleich bleiben soll.\nBeispiel: Fix the left hand so it has five fingers holding the cup naturally, keep everything else unchanged.\nNegativ: wirkt beim Bearbeiten nicht - in der Anweisung sagen, was bleiben soll.\nVermeiden: mehrere Korrekturen auf einmal; Stilwechsel (dafuer illustrious-drawing_style)."
 }

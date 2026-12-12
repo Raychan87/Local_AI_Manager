@@ -10,7 +10,7 @@ internal sealed record GgufVariant(string Label, List<string> FilePaths, long Si
     public string FirstFile => Path.GetFileName(FilePaths[0]);
     /// <summary>Kurzname der Quantisierung, z. B. "Q4_K_M" oder "UD-IQ3_XXS".</summary>
     public string Quant => System.Text.RegularExpressions.Regex.Match(Label, @"(?i)(UD-)?(I?Q\d[\w]*|BF16|F16|F32|MXFP4\w*)$") is { Success: true } m ? m.Value : Label;
-    public override string ToString() => $"{Label}   ({Size / 1e9:0.0} GB{(FilePaths.Count > 1 ? $", {FilePaths.Count} Teile" : "")})";
+    public override string ToString() => $"{Label}   ({Size / 1e9:0.0} GB{(FilePaths.Count > 1 ? Lang.T("models.partsSuffix", FilePaths.Count) : "")})";
 }
 
 /// <summary>
@@ -128,7 +128,7 @@ internal static class LlamaModels
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true", cts.Token);
         if ((int)r.StatusCode is 401 or 403) throw HuggingFace.AccessDenied(r, repo);
-        if ((int)r.StatusCode == 404) throw new Exception($"Repo „{repo}“ nicht gefunden.");
+        if ((int)r.StatusCode == 404) throw new Exception(Lang.T("models.repo0NotFound", repo));
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
 
@@ -190,11 +190,11 @@ internal static class LlamaModels
                     {
                         latest = readBytes;
                         double mbs = readBytes / 1e6 / Math.Max(1, clock.Elapsed.TotalSeconds);
-                        string partText = paths.Count > 1 ? $"Teil {i + 1}/{paths.Count}: " : "";
+                        string partText = paths.Count > 1 ? Lang.T("models.part01", i + 1, paths.Count) : "";
                         double rest = mbs > 0 && total > 0 ? (total - readBytes) / 1e6 / mbs : 0;
                         progress.Report((total > 0
-                            ? $"lade {partText}{readBytes / 1e9:0.00} / {total / 1e9:0.00} GB ({100 * readBytes / total} %, {mbs:0} MB/s, noch {TimeSpan.FromSeconds(rest):h\\:mm\\:ss})"
-                            : $"lade {partText}{readBytes / 1e9:0.00} GB ({mbs:0} MB/s)",
+                            ? Lang.T("models.loading010", partText, readBytes / 1e9, total / 1e9, 100 * readBytes / total, mbs, TimeSpan.FromSeconds(rest))
+                            : Lang.T("models.loading0102", partText, readBytes / 1e9, mbs),
                             total > 0 ? (i + (double)readBytes / total) / paths.Count : -1));
                     }
                 }
@@ -285,22 +285,22 @@ internal static class LlamaModels
         v.Placement = Placement.Gpu;
         v.CpuMoe = 0;
         Estimate ve = Est(999, 0, false);
-        ModeCheck vram = budget <= 0 ? new(Fitness.Unknown, "keine Grafikkarte", v, ve)
-            : ve.Gpu <= budget * 0.92 ? new(Fitness.Good, "passt", v, ve)
-            : ve.Gpu <= budget + Reserve ? new(Fitness.Tight, "knapp", v, ve)
-            : new(Fitness.Bad, "zu groß", v, ve);
+        ModeCheck vram = budget <= 0 ? new(Fitness.Unknown, Lang.T("models.noGraphicsCard"), v, ve)
+            : ve.Gpu <= budget * 0.92 ? new(Fitness.Good, Lang.T("fit.good"), v, ve)
+            : ve.Gpu <= budget + Reserve ? new(Fitness.Tight, Lang.T("fit.tight"), v, ve)
+            : new(Fitness.Bad, Lang.T("models.tooLarge"), v, ve);
 
         // RAM + VRAM
         LlamaSettings h = e.Copy();
         ModeCheck hybrid;
-        if (budget <= 0) hybrid = new(Fitness.Unknown, "keine Grafikkarte", h, Est(0, 0, true));
+        if (budget <= 0) hybrid = new(Fitness.Unknown, Lang.T("models.noGraphicsCard"), h, Est(0, 0, true));
         else if (vram.Fit == Fitness.Good)
         {
             // passt ganz in den Grafikspeicher: RAM + VRAM nur als Wahl, z. B. für mehr Kontext; Vorschlag = halbe Experten bzw. Schichten
             h.Placement = g.IsMoe ? Placement.Gpu : Placement.Mixed;
             h.CpuMoe = g.IsMoe ? Math.Max(1, g.Layers / 2) : 0;
             h.GpuLayers = g.IsMoe ? g.Layers : Math.Max(1, g.Layers / 2);
-            hybrid = new(Fitness.NotNeeded, "nicht nötig", h, Est(g.IsMoe ? 999 : h.GpuLayers, h.CpuMoe, false));
+            hybrid = new(Fitness.NotNeeded, Lang.T("models.notNeeded"), h, Est(g.IsMoe ? 999 : h.GpuLayers, h.CpuMoe, false));
         }
         else
         {
@@ -310,19 +310,19 @@ internal static class LlamaModels
                     if (Est(999, moe, false) is { } x && x.Gpu <= budget) { found = x; h.Placement = Placement.Gpu; h.CpuMoe = moe; }
             for (int ngl = g.Layers - 1; ngl >= 1 && found == null; ngl--)
                 if (Est(ngl, 0, false) is { } x && x.Gpu <= budget) { found = x; h.Placement = Placement.Mixed; h.GpuLayers = ngl; h.CpuMoe = 0; }
-            if (found == null) hybrid = new(Fitness.Bad, "passt nicht", h, Est(1, 0, false));
-            else if (found.Ram > ramBudget) hybrid = new(Fitness.Bad, "zu wenig RAM", h, found);
-            else if (h.Placement == Placement.Gpu) hybrid = new(Fitness.Good, $"geeignet · MoE {h.CpuMoe} Sch. im RAM", h, found);
-            else hybrid = new(Fitness.Tight, $"langsam · {h.GpuLayers}/{g.Layers} Sch. auf GPU", h, found);
+            if (found == null) hybrid = new(Fitness.Bad, Lang.T("models.doesNotFit"), h, Est(1, 0, false));
+            else if (found.Ram > ramBudget) hybrid = new(Fitness.Bad, Lang.T("models.tooLittleRam"), h, found);
+            else if (h.Placement == Placement.Gpu) hybrid = new(Fitness.Good, Lang.T("models.suitableMoe0Layers", h.CpuMoe), h, found);
+            else hybrid = new(Fitness.Tight, Lang.T("models.slow01Layers", h.GpuLayers, g.Layers), h, found);
         }
 
         // nur CPU
         LlamaSettings c = e.Copy();
         c.Placement = Placement.Cpu;
         Estimate ce = Est(0, 0, true);
-        ModeCheck cpu = ce.Ram <= ramBudget * 0.9 ? new(Fitness.Tight, "passt · langsam", c, ce)
-            : ce.Ram <= ramBudget ? new(Fitness.Tight, "knapp · langsam", c, ce)
-            : new(Fitness.Bad, "zu wenig RAM", c, ce);
+        ModeCheck cpu = ce.Ram <= ramBudget * 0.9 ? new(Fitness.Tight, Lang.T("fit.goodSlow"), c, ce)
+            : ce.Ram <= ramBudget ? new(Fitness.Tight, Lang.T("fit.tightSlow"), c, ce)
+            : new(Fitness.Bad, Lang.T("models.tooLittleRam"), c, ce);
         return new[] { vram, hybrid, cpu };
     }
 

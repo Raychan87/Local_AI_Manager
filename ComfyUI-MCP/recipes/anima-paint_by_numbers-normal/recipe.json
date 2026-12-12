@@ -11,7 +11,9 @@
     "anima-malen_nach_zahlen-normal"
   ],
   "title": "Malen nach Zahlen, Anime-Look",
-  "usage": "Malen-nach-Zahlen im Anime-Stil (Standard 1024x1344).",
+  "usage": "Malen-nach-Zahlen im Anime-Stil (Standard 1024x1344).",
+  "title_en": "Paint by numbers, anime look",
+  "usage_en": "paint by numbers in anime style (default 1024x1344).",
   "prompt_hint": "Aufbau: Anzahl-Tag (1girl, 1boy, 2girls ...; eine Person zusaetzlich solo), dann lowercase Danbooru-Tags mit Leerzeichen statt Unterstrichen (Haare, Augen, Kleidung, Pose, Ort), dann 2-4 ausfuehrliche englische Saetze zu Handlung, Hintergrund, Licht und Stimmung. Mehrere Personen einzeln beschreiben und anordnen (on the left / on the right).\nFuer Malen nach Zahlen: klare Formen, grosse Flaechen, einfacher Hintergrund; wenig feine Muster, Haarstraehnen und Glitzer.\nBeispiel: 1girl, solo, short brown hair, yellow raincoat, red umbrella, puddles, simple background. A girl jumps into a puddle on a rainy day, holding a big red umbrella, bright flat colors.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept.\nVermeiden: Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst. Details wie lace, intricate, sparkles - ergeben winzige, unmalbare Felder.",
   "aliases": [
     "malen",

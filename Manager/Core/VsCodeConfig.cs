@@ -111,7 +111,7 @@ internal static class VsCodeConfig
     public static string Note(IReadOnlyList<Entry> entries)
     {
         var unknown = entries.Where(e => !e.ContextKnown).Select(e => e.Id).ToList();
-        return unknown.Count == 0 ? "" : $"Kontext unbekannt, mit {FallbackContext} gerechnet: " + string.Join(", ", unknown);
+        return unknown.Count == 0 ? "" : Lang.T("vscode.contextUnknownCalculatedWith", FallbackContext) + string.Join(", ", unknown);
     }
 
     /// <summary>IPv4-Adresse dieses PCs im Netzwerk (Adapter mit Gateway), sonst der Rechnername.</summary>

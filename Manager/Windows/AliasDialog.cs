@@ -13,7 +13,7 @@ internal sealed class AliasDialog : Form
 
     public AliasDialog(string prefix, string baseName, string baseId, ISet<string> usedIds, Icon icon)
     {
-        Text = "Alias anlegen";
+        Text = Lang.T("models.createAlias");
         Icon = icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
@@ -36,9 +36,9 @@ internal sealed class AliasDialog : Form
         Controls.Add(column);
         column.Controls.Add(new Label
         {
-            Text = $"Kopie von „{baseName}“ mit eigenem Namen, eigener ID und eigenen Einstellungen (z. B. andere Temperatur oder " +
-                   "anderer Kontext). Erscheint im Chat, in VS Code und über die API als eigenes Modell. Wechsel zwischen Modell und " +
-                   "Alias lädt neu.",
+            Text = Lang.T("models.copyOf0With", baseName) +
+                   Lang.T("models.differentContextAppearsIn") +
+                   Lang.T("models.aliasReloads"),
             AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 0, 0, 10),
         });
 
@@ -49,17 +49,17 @@ internal sealed class AliasDialog : Form
         namePanel.Controls.Add(new Label { Text = prefix.Trim(), AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(0, 4, 6, 0) });
         namePanel.Controls.Add(name);
         var id = new TextBox { Width = 300, BackColor = ThemeColors.Surface, ForeColor = ThemeColors.Text, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 3, 0, 3) };
-        table.Controls.Add(Caption("Name"), 0, 0);
+        table.Controls.Add(Caption(Lang.T("models.name")), 0, 0);
         table.Controls.Add(namePanel, 1, 0);
-        table.Controls.Add(Caption("ID (für die API)"), 0, 1);
+        table.Controls.Add(Caption(Lang.T("models.idForTheApi")), 0, 1);
         table.Controls.Add(id, 1, 1);
         column.Controls.Add(table);
         var error = new Label { AutoSize = true, ForeColor = ThemeColors.Red, MaximumSize = new Size(520, 0), Margin = new Padding(0, 6, 0, 0) };
         column.Controls.Add(error);
 
         var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
-        Button ok = MakeButton("Alias anlegen", ThemeColors.AccentDark);
-        Button cancel = MakeButton("Abbrechen", ThemeColors.Surface);
+        Button ok = MakeButton(Lang.T("models.createAlias"), ThemeColors.AccentDark);
+        Button cancel = MakeButton(Lang.T("models.cancel"), ThemeColors.Surface);
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
         column.Controls.Add(buttons);
@@ -75,9 +75,9 @@ internal sealed class AliasDialog : Form
         ok.Click += (_, _) =>
         {
             string n = name.Text.Trim(), i = id.Text.Trim();
-            if (n.Length == 0) { error.Text = "Bitte einen Namen angeben."; return; }
-            if (!Regex.IsMatch(i, @"^[A-Za-z0-9][A-Za-z0-9._-]*$")) { error.Text = "Die ID darf nur Buchstaben, Ziffern, Punkt, - und _ enthalten."; return; }
-            if (usedIds.Contains(i)) { error.Text = $"Die ID „{i}“ gibt es schon."; return; }
+            if (n.Length == 0) { error.Text = Lang.T("models.pleaseEnterAName"); return; }
+            if (!Regex.IsMatch(i, @"^[A-Za-z0-9][A-Za-z0-9._-]*$")) { error.Text = Lang.T("models.theIdMayOnly"); return; }
+            if (usedIds.Contains(i)) { error.Text = Lang.T("models.theId0Already", i); return; }
             AliasName = prefix + n;
             Id = i;
             DialogResult = DialogResult.OK;

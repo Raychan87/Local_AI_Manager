@@ -85,7 +85,7 @@ internal sealed partial class ImagesWindow : Window
         this.restartImageMcp = restartImageMcp;
         this.imageMcp = imageMcp;
         this.openKeys = openKeys;
-        Title = AppInfo.Versioned("Local AI Manager – ComfyUI");
+        Title = AppInfo.Versioned(Lang.T("images.localAiManagerComfyui"));
         Icon = Ui.AppIcon();
         // Feste Größe wie das Fenster „Modelle“: jede Karte hat ihren festen Platz, nichts verschiebt sich
         Width = 1344;
@@ -96,7 +96,7 @@ internal sealed partial class ImagesWindow : Window
 
         // ---------------- links: Reiter, Suche, Liste, Übersicht, Lade-Leiste, zwei Knöpfe
         var tabBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 6, Height = 38, Margin = new Thickness(0, 0, 0, 8) };
-        string[] names = { "Rezepte", "Modelle", "Figuren", "Extras" };
+        string[] names = { Lang.T("images.recipes"), Lang.T("images.models"), Lang.T("images.characters"), Lang.T("images.extras") };
         for (int i = 0; i < 4; i++)
         {
             Button b = MakeButton(names[i]);
@@ -110,7 +110,7 @@ internal sealed partial class ImagesWindow : Window
             tabBar.Children.Add(b);
             tabs[i] = b;
         }
-        filter = Input("Suchen … (Strg+F)");
+        filter = Input(Lang.T("images.searchCtrlF"));
         filter.Margin = new Thickness(0, 0, 0, 8);
         list = List();
         // Übersicht (Anzahl Rezepte, Modelle, Figuren) unter der Liste; zu lang → „…“, voller Text als Tooltip
@@ -134,7 +134,7 @@ internal sealed partial class ImagesWindow : Window
         loadText = Label("", K.Text, trim: true);
         loadText.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) Tip(loadText, loadText.Text); };
         loadBar = new ProgressBar { Minimum = 0, Maximum = 1000, Height = 8, MinHeight = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        loadStop = MakeButton("Abbrechen");
+        loadStop = MakeButton(Lang.T("models.cancel"));
         loadStop.Width = 100;
         loadStop.HorizontalContentAlignment = HorizontalAlignment.Center;
         var loadRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -276,30 +276,30 @@ internal sealed partial class ImagesWindow : Window
     // ---------------- Meldungen (Avalonia hat kein MessageBox: eigenes Fenster, modal zu diesem)
 
     private Task<int> Dialog(string text, HintKind kind, int defaultButton, params string[] buttons) =>
-        MessageWindow.ShowAsync("Local AI Manager – ComfyUI", text, kind, buttons, defaultButton, owner: this);
+        MessageWindow.ShowAsync(Lang.T("images.localAiManagerComfyui"), text, kind, buttons, defaultButton, owner: this);
 
-    private async Task<bool> YesNo(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, "Nein", "Ja") == 1;
+    private async Task<bool> YesNo(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, Lang.T("tray.no"), Lang.T("tray.yes")) == 1;
 
-    private async Task<bool> OkCancel(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, "Abbrechen", "OK") == 1;
+    private async Task<bool> OkCancel(string text, HintKind kind = HintKind.Info) => await Dialog(text, kind, 1, Lang.T("models.cancel"), "OK") == 1;
 
     /// <summary>Ja / Nein / Abbrechen: true = Ja, false = Nein, null = abgebrochen.</summary>
     private async Task<bool?> YesNoCancel(string text, HintKind kind = HintKind.Warning) =>
-        await Dialog(text, kind, 2, "Abbrechen", "Nein", "Ja") switch { 2 => true, 1 => false, _ => null };
+        await Dialog(text, kind, 2, Lang.T("models.cancel"), Lang.T("tray.no"), Lang.T("tray.yes")) switch { 2 => true, 1 => false, _ => null };
 
     // ================================================================== Laden & Liste
 
     private async Task ReloadAsync(string? selection = null)
     {
         selection ??= KeyOf(current);
-        headerInfo.Text = "lese Rezepte und Modelle …";
+        headerInfo.Text = Lang.T("images.readingRecipesAndModels");
         headerInfo.Fg(K.Dimmed);
         try { data = await ImageCatalog.ReadAsync(); }
         catch (Exception ex) { Report(headerInfo, ex.Message, K.Red); return; }
         if (closed) return;
         long sum = data.Files.Values.Where(d => d.Exists).Sum(d => d.Size);
         int missing = data.Missing.Count();
-        headerInfo.Text = $"{data.Recipes.Count} Rezepte ({data.Recipes.Count(r => r.Disabled)} aus)  ·  {data.Files.Values.Count(d => d.Exists)} Modelle, {Gb(sum)}" +
-                          (missing > 0 ? $"  ·  {missing} fehlen" : "") + $"  ·  {data.Characters.Count} Figuren";
+        headerInfo.Text = Lang.T("images.0Recipes1Off", data.Recipes.Count, data.Recipes.Count(r => r.Disabled), data.Files.Values.Count(d => d.Exists), Gb(sum)) +
+                          (missing > 0 ? Lang.T("images.0Missing", missing) : "") + Lang.T("images.charactersCount", data.Characters.Count);
         current = null;
         changed = false;
         estimates.Clear();
@@ -325,10 +325,10 @@ internal sealed partial class ImagesWindow : Window
         for (int i = 0; i < 4; i++) tabs[i].Classes.Set("accent", i == (int)a);
         (string ta, string tb) = a switch
         {
-            View.Recipes => ("Alle fehlenden laden", "Rezepte-Ordner"),
-            View.Models => ("+ Von Adresse …", "+ Datei …"),
-            View.Characters => ("+ Von Civitai …", "+ LoRA-Datei …"),
-            _ => ("+ Von Civitai …", "Extras-Ordner"),
+            View.Recipes => (Lang.T("images.loadAllMissing"), Lang.T("images.recipesFolder")),
+            View.Models => (Lang.T("images.fromAddress"), Lang.T("images.file")),
+            View.Characters => (Lang.T("images.fromCivitai"), Lang.T("images.loraFile")),
+            _ => (Lang.T("images.fromCivitai"), Lang.T("images.extrasFolder")),
         };
         linksA.Content = ta;
         linksB.Content = tb;
@@ -418,7 +418,7 @@ internal sealed partial class ImagesWindow : Window
     }
 
     private async Task<bool> DiscardOkAsync() =>
-        !changed || await YesNo("Die Änderungen sind noch nicht gespeichert. Verwerfen?");
+        !changed || await YesNo(Lang.T("images.theChangesAreNot"));
 
     private async Task SelectionChangedAsync()
     {
@@ -460,22 +460,22 @@ internal sealed partial class ImagesWindow : Window
             {
                 int missing = data.FilesOf(rc).Count(d => !d.Exists) + rc.MissingNodes.Count;
                 bool adjusted = rc.Sampler.Any(s => s.Local.Count > 0) || rc.OwnPromptHint;
-                string z2 = $"{rc.Name}" + (rc.IsDefault ? "  ·  ★ Standard" : "") + (adjusted ? "  ·  angepasst" : "") + (rc.Nsfw ? "  ·  NSFW" : "");
+                string z2 = $"{rc.Name}" + (rc.IsDefault ? Lang.T("images.default") : "") + (adjusted ? Lang.T("images.adjusted") : "") + (rc.Nsfw ? "  ·  NSFW" : "");
                 // rechts: aus / fehlende Dateien / geschätzter Grafikspeicher (grün passt, gelb knapp, rot lagert aus)
                 RecipeEstimate est = EstimateOf(rc);
-                string rightText = rc.Disabled ? "aus" : missing > 0 ? $"fehlt {missing}" : $"{Gb(est.Peak.Total)} {est.Short}".Trim();
+                string rightText = rc.Disabled ? Lang.T("status.off") : missing > 0 ? Lang.T("images.missing0", missing) : $"{Gb(est.Peak.Total)} {est.Short}".Trim();
                 string color = rc.Disabled ? K.Dimmed : missing > 0 ? K.Red : RecipeMemoryView.FitColor(est.Fit);
                 DrawEntry(g, r, rc.Title.Length > 0 ? rc.Title : rc.Name, z2, rightText, color, missing > 0 && !rc.Disabled ? K.Red : null);
                 break;
             }
             case FileItem { D: var d }:
             {
-                string usage2 = !d.Exists ? (d.Url != null ? "fehlt – Quelle bekannt" : "fehlt – keine Quelle")
-                               : d.Internal ? "ComfyUI intern"
+                string usage2 = !d.Exists ? (d.Url != null ? Lang.T("images.missingSourceKnown") : Lang.T("images.missingNoSource"))
+                               : d.Internal ? Lang.T("images.comfyuiInternal")
                                : d.Purpose != null ? d.Purpose
-                               : d.Recipes.Count > 0 ? $"{d.Recipes.Count} Rezept{(d.Recipes.Count == 1 ? "" : "e")}" + (d.Characters.Count > 0 ? $" · Figur {string.Join(", ", d.Characters)}" : "")
-                               : d.Characters.Count > 0 ? "Figur " + string.Join(", ", d.Characters)
-                               : d.Extras.Count > 0 ? "Extra " + string.Join(", ", d.Extras) : "ungenutzt";
+                               : d.Recipes.Count > 0 ? Lang.T(d.Recipes.Count == 1 ? "images.recipeCount" : "images.recipesCount", d.Recipes.Count) + (d.Characters.Count > 0 ? Lang.T("images.characterList", string.Join(", ", d.Characters)) : "")
+                               : d.Characters.Count > 0 ? Lang.T("images.character") + string.Join(", ", d.Characters)
+                               : d.Extras.Count > 0 ? Lang.T("images.extra2") + string.Join(", ", d.Extras) : Lang.T("images.unused");
                 string sub = d.FileName.Contains('/') ? d.FileName[..d.FileName.LastIndexOf('/')] + "/  ·  " : "";
                 string? entry = !d.Exists ? K.Red : !d.Used && !d.Internal ? K.Yellow : null;
                 DrawEntry(g, r, d.Name, sub + usage2, d.Size > 0 ? Gb(d.Size) : "", d.Exists ? K.Dimmed : K.Red, entry);
@@ -484,14 +484,14 @@ internal sealed partial class ImagesWindow : Window
             case CharacterItem { F: var f }:
             {
                 bool missing = f.Loras.Any(l => !l.Exists);
-                string z2 = f.Loras.Count == 0 ? "keine LoRA – nur Beschreibung" : string.Join(", ", f.Loras.Select(l => l.Family)) + (missing ? "  ·  LoRA fehlt" : "");
+                string z2 = f.Loras.Count == 0 ? Lang.T("images.noLoraDescriptionOnly") : string.Join(", ", f.Loras.Select(l => l.Family)) + (missing ? Lang.T("images.loraMissing") : "");
                 DrawEntry(g, r, LabelOf(f.Label, f.Name), z2, f.Name, K.Dimmed, missing ? K.Red : null);
                 break;
             }
             case ExtraItem { X: var x }:
             {
                 bool missing = x.Loras.Any(l => !l.Exists);
-                string z2 = x.Loras.Count == 0 ? "keine LoRA" : string.Join(", ", x.Loras.Select(l => l.Family)) + (missing ? "  ·  LoRA fehlt" : "");
+                string z2 = x.Loras.Count == 0 ? Lang.T("images.noLora") : string.Join(", ", x.Loras.Select(l => l.Family)) + (missing ? Lang.T("images.loraMissing") : "");
                 DrawEntry(g, r, LabelOf(x.Label, x.Name), z2, x.Name, K.Dimmed, missing ? K.Red : null);
                 break;
             }
@@ -537,25 +537,25 @@ internal sealed partial class ImagesWindow : Window
     private void ShowRecipe(CatalogRecipe r)
     {
         title.Text = r.Title.Length > 0 ? r.Title : r.Name;
-        subtitle.Text = $"{r.Name}  ·  Bereich {r.Area}";
-        AddChip(Chip(r.Family, K.Text, "Modell-Familie"));
-        AddChip(Chip("Stufe " + (r.Tier switch { "fast" => "schnell", "mobile" => "mobil", var t => t }), K.Text,
-                     r.Tier switch { "high" => "2K bis 8K, dauert länger", "mobile" => "für Grafikkarten mit 6 GB (Notebook), nur auf Wunsch", _ => null }));
-        AddChip(r.Status == "tested" ? Chip("getestet ✓", K.Green)
-                : Chip(r.Status switch { "" or "untested" => "ungetestet", "planned" => "geplant", var s => s }, K.Dimmed));
-        if (r.InputImage) AddChip(Chip("braucht Eingabebild", K.Blue));
-        if (r.Nsfw) AddChip(Chip("NSFW", K.Red, "Nur über das Werkzeug bild_nsfw und nur mit erwachsenen Figuren"));
-        if (r.IsDefault) AddChip(Chip("★ Standard", K.Yellow, "Wird genommen, wenn im Chat kein Rezept genannt ist"));
-        if (r.Disabled) AddChip(Chip("ausgeschaltet", K.Dimmed));
-        if (r.OwnPromptHint) AddChip(Chip("eigener Prompt-Hinweis", K.Accent, "Der Prompt-Hinweis kommt aus recipes.local.json statt aus recipe.json"));
+        subtitle.Text = Lang.T("images.nameArea", r.Name, r.Area);
+        AddChip(Chip(r.Family, K.Text, Lang.T("images.modelFamily")));
+        AddChip(Chip(Lang.T("images.level") + (r.Tier switch { "fast" => Lang.T("images.tierFast"), "mobile" => Lang.T("images.tierMobile"), var t => t }), K.Text,
+                     r.Tier switch { "high" => Lang.T("images.2kTo8kTakes"), "mobile" => Lang.T("images.forGraphicsCardsWith"), _ => null }));
+        AddChip(r.Status == "tested" ? Chip(Lang.T("images.tested"), K.Green)
+                : Chip(r.Status switch { "" or "untested" => Lang.T("images.untested"), "planned" => Lang.T("images.planned"), var s => s }, K.Dimmed));
+        if (r.InputImage) AddChip(Chip(Lang.T("images.needsInputImage"), K.Blue));
+        if (r.Nsfw) AddChip(Chip("NSFW", K.Red, Lang.T("images.onlyViaTheTool")));
+        if (r.IsDefault) AddChip(Chip(Lang.T("images.default2"), K.Yellow, Lang.T("images.usedWhenNoRecipe")));
+        if (r.Disabled) AddChip(Chip(Lang.T("images.disabled"), K.Dimmed));
+        if (r.OwnPromptHint) AddChip(Chip(Lang.T("images.ownPromptHint"), K.Accent, Lang.T("images.thePromptHintComes")));
         usage.Text = r.Usage;
         if (r.MissingNodes.Count > 0)
-            warning.Text = "Es fehlen ComfyUI-Zusatzknoten: " + string.Join(", ", r.MissingNodes) +
-                           " (Local AI Manager verknüpft eigene Knoten beim Start; andere über den ComfyUI-Manager installieren).";
+            warning.Text = Lang.T("images.comfyuiCustomNodesMissing") + string.Join(", ", r.MissingNodes) +
+                           Lang.T("images.localAiManagerLinks");
         rHint.Text = r.PromptHint;
         ShowHintInfo();
         RecipeEstimate est = EstimateOf(r);
-        rMemory.Set(est, gpu == null ? (SystemInfo.NvidiaMissing ? "keine NVIDIA-Karte" : "Grafikkarte unbekannt")
+        rMemory.Set(est, gpu == null ? (SystemInfo.NvidiaMissing ? Lang.T("images.noNvidiaCard") : Lang.T("images.graphicsCardUnknown"))
                                      : $"{Regex.Replace(gpu.Name, @"^(NVIDIA\s+)?(GeForce\s+)?", "")} · {gpu.VramTotalMb / 1024.0:0.0} GB");
 
         rFiles.Items.Clear();
@@ -567,13 +567,13 @@ internal sealed partial class ImagesWindow : Window
             rFiles.Items.Add(Row(file, 46, (g, rect) => DrawRecipeFile(g, rect, file)));
         }
         List<CatalogFile> missing = files.Where(d => !d.Exists).ToList();
-        Report(rFilesInfo, $"zusammen {Gb(files.Sum(d => d.Size))}" + (missing.Count > 0 ? $"  ·  es fehlen {missing.Count} ({Gb(missing.Sum(d => d.Size))})" : "  ·  alles da"),
+        Report(rFilesInfo, Lang.T("images.totalSize", Gb(files.Sum(d => d.Size))) + (missing.Count > 0 ? Lang.T("images.missing01", missing.Count, Gb(missing.Sum(d => d.Size))) : Lang.T("images.allThere")),
                missing.Count > 0 ? K.Red : K.Dimmed);
         rLoadMissing.IsVisible = missing.Count > 0;
         rLoadMissing.IsEnabled = missing.Any(d => d.Url != null) && running == null;
 
         rOn.IsChecked = !r.Disabled;
-        rDefault.Content = NoKeys($"Standard im Bereich „{r.Area}“");
+        rDefault.Content = NoKeys(Lang.T("images.defaultInTheArea", r.Area));
         rDefault.IsChecked = r.IsDefault;
         BuildSampler(r);
         ownStyles = r.OwnStyles.Select(n => (n, n)).ToList();
@@ -589,7 +589,7 @@ internal sealed partial class ImagesWindow : Window
     {
         if (current is not RecipeItem { R: var r }) return;
         bool own = Lf(rHint.Text ?? "") != Lf(r.PromptHintRecipe);
-        Report(rHintInfo, own ? "Eigene Fassung – wird in recipes.local.json gespeichert." : "Text aus recipe.json – hier bearbeiten, dann „Speichern“.",
+        Report(rHintInfo, own ? Lang.T("images.ownVersionSavedIn") : Lang.T("images.textFromRecipeJson"),
                own ? K.Yellow : K.Dimmed);
         rHintReset.IsEnabled = own;
     }
@@ -608,7 +608,7 @@ internal sealed partial class ImagesWindow : Window
             Grid.SetRow(c, row);
             rSampler.Children.Add(c);
         }
-        string[] columns = { "Knoten", "Schritte", "CFG", "Sampler", "Scheduler", "Denoise" };
+        string[] columns = { Lang.T("images.node"), Lang.T("images.steps"), "CFG", "Sampler", "Scheduler", "Denoise" };
         for (int c = 0; c < columns.Length; c++)
         {
             TextBlock h = Label(columns[c], K.Dimmed);
@@ -624,7 +624,7 @@ internal sealed partial class ImagesWindow : Window
             TextBlock l = Label(name, K.Text);
             l.VerticalAlignment = VerticalAlignment.Center;
             l.Margin = new Thickness(0, 3, 10, 3);
-            Tip(l, $"{s.NodeType} (Knoten {s.Id} in {s.Workflow})");
+            Tip(l, Lang.T("images.0Node1In", s.NodeType, s.Id, s.Workflow));
             Put(l, 0, textLine);
             int column = 1;
             foreach (string fieldControl in new[] { "steps", "cfg", "sampler_name", "scheduler", "denoise" })
@@ -649,7 +649,7 @@ internal sealed partial class ImagesWindow : Window
         }
         if (r.Sampler.Count == 0)
         {
-            TextBlock none = Label("Dieses Rezept hat keine einstellbaren Sampler-Werte.", K.Dimmed);
+            TextBlock none = Label(Lang.T("images.thisRecipeHasNo"), K.Dimmed);
             Grid.SetColumnSpan(none, 6);
             Put(none, 0, 1);
         }
@@ -737,7 +737,7 @@ internal sealed partial class ImagesWindow : Window
             changed = false;
             restartImageMcp();
             await ReloadAsync(r.Name);
-            Report(status, "Gespeichert in ComfyUI-MCP/recipes.local.json – der Bild-MCP ist neu gestartet (im Chat ggf. die Werkzeugliste neu laden).", K.Green);
+            Report(status, Lang.T("images.savedInComfyuiMcp2"), K.Green);
         }
         catch (Exception ex) { Report(status, ex.Message, K.Red); }
     }
@@ -752,10 +752,10 @@ internal sealed partial class ImagesWindow : Window
             rStyles.Children.Clear();
             var own = ownStyles.Select(x => x.Name).ToHashSet();
             var fromRecipe = r.Styles.Where(x => !own.Contains(x)).ToList();
-            rRecipeStyles.Text = fromRecipe.Count > 0 ? "aus dem Rezept: " + string.Join(", ", fromRecipe) : "aus dem Rezept: keine";
+            rRecipeStyles.Text = fromRecipe.Count > 0 ? Lang.T("images.fromTheRecipe") + string.Join(", ", fromRecipe) : Lang.T("images.fromTheRecipeNone");
             foreach (var (name, extra) in ownStyles)
             {
-                Border c = Chip(name + "  ✕", K.Accent, "Eigener Stil (Extra „" + extra + "“) – klicken zum Entfernen");
+                Border c = Chip(name + "  ✕", K.Accent, Lang.T("images.ownStyleExtra") + extra + Lang.T("images.clickToRemove"));
                 c.Cursor = new Cursor(StandardCursorType.Hand);
                 string n = name;
                 c.PointerPressed += (_, _) => { ownStyles.RemoveAll(x => x.Name == n); BuildStyles(r); MarkChanged(); };
@@ -769,12 +769,12 @@ internal sealed partial class ImagesWindow : Window
             rNewStyle.IsVisible = rAddStyle.IsVisible = rNewStyle.Items.Count > 0;
             if (rNewStyle.Items.Count > 0) rNewStyle.SelectedIndex = 0;
             rStyleHint.Text = rNewStyle.Items.Count > 0 ? ""
-                : $"Keine (weiteren) Stil-Extras für {r.Family}. Reiter „Extras“ → „+ Von Civitai …“ mit Art „Stil“.";
+                : Lang.T("images.noFurtherStyleExtras", r.Family);
 
             object? old = rDefaultStyle.SelectedItem;
             rDefaultStyle.Items.Clear();
-            rDefaultStyle.Items.Add(r.DefaultStyleRecipe.Length > 0 ? $"wie im Rezept ({r.DefaultStyleRecipe})" : "wie im Rezept (ohne)");
-            rDefaultStyle.Items.Add("ohne");
+            rDefaultStyle.Items.Add(r.DefaultStyleRecipe.Length > 0 ? Lang.T("images.asInTheRecipe", r.DefaultStyleRecipe) : Lang.T("images.asInTheRecipe2"));
+            rDefaultStyle.Items.Add(Lang.T("images.none"));
             foreach (string st in r.Styles.Where(x => !own.Contains(x)).Concat(ownStyles.Select(x => x.Name)).Distinct()) rDefaultStyle.Items.Add(st);
             rDefaultStyle.SelectedIndex = old != null && rDefaultStyle.Items.Contains(old) ? rDefaultStyle.Items.IndexOf(old) : 0;
         }
@@ -792,26 +792,26 @@ internal sealed partial class ImagesWindow : Window
         ownStyles.Add((w.X.Name, w.X.Name));
         BuildStyles(r);
         MarkChanged();
-        Report(status, $"Stil „{w.X.Name}“ hinzugefügt – „Speichern“ übernimmt ihn. Im Chat: stil = {w.X.Name}, oder als Standard-Stil immer.", K.Dimmed);
+        Report(status, Lang.T("images.style0AddedSave", w.X.Name), K.Dimmed);
     }
 
     private async Task CopyRecipeAsync()
     {
         if (current is not RecipeItem { R: var r }) return;
-        if (changed) { Report(status, "Bitte erst speichern oder verwerfen – kopiert wird der gespeicherte Stand.", K.Yellow); return; }
+        if (changed) { Report(status, Lang.T("images.pleaseSaveOrDiscard"), K.Yellow); return; }
         string[] t = r.Name.Split('-');
         string basis = t.Length >= 3 ? $"{t[0]}-{string.Join("-", t[1..^1])}_eigen-{t[^1]}" : r.Name + "-eigen";
         string suggestion = basis;
         for (int i = 2; data.Recipes.Any(x => x.Name == suggestion); i++) suggestion = basis.Replace("_eigen", "_eigen" + i);
         bool hasOverrides = r.Sampler.Any(s => s.Local.Count > 0) || r.OwnStyles.Count > 0 || r.DefaultStyle != r.DefaultStyleRecipe || r.OwnPromptHint;
-        if (await CopyRecipeWindow.ShowAsync(this, suggestion, r.Title + " (eigen)", r.Usage, hasOverrides) is not { } d) return;
-        if (data.Recipes.Any(x => x.Name == d.Name)) { Report(status, $"„{d.Name}“ gibt es schon.", K.Red); return; }
+        if (await CopyRecipeWindow.ShowAsync(this, suggestion, r.Title + Lang.T("images.ownSuffix"), r.Usage, hasOverrides) is not { } d) return;
+        if (data.Recipes.Any(x => x.Name == d.Name)) { Report(status, Lang.T("images.0AlreadyExists", d.Name), K.Red); return; }
         try
         {
             ImageCatalog.CopyRecipe(r, d.Name, d.Title, d.Usage, d.Overrides);
             restartImageMcp();
             await ReloadAsync(d.Name);
-            Report(status, $"Eigenes Rezept „{d.Name}“ angelegt (Ordner recipes/{d.Name}). Der Bild-MCP bietet es im Bereich „{r.Area}“ an.", K.Green);
+            Report(status, Lang.T("images.ownRecipe0Created2", d.Name, r.Area), K.Green);
         }
         catch (Exception ex) { Report(status, ex.Message, K.Red); }
     }
@@ -819,7 +819,7 @@ internal sealed partial class ImagesWindow : Window
     private async Task RemoveRecipeAsync()
     {
         if (current is not RecipeItem { R: var r } || !r.IsOwn) return;
-        if (!await OkCancel($"Eigenes Rezept „{r.Name}“ entfernen (Ordner in den Papierkorb)?", HintKind.Warning)) return;
+        if (!await OkCancel(Lang.T("images.removeOwnRecipe0", r.Name), HintKind.Warning)) return;
         try
         {
             FileOps.Trash(r.Folder);
@@ -837,8 +837,8 @@ internal sealed partial class ImagesWindow : Window
         string size = d.Size > 0 ? Gb(d.Size) : "";
         double gb = Draw.Width(size, Draw.Small) + 8;
         Draw.Text(g, d.Name, new Rect(30, 5, r.Width - 30 - gb - 6, 22), K.Text);
-        string sub = d.Folder + (d.Recipes.Count > 1 ? $"  ·  auch in {d.Recipes.Count - 1} weiteren Rezepten" : "") +
-                     (d.Exists ? "" : d.Url != null ? "  ·  fehlt, Quelle bekannt" : "  ·  fehlt, keine Quelle");
+        string sub = d.Folder + (d.Recipes.Count > 1 ? Lang.T("images.alsoIn0Other", d.Recipes.Count - 1) : "") +
+                     (d.Exists ? "" : d.Url != null ? Lang.T("images.missingSourceKnown2") : Lang.T("images.missingNoSource2"));
         Draw.Text(g, sub, new Rect(30, 25, r.Width - 36, 18), d.Exists ? K.Dimmed : K.Red, Draw.Small);
         Draw.Text(g, size, new Rect(r.Width - gb - 4, 7, gb, 20), d.Exists ? K.Dimmed : K.Red, Draw.Small, right: true);
     }
@@ -849,20 +849,20 @@ internal sealed partial class ImagesWindow : Window
     {
         title.Text = d.Name;
         subtitle.Text = $"models/{d.Folder}/{d.FileName}" + (d.Size > 0 ? $"  ·  {Gb(d.Size)}" : "");
-        AddChip(d.Exists ? Chip("vorhanden ✓", K.Green) : Chip("fehlt", K.Red));
-        if (d.Internal) AddChip(Chip("ComfyUI intern", K.Dimmed, "Gehört zu ComfyUI selbst (z. B. Vorschau-Decoder) – nicht löschen"));
-        if (d.Purpose != null) AddChip(Chip("Bild-MCP", K.Dimmed, d.Purpose + " – nicht löschen"));
-        else if (!d.Used) AddChip(Chip("von keinem Rezept genutzt", K.Yellow, "Kann gelöscht werden, wenn du es nicht selbst in ComfyUI brauchst"));
-        if (d.Recipes.Count > 0) AddChip(Chip($"{d.Recipes.Count} Rezept{(d.Recipes.Count == 1 ? "" : "e")}", K.Text));
-        if (d.Characters.Count > 0) AddChip(Chip("Figur-LoRA", K.Blue));
-        if (d.Extras.Count > 0) AddChip(Chip("Extra-LoRA", K.Blue));
-        if (d.License != null) AddChip(Chip("Lizenz " + d.License, K.Dimmed));
+        AddChip(d.Exists ? Chip(Lang.T("images.present"), K.Green) : Chip(Lang.T("images.missing"), K.Red));
+        if (d.Internal) AddChip(Chip(Lang.T("images.comfyuiInternal"), K.Dimmed, Lang.T("images.belongsToComfyuiItself")));
+        if (d.Purpose != null) AddChip(Chip(Lang.T("images.imageMcp"), K.Dimmed, d.Purpose + Lang.T("images.doNotDelete")));
+        else if (!d.Used) AddChip(Chip(Lang.T("images.usedByNoRecipe"), K.Yellow, Lang.T("images.canBeDeletedIf")));
+        if (d.Recipes.Count > 0) AddChip(Chip(Lang.T(d.Recipes.Count == 1 ? "images.recipeCount" : "images.recipesCount", d.Recipes.Count), K.Text));
+        if (d.Characters.Count > 0) AddChip(Chip(Lang.T("images.characterLora"), K.Blue));
+        if (d.Extras.Count > 0) AddChip(Chip(Lang.T("images.extraLora"), K.Blue));
+        if (d.License != null) AddChip(Chip(Lang.T("images.license") + d.License, K.Dimmed));
 
         var users = new List<object>();
         foreach (string n in d.Recipes) if (data.Recipes.FirstOrDefault(r => r.Name == n) is CatalogRecipe r) users.Add(r);
         foreach (string n in d.Characters) if (data.Characters.FirstOrDefault(f => f.Name == n) is CatalogCharacter f) users.Add(f);
         foreach (string n in d.Extras) if (data.Extras.FirstOrDefault(x => x.Name == n) is CatalogExtra x) users.Add(x);
-        if (users.Count == 0) users.Add(d.Internal ? "ComfyUI selbst" : "– niemand –");
+        if (users.Count == 0) users.Add(d.Internal ? Lang.T("images.comfyuiItself") : Lang.T("images.nobody"));
         dUsers.Items.Clear();
         ResetScroll(dUsers);
         foreach (object o in users)
@@ -872,14 +872,14 @@ internal sealed partial class ImagesWindow : Window
         }
 
         var q = new List<string>();
-        if (d.Url != null) q.Add("Download: " + d.Url);
+        if (d.Url != null) q.Add(Lang.T("images.download") + d.Url);
         if (d.Sha256 != null) q.Add("SHA256: " + d.Sha256);
-        if (d.License != null) q.Add("Lizenz: " + d.License + " (Details auf der Seite)");
-        if (q.Count == 0) q.Add("Keine Quelle in models.json bekannt – die Datei wurde von Hand oder über eine Adresse geladen.");
+        if (d.License != null) q.Add(Lang.T("images.license2") + d.License + Lang.T("images.detailsOnThePage"));
+        if (q.Count == 0) q.Add(Lang.T("images.noSourceKnownIn"));
         dSource.Text = string.Join("\n\n", q);
         string? page = d.Page == null ? null : CivitaiUrl(d.Page) ?? (d.Page.StartsWith("http") ? d.Page : null);
         dPage.IsVisible = page != null;
-        dPage.Content = new TextBlock { Text = "Seite öffnen: " + page, TextWrapping = TextWrapping.Wrap };
+        dPage.Content = new TextBlock { Text = Lang.T("images.openPage") + page, TextWrapping = TextWrapping.Wrap };
         dPage.Tag = page;
 
         dLoad.IsVisible = !d.Exists;
@@ -888,16 +888,16 @@ internal sealed partial class ImagesWindow : Window
         dVerify.IsEnabled = running == null;
         dExplorer.IsEnabled = d.Exists;
         dDelete.IsVisible = d.Exists && !d.Internal;
-        Report(status, !d.Exists && d.Url == null ? "Keine Download-Quelle bekannt – Datei von Hand nach " + Path.Combine(data.ModelsFolder, d.Folder) + " legen." : "", K.Dimmed);
+        Report(status, !d.Exists && d.Url == null ? Lang.T("images.noDownloadSourceKnown") + Path.Combine(data.ModelsFolder, d.Folder) + Lang.T("images.putThere") : "", K.Dimmed);
     }
 
     private void DrawUser(DrawingContext g, Rect r, object o)
     {
         (string a, string b) = o switch
         {
-            CatalogRecipe rc => ("Rezept", $"{rc.Title}  ({rc.Name})"),
-            CatalogCharacter f => ("Figur", f.Label),
-            CatalogExtra x => ("Extra", $"{x.Label}  ({data.ExtraKinds.GetValueOrDefault(x.Kind) ?? x.Kind})"),
+            CatalogRecipe rc => (Lang.T("images.recipe"), $"{rc.Title}  ({rc.Name})"),
+            CatalogCharacter f => (Lang.T("images.character2"), f.Label),
+            CatalogExtra x => (Lang.T("images.extra3"), $"{x.Label}  ({data.ExtraKinds.GetValueOrDefault(x.Kind) ?? x.Kind})"),
             _ => ("", o.ToString() ?? ""),
         };
         Draw.Text(g, a, new Rect(8, 0, 64, r.Height), K.Dimmed, vcenter: true);
@@ -907,10 +907,10 @@ internal sealed partial class ImagesWindow : Window
     private async Task DeleteFileAsync()
     {
         if (current is not FileItem { D: var d } || !d.Exists || d.Internal) return;
-        string text = $"{d.Name} ({Gb(d.Size)}) in den Papierkorb legen?";
-        if (d.Recipes.Count > 0) text += $"\n\nAchtung: {d.Recipes.Count} Rezept(e) brauchen die Datei und funktionieren danach nicht mehr:\n" +
+        string text = Lang.T("images.move01To", d.Name, Gb(d.Size));
+        if (d.Recipes.Count > 0) text += Lang.T("images.nNcaution0Recipe", d.Recipes.Count) +
                                          string.Join("\n", d.Recipes.Take(8).Select(n => "  • " + n)) + (d.Recipes.Count > 8 ? "\n  • …" : "");
-        if (d.Characters.Count > 0) text += "\n\nDie Figur(en) " + string.Join(", ", d.Characters) + " nutzen sie als LoRA.";
+        if (d.Characters.Count > 0) text += Lang.T("images.nNtheCharacterS") + string.Join(", ", d.Characters) + Lang.T("images.useItAsA");
         if (!await OkCancel(text, d.Used ? HintKind.Warning : HintKind.Info)) return;
         try
         {
@@ -938,7 +938,7 @@ internal sealed partial class ImagesWindow : Window
         fDescription.Text = j["description"]?.ToString() ?? "";
         fOutfits.Text = j["outfits"] is JsonObject o ? string.Join("\n", o.Select(x => $"{x.Key}: {x.Value}")) : "";
 
-        BuildLoras(fLoras, f.Loras, LabelOf(f.Label, f.Name), loraFields, "Keine LoRA – die Figur wird nur über die Beschreibung gemalt (begrenzte Ähnlichkeit).");
+        BuildLoras(fLoras, f.Loras, LabelOf(f.Label, f.Name), loraFields, Lang.T("images.noLoraTheCharacter"));
 
         ShowCharacterImage(f);
     }
@@ -950,7 +950,7 @@ internal sealed partial class ImagesWindow : Window
         imageLoad?.Cancel();
         var cts = imageLoad = new CancellationTokenSource();
         SetCharacterImage(null, false);
-        fNoImage.Text = "Bild wird geladen …";
+        fNoImage.Text = Lang.T("images.loadingImage");
         (byte[] Data, int NsfwLevel)? pic;
         try { pic = await ImageCatalog.CharacterImageAsync(f, imageMcp, cts.Token); }
         catch (OperationCanceledException) { return; }
@@ -963,8 +963,8 @@ internal sealed partial class ImagesWindow : Window
         {
             SetCharacterImage(null, false);
             fNoImage.Text = imageMcp.Ready
-                ? "Kein Referenzbild (reference.png) und keine Vorschau von Civitai (kein Link oder Civitai nicht erreichbar)."
-                : "Kein Referenzbild (reference.png). Die Vorschau von Civitai holt der Bild-MCP, sobald er läuft.";
+                ? Lang.T("images.noReferenceImageReference")
+                : Lang.T("images.noReferenceImageReference2");
             return;
         }
         SetCharacterImage(image, pic!.Value.NsfwLevel >= 4);
@@ -981,7 +981,7 @@ internal sealed partial class ImagesWindow : Window
         fImageBack.Cursor = imageVeiled ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
         fNoImage.Cursor = fImageBack.Cursor;
         fNoImage.IsVisible = image == null || imageVeiled;
-        if (imageVeiled) fNoImage.Text = "Freizügige Vorschau – zum Anzeigen anklicken.";
+        if (imageVeiled) fNoImage.Text = Lang.T("images.revealingPreviewClickTo");
     }
 
     private void RevealCharacterImage()
@@ -997,7 +997,7 @@ internal sealed partial class ImagesWindow : Window
     private async Task SaveCharacterAsync()
     {
         if (current is not CharacterItem { F: var f }) return;
-        if ((fLabel.Text ?? "").Trim().Length == 0) { Report(status, "Bitte einen Anzeigenamen angeben.", K.Red); return; }
+        if ((fLabel.Text ?? "").Trim().Length == 0) { Report(status, Lang.T("images.pleaseEnterADisplay"), K.Red); return; }
         try
         {
             JsonObject j = ImageCatalog.ReadCharacter(f);
@@ -1019,7 +1019,7 @@ internal sealed partial class ImagesWindow : Window
             changed = false;
             restartImageMcp();
             await ReloadAsync(f.Name);
-            Report(status, "Gespeichert (vorherige Fassung: character.json.bak) – der Bild-MCP ist neu gestartet.", K.Green);
+            Report(status, Lang.T("images.savedPreviousVersionCharacter"), K.Green);
         }
         catch (Exception ex) { Report(status, ex.Message, K.Red); }
     }
@@ -1046,20 +1046,20 @@ internal sealed partial class ImagesWindow : Window
             y += blockH;
             TextBlock header = At(b, Label($"{l.Family}   {(l.Exists ? "✓" : "✗ fehlt:")} {l.FileName}", l.Exists ? K.Text : K.Red, bold: true, trim: true), 0, 4, w - 170, 22);
             Tip(header, header.Text);
-            Caption(b, "Stärke", w - 140, -3);
+            Caption(b, Lang.T("images.strength"), w - 140, -3);
             NumericUpDown st = At(b, Decimal(0, 3, 0.05m), w - 76, 0, 76, 32);
             st.Value = (decimal)Math.Clamp(l.Strength, 0, 3);
-            Caption(b, "Auslöser", 0, 32);
-            TextBox tr = At(b, Input("Auslösewörter"), 70, 32, 380, 32);
+            Caption(b, Lang.T("images.trigger2"), 0, 32);
+            TextBox tr = At(b, Input(Lang.T("images.triggerWords")), 70, 32, 380, 32);
             tr.Text = l.Trigger;
-            Caption(b, "Quelle", 466, 32);
-            TextBox qu = At(b, Input("Link zur Download-Seite, z. B. https://civitai.com/models/…"), 520, 32, w - 520 - 140, 32);
+            Caption(b, Lang.T("images.source"), 466, 32);
+            TextBox qu = At(b, Input(Lang.T("images.linkToTheDownload")), 520, 32, w - 520 - 140, 32);
             qu.Text = l.Source;
             HyperlinkButton link = At(b, Link(), w - 128, 38);
             void SetLink()
             {
                 string? url = CivitaiUrl(qu.Text ?? "");
-                link.Content = url != null ? "Seite öffnen" : "Auf Civitai suchen";
+                link.Content = url != null ? Lang.T("images.openPage2") : Lang.T("images.searchOnCivitai");
                 link.Tag = url ?? "https://civitai.com/search/models?sortBy=models_v9&query=" + Uri.EscapeDataString(searchName.Split('(')[0].Trim());
             }
             SetLink();
@@ -1091,10 +1091,10 @@ internal sealed partial class ImagesWindow : Window
     {
         title.Text = LabelOf(x.Label, x.Name);
         subtitle.Text = $"{x.Name}  ·  extras/{Path.GetFileName(x.Folder)}/extra.json";
-        xChat.Text = $"Parameter extras, z. B. „extras: {x.Name}“ – mehrere mit Komma.\n\n" +
-                     $"Bei Figuren auch als Outfit: „maid: extra:{x.Name}, white thighhighs“.\n\n" +
-                     "Die Auslösewörter setzt der Bild-MCP selbst. Die Beschreibung sieht die KI bei der Auswahl – je klarer sie ist, " +
-                     "desto eher nimmt die KI das Extra nur dann, wenn es passt.";
+        xChat.Text = Lang.T("images.parameterExtrasEG", x.Name) +
+                     Lang.T("images.forCharactersAlsoAs", x.Name) +
+                     Lang.T("images.theImageMcpSets") +
+                     Lang.T("images.theMoreLikelyThe");
         Report(status, "", K.Dimmed);
         JsonObject j;
         try { j = ImageCatalog.ReadJson(x.FileName); }
@@ -1105,7 +1105,7 @@ internal sealed partial class ImagesWindow : Window
         xKind.Items.Clear();
         foreach (var (k, v) in data.ExtraKinds) xKind.Items.Add(new KindEntry(k, v));
         xKind.SelectedItem = xKind.Items.OfType<KindEntry>().FirstOrDefault(a => a.Key == x.Kind) ?? xKind.Items.OfType<KindEntry>().LastOrDefault();
-        BuildLoras(xLoras, x.Loras, LabelOf(x.Label, x.Name), extraFields, "Keine LoRA – es werden nur die Ersatz-Tags genommen.");
+        BuildLoras(xLoras, x.Loras, LabelOf(x.Label, x.Name), extraFields, Lang.T("images.noLoraOnlyThe"));
     }
 
     private sealed record KindEntry(string Key, string Label)
@@ -1129,7 +1129,7 @@ internal sealed partial class ImagesWindow : Window
             changed = false;
             restartImageMcp();
             await ReloadAsync("x:" + x.Name);
-            Report(status, "Gespeichert – der Bild-MCP ist neu gestartet.", K.Green);
+            Report(status, Lang.T("images.savedTheImageMcp"), K.Green);
         }
         catch (Exception ex) { Report(status, ex.Message, K.Red); }
     }
@@ -1140,10 +1140,10 @@ internal sealed partial class ImagesWindow : Window
         var own = x.Loras.Where(l => l.Exists && data.Files.GetValueOrDefault(l.Key) is CatalogFile d && d.Extras.All(n => n == x.Name) && d.Characters.Count == 0 && d.Recipes.Count == 0)
                          .Select(l => data.Files[l.Key]).ToList();
         bool styleUsers = data.Recipes.Any(r => r.OwnStyles.Count > 0);
-        string text = $"Extra „{x.Label}“ entfernen (Ordner in den Papierkorb)?" +
-                      (own.Count > 0 ? "\n\nAuch die LoRA-Datei(en) in den Papierkorb legen?\n" + string.Join("\n", own.Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
-                                       "\n\nJa = Extra und LoRA   ·   Nein = nur das Extra" : "") +
-                      (styleUsers ? "\n\nHinweis: Wird es in einem Rezept als Stil genutzt, dort den Stil entfernen." : "");
+        string text = Lang.T("images.removeExtra0Folder", x.Label) +
+                      (own.Count > 0 ? Lang.T("images.nNalsoMoveThe") + string.Join("\n", own.Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
+                                       Lang.T("images.nNyesExtraAnd") : "") +
+                      (styleUsers ? Lang.T("images.nNnoteIfIt") : "");
         bool withLoras;
         if (own.Count > 0)
         {
@@ -1171,7 +1171,7 @@ internal sealed partial class ImagesWindow : Window
     private async Task CivitaiAsync(string kind)
     {
         List<string> fam = data.Families.Where(Civitai.Base.ContainsKey).ToList();
-        if (fam.Count == 0) { await Dialog("Keine Rezept-Familie mit vollständigen Modellen gefunden – erst Bildmodelle laden.", HintKind.Info, 0, "OK"); return; }
+        if (fam.Count == 0) { await Dialog(Lang.T("images.noRecipeFamilyWith"), HintKind.Info, 0, "OK"); return; }
         string? created = await CivitaiWindow.ShowAsync(this, fam, data.ModelsFolder, kind, openKeys);
         if (created == null || closed) return;
         restartImageMcp();
@@ -1187,9 +1187,9 @@ internal sealed partial class ImagesWindow : Window
         // LoRA-Dateien, die keine andere Figur nutzt
         var own = f.Loras.Where(l => l.Exists && data.Files.GetValueOrDefault(l.Key) is CatalogFile d && d.Characters.All(x => x == f.Name) && d.Recipes.Count == 0)
                          .Select(l => data.Files[l.Key]).ToList();
-        string text = $"Figur „{f.Label}“ entfernen (Ordner {f.Folder} in den Papierkorb)?" +
-                      (own.Count > 0 ? "\n\nAuch die LoRA-Datei(en) in den Papierkorb legen?\n" + string.Join("\n", own.Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
-                                       "\n\nJa = Figur und LoRA   ·   Nein = nur die Figur" : "");
+        string text = Lang.T("images.removeCharacter0Folder", f.Label, f.Folder) +
+                      (own.Count > 0 ? Lang.T("images.nNalsoMoveThe") + string.Join("\n", own.Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
+                                       Lang.T("images.nNyesCharacterAnd") : "");
         bool withLoras;
         if (own.Count > 0)
         {
@@ -1226,7 +1226,7 @@ internal sealed partial class ImagesWindow : Window
                 string url = d.Address, folder = d.Folder;
                 string? name = d.FileName;
                 string shown = name ?? Path.GetFileName(new Uri(ImageCatalog.DownloadUrl(url)).AbsolutePath);
-                Enqueue(new WorkItem($"lade {shown} nach {folder}", (p, ct) => ImageCatalog.DownloadUrlAsync(url, data.ModelsFolder, folder, name, p, ct)));
+                Enqueue(new WorkItem(Lang.T("images.loading0To1", shown, folder), (p, ct) => ImageCatalog.DownloadUrlAsync(url, data.ModelsFolder, folder, name, p, ct)));
                 break;
             case View.Characters:
                 await CivitaiAsync("character");
@@ -1248,11 +1248,11 @@ internal sealed partial class ImagesWindow : Window
             {
                 IReadOnlyList<IStorageFile> picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
-                    Title = "Modelldatei(en) wählen", AllowMultiple = true, SuggestedStartLocation = await StartFolderAsync(),
+                    Title = Lang.T("images.chooseModelFileS"), AllowMultiple = true, SuggestedStartLocation = await StartFolderAsync(),
                     FileTypeFilter = new[]
                     {
-                        new FilePickerFileType("Modelle") { Patterns = new[] { "*.safetensors", "*.ckpt", "*.pt", "*.pth", "*.gguf", "*.bin" } },
-                        new FilePickerFileType("Alle Dateien") { Patterns = new[] { "*" } },
+                        new FilePickerFileType(Lang.T("images.models")) { Patterns = new[] { "*.safetensors", "*.ckpt", "*.pt", "*.pth", "*.gguf", "*.bin" } },
+                        new FilePickerFileType(Lang.T("images.allFiles")) { Patterns = new[] { "*" } },
                     },
                 });
                 var sources = picked.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
@@ -1262,7 +1262,7 @@ internal sealed partial class ImagesWindow : Window
                 foreach (string source in sources)
                 {
                     string q = source;
-                    Enqueue(new WorkItem($"verschiebe {Path.GetFileName(q)} nach {od.Folder}", (_, _) => Task.Run(() =>
+                    Enqueue(new WorkItem(Lang.T("images.moving0To1", Path.GetFileName(q), od.Folder), (_, _) => Task.Run(() =>
                     {
                         Directory.CreateDirectory(target);
                         File.Move(q, Path.Combine(target, Path.GetFileName(q)), false);   // über Laufwerke hinweg: kopiert und löscht
@@ -1297,10 +1297,10 @@ internal sealed partial class ImagesWindow : Window
     private async Task SetupLoraAsync()
     {
         string script = Path.Combine(Paths.Mcp, "setup_character.py");
-        if (!File.Exists(script)) { Report(status, "setup_character.py fehlt.", K.Red); return; }
+        if (!File.Exists(script)) { Report(status, Lang.T("images.setupCharacterPyMissing"), K.Red); return; }
         IReadOnlyList<IStorageFile> picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Charakter-LoRA auswählen", AllowMultiple = true, SuggestedStartLocation = await StartFolderAsync(),
+            Title = Lang.T("images.chooseCharacterLora"), AllowMultiple = true, SuggestedStartLocation = await StartFolderAsync(),
             FileTypeFilter = new[] { new FilePickerFileType("LoRA (*.safetensors)") { Patterns = new[] { "*.safetensors" } } },
         });
         var files = picked.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
@@ -1308,8 +1308,8 @@ internal sealed partial class ImagesWindow : Window
         string command = $"{Platform.Quote(Paths.Python)} -I {Platform.Quote(script)} " + string.Join(" ", files.Select(Platform.Quote));
         try
         {
-            headerInfo.Text = "Figur wird im Terminalfenster eingerichtet …";
-            await Platform.TerminalAsync(command, "Figur einrichten", Paths.Mcp, Paths.Log("setup-character.log"));
+            headerInfo.Text = Lang.T("images.settingUpTheCharacter2");
+            await Platform.TerminalAsync(command, Lang.T("images.setUpCharacter"), Paths.Mcp, Paths.Log("setup-character.log"));
             if (closed) return;
             restartImageMcp();
             await ReloadAsync();
@@ -1326,28 +1326,28 @@ internal sealed partial class ImagesWindow : Window
         load = load.Where(d => d.Url != null).ToList();
         if (load.Count == 0)
         {
-            if (without.Count > 0) await Dialog("Für diese Dateien ist keine Download-Quelle bekannt:\n" + string.Join("\n", without.Select(d => "  • " + d.Name)), HintKind.Info, 0, "OK");
+            if (without.Count > 0) await Dialog(Lang.T("images.noDownloadSourceIs2") + string.Join("\n", without.Select(d => "  • " + d.Name)), HintKind.Info, 0, "OK");
             return;
         }
         long sum = load.Sum(d => d.Size);
-        if (load.Count > 1 && !await OkCancel($"{load.Count} Dateien laden ({Gb(sum)})?\n\n" + string.Join("\n", load.Take(12).Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
-                                              (load.Count > 12 ? "\n  • …" : "") + "\n\nDie Modelle stehen unter den Lizenzen ihrer Anbieter (Seite je Datei im Reiter „Modelle“).")) return;
+        if (load.Count > 1 && !await OkCancel(Lang.T("images.load0Files1", load.Count, Gb(sum)) + string.Join("\n", load.Take(12).Select(d => $"  • {d.Name} ({Gb(d.Size)})")) +
+                                              (load.Count > 12 ? "\n  • …" : "") + Lang.T("images.nNtheModelsAre"))) return;
         foreach (CatalogFile d in load)
         {
             CatalogFile x = d;
             var bd = new ImageFile(x.FileName, x.Folder, x.Url, x.Size, x.Sha256, x.Page, x.License, false);
-            Enqueue(new WorkItem($"lade {x.Name}", (p, ct) => ImageModels.LoadAsync(bd, data.ModelsFolder, p, ct)));
+            Enqueue(new WorkItem(Lang.T("images.loading", x.Name), (p, ct) => ImageModels.LoadAsync(bd, data.ModelsFolder, p, ct)));
         }
     }
 
     private void Check(CatalogFile d)
     {
-        Enqueue(new WorkItem($"prüfe {d.Name}", async (p, ct) =>
+        Enqueue(new WorkItem(Lang.T("images.checking0", d.Name), async (p, ct) =>
         {
             string actual = await ImageCatalog.Sha256Async(d.FullPath, p, ct);
             bool ok = string.Equals(actual, d.Sha256, StringComparison.OrdinalIgnoreCase);
-            Dispatcher.UIThread.Post(() => Report(status, ok ? "Prüfsumme stimmt – die Datei ist unbeschädigt."
-                                                             : $"Prüfsumme stimmt NICHT (ist {actual[..16]}…) – Datei beschädigt oder eine andere Version. Löschen und neu laden.",
+            Dispatcher.UIThread.Post(() => Report(status, ok ? Lang.T("images.checksumMatchesTheFile")
+                                                             : Lang.T("images.checksumDoesNotMatch", actual[..16]),
                                                   ok ? K.Green : K.Red));
         }, IsNew: false));
     }
@@ -1370,7 +1370,7 @@ internal sealed partial class ImagesWindow : Window
             {
                 WorkItem a = queue.Dequeue();
                 int rest = queue.Count;
-                string header = a.Text + (rest > 0 ? $"   (noch {rest} danach)" : "");
+                string header = a.Text + (rest > 0 ? Lang.T("images.0MoreAfterThis", rest) : "");
                 loadText.Text = header;
                 loadBar.Value = 0;
                 var clock = Stopwatch.StartNew();
@@ -1378,7 +1378,7 @@ internal sealed partial class ImagesWindow : Window
                 {
                     double mbs = x.Read / 1e6 / Math.Max(0.5, clock.Elapsed.TotalSeconds);
                     if (x.Total > 0) loadBar.Value = Math.Clamp(1000.0 * x.Read / x.Total, 0, 1000);
-                    string time = x.Total > 0 && mbs > 0 ? $", noch {TimeSpan.FromSeconds((x.Total - x.Read) / 1e6 / mbs):h\\:mm\\:ss}" : "";
+                    string time = x.Total > 0 && mbs > 0 ? Lang.T("images.0HMmSs", TimeSpan.FromSeconds((x.Total - x.Read) / 1e6 / mbs)) : "";
                     loadText.Text = $"{header}  –  {x.Read / 1e9:0.00} / {x.Total / 1e9:0.00} GB ({mbs:0} MB/s{time})";
                 });
                 try
@@ -1401,7 +1401,7 @@ internal sealed partial class ImagesWindow : Window
                 loadStrip.IsVisible = false;
                 if (reload) { restartImageMcp(); await ReloadAsync(); }
                 else if (current != null) Display(current);
-                if (cancelled) headerInfo.Text = "Abgebrochen. Halb geladene Dateien (.part) liegen noch im models-Ordner.";
+                if (cancelled) headerInfo.Text = Lang.T("images.cancelledPartlyDownloadedFiles");
                 if (error.Count > 0) await Dialog(string.Join("\n\n", error), HintKind.Warning, 0, "OK");
             }
         }
@@ -1413,8 +1413,8 @@ internal sealed partial class ImagesWindow : Window
         if (e.Cancel) return;
         if (!closeConfirmed && e.CloseReason == WindowCloseReason.WindowClosing)
         {
-            string? question = running != null ? "Es läuft noch ein Download. Abbrechen und schließen?"
-                : changed ? "Die Änderungen sind noch nicht gespeichert. Verwerfen?"
+            string? question = running != null ? Lang.T("images.aDownloadIsStill")
+                : changed ? Lang.T("images.theChangesAreNot")
                 : null;
             if (question != null)
             {

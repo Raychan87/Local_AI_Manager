@@ -11,23 +11,23 @@ internal sealed class VsCodeWindow : Window
 {
     private readonly ComboBox address = new() { Width = 300 };
     private readonly TextBox view = new() { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("monospace") };
-    private readonly TextBlock status = Ui.Text("wird erzeugt …", "dimmed");
+    private readonly TextBlock status = Ui.Text(Lang.T("vscode.beingCreated"), "dimmed");
     private readonly string network = VsCodeConfig.NetworkAddress();
     private IReadOnlyList<VsCodeConfig.Entry> entries = Array.Empty<VsCodeConfig.Entry>();
 
     public VsCodeWindow()
     {
-        Title = AppInfo.Versioned("Local AI Manager – VS-Code-Konfiguration");
+        Title = AppInfo.Versioned(Lang.T("vscode.localAiManagerVs"));
         Icon = Ui.AppIcon();
         Width = 620;
         Height = 700;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        address.ItemsSource = new[] { "Dieser PC (127.0.0.1)", $"Netzwerk ({network})" };
+        address.ItemsSource = new[] { Lang.T("vscode.thisPc1270"), Lang.T("vscode.network0", network) };
         address.SelectedIndex = 0;
         address.SelectionChanged += (_, _) => Fill();
 
-        var top = Ui.Row(address, Ui.Button("Kopieren", () => _ = CopyAsync(), accent: true));
+        var top = Ui.Row(address, Ui.Button(Lang.T("images.copy"), () => _ = CopyAsync(), accent: true));
         top.Margin = new Thickness(0, 0, 0, 10);
         status.Margin = new Thickness(0, 10, 0, 0);
         var root = new DockPanel { Margin = new Thickness(16) };
@@ -45,7 +45,7 @@ internal sealed class VsCodeWindow : Window
                 entries = await VsCodeConfig.ReadAsync();
                 Fill();
             }
-            catch (Exception ex) { status.Text = "Fehler: " + ex.Message; }
+            catch (Exception ex) { status.Text = Lang.T("vscode.error") + ex.Message; }
         };
     }
 
@@ -53,8 +53,8 @@ internal sealed class VsCodeWindow : Window
     {
         view.Text = VsCodeConfig.Build(entries, address.SelectedIndex == 1 ? network : "127.0.0.1");
         string note = VsCodeConfig.Note(entries);
-        status.Text = entries.Count == 0 ? "Keine llama.cpp-, Strata- oder exllamav3-Modelle eingerichtet."
-                    : $"{entries.Count} Einträge." + (note.Length > 0 ? " " + note : "");
+        status.Text = entries.Count == 0 ? Lang.T("vscode.noLlamaCppStrata")
+                    : Lang.T("vscode.0Entries", entries.Count) + (note.Length > 0 ? " " + note : "");
     }
 
     private async Task CopyAsync()
@@ -63,8 +63,8 @@ internal sealed class VsCodeWindow : Window
         try
         {
             await Clipboard.SetTextAsync(view.Text);
-            status.Text = "Kopiert. In VS Code in \"models\": [ … ] einfügen.";
+            status.Text = Lang.T("vscode.copiedPasteIntoModels");
         }
-        catch (Exception ex) { status.Text = "Kopieren fehlgeschlagen: " + ex.Message; }
+        catch (Exception ex) { status.Text = Lang.T("vscode.copyingFailed") + ex.Message; }
     }
 }

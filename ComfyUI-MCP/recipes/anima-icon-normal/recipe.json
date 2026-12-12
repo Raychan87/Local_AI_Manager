@@ -13,6 +13,8 @@
     "maskottchen"
   ],
   "title": "Programm-Icon mit Anime-Maskottchen",
-  "usage": "Icon mit Anime-Figur/Maskottchen, freigestellt, als ICO (16-256 px) + PNG",
+  "usage": "Icon mit Anime-Figur/Maskottchen, freigestellt, als ICO (16-256 px) + PNG",
+  "title_en": "Program icon with anime mascot",
+  "usage_en": "icon with an anime character/mascot, cut out, as ICO (16-256 px) + PNG",
   "prompt_hint": "Aufbau: Anzahl-Tag + solo, Figur-Tags (Haare, Augen, Kleidung), Ausdruck/Pose (smile, waving, thumbs up), dann 1 kurzer Satz. Einfache, klare Formen - das Icon wird bis 16 px verkleinert.\nBeispiel: 1girl, solo, chibi, short blue hair, cat ears, hoodie, waving, smile. A cute mascot girl waves happily.\nNegativ: nur fuer konkrete Stoerungen (z. B. text, watermark, extra fingers); ein Standard-Negativ setzt das Rezept.\nVermeiden: Hintergrund beschreiben (wird freigestellt); viele kleine Details; Qualitaets-Tags (masterpiece, best quality, score_9 ...) NICHT schreiben - setzt das Rezept selbst."
 }

@@ -17,7 +17,9 @@
     "edit"
   ],
   "title": "Bild per Anweisung aendern, dann 2K-8K",
-  "usage": "wie flux2klein-instruction-normal, danach Nachschliff auf target_size (Standard Originalgroesse). type=drawing (Standard); type=photo: SeedVR2 statt Anima.",
+  "usage": "wie flux2klein-instruction-normal, danach Nachschliff auf target_size (Standard Originalgroesse). type=drawing (Standard); type=photo: SeedVR2 statt Anima.",
+  "title_en": "Change an image by instruction, then 2K-8K",
+  "usage_en": "like flux2klein-instruction-normal, then refined to target_size (default original size). type=drawing (default); type=photo: SeedVR2 instead of Anima.",
   "prompt_hint": "Aufbau: eine englische Anweisung in ganzen Saetzen: WAS aendern (konkret, mit Ort im Bild) und WAS gleich bleiben soll (keep the character, pose and line art unchanged). Eine Aenderung pro Auftrag gelingt am besten.\nBeispiel: Change the background to a starry night sky, keep the character, pose and line art unchanged.\nNegativ: wirkt beim Bearbeiten nicht - Unerwuenschtes in der Anweisung ausschliessen ('do not change the face').\nVermeiden: Tag-Listen; vage Wuensche ('make it better'); viele Aenderungen auf einmal.",
   "workflow_when": {
     "type=photo": "workflow_photo.json"

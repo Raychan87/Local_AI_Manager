@@ -20,6 +20,8 @@
   ],
   "title": "Sticker-Set aus einem Hauptbild",
   "usage": "mehrere Sticker derselben Figur nach einem Hauptbild (image = Pfad, oder character mit reference.png); variants = Liste der Gefuehle/Posen, z. B. 'happy, sad, angry, thumbs up, sleeping'. Je Variante ein Bild.",
+  "title_en": "Sticker set from a main image",
+  "usage_en": "several stickers of the same character from a main image (image = path, or character with reference.png); variants = list of emotions/poses, e.g. 'happy, sad, angry, thumbs up, sleeping'. One image per variant.",
   "prompt_hint": "Aufbau: prompt = gemeinsamer Zusatz fuer alle Sticker (optional, z. B. 'chibi style'); variants = kurze englische Gefuehle oder Posen, kommagetrennt, je Variante ein Sticker.\nBeispiel: variants: happy, sad, angry, surprised, thumbs up, sleeping, love\nNegativ: wirkt hier nicht.\nVermeiden: lange Saetze in variants; Hintergrund (wird freigestellt).",
   "crop": true,
   "cutout": "chroma",

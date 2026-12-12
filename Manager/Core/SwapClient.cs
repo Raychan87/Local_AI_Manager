@@ -19,11 +19,11 @@ internal sealed record RunningModel(string Id, string Status, string? Proxy, str
 
     public string StatusText => Status switch
     {
-        "ready" => "bereit",
-        "starting" => StrataPhase.Of(Cmd) ?? "lädt …",   // Strata: Update laden / Tuning statt nur „lädt“
-        "stopping" => "wird beendet …",
-        "stopped" => "gestoppt",
-        "shutdown" => "heruntergefahren",
+        "ready" => Lang.T("status.ready"),
+        "starting" => StrataPhase.Of(Cmd) ?? Lang.T("status.loading"),   // Strata: Update laden / Tuning statt nur „lädt“
+        "stopping" => Lang.T("status.stopping"),
+        "stopped" => Lang.T("status.stopped"),
+        "shutdown" => Lang.T("status.shutDown"),
         _ => Status,
     };
 }

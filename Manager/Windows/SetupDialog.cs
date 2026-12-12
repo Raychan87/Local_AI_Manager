@@ -21,7 +21,7 @@ internal sealed class SetupDialog : Form
     {
         this.updater = updater;
         this.swap = swap;
-        Text = AppInfo.Versioned("Local AI Manager – Einrichtung");
+        Text = AppInfo.Versioned(Lang.T("setup.localAiManagerSetup"));
         Icon = icon;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
@@ -45,7 +45,7 @@ internal sealed class SetupDialog : Form
 
         column.Controls.Add(new Label
         {
-            Text = "Es fehlen noch Teile. Was soll jetzt installiert werden?",
+            Text = Lang.T("setup.somePartsAreStill"),
             Font = new Font("Segoe UI Semibold", 11.5f), AutoSize = true, Margin = new Padding(0, 0, 0, 10),
         });
         foreach (Tool w in missingList)
@@ -53,7 +53,7 @@ internal sealed class SetupDialog : Form
             bool required = Updater.Required(w);
             var check = new CheckBox
             {
-                Text = updater.GetName(w) + (required ? "  (Pflicht)" : "  (optional)"),
+                Text = updater.GetName(w) + (required ? Lang.T("setup.required") : "  (optional)"),
                 Checked = required || w is Tool.LlamaCpp or Tool.ComfyUI or Tool.Ffmpeg or Tool.Flm or Tool.SearXng,
                 Enabled = !required,
                 AutoSize = true, ForeColor = ThemeColors.Text, Margin = new Padding(0, 6, 0, 0),
@@ -70,7 +70,7 @@ internal sealed class SetupDialog : Form
 
         dontAskAgain = new CheckBox
         {
-            Text = "Abgewählte optionale Teile nicht mehr anbieten (geht später im Statusfenster unter „Versionen“)",
+            Text = Lang.T("setup.doNotOfferDeselected"),
             AutoSize = true, MaximumSize = new Size(540, 0), ForeColor = ThemeColors.Dimmed, Margin = new Padding(0, 14, 0, 0),
             Visible = missingList.Any(w => !Updater.Required(w)),
         };
@@ -80,8 +80,8 @@ internal sealed class SetupDialog : Form
         column.Controls.Add(status);
 
         var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
-        install = MakeButton("Installieren", ThemeColors.AccentDark);
-        later = MakeButton("Später", ThemeColors.Surface);
+        install = MakeButton(Lang.T("setup.install"), ThemeColors.AccentDark);
+        later = MakeButton(Lang.T("setup.later"), ThemeColors.Surface);
         buttons.Controls.Add(install);
         buttons.Controls.Add(later);
         column.Controls.Add(buttons);
@@ -125,7 +125,7 @@ internal sealed class SetupDialog : Form
         foreach (Tool w in selection)
         {
             status.ForeColor = ThemeColors.Yellow;
-            status.Text = updater.GetName(w) + " wird installiert …";
+            status.Text = updater.GetName(w) + Lang.T("setup.isBeingInstalled");
             string? error = await updater.RefreshAsync(w, swap, startSwap: false);
             if (error != null) Error.Add($"{updater.GetName(w)}: {error}");
         }
@@ -134,8 +134,8 @@ internal sealed class SetupDialog : Form
         Installed = true;
         ControlBox = true;
         status.ForeColor = Error.Count == 0 ? ThemeColors.Green : ThemeColors.Red;
-        status.Text = Error.Count == 0 ? "Fertig. llama-swap wird jetzt gestartet." : "Nicht alles hat geklappt:\n" + string.Join("\n", Error);
-        later.Text = "Schließen";
+        status.Text = Error.Count == 0 ? Lang.T("setup.doneLlamaSwapIs") : Lang.T("setup.notEverythingWorkedN") + string.Join("\n", Error);
+        later.Text = Lang.T("images.close");
         later.Enabled = true;
         AcceptButton = later;
         later.Focus();

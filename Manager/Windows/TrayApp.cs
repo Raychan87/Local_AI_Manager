@@ -38,42 +38,42 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         // Das erste Steuerelement richtet den UI-SynchronizationContext ein.
         ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
-        ToolStripMenuItem status = Item("Statusfenster öffnen", (_, _) => ShowWindow());
+        ToolStripMenuItem status = Item(Lang.T("tray.openStatusWindow"), (_, _) => ShowWindow());
         status.Font = new Font(menu.Font, FontStyle.Bold);
         menu.Items.Add(status);
-        menu.Items.Add(Item("Chat öffnen", (_, _) => OpenChat()));
-        menu.Items.Add(Item("Translate öffnen", (_, _) => OpenTranslate()));
+        menu.Items.Add(Item(Lang.T("tray.openChat"), (_, _) => OpenChat()));
+        menu.Items.Add(Item(Lang.T("tray.openTranslate"), (_, _) => OpenTranslate()));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("Modelle …", (_, _) => ManageLlamaModels()));
-        menu.Items.Add(Item("Strata-Modelle …", async (_, _) => await controller.ManageStrataAsync()));
+        menu.Items.Add(Item(Lang.T("tray.models"), (_, _) => ManageLlamaModels()));
+        menu.Items.Add(Item(Lang.T("tray.strataModels"), async (_, _) => await controller.ManageStrataAsync()));
         // NPU (FastFlowLM): nur auf Rechnern mit AMD Ryzen AI 300/400 oder wenn FastFlowLM schon installiert ist
         if (Updater.Shown(Tool.Flm))
-            menu.Items.Add(Item("NPU-Modelle (FastFlowLM) …", (_, _) => ManageLlamaModels(npu: true)));
-        ToolStripMenuItem imagesItem = Item("ComfyUI - Rezepte …", async (_, _) => await ManageImagesAsync());
+            menu.Items.Add(Item(Lang.T("tray.npuModelsFastflowlm"), (_, _) => ManageLlamaModels(npu: true)));
+        ToolStripMenuItem imagesItem = Item(Lang.T("tray.comfyuiRecipes"), async (_, _) => await ManageImagesAsync());
         menu.Items.Add(imagesItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("llama-swap-Oberfläche (Browser)", (_, _) => Open(controller.WithKey("/ui/"))));
+        menu.Items.Add(Item(Lang.T("tray.llamaSwapInterfaceBrowser"), (_, _) => Open(controller.WithKey("/ui/"))));
         ToolStripMenuItem comfyItem = Item("ComfyUI (Browser)", (_, _) => Open(controller.WithKey("/comfyui/")));
         menu.Items.Add(comfyItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("Alle Modelle entladen (GPU frei)", async (_, _) => await controller.UnloadAllAsync()));
-        startItem = Item("KI-Dienste starten", async (_, _) => await controller.StartSwapAsync());
-        stopItem = Item("KI-Dienste stoppen", async (_, _) => await controller.ExitAllAsync());
+        menu.Items.Add(Item(Lang.T("tray.unloadAllModelsGpu"), async (_, _) => await controller.UnloadAllAsync()));
+        startItem = Item(Lang.T("tray.startAiServices"), async (_, _) => await controller.StartSwapAsync());
+        stopItem = Item(Lang.T("tray.stopAiServices"), async (_, _) => await controller.ExitAllAsync());
         menu.Items.Add(startItem);
         menu.Items.Add(stopItem);
-        ToolStripMenuItem mcpItem = Item("Bild-MCP neu starten", (_, _) => controller.RestartImageMcp());
+        ToolStripMenuItem mcpItem = Item(Lang.T("tray.restartImageMcp"), (_, _) => controller.RestartImageMcp());
         menu.Items.Add(mcpItem);
         comfyItems = new[] { imagesItem, comfyItem, mcpItem };
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("API-Key kopieren", (_, _) => CopyKey()));
-        menu.Items.Add(Item("VS-Code-Konfiguration …", (_, _) => OpenVsCode()));
-        menu.Items.Add(Item("Nach Updates suchen", async (_, _) => await controller.CheckUpdatesAsync()));
-        menu.Items.Add(Item("Einstellungen …", (_, _) => OpenSettings()));
+        menu.Items.Add(Item(Lang.T("tray.copyApiKey"), (_, _) => CopyKey()));
+        menu.Items.Add(Item(Lang.T("tray.vsCodeConfig"), (_, _) => OpenVsCode()));
+        menu.Items.Add(Item(Lang.T("tray.checkForUpdates"), async (_, _) => await controller.CheckUpdatesAsync()));
+        menu.Items.Add(Item(Lang.T("tray.settings"), (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("Beenden (KI wird gestoppt)", async (_, _) => await ExitAsync()));
+        menu.Items.Add(Item(Lang.T("tray.quitAiIsStopped"), async (_, _) => await ExitAsync()));
         // KI-Dienste = llama-swap mit allen Modellen und der Bild-MCP (startet und endet mit llama-swap)
-        startItem.ToolTipText = "llama-swap starten; der Bild-MCP startet mit.";
-        stopItem.ToolTipText = "llama-swap, alle Modelle und den Bild-MCP beenden. Der Manager bleibt im Tray.";
+        startItem.ToolTipText = Lang.T("tray.startLlamaSwapThe");
+        stopItem.ToolTipText = Lang.T("tray.stopLlamaSwapAll");
         menu.ShowItemToolTips = true;
         menu.Opening += (_, _) => UpdateServiceItems(SwapClient.ProcessRunning());
 
@@ -115,7 +115,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     /// </summary>
     private void ManageLlamaModels(bool npu = false)
     {
-        if (!File.Exists(Paths.SwapConfig)) { Hint("config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error); return; }
+        if (!File.Exists(Paths.SwapConfig)) { Hint(Lang.T("manager.configYamlMissing") + Paths.SwapConfig, HintKind.Error); return; }
         if (llamaWindow is { IsDisposed: false })
         {
             if (llamaWindow.WindowState == FormWindowState.Minimized) llamaWindow.WindowState = FormWindowState.Normal;
@@ -132,9 +132,9 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     private void OpenChat()
     {
         string exe = Path.Combine(Paths.Root, "Local_AI_Chat.exe");
-        if (!File.Exists(exe)) { Hint("Local_AI_Chat.exe fehlt – bauen mit Chat\\build.bat oder aus dem Release.", HintKind.Warning); return; }
+        if (!File.Exists(exe)) { Hint(Lang.T("tray.localAiChatExe"), HintKind.Warning); return; }
         try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Paths.Root }); }
-        catch (Exception ex) { Hint("Chat startet nicht: " + ex.Message, HintKind.Error); }
+        catch (Exception ex) { Hint(Lang.T("tray.chatDoesNotStart") + ex.Message, HintKind.Error); }
     }
 
     /// <summary>
@@ -144,9 +144,9 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     private void OpenTranslate()
     {
         string exe = Path.Combine(Paths.Root, "Local_AI_Translate.exe");
-        if (!File.Exists(exe)) { Hint("Local_AI_Translate.exe fehlt – bauen mit Translate\\build.bat oder aus dem Release.", HintKind.Warning); return; }
+        if (!File.Exists(exe)) { Hint(Lang.T("tray.localAiTranslateExe"), HintKind.Warning); return; }
         try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Paths.Root }); }
-        catch (Exception ex) { Hint("Translate startet nicht: " + ex.Message, HintKind.Error); }
+        catch (Exception ex) { Hint(Lang.T("tray.translateDoesNotStart") + ex.Message, HintKind.Error); }
     }
 
     private ImagesWindow? imagesWindow;
@@ -266,10 +266,10 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     public Task ShowNewKeyAsync(string key)
     {
         try { Clipboard.SetText(key); } catch { }
-        MessageBox.Show("Für den Zugriff auf die lokale KI wurde ein API-Key erzeugt und als Benutzer-Umgebungsvariable " +
-                        "LLAMA_SWAP_KEY gesetzt:\n\n" + key + "\n\nEr ist in der Zwischenablage. Andere Rechner (z. B. das Notebook) " +
-                        "brauchen denselben Key. Laufende Programme wie VS Code sehen ihn erst nach einem Neustart.",
-                        "Local AI Manager – API-Key", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(Lang.T("tray.anApiKeyWas") +
+                        Lang.T("tray.llamaSwapKeyN") + key + Lang.T("tray.nNitIsIn") +
+                        Lang.T("tray.needTheSameKey"),
+                        Lang.T("tray.localAiManagerApi"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         return Task.CompletedTask;
     }
 
@@ -288,7 +288,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     /// <summary>Modell-Einträge für VS Code anzeigen; ein offenes Fenster wird neu erzeugt (aktueller Stand).</summary>
     private void OpenVsCode()
     {
-        if (!File.Exists(Paths.SwapConfig)) { Hint("config.yaml fehlt: " + Paths.SwapConfig, HintKind.Error); return; }
+        if (!File.Exists(Paths.SwapConfig)) { Hint(Lang.T("manager.configYamlMissing") + Paths.SwapConfig, HintKind.Error); return; }
         vsCodeWindow?.Close();
         vsCodeWindow = new VsCodeWindow(basis);
         vsCodeWindow.FormClosed += (s, _) => { if (ReferenceEquals(s, vsCodeWindow)) vsCodeWindow = null; };
@@ -306,6 +306,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         }
         settingsWindow = new SettingsWindow(basis, controller.Swap.Key, controller.ChangePortsAsync);
         settingsWindow.FormClosed += (_, _) => settingsWindow = null;
+        settingsWindow.RestartRequested += () => _ = RestartAsync();
         settingsWindow.Show();
     }
 
@@ -318,7 +319,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         foreach (ToolStripMenuItem i in comfyItems)
         {
             i.Enabled = comfy;
-            i.ToolTipText = comfy ? null : "ComfyUI ist nicht installiert – im Statusfenster unter „Versionen“ installieren.";
+            i.ToolTipText = comfy ? null : Lang.T("tray.comfyuiIsNotInstalled");
         }
     }
 
@@ -357,29 +358,44 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     /// <summary>API-Key von llama-swap (LLAMA_SWAP_KEY) kopieren – für VS Code, den Chat auf dem Notebook usw.</summary>
     private void CopyKey()
     {
-        if (controller.Swap.Key.Length == 0) { Hint("Es ist kein API-Key gesetzt.", HintKind.Warning); return; }
+        if (controller.Swap.Key.Length == 0) { Hint(Lang.T("tray.noApiKeyIs"), HintKind.Warning); return; }
         try
         {
             Clipboard.SetText(controller.Swap.Key);
-            Hint("API-Key in der Zwischenablage.", HintKind.Info);
+            Hint(Lang.T("tray.apiKeyInThe"), HintKind.Info);
         }
-        catch (Exception ex) { Hint("Kopieren ging nicht: " + ex.Message, HintKind.Error); }
+        catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
     }
 
     private void Open(string target)
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception ex) { Hint("Öffnen fehlgeschlagen: " + ex.Message, HintKind.Error); }
+        catch (Exception ex) { Hint(Lang.T("tray.openingFailed") + ex.Message, HintKind.Error); }
     }
 
     /// <summary>Programm beenden: vorher alle Modelle entladen und llama-swap stoppen.</summary>
     private async Task ExitAsync()
     {
         tick.Stop();
-        tray.Text = "Local AI Manager – wird beendet …";
+        tray.Text = Lang.T("tray.localAiManagerShutting");
         tray.Icon = ledIcons[Led.Yellow];
         window?.Hide();
         await controller.ShutdownAsync();
+        Exit();
+    }
+
+    /// <summary>Neu starten (nach dem Sprachwechsel): wie Beenden, danach eine neue Instanz mit --restart,
+    /// die wartet, bis diese beendet ist.</summary>
+    private async Task RestartAsync()
+    {
+        tick.Stop();
+        tray.Text = Lang.T("tray.localAiManagerShutting");
+        tray.Icon = ledIcons[Led.Yellow];
+        settingsWindow?.Close();
+        window?.Hide();
+        await controller.ShutdownAsync();
+        try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--restart") { UseShellExecute = false }); }
+        catch (Exception ex) { ManagerLog.Write("Neustart fehlgeschlagen: " + ex.Message); }
         Exit();
     }
 

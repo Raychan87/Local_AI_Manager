@@ -2,7 +2,7 @@ namespace Local_AI_Manager;
 
 /// <summary>
 /// Einstellungen des Managers in einem Fenster mit Reitern (Knopfleiste wie im Fenster „ComfyUI“):
-///   Allgemein        – Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle Local-AI-Programme), mit Windows starten,
+///   Allgemein        – Sprache (gemeinsam, gilt nach einem Neustart), Aussehen (Design, Form, Akzentfarbe; gemeinsam für alle Local-AI-Programme), mit Windows starten,
 ///                      Verknüpfung auf dem Desktop
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen, LLAMA_SWAP_KEY anzeigen/kopieren
 ///   Ports            – Ports von llama-swap, Bild-MCP und SearXNG (ports.json, gemeinsam mit Chat und Translate)
@@ -10,13 +10,13 @@ namespace Local_AI_Manager;
 /// </summary>
 internal sealed class SettingsWindow : WindowBase
 {
-    private static readonly string[] TabNames = { "Allgemein", "Zugangsschlüssel", "Ports" };
-    private static readonly string[] ThemeNames = { "Wie System", "Hell", "Dunkel" };   // Reihenfolge wie AppTheme
-    private static readonly string[] ShapeNames = { "Rund", "Eckig" };   // Reihenfolge wie AppShape
+    private static readonly string[] TabNames = { Lang.T("settings.general"), Lang.T("settings.accessKeys"), "Ports" };
+    private static readonly string[] ThemeNames = { Lang.T("settings.likeSystem"), Lang.T("settings.light"), Lang.T("settings.dark") };   // Reihenfolge wie AppTheme
+    private static readonly string[] ShapeNames = { Lang.T("settings.round"), Lang.T("settings.square") };   // Reihenfolge wie AppShape
 
     private readonly List<Button> tabs = new();
     private readonly List<Panel> pages = new();
-    private readonly ComboBox theme, shape;
+    private readonly ComboBox theme, shape, language;
     private readonly AccentPicker accent;
     private readonly CheckBox autostart;
     private readonly List<(string Name, TextBox Field)> keyFields = new();
@@ -29,7 +29,7 @@ internal sealed class SettingsWindow : WindowBase
     /// null (z. B. aus dem Civitai-Fenster): Ports nur anzeigen.</param>
     /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
     public SettingsWindow(Icon icon, string swapKey, Func<int, int, int, Task<string?>>? changePorts = null, int startTab = 0)
-        : base("Local AI Manager – Einstellungen", icon)
+        : base(Lang.T("settings.localAiManagerSettings"), icon)
     {
         this.changePorts = changePorts;
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -42,53 +42,58 @@ internal sealed class SettingsWindow : WindowBase
         theme = Dropdown(S(200), ThemeNames);
         shape = Dropdown(S(200), ShapeNames);
         accent = new AccentPicker();
+        language = Dropdown(S(300), Lang.Choices.Select(c => c.Text).ToArray());   // Reihenfolge wie Lang.Choices
         // Beschriftungen gleich breit, damit die Felder untereinander bündig stehen
-        int captionWidth = new[] { "Design", "Form", "Akzentfarbe" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
+        int captionWidth = new[] { "Design", Lang.T("settings.shape"), Lang.T("settings.accentColor"), Lang.T("settings.language") }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
         Label Caption(string text) => new() { Text = text, AutoSize = false, Width = captionWidth, Height = S(32), TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
-        general.Controls.Add(Section("Aussehen"));
+        general.Controls.Add(Section(Lang.T("settings.language")));
+        general.Controls.Add(TextLine(Caption(Lang.T("settings.language")), language));
+        general.Controls.Add(HintLabel(Lang.T("settings.language.hint"), width));
+
+        general.Controls.Add(Section(Lang.T("settings.appearance")));
         general.Controls.Add(TextLine(Caption("Design"), theme));
-        general.Controls.Add(TextLine(Caption("Form"), shape));
-        var accentCaption = Caption("Akzentfarbe");
+        general.Controls.Add(TextLine(Caption(Lang.T("settings.shape")), shape));
+        var accentCaption = Caption(Lang.T("settings.accentColor"));
         general.Controls.Add(TextLine(accentCaption, accent));
         // zweizeilig: Beschriftung auf Höhe der ersten Reihe; Felder (ohne den 3-px-Auswahlrahmen) bündig mit den Auswahlfeldern darüber
         accentCaption.Anchor = accent.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         accentCaption.Margin = new Padding(0, S(3), 0, 0);
         accent.Margin = new Padding(S(8) - S(3), 0, 0, 0);
-        general.Controls.Add(HintLabel("Gilt für alle Local-AI-Programme (Manager, Chat, Translate); die anderen übernehmen es sofort. " +
-            "„Wie System“ folgt der Windows-Einstellung „Standard-App-Modus“, „Wie Windows“ der Windows-Akzentfarbe.", width));
+        general.Controls.Add(HintLabel(Lang.T("settings.appliesToAllLocal") +
+            Lang.T("settings.likeSystemFollowsThe"), width));
 
-        autostart = new CheckBox { Text = "Mit Windows starten", AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
+        autostart = new CheckBox { Text = Lang.T("settings.startWithWindows"), AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
         general.Controls.Add(Section("Start"));
         general.Controls.Add(autostart);
-        general.Controls.Add(HintLabel("Der Manager startet bei der Anmeldung im Tray und startet llama-swap und den Bild-MCP.", width));
+        general.Controls.Add(HintLabel(Lang.T("settings.theManagerStartsIn"), width));
 
-        var shortcut = MakeButton("Verknüpfung auf dem Desktop anlegen", ThemeColors.Surface);
+        var shortcut = MakeButton(Lang.T("settings.createShortcutOnThe"), ThemeColors.Surface);
         shortcut.Margin = new Padding(0, S(6), 0, 0);
         shortcut.Click += (_, _) => CreateShortcut();
         general.Controls.Add(Section("Desktop"));
         general.Controls.Add(shortcut);
-        general.Controls.Add(HintLabel("Legt „Local AI Manager“ auf dem Desktop an (oder erneuert sie). Wirkt sofort.", width));
+        general.Controls.Add(HintLabel(Lang.T("settings.putsLocalAiManager"), width));
 
         // ---------------- Reiter „Zugangsschlüssel“
         var keys = NewPage();
         KeyBlock(keys, "Civitai (CIVITAI_TOKEN)", "CIVITAI_TOKEN",
-                 "Kostenlos. Nötig für LoRAs, deren Ersteller den Download nur angemeldet erlauben. Auf civitai.com anmelden → Einstellungen → „API Keys“ → „Add API key“.",
-                 "https://civitai.com/user/account", "API-Key auf civitai.com erzeugen", width);
+                 Lang.T("settings.freeNeededForLoras"),
+                 "https://civitai.com/user/account", Lang.T("settings.createApiKeyOn"), width);
         KeyBlock(keys, "Hugging Face (HF_TOKEN)", "HF_TOKEN",
-                 "Kostenlos. Nötig für Modelle mit Zugangsbeschränkung (Lizenz auf der Modellseite bestätigen). Token mit Leserecht genügt.",
-                 "https://huggingface.co/settings/tokens", "Token auf huggingface.co erzeugen", width);
+                 Lang.T("settings.freeNeededForModels"),
+                 "https://huggingface.co/settings/tokens", Lang.T("settings.createTokenOnHuggingface"), width);
 
         // llama-swap-Key nur anzeigen/kopieren (wird beim ersten Start erzeugt)
         var key = Input("", S(440));
         key.Text = swapKey;
         key.ReadOnly = true;
         key.UseSystemPasswordChar = true;
-        var keyShow = new CheckBox { Text = "anzeigen", AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(S(8), 0, 0, 0) };
+        var keyShow = new CheckBox { Text = Lang.T("settings.show"), AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(S(8), 0, 0, 0) };
         keyShow.CheckedChanged += (_, _) => key.UseSystemPasswordChar = !keyShow.Checked;
-        var keyCopy = FieldButton("Kopieren", key);
+        var keyCopy = FieldButton(Lang.T("images.copy"), key);
         keyCopy.Click += (_, _) => { if (swapKey.Length > 0) Clipboard.SetText(swapKey); };
         keys.Controls.Add(Section("Local AI (LLAMA_SWAP_KEY)"));
-        keys.Controls.Add(HintLabel("Der Schlüssel für VS Code, den Chat auf dem Notebook und andere Programme. Wird hier nur angezeigt.", width));
+        keys.Controls.Add(HintLabel(Lang.T("settings.theKeyForVs"), width));
         keys.Controls.Add(TextLine(key, keyCopy, keyShow));
 
         // ---------------- Reiter „Ports“
@@ -97,16 +102,16 @@ internal sealed class SettingsWindow : WindowBase
         mcpPort = PortBox();
         searchPort = PortBox();
         swapPort.ReadOnly = mcpPort.ReadOnly = searchPort.ReadOnly = changePorts == null;
-        int portCaption = new[] { "llama-swap", "Bild-MCP", "SearXNG" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
+        int portCaption = new[] { "llama-swap", Lang.T("images.imageMcp"), "SearXNG" }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
         Label PortCaption(string text) => new() { Text = text, AutoSize = false, Width = portCaption, Height = S(32), TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
         ports.Controls.Add(Section("Ports"));
-        ports.Controls.Add(TextLine(PortCaption("llama-swap"), swapPort, PortDefault($"Standard {LocalPorts.DefaultSwap}")));
-        ports.Controls.Add(TextLine(PortCaption("Bild-MCP"), mcpPort, PortDefault($"Standard {LocalPorts.DefaultMcp}")));
-        ports.Controls.Add(TextLine(PortCaption("SearXNG"), searchPort, PortDefault($"Standard {LocalPorts.DefaultSearch}")));
-        ports.Controls.Add(HintLabel("Nur ändern, wenn ein anderes Programm den Port belegt. Beim Speichern starten die Dienste " +
-            "auf den neuen Ports neu; bei llama-swap und Bild-MCP werden geladene Modelle entladen, SearXNG startet allein neu.", width));
-        ports.Controls.Add(HintLabel("Chat und Translate auf diesem PC übernehmen die Ports von selbst. Von Hand anpassen: VS Code " +
-            "(Menü → „VS-Code-Konfiguration …“), Chat und Translate auf dem Notebook, Firewall-Regeln.", width));
+        ports.Controls.Add(TextLine(PortCaption("llama-swap"), swapPort, PortDefault(Lang.T("settings.default0", LocalPorts.DefaultSwap))));
+        ports.Controls.Add(TextLine(PortCaption(Lang.T("images.imageMcp")), mcpPort, PortDefault(Lang.T("settings.default0", LocalPorts.DefaultMcp))));
+        ports.Controls.Add(TextLine(PortCaption("SearXNG"), searchPort, PortDefault(Lang.T("settings.default0", LocalPorts.DefaultSearch))));
+        ports.Controls.Add(HintLabel(Lang.T("settings.onlyChangeIfAnother") +
+            Lang.T("settings.onTheNewPorts"), width));
+        ports.Controls.Add(HintLabel(Lang.T("settings.chatAndTranslateOn") +
+            Lang.T("settings.menuVsCodeConfiguration"), width));
 
         // ---------------- Reiterleiste oben
         var tabBar = new TableLayoutPanel
@@ -128,8 +133,8 @@ internal sealed class SettingsWindow : WindowBase
         }
 
         // ---------------- Knopfleiste unten
-        var save = MakeButton("Speichern", ThemeColors.AccentDark);
-        var closeButton = MakeButton("Schließen", ThemeColors.Surface);
+        var save = MakeButton(Lang.T("images.save"), ThemeColors.AccentDark);
+        var closeButton = MakeButton(Lang.T("images.close"), ThemeColors.Surface);
         save.Click += (_, _) => Save();
         closeButton.Click += (_, _) => Close();
         CancelButton = closeButton;
@@ -213,11 +218,11 @@ internal sealed class SettingsWindow : WindowBase
 
     private void KeyBlock(FlowLayoutPanel page, string title, string variable, string hint, string url, string urlText, int width)
     {
-        var field = Input("nicht gesetzt", S(440));
+        var field = Input(Lang.T("settings.notSet"), S(440));
         field.UseSystemPasswordChar = true;
-        var show = new CheckBox { Text = "anzeigen", AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(S(8), 0, 0, 0) };
+        var show = new CheckBox { Text = Lang.T("settings.show"), AutoSize = true, ForeColor = ThemeColors.Dimmed, Margin = new Padding(S(8), 0, 0, 0) };
         show.CheckedChanged += (_, _) => field.UseSystemPasswordChar = !show.Checked;
-        var copy = FieldButton("Kopieren", field);
+        var copy = FieldButton(Lang.T("images.copy"), field);
         copy.Click += (_, _) => { if (field.Text.Trim().Length > 0) Clipboard.SetText(field.Text.Trim()); };
         var link = new LinkLabel { Text = urlText, AutoSize = true, LinkColor = ThemeColors.Accent, ActiveLinkColor = ThemeColors.Text, Margin = new Padding(0, S(4), 0, 0) };
         link.LinkClicked += (_, _) => Open(url);
@@ -234,6 +239,7 @@ internal sealed class SettingsWindow : WindowBase
         theme.SelectedIndex = (int)Appearance.Theme;
         shape.SelectedIndex = (int)Appearance.Shape;
         accent.Selected = Appearance.Accent;
+        language.SelectedIndex = Math.Max(0, Lang.Choices.ToList().FindIndex(c => c.Value == Lang.Setting));
         autostart.Checked = Autostart.Active;
         foreach (var (name, field) in keyFields) field.Text = AccessKeys.Read(name) ?? "";
         swapPort.Value = LocalPorts.Swap;
@@ -249,23 +255,23 @@ internal sealed class SettingsWindow : WindowBase
             // gemeinsam für alle Local-AI-Programme; der Tray färbt über Appearance.Changed um
             Appearance.Save((AppTheme)Math.Max(0, theme.SelectedIndex), (AppShape)Math.Max(0, shape.SelectedIndex), accent.Selected);
         }
-        catch (Exception ex) { problems.Add("Design: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.design") + ex.Message); }
         try
         {
             if (autostart.Checked != Autostart.Active) Autostart.Set(autostart.Checked);
         }
-        catch (Exception ex) { problems.Add("Autostart: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.autostart") + ex.Message); }
         try
         {
             foreach (var (name, field) in keyFields) AccessKeys.Set(name, field.Text);
         }
-        catch (Exception ex) { problems.Add("Zugangsschlüssel: " + ex.Message); }
+        catch (Exception ex) { problems.Add(Lang.T("settings.accessKeys2") + ex.Message); }
         bool portsChanged = changePorts != null && ((int)swapPort.Value != LocalPorts.Swap || (int)mcpPort.Value != LocalPorts.Mcp
                                                     || (int)searchPort.Value != LocalPorts.Search);
         if (portsChanged)
         {
-            ShowStatus("Ports werden geändert – die Dienste starten neu …", ThemeColors.Dimmed);
-            if (await changePorts!((int)swapPort.Value, (int)mcpPort.Value, (int)searchPort.Value) is string e) problems.Add("Ports: " + e);
+            ShowStatus(Lang.T("settings.changingPortsTheServices"), ThemeColors.Dimmed);
+            if (await changePorts!((int)swapPort.Value, (int)mcpPort.Value, (int)searchPort.Value) is string e) problems.Add(Lang.T("settings.ports") + e);
             if (IsDisposed) return;
             swapPort.Value = LocalPorts.Swap;   // bei einem Fehler die gültigen Werte zeigen
             mcpPort.Value = LocalPorts.Mcp;
@@ -273,20 +279,30 @@ internal sealed class SettingsWindow : WindowBase
         }
 
         if (problems.Count == 0)
-            ShowStatus(portsChanged ? $"Gespeichert. Ports: llama-swap {LocalPorts.Swap}, Bild-MCP {LocalPorts.Mcp}, SearXNG {LocalPorts.Search}."
-                                    : "Gespeichert. Neue Schlüssel gelten sofort für den Manager; schon laufende Programme sehen sie erst nach ihrem Neustart.", ThemeColors.Green);
+            ShowStatus(portsChanged ? Lang.T("settings.savedPortsLlamaSwap", LocalPorts.Swap, LocalPorts.Mcp, LocalPorts.Search)
+                                    : Lang.T("settings.savedNewKeysApply"), ThemeColors.Green);
         else
-            ShowStatus("Nicht alles gespeichert – " + string.Join(" · ", problems), ThemeColors.Red);
+            ShowStatus(Lang.T("settings.notEverythingSaved") + string.Join(" · ", problems), ThemeColors.Red);
+
+        // Sprache zuletzt: gilt erst nach einem Neustart, der die Modelle beendet
+        bool languageChanged = false;
+        try { languageChanged = Lang.Save(Lang.Choices[Math.Max(0, language.SelectedIndex)].Value); }
+        catch (Exception ex) { ShowStatus(Lang.T("settings.notEverythingSaved") + Lang.T("settings.language") + ": " + ex.Message, ThemeColors.Red); }
+        if (languageChanged && MessageBox.Show(this, Lang.T("settings.language.restart"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            RestartRequested?.Invoke();
     }
+
+    /// <summary>Neustart gewünscht (nach dem Sprachwechsel).</summary>
+    public event Action? RestartRequested;
 
     private void CreateShortcut()
     {
         try
         {
             Autostart.DesktopShortcut();
-            ShowStatus("Verknüpfung „Local AI Manager“ liegt auf dem Desktop.", ThemeColors.Green);
+            ShowStatus(Lang.T("settings.shortcutLocalAiManager"), ThemeColors.Green);
         }
-        catch (Exception ex) { ShowStatus("Verknüpfung nicht angelegt: " + ex.Message, ThemeColors.Red); }
+        catch (Exception ex) { ShowStatus(Lang.T("settings.shortcutNotCreated") + ex.Message, ThemeColors.Red); }
     }
 
     private void ShowStatus(string text, Color color)

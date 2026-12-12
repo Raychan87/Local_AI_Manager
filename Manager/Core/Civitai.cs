@@ -61,10 +61,10 @@ internal static class Civitai
     /// <summary>Kategorie bei Civitai (Tag) → unsere Art (kind). "character" legt eine Figur statt eines Extras an.</summary>
     public static readonly (string Tag, string Kind, string Label)[] Categories =
     {
-        ("", "", "Alle Arten"), ("style", "style", "Stil"), ("clothing", "clothing", "Kleidung"), ("character", "character", "Charakter (→ Figur)"),
-        ("poses", "pose", "Pose"), ("action", "action", "Aktion"), ("background", "background", "Hintergrund"),
-        ("buildings", "building", "Gebäude"), ("vehicle", "vehicle", "Fahrzeug"), ("objects", "object", "Objekt"),
-        ("concept", "concept", "Konzept"), ("assets", "asset", "Asset"),
+        ("", "", Lang.T("images.allTypes")), ("style", "style", Lang.T("images.style")), ("clothing", "clothing", Lang.T("images.clothing")), ("character", "character", Lang.T("images.characterCharacter")),
+        ("poses", "pose", Lang.T("images.pose")), ("action", "action", Lang.T("images.action")), ("background", "background", Lang.T("images.background")),
+        ("buildings", "building", Lang.T("images.building")), ("vehicle", "vehicle", Lang.T("images.vehicle")), ("objects", "object", Lang.T("images.object")),
+        ("concept", "concept", Lang.T("images.concept")), ("assets", "asset", "Asset"),
     };
 
     public static string KindFromTags(IEnumerable<string> tags)
@@ -118,7 +118,7 @@ internal static class Civitai
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await Http.GetAsync($"https://civitai.com/api/v1/models/{id}", cts.Token);
-        if ((int)r.StatusCode == 404) throw new Exception($"Modell {id} gibt es auf Civitai nicht (mehr).");
+        if ((int)r.StatusCode == 404) throw new Exception(Lang.T("images.model0DoesNot", id));
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
         return Read(doc.RootElement);

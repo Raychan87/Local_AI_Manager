@@ -26,7 +26,7 @@ internal static class ImageModels
     /// <summary>Eine Datei laden und prüfen. Anmeldung: HF_TOKEN (huggingface.co) bzw. CIVITAI_TOKEN (civitai.com).</summary>
     public static async Task LoadAsync(ImageFile file, string modelsFolder, IProgress<(long Read, long Total)> progress, CancellationToken ct)
     {
-        if (file.Url == null) throw new Exception($"Für {file.Name} ist keine Download-Quelle bekannt.");
+        if (file.Url == null) throw new Exception(Lang.T("images.noDownloadSourceIs", file.Name));
         string target = Path.Combine(modelsFolder, file.Folder, file.Name);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         using var request = new HttpRequestMessage(HttpMethod.Get, file.Url);
@@ -34,7 +34,7 @@ internal static class ImageModels
         if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using HttpResponseMessage r = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if ((int)r.StatusCode is 401 or 403)
-            throw new Exception($"{file.Name}: Download verlangt eine Anmeldung ({(file.Url.Contains("civitai") ? "CIVITAI_TOKEN" : "HF_TOKEN")} setzen) – oder von Hand laden: {file.Page}");
+            throw new Exception(Lang.T("images.loginNeeded", file.Name, file.Url.Contains("civitai") ? "CIVITAI_TOKEN" : "HF_TOKEN", file.Page));
         r.EnsureSuccessStatusCode();
         long total = r.Content.Headers.ContentLength ?? file.Size;
         string part = target + ".part";
@@ -58,7 +58,7 @@ internal static class ImageModels
         if (file.Sha256 != null && !string.Equals(actual, file.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             File.Delete(part);
-            throw new Exception($"{file.Name}: Prüfsumme stimmt nicht (Download beschädigt oder Datei geändert) – gelöscht.");
+            throw new Exception(Lang.T("images.0ChecksumDoesNot2", file.Name));
         }
         File.Move(part, target, true);
     }
