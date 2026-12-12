@@ -161,17 +161,10 @@ The **Images** tab in the chat: build the prompt with a few clicks, no prompt wr
 
 ### Main window
 
-<table>
-<tr>
-<td width="55%"><img src="docs/images/translate-en.png" alt="Main window" width="480"></td>
-<td>
+<img src="docs/images/translate-en.png" alt="Main window" width="900">
 
 - The source language is detected, the target language is remembered
 - Japanese also as rōmaji; text recognition with Windows OCR or an image model
-
-</td>
-</tr>
-</table>
 
 ## Requirements
 

@@ -161,17 +161,10 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 ### Hauptfenster
 
-<table>
-<tr>
-<td width="55%"><img src="docs/images/translate.png" alt="Hauptfenster" width="480"></td>
-<td>
+<img src="docs/images/translate.png" alt="Hauptfenster" width="900">
 
 - Eingangssprache wird erkannt, die Zielsprache bleibt gespeichert
 - Japanisch auch als Rōmaji; Texterkennung per Windows-OCR oder Bildmodell
-
-</td>
-</tr>
-</table>
 
 ## Voraussetzungen
 
