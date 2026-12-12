@@ -30,7 +30,7 @@ The programs are standalone `.exe` files. No .NET installation is needed.
 | `Local_AI_Chat.exe` | Chat |
 | `Local_AI_Translate.exe` | Translator |
 
-3. Get the helper files (templates, image MCP) with the repo: `git clone https://github.com/Raychan87/LocalKI_Manager.git D:\Local_AI` or unpack the ZIP. The `.exe` files then sit next to `Config\` and `ComfyUI-MCP\`.
+3. That is all: the Manager brings the templates and the image MCP (`ComfyUI-MCP\`) with it and creates them on start. To update, replace the `.exe` files; your own characters, extras and `*.local.json` stay, replaced files are kept in `Data\Backup\`.
 
 > Build it yourself: `Manager\build.bat`, `Chat\build.bat`, `Translate\build.bat` (need the .NET 10 SDK).
 

@@ -3,11 +3,11 @@ using System.Reflection;
 namespace Local_AI_Manager;
 
 /// <summary>
-/// Eingebaute Vorlagen (config.vorlage*.yaml) und Startskripte (strata-serve, tabby-serve.py) in den Datenordner schreiben.
-/// Ohne sie kann der Manager keine config.yaml anlegen – llama-swap startet dann nicht (z. B. wenn neben der exe nur
-/// die exe liegt und nicht der Inhalt des Repos). Fehlende Dateien werden immer angelegt; vorhandene nur erneuert,
-/// wenn der Datenordner kein Git-Arbeitsordner ist (dort gehören sie zum Repo) und sich der Inhalt unterscheidet.
-/// config.yaml selbst wird nie angefasst.
+/// Eingebaute Vorlagen (config.vorlage*.yaml), Startskripte (strata-serve, tabby-serve.py) und den Bild-MCP (ComfyUI-MCP)
+/// in den Datenordner schreiben. So reicht es, die exe zu tauschen. Fehlende Dateien werden immer angelegt; vorhandene nur
+/// erneuert, wenn der Datenordner kein Git-Arbeitsordner ist (dort gehören sie zum Repo) und sich der Inhalt unterscheidet.
+/// Eigene Dateien (Figuren, Extras, *.local.json) sind nicht eingebaut und bleiben unberührt; eine ersetzte Datei des
+/// Bild-MCP wird vorher nach Data\Backup gesichert. config.yaml selbst wird nie angefasst.
 /// </summary>
 internal static class Templates
 {
@@ -21,7 +21,8 @@ internal static class Templates
         {
             string rel = name[Prefix.Length..];
             // nur, was zu diesem System gehört
-            if (OperatingSystem.IsWindows() ? rel.EndsWith(".sh") || rel.Contains(".linux.") : rel.EndsWith(".ps1") || rel.EndsWith("config.vorlage.yaml"))
+            if (OperatingSystem.IsWindows() ? rel.EndsWith(".sh") || rel.Contains(".linux.")
+                : rel.EndsWith(".ps1") || rel.EndsWith(".bat") || rel.EndsWith("config.vorlage.yaml"))
                 continue;
             try
             {
@@ -32,13 +33,19 @@ internal static class Templates
                 string target = Path.Combine(Paths.Root, rel.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(target) && (repo || File.ReadAllBytes(target).AsSpan().SequenceEqual(content))) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (rel.StartsWith("ComfyUI-MCP/", StringComparison.Ordinal) && File.Exists(target))
+                {
+                    string backup = Path.Combine(Paths.Root, "Data", "Backup", rel.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    File.Copy(target, backup, true);
+                }
                 File.WriteAllBytes(target, content);
                 if (!OperatingSystem.IsWindows() && target.EndsWith(".sh", StringComparison.Ordinal))
                     File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                                                  | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-                ManagerLog.Info("Vorlage angelegt bzw. erneuert: " + rel);
+                ManagerLog.Info("Eingebaute Datei angelegt bzw. erneuert: " + rel);
             }
-            catch (Exception ex) { ManagerLog.Write($"Vorlage {rel} nicht geschrieben: {ex.Message}"); }
+            catch (Exception ex) { ManagerLog.Write($"Eingebaute Datei {rel} nicht geschrieben: {ex.Message}"); }
         }
     }
 }

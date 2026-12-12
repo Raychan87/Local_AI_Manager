@@ -30,7 +30,7 @@ Die Programme sind eigenständige `.exe`-Dateien. .NET muss nicht installiert we
 | `Local_AI_Chat.exe` | Chat |
 | `Local_AI_Translate.exe` | Übersetzer |
 
-3. Die Hilfsdateien (Vorlagen, Bild-MCP) holst du mit dem Repo: `git clone https://github.com/Raychan87/LocalKI_Manager.git D:\Local_AI` oder als ZIP entpacken. Dann liegen die `.exe` im selben Ordner wie `Config\` und `ComfyUI-MCP\`.
+3. Mehr ist nicht nötig: Vorlagen und Bild-MCP (`ComfyUI-MCP\`) bringt der Manager mit und legt sie beim Start an. Zum Aktualisieren die `.exe` ersetzen; eigene Figuren, Extras und `*.local.json` bleiben, ersetzte Dateien liegen in `Data\Backup\`.
 
 > Selbst bauen: `Manager\build.bat`, `Chat\build.bat`, `Translate\build.bat` (brauchen das .NET 10 SDK).
 

@@ -24,6 +24,25 @@
     <EmbeddedResource Include="../../Config/TabbyAPI/tabby-serve.py" LogicalName="template/Config/TabbyAPI/tabby-serve.py" />
   </ItemGroup>
 
+  <!-- Bild-MCP (ComfyUI-MCP) eingebaut, damit die exe allein alle Fixes mitbringt. Nur was Git verfolgt, also genau der
+       öffentliche Stand: private Figuren, Extras, NSFW-Rezepte und *.local.json dürfen nie in die exe. Deshalb kein
+       Platzhalter über den Ordner. Ohne Git (Bau aus einem ZIP) wird nichts eingebettet; dann liegen die Dateien schon da. -->
+  <Target Name="EmbedImageMcp" BeforeTargets="AssignTargetPaths">
+    <Exec Command="git -c core.quotePath=false ls-files ComfyUI-MCP" WorkingDirectory="$(MSBuildThisFileDirectory)../.."
+          ConsoleToMSBuild="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" ItemName="ImageMcpFile" />
+      <Output TaskParameter="ExitCode" PropertyName="ImageMcpGitExit" />
+    </Exec>
+    <Warning Condition="'$(ImageMcpGitExit)' != '0'" Text="git ls-files fehlgeschlagen: der Bild-MCP wird nicht in den Manager eingebettet." />
+    <ItemGroup Condition="'$(ImageMcpGitExit)' == '0'">
+      <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../%(ImageMcpFile.Identity)">
+        <LogicalName>template/%(ImageMcpFile.Identity)</LogicalName>
+        <Type>Non-Resx</Type>
+        <WithCulture>false</WithCulture>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+
   <!-- Texte (Deutsch/Englisch), siehe Lang.cs -->
   <ItemGroup>
     <EmbeddedResource Include="Lang\*.json" LogicalName="Lang/%(Filename)%(Extension)" />
