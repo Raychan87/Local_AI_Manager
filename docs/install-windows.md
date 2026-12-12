@@ -2,9 +2,9 @@
 
 **English** · [Deutsch](install-windows.de.md) · [Linux](install-linux.md)
 
-> The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
+> The programs speak English and German: **Settings → General → Language** (automatic = system language).
 
-<img src="images/install-steps.svg" alt="Steps: download, start, set up, load models" width="900">
+<img src="images/install-steps-en.svg" alt="Steps: download, start, set up, load models" width="900">
 
 ## 1. Requirements
 
@@ -59,9 +59,9 @@ The setup dialog offers:
 | **SearXNG** | | web search for the chat without an account (about 150 MB), runs with the Manager |
 
 The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm\models` (user variable `FLM_MODEL_PATH` = `Data\Models\flm`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
-Add them later: status window → **Versionen** (Versions) → "fehlt → installieren" (missing → install).
+Add them later: status window → **Versions** → "missing → install".
 
-<img src="images/manager-status.png" alt="Status window" width="480">
+<img src="images/manager-status-en.png" alt="Status window" width="480">
 
 > Running programs (VS Code, Copilot CLI) only see a new key after a restart.
 
@@ -69,23 +69,23 @@ Add them later: status window → **Versionen** (Versions) → "fehlt → instal
 
 | What | Where | How |
 |---|---|---|
-| Language models (GGUF) | tray → **Modelle …** (Models) → tab *llama.cpp* | **+ Hugging Face …**: search, pick a variant, download – the manager adds the model |
+| Language models (GGUF) | tray → **Models …** → tab *llama.cpp* | **+ Hugging Face …**: search, pick a variant, download – the manager adds the model |
 | EXL3 models | tab *exllamav3* | same, one variant per bit level |
-| Code models | tab *Strata* or tray → *Strata-Modelle …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
-| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or tray → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[FLM-NPU] …" or – families ending in "-oga-hipep", which run on the Radeon GPU – as "[FLM-GPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. An NPU model stays loaded next to a GPU model; FLM GPU models share the graphics with llama.cpp and ComfyUI. |
-| Image models | tray → **ComfyUI - Rezepte …** (ComfyUI recipes) | **Alle fehlenden laden** (load all missing) or per recipe |
+| Code models | tab *Strata* or tray → *Strata models …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
+| NPU models | **Models …** → tab **FastFlowLM** (or tray → **NPU models (FastFlowLM) …**) | "+ Load model …" shows the FastFlowLM catalog; pick a size, "Download & add". The manager adds the model to llama-swap as "[FLM-NPU] …" or – families ending in "-oga-hipep", which run on the Radeon GPU – as "[FLM-GPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Test" measures the speed. An NPU model stays loaded next to a GPU model; FLM GPU models share the graphics with llama.cpp and ComfyUI. |
+| Image models | tray → **ComfyUI - Recipes …** | **Load all missing** or per recipe |
 
-<img src="images/manager-models.png" alt="Models window" width="800">
+<img src="images/manager-models-en.png" alt="Models window" width="800">
 
 The manager shows before the download whether a model fits into the graphics card (green/yellow/red).
-For downloads that need a login: tray → **Einstellungen …** (Settings) → *Zugangsschlüssel* (access keys: Hugging Face, Civitai).
+For downloads that need a login: tray → **Settings …** → *Access keys* (Hugging Face, Civitai).
 
 ## 5. Chat and Translate
 
 | Program | Start | First setting |
 |---|---|---|
-| **Chat** | `Local_AI_Chat.exe` or tray → *Chat öffnen* | nothing needed on the PC |
-| **Translate** | `Local_AI_Translate.exe` | choose a model (Settings → *Modell & Sprachen*) |
+| **Chat** | `Local_AI_Chat.exe` or tray → *Open Chat* | nothing needed on the PC |
+| **Translate** | `Local_AI_Translate.exe` | choose a model (Settings → *Model & languages*) |
 
 Translate shortcuts: **Ctrl+C+C** (text), **Ctrl+Alt+O** (screen region).
 
@@ -93,7 +93,7 @@ Translate shortcuts: **Ctrl+C+C** (text), **Ctrl+Alt+O** (screen region).
 
 | Client | Setting |
 |---|---|
-| VS Code Copilot | tray → **VS-Code-Konfiguration …** (VS Code configuration) shows the model entries to copy |
+| VS Code Copilot | tray → **VS Code configuration …** shows the model entries to copy |
 | Any OpenAI client | address `http://127.0.0.1:9292/v1`, key = `LLAMA_SWAP_KEY` |
 | Image tools in VS Code | `Ctrl+Shift+P` → *MCP: Open User Configuration*, entry below |
 
@@ -130,7 +130,7 @@ netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow 
 | 9294 | image MCP |
 | 9296 | SearXNG (chat web search; from the notebook only with the API key) |
 
-Port in use? Manager → **Einstellungen** (settings) → **Ports** (llama-swap, image MCP, SearXNG). Chat and Translate on the PC follow automatically; adjust VS Code, laptop and firewall rules by hand.
+Port in use? Manager → **Settings** → **Ports** (llama-swap, image MCP, SearXNG). Chat and Translate on the PC follow automatically; adjust VS Code, laptop and firewall rules by hand.
 
 If Windows asks about `python.exe`, allow **private networks** only.
 On the laptop the matching `.exe` is enough: server = IP of the PC, key = the same as on the PC (`LLAMA_SWAP_KEY`).
@@ -139,23 +139,23 @@ On the laptop the matching `.exe` is enough: server = IP of the PC, key = the sa
 
 | Test | Expected |
 |---|---|
-| Start `Local_AI_Manager.exe` | LED green, status window says "bereit" (ready) |
+| Start `Local_AI_Manager.exe` | LED green, status window says "ready" |
 | Browser: `http://127.0.0.1:9292/ui` | llama-swap interface |
 | Browser: `http://127.0.0.1:9294/health` | `{"ok": true, …}` |
 | Chat: "Translate to German: good morning" | answer within seconds |
-| Chat with the **Bilder** (Images) switch: "Create an anime image: cat with a hat" | image after 1–5 minutes |
+| Chat with the **Images** switch: "Create an anime image: cat with a hat" | image after 1–5 minutes |
 
 ## Updates and problems
 
 | Topic | Solution |
 |---|---|
-| Update | status window → **Versionen** → click the red version |
-| Go back to the old version | **Versionen** → click the grey version "→ … (Downgrade)" – the current version is deleted; for ComfyUI, models and your own data stay |
-| Remove old versions | **Versionen** → "alt löschen" (delete old) |
-| Remove a program | **Versionen** → ✕ |
+| Update | status window → **Versions** → click the red version |
+| Go back to the old version | **Versions** → click the grey version "→ … (Downgrade)" – the current version is deleted; for ComfyUI, models and your own data stay |
+| Remove old versions | **Versions** → "delete old" |
+| Remove a program | **Versions** → ✕ |
 | ComfyUI does not start (`c10.dll`) | install the Visual C++ Redistributable (link above) |
-| Chat says "nicht verbunden" (not connected) | is the manager running? Check server and key in the chat settings |
-| Image functions greyed out | ComfyUI is not installed → setup dialog or **Versionen** |
+| Chat says "not connected" | is the manager running? Check server and key in the chat settings |
+| Image functions greyed out | ComfyUI is not installed → setup dialog or **Versions** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
 | Finding errors | logs in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; no chat content; `manager.log` also records adding/removing models and moves to the recycle bin) |
 | Moving the folder | works, all paths are relative; Strata remembers the old data folder – create the preset again with the new path (`--data-dir`) |

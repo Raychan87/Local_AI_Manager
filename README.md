@@ -7,9 +7,9 @@
 Runs on **Windows and Linux** – with an **NVIDIA** graphics card, with **AMD or Intel graphics** (Vulkan, including integrated graphics)
 and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardware and installs what fits.
 
-<img src="docs/images/architecture.svg" alt="Structure: Local AI Manager with llama-swap, Chat, Translate and the engines" width="900">
+<img src="docs/images/architecture-en.svg" alt="Structure: Local AI Manager with llama-swap, Chat, Translate and the engines" width="900">
 
-> The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
+> The programs speak English and German: **Settings → General → Language** (automatic = system language).
 
 ## The package
 
@@ -22,17 +22,17 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 
 ✅ works · 🧪 built, not tested yet
 
-Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0"). When a release has a newer version, the Manager shows it for all three in the status window under **Versionen** (versions); a click opens the release.
+Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0"). When a release has a newer version, the Manager shows it for all three in the status window under **Versions**; a click opens the release.
 
 ## Local AI Manager
 
 Sets everything up and keeps it current. One click on the tray icon shows what the AI is doing.
 
-<img src="docs/images/manager-status.png" alt="Status window" width="460">
+<img src="docs/images/manager-status-en.png" alt="Status window" width="460">
 
 ### Models
 
-<img src="docs/images/manager-models.png" alt="Models window" width="900">
+<img src="docs/images/manager-models-en.png" alt="Models window" width="900">
 
 **Load all models in one place:** language, code and image models – search, download, configure, test.
 
@@ -45,12 +45,12 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 
 - Search **Hugging Face** – with "fits into the graphics card?" before the download; an empty search shows the top list (trending, downloads, likes, newest)
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
-- **"Testen" (Test)** measures VRAM, RAM and speed (8k prompt; fast models also 12k + 1k answer) for every mode
+- **Test** measures VRAM, RAM and speed (8k prompt; fast models also 12k + 1k answer) for every mode
 - **Request parameters** (temperature, thinking …) and **aliases** (the same model with other settings)
 
 ### ComfyUI
 
-<img src="docs/images/manager-comfyui.png" alt="ComfyUI window" width="900">
+<img src="docs/images/manager-comfyui-en.png" alt="ComfyUI window" width="900">
 
 - **Recipes** (model + workflow + settings) with a traffic light: does it fit into the VRAM?
 - Download missing models with one button, checked by SHA256
@@ -59,38 +59,38 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 
 ### Web search (SearXNG)
 
-- Optional, installed like the other tools („Versionen“ (versions) in the status window), with update and rollback
-- Queries several search engines at once, no account; runs with the Manager (port 9296, changeable under **Einstellungen** (settings) → **Ports**)
+- Optional, installed like the other tools (**Versions** in the status window), with update and rollback
+- Queries several search engines at once, no account; runs with the Manager (port 9296, changeable under **Settings** → **Ports**)
 - The chat searches through it automatically, otherwise through DuckDuckGo; the notebook uses it with the API key
 
 ## Local AI Chat
 
-<img src="docs/images/chat-table.png" alt="Chat with a table and a diagram" width="800">
+<img src="docs/images/chat-table-en.png" alt="Chat with a table and a diagram" width="800">
 
 ### Folders and permissions
 
 Per chat you choose which folders the AI may access:
 
-<img src="docs/images/chat-folders.png" alt="Folders for this chat" width="800">
+<img src="docs/images/chat-folders-en.png" alt="Folders for this chat" width="800">
 
-- **Nur lesen** (read only) or **Vollzugriff** (full access) per folder
-- **Rückfrage** (confirmation): on changes, only on deletes, only on commands, or never (YOLO) – after reading web pages the chat always asks before commands and changes outside „Ausgabe“ (output)
-- **Befehle im Terminal erlauben** (allow terminal commands) – deleted files go to the recycle bin
+- **Read only** or **Full access** per folder
+- **Ask first**: on changes, only on deletes, only on commands, or never (YOLO) – after reading web pages the chat always asks before commands and changes outside the **Output** folder
+- **Allow terminal commands** – deleted files go to the recycle bin
 
-### Zentralen (hubs, AI OS)
+### Hubs (AI OS)
 
 Your knowledge lives as Markdown in a folder. The AI reads and maintains it itself. There are two separate hubs:
 
 | Area             | Hub                               | Not set: in the data folder |
 | ---------------- | --------------------------------- | --------------------------- |
 | 💼 Work           | knowledge and skills for work      | `hub\work`                  |
-| 🏠 Privat (private) | knowledge and skills for private use | `hub\private`            |
-| 🔒 Anonym (anonymous) | none – the AI knows nothing about you and stores nothing | – |
+| 🏠 Private | knowledge and skills for private use | `hub\private`            |
+| 🔒 Anonymous | none – the AI knows nothing about you and stores nothing | – |
 
-- You pick the area per chat at the bottom next to **Helfer** (helper); after the first message it is fixed – only an anonymous chat can still become Work or Privat (private)
-- New chats are **Anonym** (anonymous); in a project the project sets the area
-- The sidebar groups chats into **Projekte** (projects), **Work**, **Privat** (private) and **Anonym** (anonymous), collapsible with `+`/`−`, and by date inside
-- Chat in a project: click the project, then **Neuer Chat** (new chat) at the top; new project via **+ Anlegen** (create)
+- You pick the area per chat at the bottom next to **Helper**; after the first message it is fixed – only an anonymous chat can still become Work or Private
+- New chats are **Anonymous**; in a project the project sets the area
+- The sidebar groups chats into **Projects**, **Work**, **Private** and **Anonymous**, collapsible with `+`/`−`, and by date inside
+- Chat in a project: click the project, then **New chat** at the top; new project via **+ Add**
 
 | Location in a hub     | Contents                                                                         |
 | --------------------- | -------------------------------------------------------------------------------- |
@@ -99,10 +99,10 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | `.agents\skills`      | skills for this area only                                                        |
 | Project               | any folder with its own `AGENTS.md`; the project wins                            |
 
-- **Skills:** general ones (for all chats, including anonymous; not set: `hub\.agents\skills`), Work, Privat (private), plus project and user folder (`.agents\skills`, `.claude\skills`)
-- If `AGENTS.md` is missing, the AI offers to set it up with you – with a **Rückfrage** (question) to click:
+- **Skills:** general ones (for all chats, including anonymous; not set: `hub\.agents\skills`), Work, Private, plus project and user folder (`.agents\skills`, `.claude\skills`)
+- If `AGENTS.md` is missing, the AI offers to set it up with you – with a question to click:
 
-<img src="docs/images/chat-ask.png" alt="Question with choices" width="800">
+<img src="docs/images/chat-ask-en.png" alt="Question with choices" width="800">
 
 ### Features
 
@@ -110,36 +110,36 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Display            | Markdown, tables, highlighted code, Mermaid diagrams, light/dark, progress bar while the prompt is read (local models)                                                                                          |
 | Tools              | web search (the Manager's SearXNG, otherwise DuckDuckGo), read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
-| Browser            | **Browser** button: a real browser window with its own profile (cookies, logins) – the AI opens, reads, follows links, scrolls, takes screenshots; typing and buttons only after confirmation, you enter passwords and captchas yourself. Ad blocker uBlock Origin Lite (against malicious ads, updated daily; can be switched off and configured under **Einstellungen → Browser** (Settings → Browser)). Notice at startup if WebView2 is outdated. Windows: WebView2, Linux: Chromium (untested) |
-| Protection         | Against hidden instructions on web pages: keys and passwords redacted as [GEHEIM], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
+| Browser            | **Browser** button: a real browser window with its own profile (cookies, logins) – the AI opens, reads, follows links, scrolls, takes screenshots; typing and buttons only after confirmation, you enter passwords and captchas yourself. Ad blocker uBlock Origin Lite (against malicious ads, updated daily; can be switched off and configured under **Settings → Browser**). Notice at startup if WebView2 is outdated. Windows: WebView2, Linux: Chromium (untested) |
+| Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
-| Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat („Öffnen“ (open), „Speichern unter“ (save as), „Im Ordner zeigen“ (show in folder)); stored in the chat's „Ausgabe“ (output) folder, deleted with the chat |
-| Zentralen (hubs)   | Work and Privat (private) kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Privat or Anonym (anonymous) |
+| Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |
+| Hubs               | Work and Private kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Private or Anonymous |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
 | Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
-| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Privat (private) only                                                |
-| Helfer (helper)    | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Einstellungen → Sub-Agent** (Settings → Sub-agent) |
+| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Private only                                                |
+| Helper             | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Settings → Sub-agent** |
 | Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
 | Network            | also runs alone on a laptop (just the one exe)                                                                                                            |
 
 ## Image generator
 
-The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no English needed.
+The **Images** tab in the chat: build the prompt with a few clicks, no prompt writing needed.
 
-<img src="docs/images/image-generator.png" alt="Image generator with prompt cards" width="900">
+<img src="docs/images/image-generator-en.png" alt="Image generator with prompt cards" width="900">
 
 | Step                     | How                                                                                                                              |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Tap cards             | about 8,000 cards with preview pictures, searchable in German and English (hair, clothes, pose, place, light, style, animals …) |
 | 2. Colors and patterns   | put them on a piece of clothing: kimono + red = red kimono                                                                       |
 | 3. Characters and styles | your own characters (LoRA) with their own cards per character                                                                    |
-| 4. "Erzeugen" (Generate) | the result lands in the gallery                                                                                                  |
+| 4. **Create**            | the result lands in the gallery                                                                                                  |
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/image-gallery.png" alt="Gallery" width="440"></td>
+<td width="50%"><img src="docs/images/image-gallery-en.png" alt="Gallery" width="440"></td>
 <td width="50%"><img src="docs/images/examples.jpg" alt="Example images" width="440"></td>
 </tr>
 </table>
@@ -147,23 +147,23 @@ The **Bilder (Images)** tab in the chat: build the prompt with a few clicks, no 
 - **58 recipes** for anime, scenes, backgrounds, manga, photo and text in images – with a traffic light whether they fit into the graphics card
 - **Stickers** with an outline and **animated stickers** (WebP, WEBM, GIF) for WhatsApp and Telegram
 - **Edit, colorize, upscale, paint by numbers** (A5–A3)
-- Right click on an image → **"Prompt anzeigen" (show prompt)** restores prompt, seed and cards
+- Right click on an image → **Show prompt** restores prompt, seed and cards
 - Also via chat: "Create an anime image …" – the model calls the image tools itself
 
 ## Local AI Translate
 
 ### Live translation – in any program
 
-<img src="docs/images/translate-live.png" alt="Select text, Ctrl+C+C, small translation window" width="900">
+<img src="docs/images/translate-live-en.png" alt="Select text, Ctrl+C+C, small translation window" width="900">
 
-- The small window stays open, can be moved and has **Kopieren** (Copy), **Ersetzen** (Replace – swaps the selection for the translation) and **Im Fenster öffnen** (Open in window)
-- **Nächste Markierung** (Next selection) and **Live**: every new selection is translated immediately
+- The small window stays open, can be moved and has **Copy**, **Replace** (swaps the selection for the translation) and **Open in window**
+- **Next selection** and **Live**: every new selection is translated immediately
 
 ### Main window
 
 <table>
 <tr>
-<td width="55%"><img src="docs/images/translate.png" alt="Main window" width="480"></td>
+<td width="55%"><img src="docs/images/translate-en.png" alt="Main window" width="480"></td>
 <td>
 
 - The source language is detected, the target language is remembered

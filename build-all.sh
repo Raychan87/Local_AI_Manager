@@ -4,6 +4,9 @@
 # (ältere Versionen werden dabei gelöscht)
 # Die Windows-Fassungen baut build-all.bat (auf Windows).
 set -euo pipefail
+# Sprache der Ausgaben: Systemsprache (Deutsch bei de*, sonst Englisch)
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) DE=1 ;; *) DE= ;; esac
+t() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 cd "$(dirname "$0")"
 
 for app in Manager Chat Translate; do
@@ -11,7 +14,7 @@ for app in Manager Chat Translate; do
   echo "===== Local AI $app ====="
   if ! bash "$app/build.sh"; then
     echo
-    echo "FEHLER beim Bauen von $app - die weiteren Programme werden nicht mehr gebaut."
+    t "FEHLER beim Bauen von $app - die weiteren Programme werden nicht mehr gebaut." "ERROR while building $app - the remaining programs are not built."
     exit 1
   fi
 done
@@ -21,6 +24,6 @@ ver() { sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$1/Directory.Build.props"
 printf '{"manager":"%s","chat":"%s","translate":"%s"}\n' "$(ver Manager)" "$(ver Chat)" "$(ver Translate)" > versions.json
 
 echo
-echo "Alle drei Programme sind gebaut:"
+t "Alle drei Programme sind gebaut:" "All three programs are built:"
 ls -1 local-ai-*_amd64.deb
 echo "versions.json: $(cat versions.json)"

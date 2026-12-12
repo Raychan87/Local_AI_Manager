@@ -354,7 +354,7 @@ internal sealed partial class ImagesWindow
     {
         private RecipeEstimate? e;
         private string gpuName = "";
-        private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+        private static readonly CultureInfo De = CultureInfo.GetCultureInfo(Lang.IsGerman ? "de-DE" : "en-US");   // Zahlen wie in der Sprache der Oberfläche
 
         public RecipeMemoryView() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 

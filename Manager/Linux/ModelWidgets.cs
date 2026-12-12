@@ -219,7 +219,7 @@ internal sealed class MemoryBar : Control
     private Estimate? s;
     private long gpuTotal, ramTotal, ramFree;
     private long? measuredGpu, measuredRam;
-    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+    private static readonly CultureInfo De = CultureInfo.GetCultureInfo(Lang.IsGerman ? "de-DE" : "en-US");   // Zahlen wie in der Sprache der Oberfläche
     private static readonly DashStyle Dashes = new(new double[] { 3, 3 }, 0);
 
     public MemoryBar() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();

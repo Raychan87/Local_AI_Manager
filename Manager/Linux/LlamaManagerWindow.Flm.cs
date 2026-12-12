@@ -116,7 +116,7 @@ internal sealed partial class LlamaManagerWindow
         AddChip(info?.Vision == true ? Chip(Lang.T("models.image2"), K.Green, Lang.T("models.anImageModelAccording")) : Chip(Lang.T("models.noImage"), K.Dimmed));
         if (info?.Tools == true) AddChip(Chip(Lang.T("models.tools"), K.Blue, Lang.T("models.supportsToolCalls")));
         if (info?.Think == true) AddChip(Chip(Lang.T("models.thinking"), K.Blue, Lang.T("models.hasAThinkingReasoning")));
-        if (info?.Parameters is string ps) AddChip(Chip(ps + " Parameter", K.Text));
+        if (info?.Parameters is string ps) AddChip(Chip(ps + Lang.T("models.parametersSuffix"), K.Text));
         if (info?.Quant is string q) AddChip(Chip(q, K.Text, Lang.T("models.quantization")));
         if (info?.Context > 0) AddChip(Chip(Lang.T("models.contextK", info.Context / 1024), K.Dimmed, Lang.T("models.defaultContextOfThe")));
         if (info?.Url is string url)
@@ -486,7 +486,7 @@ internal sealed partial class LlamaManagerWindow
             hfLink.IsVisible = true;
         }
         var parts = new List<string> { v.Tag };
-        if (v.Parameters != null) parts.Add(v.Parameters + " Parameter");
+        if (v.Parameters != null) parts.Add(v.Parameters + Lang.T("models.parametersSuffix"));
         if (v.Bytes > 0) parts.Add(Lang.T("models.download2") + Gb(v.Bytes));
         if (v.Footprint > 0) parts.Add(FlmFit(v).Text);
         if (v.Base != null) parts.Add(Lang.T("models.needs") + " " + v.Base);

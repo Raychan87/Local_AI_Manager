@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 190" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b4fb5"/></marker></defs>
+  <rect width="900" height="190" rx="16" fill="#f5f2fb"/>
+  <g text-anchor="middle">
+    <g fill="#ffffff" stroke="#b9a9e6" stroke-width="1.5">
+      <rect x="24" y="30" width="186" height="130" rx="12"/><rect x="246" y="30" width="186" height="130" rx="12"/>
+      <rect x="468" y="30" width="186" height="130" rx="12"/><rect x="690" y="30" width="186" height="130" rx="12"/>
+    </g>
+    <g fill="#6b4fb5"><circle cx="117" cy="30" r="15"/><circle cx="339" cy="30" r="15"/><circle cx="561" cy="30" r="15"/><circle cx="783" cy="30" r="15"/></g>
+    <g fill="#fff" font-weight="700" font-size="15"><text x="117" y="36">1</text><text x="339" y="36">2</text><text x="561" y="36">3</text><text x="783" y="36">4</text></g>
+    <g fill="#2a2640" font-weight="700" font-size="16"><text x="117" y="80">Download</text><text x="339" y="80">Start</text><text x="561" y="80">Set up</text><text x="783" y="80">Load models</text></g>
+    <g fill="#6b6780" font-size="13">
+      <text x="117" y="108">Manager</text><text x="117" y="126">from the release</text>
+      <text x="339" y="108">first start</text><text x="339" y="126">creates folders &amp; key</text>
+      <text x="561" y="108">tick the boxes,</text><text x="561" y="126">Manager loads the rest</text>
+      <text x="783" y="108">windows “Models”</text><text x="783" y="126">and “ComfyUI”</text>
+    </g>
+    <path d="M210 95H244" stroke="#6b4fb5" stroke-width="2" marker-end="url(#a)" fill="none"/>
+    <path d="M432 95H466" stroke="#6b4fb5" stroke-width="2" marker-end="url(#a)" fill="none"/>
+    <path d="M654 95H688" stroke="#6b4fb5" stroke-width="2" marker-end="url(#a)" fill="none"/>
+  </g>
+</svg>

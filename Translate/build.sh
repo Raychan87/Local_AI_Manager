@@ -4,17 +4,20 @@
 # Ergebnis: local-ai-translate_<Version>_amd64.deb im Projektordner (ältere Versionen davon werden gelöscht)
 # Installieren: sudo apt install ./local-ai-translate_<Version>_amd64.deb
 set -euo pipefail
+# Sprache der Ausgaben: Systemsprache (Deutsch bei de*, sonst Englisch)
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) DE=1 ;; *) DE= ;; esac
+t() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 cd "$(dirname "$0")/Linux"   # Linux-Fassung; die Windows-Fassung baut build.bat
 REPO="$(cd ../.. && pwd)"
 
 export AVALONIA_TELEMETRY_OPTOUT=1   # beim Bauen keine Nutzungsdaten an Avalonia senden
 
 if ! command -v dotnet >/dev/null 2>&1; then
-  echo "Das .NET 10 SDK fehlt: https://learn.microsoft.com/dotnet/core/install/linux"
+  t "Das .NET 10 SDK fehlt: https://learn.microsoft.com/dotnet/core/install/linux" "The .NET 10 SDK is missing: https://learn.microsoft.com/dotnet/core/install/linux"
   exit 1
 fi
 if ! command -v dpkg-deb >/dev/null 2>&1; then
-  echo "dpkg-deb fehlt (Paket dpkg). Gebaut wird auf Ubuntu oder Debian."
+  t "dpkg-deb fehlt (Paket dpkg). Gebaut wird auf Ubuntu oder Debian." "dpkg-deb is missing (package dpkg). Building works on Ubuntu or Debian."
   exit 1
 fi
 
@@ -22,16 +25,16 @@ VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ../Directory.Build.props
 PACKAGE=local-ai-translate
 ROOT=deb/root
 
-echo "Baue Local AI Translate $VERSION ..."
+t "Baue Local AI Translate $VERSION ..." "Building Local AI Translate $VERSION ..."
 rm -rf bin/publish
 if ! dotnet publish Local_AI_Translate.Linux.csproj -c Release -r linux-x64 --self-contained true \
     -p:DebugType=none -o bin/publish; then
   echo
-  echo "FEHLER beim Bauen. Bitte die Meldungen oben an Claude schicken."
+  t "FEHLER beim Bauen. Bitte die Meldungen oben an Claude schicken." "ERROR while building. Please send the messages above to Claude."
   exit 1
 fi
 
-echo "Packe $PACKAGE ..."
+t "Packe $PACKAGE ..." "Packing $PACKAGE ..."
 rm -rf "$ROOT"
 mkdir -p "$ROOT/DEBIAN" "$ROOT/opt/$PACKAGE" "$ROOT/usr/bin" \
          "$ROOT/usr/share/applications" "$ROOT/usr/share/icons/hicolor/256x256/apps"
@@ -74,5 +77,5 @@ rm -rf "$ROOT"
 rmdir deb 2>/dev/null || true   # alter Ordner, jetzt leer
 
 echo
-echo "Fertig: $DEB"
-echo "Installieren: sudo apt install $DEB"
+t "Fertig: $DEB" "Done: $DEB"
+t "Installieren: sudo apt install $DEB" "Install: sudo apt install $DEB"

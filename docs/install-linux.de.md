@@ -2,6 +2,8 @@
 
 [English](install-linux.md) · **Deutsch** · [Windows](install-windows.de.md)
 
+> Die Programme gibt es auf Deutsch und Englisch: **Einstellungen → Allgemein → Sprache** (Automatisch = Systemsprache).
+
 > 🧪 **Die Linux-Fassung ist gebaut, aber noch nicht auf einem Linux-Rechner getestet.** Der Manager kann installieren und starten; die Fenster *Modelle* und *ComfyUI* gibt es auch unter Linux.
 
 <img src="images/install-steps.svg" alt="Ablauf: Herunterladen, Starten, Einrichten, Modelle laden" width="900">

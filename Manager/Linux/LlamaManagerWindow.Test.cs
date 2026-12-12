@@ -13,7 +13,15 @@ namespace Local_AI_Manager;
 /// </summary>
 internal sealed partial class LlamaManagerWindow
 {
-    private static readonly string[] ModeLabels = { Lang.T("models.vramOnly"), "RAM + VRAM", Lang.T("models.cpuOnly") };
+    // Betriebsarten als feste Schlüssel in model-tests.json (nicht übersetzen, sonst passen gespeicherte Tests nicht mehr);
+    // angezeigt wird ModeText.
+    private static readonly string[] ModeLabels = { "Nur VRAM", "RAM + VRAM", "Nur CPU" };
+
+    /// <summary>Betriebsart in der Sprache der Oberfläche.</summary>
+    private static string ModeText(string mode) => mode switch
+    {
+        "Nur VRAM" => Lang.T("models.vramOnly"), "Nur CPU" => Lang.T("models.cpuOnly"), _ => mode,
+    };
 
     private Dictionary<string, Dictionary<string, TestResult>> tests = new();
     private CancellationTokenSource? testCts;
@@ -119,7 +127,7 @@ internal sealed partial class LlamaManagerWindow
             string color = now ? K.Text : K.Dimmed;
             string val = fits ? color : K.Dimmed;
             void Set(int row, int c, string text, string col) { testCells[row, c].Text = text; testCells[row, c].Fg(col); }
-            Set(r, 0, m + (now && t != null && !fits ? " *" : ""), color);
+            Set(r, 0, ModeText(m) + (now && t != null && !fits ? " *" : ""), color);
             Set(r + 1, 0, "    " + LongRunLabel, K.Dimmed);
             if (t == null)
             {
@@ -208,7 +216,7 @@ internal sealed partial class LlamaManagerWindow
 
     /// <summary>Meldung nach dem Test: Tempo beider Läufe (der lange nur, wenn er lief), Speicher, Ladezeit.</summary>
     private static string TestDoneText(TestResult r) =>
-        Lang.T("models.testFinished01", r.Mode, ModelTest.PromptTarget / 1024, r.PromptTps, r.GenTps) +
+        Lang.T("models.testFinished01", ModeText(r.Mode), ModelTest.PromptTarget / 1024, r.PromptTps, r.GenTps) +
         (r.Long is TestSpeed l ? Lang.T("test.longRun", LongRunLabel, l.PromptTps, l.GenTps) : "") +
         Lang.T("models.vram000", r.VramGb, r.RamGb, r.LoadSeconds);
 

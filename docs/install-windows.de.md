@@ -2,6 +2,8 @@
 
 [English](install-windows.md) · **Deutsch** · [Linux](install-linux.de.md)
 
+> Die Programme gibt es auf Deutsch und Englisch: **Einstellungen → Allgemein → Sprache** (Automatisch = Systemsprache).
+
 <img src="images/install-steps.svg" alt="Ablauf: Herunterladen, Starten, Einrichten, Modelle laden" width="900">
 
 ## 1. Voraussetzungen

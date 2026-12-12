@@ -9,6 +9,8 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 
 <img src="docs/images/architecture.svg" alt="Aufbau: Local AI Manager mit llama-swap, Chat, Translate und den Engines" width="900">
 
+> Die Programme gibt es auf Deutsch und Englisch: **Einstellungen → Allgemein → Sprache** (Automatisch = Systemsprache).
+
 ## Das Paket
 
 | Programm                     | Wofür                                                      | Windows | Linux |

@@ -901,7 +901,7 @@ internal sealed partial class LlamaManagerWindow : Window
             if (info.CanUseTools) AddChip(Chip(Lang.T("models.tools"), K.Blue, Lang.T("models.chatTemplateSupportsTool")));
             if (info.CanThink) AddChip(Chip(Lang.T("models.thinking"), K.Blue, Lang.T("models.chatTemplateHasA")));
             if (info.IsMoe) AddChip(Chip(Lang.T("models.moeExperts", info.ExpertsActive, info.Experts), K.Yellow, Lang.T("models.mixtureOfExpertsMany")));
-            if (info.ParameterText is string pt) AddChip(Chip(pt + " Parameter", K.Text));
+            if (info.ParameterText is string pt) AddChip(Chip(pt + Lang.T("models.parametersSuffix"), K.Text));
             string quant = QuantFromName(e.ModelFile) ?? info.Quantization;
             if (quant.Length > 0) AddChip(Chip(quant, K.Text, Lang.T("models.quantizationFromTheFile")));
             AddChip(Chip(info.Architecture, K.Dimmed, Lang.T("models.architecture")));
@@ -1451,7 +1451,7 @@ internal sealed partial class LlamaManagerWindow : Window
         if (kind.Length > 0)
             Draw.Text(g, kind, new Rect(r.Width - 140, 5, 130, 20), m.Image ? K.Green : K.Dimmed, Draw.Small, right: true);
         var parts = new List<string>();
-        if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + " Parameter");
+        if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"));
         if (m.Architecture != null) parts.Add(m.Architecture);
         if (m.Downloads > 0) parts.Add("↓ " + HuggingFace.Number(m.Downloads));
         if (m.Likes > 0) parts.Add("♥ " + HuggingFace.Number(m.Likes));
@@ -1555,7 +1555,7 @@ internal sealed partial class LlamaManagerWindow : Window
         if (m.Tools || header?.CanUseTools == true) AddHfChip(Chip(Lang.T("models.tools"), K.Blue));
         if (m.Thinking || header?.CanThink == true) AddHfChip(Chip(Lang.T("models.thinking"), K.Blue));
         if (header?.IsMoe == true) AddHfChip(Chip(Lang.T("models.moeExperts", header.ExpertsActive, header.Experts), K.Yellow));
-        if (m.Parameter > 0) AddHfChip(Chip(Gguf.ParameterText(m.Parameter) + " Parameter", K.Text));
+        if (m.Parameter > 0) AddHfChip(Chip(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"), K.Text));
         if (m.Architecture != null) AddHfChip(Chip(m.Architecture, K.Dimmed));
         if (header?.Layers > 0) AddHfChip(Chip(Lang.T("models.layersCount", header.Layers), K.Dimmed));
         int ctx = header?.ContextTrained > 0 ? header.ContextTrained : m.Context;

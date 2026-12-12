@@ -884,6 +884,7 @@
   "models.ownModelFolder": "own model folder: ",
   "models.parameters": "Parameters",
   "models.parametersFromTheList": "Parameters from the list that the maker specifies are added automatically.",
+  "models.parametersSuffix": " parameters",
   "models.part01": "Part {0}/{1}: ",
   "models.partsCount": " ({0} parts)",
   "models.partsSuffix": ", {0} parts",

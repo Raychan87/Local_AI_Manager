@@ -884,6 +884,7 @@
   "models.ownModelFolder": "eigener Modellordner: ",
   "models.parameters": "Parameter",
   "models.parametersFromTheList": "Parameter aus der Liste, die der Hersteller angibt, kommen automatisch dazu.",
+  "models.parametersSuffix": " Parameter",
   "models.part01": "Teil {0}/{1}: ",
   "models.partsCount": " ({0} Teile)",
   "models.partsSuffix": ", {0} Teile",

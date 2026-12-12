@@ -111,7 +111,7 @@ internal sealed partial class LlamaManagerWindow
         capabilities.Controls.Add(info?.Vision == true ? Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.anImageModelAccording")) : Chip(Lang.T("models.noImage"), ThemeColors.Dimmed));
         if (info?.Tools == true) capabilities.Controls.Add(Chip(Lang.T("models.tools"), ThemeColors.Blue, Lang.T("models.supportsToolCalls")));
         if (info?.Think == true) capabilities.Controls.Add(Chip(Lang.T("models.thinking"), ThemeColors.Blue, Lang.T("models.hasAThinkingReasoning")));
-        if (info?.Parameters is string ps) capabilities.Controls.Add(Chip(ps + " Parameter", ThemeColors.Text));
+        if (info?.Parameters is string ps) capabilities.Controls.Add(Chip(ps + Lang.T("models.parametersSuffix"), ThemeColors.Text));
         if (info?.Quant is string q) capabilities.Controls.Add(Chip(q, ThemeColors.Text, Lang.T("models.quantization")));
         if (info?.Context > 0) capabilities.Controls.Add(Chip(Lang.T("models.contextK", info.Context / 1024), ThemeColors.Dimmed, Lang.T("models.defaultContextOfThe")));
         if (info?.Url is string url)
@@ -500,7 +500,7 @@ internal sealed partial class LlamaManagerWindow
             hfLink.Visible = true;
         }
         var parts = new List<string> { v.Tag };
-        if (v.Parameters != null) parts.Add(v.Parameters + " Parameter");
+        if (v.Parameters != null) parts.Add(v.Parameters + Lang.T("models.parametersSuffix"));
         if (v.Bytes > 0) parts.Add(Lang.T("models.download2") + Gb(v.Bytes));
         if (v.Footprint > 0) parts.Add(FlmFit(v).Text);
         if (v.Base != null) parts.Add(Lang.T("models.needs") + " " + v.Base);

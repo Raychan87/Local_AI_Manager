@@ -375,7 +375,7 @@ internal sealed partial class ImagesWindow
         }
 
         private int S(int px) => (int)Math.Round(px * DeviceDpi / 96f);
-        private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo(Lang.IsGerman ? "de-DE" : "en-US");   // Zahlen wie in der Sprache der Oberfläche
         private static string G(long b) => (b / 1073741824.0).ToString("0.0", De);
 
         public static Color FitColor(RecipeFit f) => f switch

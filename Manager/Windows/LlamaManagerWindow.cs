@@ -919,7 +919,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             if (info.CanUseTools) capabilities.Controls.Add(Chip(Lang.T("models.tools"), ThemeColors.Blue, Lang.T("models.chatTemplateSupportsTool")));
             if (info.CanThink) capabilities.Controls.Add(Chip(Lang.T("models.thinking"), ThemeColors.Blue, Lang.T("models.chatTemplateHasA")));
             if (info.IsMoe) capabilities.Controls.Add(Chip(Lang.T("models.moeExperts", info.ExpertsActive, info.Experts), ThemeColors.Yellow, Lang.T("models.mixtureOfExpertsMany")));
-            if (info.ParameterText is string pt) capabilities.Controls.Add(Chip(pt + " Parameter", ThemeColors.Text));
+            if (info.ParameterText is string pt) capabilities.Controls.Add(Chip(pt + Lang.T("models.parametersSuffix"), ThemeColors.Text));
             string quant = QuantFromName(e.ModelFile) ?? info.Quantization;
             if (quant.Length > 0) capabilities.Controls.Add(Chip(quant, ThemeColors.Text, Lang.T("models.quantizationFromTheFile")));
             capabilities.Controls.Add(Chip(info.Architecture, ThemeColors.Dimmed, Lang.T("models.architecture")));
@@ -1468,7 +1468,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         if (kind.Length > 0)
             TextRenderer.DrawText(g, kind, small, new Rectangle(r.Right - S(140), r.Y + S(5), S(130), S(20)), m.Image ? ThemeColors.Green : ThemeColors.Dimmed, tf | TextFormatFlags.Right);
         var parts = new List<string>();
-        if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + " Parameter");
+        if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"));
         if (m.Architecture != null) parts.Add(m.Architecture);
         if (m.Downloads > 0) parts.Add("↓ " + HuggingFace.Number(m.Downloads));
         if (m.Likes > 0) parts.Add("♥ " + HuggingFace.Number(m.Likes));
@@ -1564,7 +1564,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         if (m.Tools || header?.CanUseTools == true) hfChips.Controls.Add(Chip(Lang.T("models.tools"), ThemeColors.Blue));
         if (m.Thinking || header?.CanThink == true) hfChips.Controls.Add(Chip(Lang.T("models.thinking"), ThemeColors.Blue));
         if (header?.IsMoe == true) hfChips.Controls.Add(Chip(Lang.T("models.moeExperts", header.ExpertsActive, header.Experts), ThemeColors.Yellow));
-        if (m.Parameter > 0) hfChips.Controls.Add(Chip(Gguf.ParameterText(m.Parameter) + " Parameter", ThemeColors.Text));
+        if (m.Parameter > 0) hfChips.Controls.Add(Chip(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"), ThemeColors.Text));
         if (m.Architecture != null) hfChips.Controls.Add(Chip(m.Architecture, ThemeColors.Dimmed));
         if (header?.Layers > 0) hfChips.Controls.Add(Chip(Lang.T("models.layersCount", header.Layers), ThemeColors.Dimmed));
         int ctx = header?.ContextTrained > 0 ? header.ContextTrained : m.Context;
@@ -1808,7 +1808,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         }
 
         private int S(int px) => (int)Math.Round(px * DeviceDpi / 96f);
-        private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo(Lang.IsGerman ? "de-DE" : "en-US");   // Zahlen wie in der Sprache der Oberfläche
         private static string G(long b) => (b / 1073741824.0).ToString("0.0", De);
 
         protected override void OnPaint(PaintEventArgs e)

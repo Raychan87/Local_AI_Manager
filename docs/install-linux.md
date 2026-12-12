@@ -2,11 +2,11 @@
 
 **English** · [Deutsch](install-linux.de.md) · [Windows](install-windows.md)
 
-> The programs are in German. Buttons and menus are named as they appear in the program, with an English translation in parentheses.
+> The programs speak English and German: **Settings → General → Language** (automatic = system language).
 
-> 🧪 **The Linux version is built but has not been tested on a Linux machine yet.** The manager can install and start everything; the *Modelle* (Models) and *ComfyUI* windows exist on Linux too.
+> 🧪 **The Linux version is built but has not been tested on a Linux machine yet.** The manager can install and start everything; the *Models* and *ComfyUI* windows exist on Linux too.
 
-<img src="images/install-steps.svg" alt="Steps: download, start, set up, load models" width="900">
+<img src="images/install-steps-en.svg" alt="Steps: download, start, set up, load models" width="900">
 
 ## 1. Requirements
 
@@ -62,27 +62,27 @@ The setup dialog offers:
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
 | **SearXNG** | | web search for the chat without an account (own Python environment via uv; untested on Linux) |
 
-Add or update later: status window → **Versionen** (Versions).
+Add or update later: status window → **Versions**.
 
-> Without a tray icon (GNOME on Debian) the status window is the main window; **☰ Menü** (menu) opens the tray menu, closing only minimizes. To quit: **Beenden (KI wird gestoppt)** (Quit, AI is stopped).
+> Without a tray icon (GNOME on Debian) the status window is the main window; **☰ Menu** opens the tray menu, closing only minimizes. To quit: **Quit (AI is stopped)**.
 
 ## 4. Models
 
-Status window → **Modelle** (or menu → **Modelle …**): like on Windows, one tab per engine (llama.cpp, Strata, exllamav3).
+Status window → **Models** (or menu → **Models …**): like on Windows, one tab per engine (llama.cpp, Strata, exllamav3).
 Search and download models from Hugging Face, take over GGUF files or EXL3 folders, set context, KV cache and placement
-(VRAM only, RAM + VRAM, CPU only), see the estimated memory and measure it with **Testen** (Test).
+(VRAM only, RAM + VRAM, CPU only), see the estimated memory and measure it with **Test**.
 
-Status window → **ComfyUI** (or menu → **ComfyUI – Rezepte …**, only with ComfyUI installed): recipes, image models, characters
+Status window → **ComfyUI** (or menu → **ComfyUI – Recipes …**, only with ComfyUI installed): recipes, image models, characters
 and extras of the image MCP, like on Windows. Download missing image models, verify checksums, add LoRAs from Civitai as a character
-or extra. **+ LoRA-Datei …** (LoRA file) sets up a character from your own LoRA; the script asks for name and trigger words in a terminal window.
+or extra. **+ LoRA file …** sets up a character from your own LoRA; the script asks for name and trigger words in a terminal window.
 
 | What | Where | How |
 |---|---|---|
-| GGUF models | `~/Local_AI/Data/Models/llama.cpp/<model>/` | **Modelle** window → llama.cpp |
-| EXL3 models | `~/Local_AI/Data/Models/exl3/` | **Modelle** window → exllamav3 |
+| GGUF models | `~/Local_AI/Data/Models/llama.cpp/<model>/` | **Models** window → llama.cpp |
+| EXL3 models | `~/Local_AI/Data/Models/exl3/` | **Models** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
-| NPU models | **Modelle …** (models) → tab **FastFlowLM** (or menu → **NPU-Modelle (FastFlowLM) …**) | "+ Modell laden …" shows the FastFlowLM catalog; pick a size, "Herunterladen & eintragen" (download & add). The manager adds the model to llama-swap as "[FLM-NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Testen" (test) measures the speed. |
-| Image models | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Modelle (sources in `ComfyUI-MCP/models.json`) |
+| NPU models | **Models …** → tab **FastFlowLM** (or menu → **NPU models (FastFlowLM) …**) | "+ Load model …" shows the FastFlowLM catalog; pick a size, "Download & add". The manager adds the model to llama-swap as "[FLM-NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Test" measures the speed. |
+| Image models | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Models (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.
 
@@ -90,8 +90,8 @@ Deleted files go to the trash via `gio trash`.
 
 | Program | Start | First setting |
 |---|---|---|
-| **Chat** | start menu or `local-ai-chat` | server `127.0.0.1`, key from the manager (**API-Key kopieren**, copy API key) |
-| **Translate** | start menu or `local-ai-translate` | choose a model (Settings → *Modell & Sprachen*) |
+| **Chat** | start menu or `local-ai-chat` | server `127.0.0.1`, key from the manager (**Copy API key**) |
+| **Translate** | start menu or `local-ai-translate` | choose a model (Settings → *Model & languages*) |
 
 Differences to Windows: Translate reads images only via **Ctrl+V** or drag and drop into the window (text recognition with Tesseract), and there is no shortcut for selected text.
 
@@ -99,7 +99,7 @@ Differences to Windows: Translate reads images only via **Ctrl+V** or drag and d
 
 | Client | Setting |
 |---|---|
-| VS Code Copilot | menu → **VS-Code-Konfiguration …** shows the model entries; address `http://127.0.0.1:9292/v1`, key from the manager |
+| VS Code Copilot | menu → **VS Code configuration …** shows the model entries; address `http://127.0.0.1:9292/v1`, key from the manager |
 | Image tools | MCP address `http://127.0.0.1:9294/mcp` – same entry as in the [Windows guide](install-windows.md#6-vs-code-and-other-clients) |
 
 > The image MCP for Linux is not finished yet (see the note at the top).
@@ -114,7 +114,7 @@ sudo ufw allow 9296/tcp   # SearXNG (chat web search)
 
 On the other computer: server = IP of the PC, key = the same.
 
-Port in use? Manager → **Einstellungen** (settings) → **Ports** (llama-swap, image MCP, SearXNG; untested). Chat and Translate on the PC follow automatically; adjust VS Code, other computers and `ufw` by hand.
+Port in use? Manager → **Settings** → **Ports** (llama-swap, image MCP, SearXNG; untested). Chat and Translate on the PC follow automatically; adjust VS Code, other computers and `ufw` by hand.
 
 ## 8. Test
 
@@ -128,11 +128,11 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (llama-swap,
 
 | Problem | Solution |
 |---|---|
-| No tray icon | GNOME needs the AppIndicator extension (Ubuntu has it, Debian does not) – use **☰ Menü** instead |
+| No tray icon | GNOME needs the AppIndicator extension (Ubuntu has it, Debian does not) – use **☰ Menu** instead |
 | Chat does not start | install `libwebkit2gtk-4.1-0` and `libgtk-3-0` |
-| Chat: „Kein Browser gefunden“ (no browser found) | `sudo apt install chromium` (Debian) or `sudo snap install chromium` (Ubuntu) |
+| Chat: "No browser found" | `sudo apt install chromium` (Debian) or `sudo snap install chromium` (Ubuntu) |
 | Translate cannot read an image | install `tesseract-ocr` and the language packs |
-| Programs do not get the key | in the manager: **Einstellungen …** (Settings) → *Zugangsschlüssel* or **API-Key kopieren** |
+| Programs do not get the key | in the manager: **Settings …** → *Access keys* or **Copy API key** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
 | Finding errors | logs in the data folder under `Data/Logs` (default `~/Local_AI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; `manager.log` also records adding/removing models and moves to the trash) |
 | Upgrading from "Local KI" (packages `local-ki-*`) | Close the programs, run `./migrate-to-local-ai.sh` from the repo (no sudo), then install the new packages – apt removes the old ones. Moves settings, chats and keys to `~/.config/Local_AI` and the data folder `~/LocalKI` to `~/Local_AI`; recreate Strata presets with the old path (the script lists them) |
