@@ -34,13 +34,20 @@ internal sealed partial class Updater
     /// <summary>„owner/name“ aus der Projektseite (GitHub leitet umbenannte Projekte weiter, HttpClient folgt).</summary>
     private static string OwnRepo => new Uri(AppInfo.RepoUrl).AbsolutePath.Trim('/');
 
-    private async Task CheckProgramsAsync()
+    /// <summary>fromCache: gemerkte Versionen nutzen statt GitHub. false = GitHub-Limit erreicht (gemerkte Versionen bleiben stehen).</summary>
+    private async Task<bool> CheckProgramsAsync(bool fromCache)
     {
         Dictionary<string, string>? latest = null;
         string? error = null;
-        try
+        bool limited = false;
+        if (fromCache)
         {
-            using JsonDocument release = JsonDocument.Parse(await gh.GetStringAsync($"https://api.github.com/repos/{OwnRepo}/releases/latest"));
+            latest = cache.Programs;
+            if (cache.ReleaseUrl != null) ReleaseUrl = cache.ReleaseUrl;
+        }
+        else try
+        {
+            using JsonDocument release = JsonDocument.Parse(await GitHubAsync($"https://api.github.com/repos/{OwnRepo}/releases/latest"));
             JsonElement root = release.RootElement;
             if (root.TryGetProperty("html_url", out JsonElement page) && page.GetString() is string url
                 && url.StartsWith("https://github.com/", StringComparison.Ordinal)) ReleaseUrl = url;
@@ -57,7 +64,9 @@ internal sealed partial class Updater
                           .ToDictionary(p => p.Name.ToLowerInvariant(), p => p.Value.GetString()!);
             }
         }
+        catch (GitHubLimitException) { limited = true; latest = cache.Programs; }   // zuletzt bekannte Versionen bleiben, ohne Meldung
         catch (Exception ex) { error = "GitHub: " + ex.Message; }
+        if (!fromCache && !limited && latest != null) { cache.Programs = latest; cache.ReleaseUrl = ReleaseUrl; }
 
         var rows = new List<ProgramRow>();
         foreach (var (key, name, exe, package) in Programs)
@@ -71,6 +80,7 @@ internal sealed partial class Updater
         ProgramLines = rows;
         ProgramError = error;
         if (error != null) ManagerLog.Write("Versionen (eigene Programme): " + error);
+        return !limited;
     }
 
     /// <summary>Version eines installierten Programms. Windows: Versionsangabe der exe neben dem Manager; Linux: das .deb-Paket.</summary>

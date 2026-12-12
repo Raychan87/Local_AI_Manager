@@ -152,12 +152,15 @@ internal sealed partial class Updater : IDisposable
 
     // ------------------------------------------------------------------ Pruefen
 
-    public async Task CheckAsync()
+    /// <summary>force = false (automatische Prüfung beim Start): gemerktes Ergebnis nutzen, wenn es jünger als eine Stunde ist.</summary>
+    public async Task CheckAsync(bool force = true)
     {
         if (checking || Running != null) return;
         checking = true;
         try
         {
+            bool fromCache = !force && CacheFresh;   // GitHub nicht fragen, gemerkte Versionen zeigen
+            bool limited = false;
             string? llamaWanted = null;   // llama.cpp: passende Variante (CUDA/Vulkan/CPU), falls eine andere installiert ist
             if (Exists(Tool.LlamaCpp))
             {
@@ -175,12 +178,23 @@ internal sealed partial class Updater : IDisposable
                 {
                     // "latest" = stabiler Release (bei llama.cpp v1.x, nicht die taeglichen bNNNNN-Builds);
                     // exllamav3: die Version, die TabbyAPI gerade vorgibt (TabbyAPI selbst hat keine Releases)
-                    string? tag = w switch
+                    string key = w.ToString();
+                    string? tag;
+                    if (fromCache) tag = cache.Tools.GetValueOrDefault(key);
+                    else
                     {
-                        Tool.ExLlama => await ExLlama.LatestAsync(gh),
-                        Tool.SearXng => (await SearXngLatestAsync()).Version,
-                        _ => (await ReleaseAsync(repo))?.Tag,
-                    };
+                        try
+                        {
+                            tag = w switch
+                            {
+                                Tool.ExLlama => await ExLlama.LatestAsync(gh),
+                                Tool.SearXng => (await SearXngLatestAsync()).Version,
+                                _ => (await ReleaseAsync(repo))?.Tag,
+                            };
+                            if (tag != null) cache.Tools[key] = tag;
+                        }
+                        catch (GitHubLimitException) { limited = true; tag = cache.Tools.GetValueOrDefault(key); }   // zuletzt bekannte Version bleibt
+                    }
                     latest = tag;
                     // SearXNG: jeder neue Commit ist ein neuer Stand (Datum allein reicht nicht, es gibt mehrere am Tag)
                     bool oldBuild = w == Tool.LlamaCpp && inst != null && inst.StartsWith('b');
@@ -195,7 +209,9 @@ internal sealed partial class Updater : IDisposable
                 (error != null ? (Action<string>)ManagerLog.Write : ManagerLog.Info)($"Versionen: {name} installiert {inst ?? "–"}, GitHub {latest ?? "–"}" +
                                  (updated != null ? $" → Update {updated}" : "") + (error != null ? Lang.T("update.error0", error) : ""));
             }
-            await CheckProgramsAsync();   // eigene Programme (Manager, Chat, Translate)
+            limited |= !await CheckProgramsAsync(fromCache);   // eigene Programme (Manager, Chat, Translate)
+            if (!fromCache && !limited) { cache.Checked = DateTime.Now; RecheckAt = null; }
+            if (!fromCache) SaveCache();
             CheckedAt = DateTime.Now;
         }
         finally { checking = false; }
@@ -276,7 +292,7 @@ internal sealed partial class Updater : IDisposable
     private async Task<Release?> ReleaseAsync(string repo, string which)
     {
         string path = which == "latest" ? "releases/latest" : "releases/tags/" + Uri.EscapeDataString(which);
-        string text = await gh.GetStringAsync($"https://api.github.com/repos/{repo}/{path}");
+        string text = await GitHubAsync($"https://api.github.com/repos/{repo}/{path}");
         using JsonDocument doc = JsonDocument.Parse(text);
         string? tag = Json.Text(doc.RootElement, "tag_name");
         if (tag == null) return null;
@@ -790,7 +806,7 @@ internal sealed partial class Updater : IDisposable
     /// <summary>Neuester Stand von SearXNG (Zweig master): Version „2026.12.11-810901e“ (Datum des Commits und Kurzform) und Commit.</summary>
     private async Task<(string Version, string Sha)> SearXngLatestAsync()
     {
-        using JsonDocument doc = JsonDocument.Parse(await gh.GetStringAsync("https://api.github.com/repos/searxng/searxng/commits/master"));
+        using JsonDocument doc = JsonDocument.Parse(await GitHubAsync("https://api.github.com/repos/searxng/searxng/commits/master"));
         string sha = Json.Text(doc.RootElement, "sha") ?? throw new Exception(Lang.T("update.noSearxngCommitFound"));
         string? date = doc.RootElement.TryGetProperty("commit", out JsonElement c) && c.TryGetProperty("committer", out JsonElement who)
             ? Json.Text(who, "date") : null;

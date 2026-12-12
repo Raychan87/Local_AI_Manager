@@ -1421,6 +1421,7 @@
   "update.echoFastflowlmNeedsThe": "echo 'FastFlowLM braucht den NPU-Treiber (amdxdna) und XRT aus der Paketquelle ppa:lemonade-team/stable.'\n",
   "update.echoFlmValidateEcho": "echo; flm validate || echo 'flm validate meldet ein Problem – evtl. erst nach einem Neustart in Ordnung.'",
   "update.echoRNechoError": "echo.\r\necho Fehler beim Installieren - neuer Versuch in 5 Sekunden (%tries% von 3 fehlgeschlagen) ...\r\n",
+  "update.githubLimit": "GitHub-Abfragelimit erreicht – wieder möglich ab {0} Uhr.",
   "update.error0": " – Fehler: {0}",
   "update.errorRNechoR": ":error\r\necho.\r\necho Installation fehlgeschlagen - Fenster schliesst nach Tastendruck.\r\npause >nul\r\nexit /b 1\r\n",
   "update.exllamav3NeedsAnNvidia": "exllamav3 braucht eine NVIDIA-Grafikkarte mit Treiber – nvidia-smi fehlt oder nennt keine CUDA-Version.",

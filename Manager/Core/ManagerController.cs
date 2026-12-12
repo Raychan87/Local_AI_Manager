@@ -520,10 +520,12 @@ internal sealed class ManagerController : IDisposable
             z.VersionsChecked = Updater.CheckedAt;
             z.UpdateRunning = Updater.Running;
             z.UpdateText = Updater.ProgressInfo;
+            // nach einem GitHub-Limit: erst nach der Freigabe wieder (Updater.RecheckAt)
             bool due = Updater.CheckedAt == DateTime.MinValue
                 ? DateTime.Now - started > TimeSpan.FromSeconds(20)
+                : Updater.RecheckAt is DateTime recheck ? DateTime.Now >= recheck
                 : DateTime.Now - Updater.CheckedAt > VersionCheckInterval;
-            if (due && Updater.Running == null) _ = Updater.CheckAsync();
+            if (due && Updater.Running == null) _ = Updater.CheckAsync(force: Updater.RecheckAt != null);
 
             z.TextLast = lastText;
             z.Led = z.DetermineLed();
