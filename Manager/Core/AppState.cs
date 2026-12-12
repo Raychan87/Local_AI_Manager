@@ -43,6 +43,7 @@ internal sealed class AppState
     public IReadOnlyList<VersionRow> Versions = Array.Empty<VersionRow>();
     public IReadOnlyList<ProgramRow> Programs = Array.Empty<ProgramRow>();   // eigene Programme mit neuer Version aus dem Release
     public string? ProgramsError;
+    public string? ProgramUpdateText;   // Programm-Update läuft (Fortschritt)
     public Tool? UpdateRunning;
     public string? UpdateText;
     public DateTime VersionsChecked;

@@ -560,6 +560,7 @@ internal sealed class ManagerController : IDisposable
             z.Versions = Updater.Lines;
             z.Programs = Updater.ProgramLines;
             z.ProgramsError = Updater.ProgramError;
+            z.ProgramUpdateText = Updater.ProgramUpdateText;
             z.VersionsChecked = Updater.CheckedAt;
             z.UpdateRunning = Updater.Running;
             z.UpdateText = Updater.ProgressInfo;
@@ -744,6 +745,73 @@ internal sealed class ManagerController : IDisposable
     {
         await Updater.CheckAsync();
         host.ShowStatus();
+    }
+
+    private bool programsUpdating;
+
+    /// <summary>
+    /// Knopf „Aktualisieren“ (nur Windows): alle veralteten eigenen Programme laden und tauschen. Läuft Chat oder Translate,
+    /// wird gefragt, geschlossen und danach neu gestartet. true = der Manager selbst wurde getauscht und muss neu starten.
+    /// </summary>
+    public async Task<bool> UpdateProgramsAsync()
+    {
+        if (programsUpdating) return false;
+        programsUpdating = true;
+        void Changed() => _ = host.RefreshDisplayAsync();
+        var closed = new List<(string Exe, bool Window)>();
+        try
+        {
+            if (Updater.Running != null) { host.Hint(Lang.T("update.programBusy"), HintKind.Info); return false; }
+            List<ProgramAsset> list = await Updater.FindProgramUpdatesAsync();
+            if (list.Count == 0) { host.Hint(Lang.T("update.programNone"), HintKind.Info); return false; }
+            bool self = list.Any(a => a.Key == "manager");
+            var open = list.Where(a => a.Key != "manager" && Updater.RunningProgram(a.Exe).Count > 0).ToList();
+            string text = Lang.T("update.programAsk", string.Join("\n", list.Select(a => $"{a.Name}: {a.Installed} → {a.Version}")));
+            if (open.Count > 0) text += "\n\n" + Lang.T("update.programAskClose", string.Join(", ", open.Select(a => a.Name)));
+            if (self) text += "\n\n" + Lang.T("update.programAskManager");
+            if (!await host.AskAsync("Local AI Manager", text)) return false;
+
+            string folder = Path.Combine(Paths.Downloads, "update");
+            await Updater.DownloadProgramsAsync(list, folder, Changed);
+            foreach (ProgramAsset a in open)
+            {
+                List<Process> running = Updater.RunningProgram(a.Exe);
+                bool window = running.Any(p => p.MainWindowHandle != IntPtr.Zero);
+                foreach (Process p in running)
+                    using (p)
+                    {
+                        p.CloseMainWindow();
+                        if (!await Task.Run(() => p.WaitForExit(5000))) p.Kill();   // z. B. im Tray: Fenster schließen beendet nicht
+                        await p.WaitForExitAsync();
+                    }
+                closed.Add((a.Exe, window));
+            }
+            Updater.SwapPrograms(list, folder);
+            host.Hint(Lang.T("update.programDone"), HintKind.Info);
+            return self;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("Programm-Update: " + ex);
+            await host.MessageAsync("Local AI Manager", Lang.T("update.programFailed", ex.Message), HintKind.Error);
+            return false;
+        }
+        finally
+        {
+            // auch nach einem Fehler wieder starten, was geschlossen wurde; Translate ohne Fenster kommt wieder ins Tray
+            foreach (var (exe, window) in closed)
+                try
+                {
+                    var start = new ProcessStartInfo(Path.Combine(Paths.Root, exe + ".exe")) { UseShellExecute = false, WorkingDirectory = Paths.Root };
+                    if (!window && exe == "Local_AI_Translate") start.ArgumentList.Add("--tray");
+                    Process.Start(start)?.Dispose();
+                }
+                catch (Exception ex) { ManagerLog.Write($"{exe} nicht neu gestartet: {ex.Message}"); }
+            programsUpdating = false;
+            Updater.ProgramUpdateText = null;
+            _ = Updater.CheckAsync();
+            Changed();
+        }
     }
 
     /// <summary>Werkzeug aktualisieren bzw. installieren – nach Rückfrage, Fortschritt im Statusfenster.</summary>

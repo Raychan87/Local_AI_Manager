@@ -65,7 +65,11 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf „jetzt neu starten“: vorgemerkten Neustart von llama-swap sofort ausführen.</summary>
     public event Action? RestartSwapClicked;
     private Rectangle restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
+    private Rectangle programUpdateLink;   // Feld von „Aktualisieren“ unter den eigenen Programmen
     private bool overRestart;
+
+    /// <summary>Klick auf „Aktualisieren“ unter den eigenen Programmen.</summary>
+    public event Action? ProgramUpdateClicked;
 
     /// <summary>Klick auf "Laden" bzw. "Entladen" mit der Modell-ID.</summary>
     public event Action<string>? LoadClicked;
@@ -251,6 +255,7 @@ internal sealed class StatusWindow : Form
         width = ClientSize.Width;
         y = S(12);
         restartLink = Rectangle.Empty;
+        programUpdateLink = Rectangle.Empty;
 
         Header();
         Models();
@@ -654,6 +659,17 @@ internal sealed class StatusWindow : Form
             y += h;
         }
         if (z.ProgramsError != null) TextLine(z.ProgramsError, null, ThemeColors.Dimmed, fSmall);
+        if (z.ProgramUpdateText != null) TextLine(z.ProgramUpdateText, null, ThemeColors.Yellow, fSmall);
+        else if (z.Programs.Any(p => p.Newer != null))
+        {
+            string link = Lang.T("status.updatePrograms");
+            Size gl = TextRenderer.MeasureText(link, fText);
+            programUpdateLink = new Rectangle(width - S(16) - gl.Width, y, gl.Width, h);
+            TextRenderer.DrawText(g!, link, fText, programUpdateLink, ThemeColors.Yellow, AlignRight);
+            using (var pen = new Pen(ThemeColors.Yellow, 1))
+                g!.DrawLine(pen, programUpdateLink.Left, programUpdateLink.Bottom - S(3), programUpdateLink.Right, programUpdateLink.Bottom - S(3));
+            y += h;
+        }
         y += S(6);   // Abstand zu den Werkzeugen
     }
 
@@ -663,7 +679,7 @@ internal sealed class StatusWindow : Form
         var hit = updateFields.Where(f => f.Field.Contains(e.Location)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
         bool onRestart = restartLink.Contains(e.Location);
         bool onRelease = hit == null && releaseFields.Any(f => f.Contains(e.Location));
-        Cursor = hit != null || onRestart || onRelease ? Cursors.Hand : Cursors.Default;
+        Cursor = hit != null || onRestart || onRelease || programUpdateLink.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         if (onRelease != overRelease)
         {
             overRelease = onRelease;
@@ -715,6 +731,7 @@ internal sealed class StatusWindow : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (restartLink.Contains(e.Location)) { RestartSwapClicked?.Invoke(); return; }
+        if (programUpdateLink.Contains(e.Location)) { ProgramUpdateClicked?.Invoke(); return; }
         if (releaseFields.Any(f => f.Contains(e.Location)))
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleaseUrl) { UseShellExecute = true }); }
