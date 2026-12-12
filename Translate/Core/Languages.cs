@@ -2,10 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace Local_AI_Translate;
 
-/// <summary>Eine Sprache. Code wie bei TranslateGemma (ISO 639-1), EnglishName = Name im Prompt, Display = Name in der Zielliste.</summary>
-internal sealed record Language(string Code, string Name, string EnglishName, string? TargetName = null)
+/// <summary>
+/// Eine Sprache. Code wie bei TranslateGemma (ISO 639-1), EnglishName = Name im Prompt, Name = Anzeige in der Sprache der
+/// Oberfläche (NameDe bzw. NameEn, sonst EnglishName), Display = Name in der Zielliste (TargetName bzw. TargetNameEn).
+/// </summary>
+internal sealed record Language(string Code, string NameDe, string EnglishName, string? TargetName = null, string? NameEn = null, string? TargetNameEn = null)
 {
-    public string Display => TargetName ?? Name;
+    public string Name => Lang.IsGerman ? NameDe : NameEn ?? EnglishName;
+    public string Display => Lang.IsGerman ? TargetName ?? NameDe : TargetNameEn ?? Name;
     public override string ToString() => Display;
 }
 
@@ -20,8 +24,8 @@ internal static class Languages
 
     public static readonly Language German = new("de", "Deutsch", "German");
     public static readonly Language English = new("en", "Englisch", "English");
-    public static readonly Language Japanese = new("ja", "Japanisch", "Japanese", "Japanisch (Kanji)");
-    public static readonly Language Romaji = new(RomajiCode, "Japanisch (Rōmaji)", "Japanese written in Latin letters (Hepburn romaji)");
+    public static readonly Language Japanese = new("ja", "Japanisch", "Japanese", "Japanisch (Kanji)", TargetNameEn: "Japanese (Kanji)");
+    public static readonly Language Romaji = new(RomajiCode, "Japanisch (Rōmaji)", "Japanese written in Latin letters (Hepburn romaji)", NameEn: "Japanese (Rōmaji)");
 
     /// <summary>Auswahl der Zielsprachen (kurz gehalten).</summary>
     public static readonly Language[] Targets = { German, English, Japanese, Romaji };

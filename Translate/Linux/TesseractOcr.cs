@@ -17,26 +17,42 @@ internal sealed class TesseractOcr : ISystemOcr
 {
     private const string Install = "sudo apt install tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng";
 
-    /// <summary>Deutsche Namen der häufigsten Tesseract-Sprachcodes; andere erscheinen mit ihrem Code.</summary>
-    private static readonly Dictionary<string, string> Names = new()
+    /// <summary>Namen der häufigsten Tesseract-Sprachcodes (Deutsch, Englisch); andere erscheinen mit ihrem Code.</summary>
+    private static readonly Dictionary<string, (string De, string En)> Names = new()
     {
-        ["deu"] = "Deutsch", ["eng"] = "Englisch", ["jpn"] = "Japanisch", ["jpn_vert"] = "Japanisch (senkrecht)",
-        ["chi_sim"] = "Chinesisch (vereinfacht)", ["chi_tra"] = "Chinesisch (traditionell)", ["kor"] = "Koreanisch",
-        ["fra"] = "Französisch", ["spa"] = "Spanisch", ["ita"] = "Italienisch", ["nld"] = "Niederländisch",
-        ["pol"] = "Polnisch", ["por"] = "Portugiesisch", ["rus"] = "Russisch", ["tur"] = "Türkisch", ["ukr"] = "Ukrainisch",
-        ["ces"] = "Tschechisch", ["dan"] = "Dänisch", ["swe"] = "Schwedisch", ["nor"] = "Norwegisch", ["fin"] = "Finnisch",
+        ["deu"] = ("Deutsch", "German"),
+        ["eng"] = ("Englisch", "English"),
+        ["jpn"] = ("Japanisch", "Japanese"),
+        ["jpn_vert"] = ("Japanisch (senkrecht)", "Japanese (vertical)"),
+        ["chi_sim"] = ("Chinesisch (vereinfacht)", "Chinese (simplified)"),
+        ["chi_tra"] = ("Chinesisch (traditionell)", "Chinese (traditional)"),
+        ["kor"] = ("Koreanisch", "Korean"),
+        ["fra"] = ("Französisch", "French"),
+        ["spa"] = ("Spanisch", "Spanish"),
+        ["ita"] = ("Italienisch", "Italian"),
+        ["nld"] = ("Niederländisch", "Dutch"),
+        ["pol"] = ("Polnisch", "Polish"),
+        ["por"] = ("Portugiesisch", "Portuguese"),
+        ["rus"] = ("Russisch", "Russian"),
+        ["tur"] = ("Türkisch", "Turkish"),
+        ["ukr"] = ("Ukrainisch", "Ukrainian"),
+        ["ces"] = ("Tschechisch", "Czech"),
+        ["dan"] = ("Dänisch", "Danish"),
+        ["swe"] = ("Schwedisch", "Swedish"),
+        ["nor"] = ("Norwegisch", "Norwegian"),
+        ["fin"] = ("Finnisch", "Finnish"),
     };
 
     public string Name => "Tesseract";
 
     /// <summary>Installierte Sprachen (bei jedem Aufruf neu gefragt: nachinstallierte Pakete gelten sofort).</summary>
     public IReadOnlyList<OcrLanguage> Languages =>
-        InstalledCodes().Select(c => new OcrLanguage(c, Names.TryGetValue(c, out string? n) ? $"{n} ({c})" : c))
+        InstalledCodes().Select(c => new OcrLanguage(c, Names.TryGetValue(c, out var n) ? $"{(Lang.IsGerman ? n.De : n.En)} ({c})" : c))
             .OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public string LanguageHint =>
-        $"Tesseract und Sprachen installieren: {Install} (Japanisch: tesseract-ocr-jpn). " +
-        "Ohne Sprachpaket geht es auch mit einem bildfähigen Modell.";
+        Lang.T("ocr.tesseract.languageHint", Install);
+        
 
     /// <summary>Tesseract-Codes der Sprachen aus <see cref="Languages.Sources"/> (ISO 639-1 → Tesseract).</summary>
     private static readonly Dictionary<string, string[]> Codes = new()
@@ -54,8 +70,8 @@ internal sealed class TesseractOcr : ISystemOcr
         !Codes.TryGetValue(languageCode, out string[]? codes) || codes.Any(InstalledCodes().Contains);
 
     public string HowToAdd(Language language) =>
-        $"Abhilfe: im Terminal „{AddCommand(language)}“ ausführen, danach das Bild neu einfügen. " +
-        "Ohne Sprachpaket: Verfahren „Bildmodell liefert Text und Lage“.";
+        Lang.T("ocr.tesseract.howToAdd", AddCommand(language));
+        
 
     public string? AddCommand(Language language) =>
         "sudo apt install " + string.Join(" ", (Codes.TryGetValue(language.Code, out string[]? codes) ? codes : new[] { language.Code })
@@ -84,8 +100,8 @@ internal sealed class TesseractOcr : ISystemOcr
     {
         List<string> installed = InstalledCodes();
         if (installed.Count == 0)
-            throw new OcrException($"Tesseract ist nicht installiert (oder ohne Sprachen). Im Terminal: {Install} – " +
-                                   "oder in den Einstellungen → Texterkennung ein bildfähiges Modell wählen.");
+            throw new OcrException(Lang.T("ocr.tesseract.missing", Install));
+                                   
         if (language.Length > 0 && language.Split('+').All(installed.Contains)) return new() { language };
         var result = new List<string> { AutoLanguages(installed) };
         result.AddRange(installed.Where(c => c is "jpn" or "chi_sim" or "chi_tra" or "kor" && !result.Contains(c)));
@@ -125,7 +141,7 @@ internal sealed class TesseractOcr : ISystemOcr
             };
             // Bildschirmfotos haben keine Auflösung im Bild; ohne Angabe rät Tesseract 70 dpi und liest schlechter
             foreach (string a in new[] { file, "stdout", "-l", lang, "--dpi", "300", "tsv" }) start.ArgumentList.Add(a);
-            using Process p = Process.Start(start) ?? throw new OcrException("Tesseract ließ sich nicht starten.");
+            using Process p = Process.Start(start) ?? throw new OcrException(Lang.T("ocr.tesseract.startFailed"));
             using CancellationTokenRegistration kill = ct.Register(() => { try { p.Kill(); } catch { } });
             Task<string> output = p.StandardOutput.ReadToEndAsync(ct);
             Task<string> errors = p.StandardError.ReadToEndAsync(ct);
@@ -134,13 +150,13 @@ internal sealed class TesseractOcr : ISystemOcr
             if (p.ExitCode != 0)
             {
                 string last = err.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
-                throw new OcrException("Tesseract meldet einen Fehler: " + last);
+                throw new OcrException(Lang.T("ocr.tesseract.error", last));
             }
             return text;
         }
         catch (Win32Exception)
         {
-            throw new OcrException($"Tesseract ist nicht installiert. Im Terminal: {Install}");
+            throw new OcrException(Lang.T("ocr.tesseract.notInstalled", Install));
         }
         finally
         {

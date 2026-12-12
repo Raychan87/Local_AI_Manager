@@ -3,9 +3,9 @@
      solange der Bildschirm reicht). Der Reiter „Markierter Text“ und Autostart folgen unter Linux in
      späteren Stufen (docs\todo\linux.md). -->
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Local_AI_Translate"
         x:Class="Local_AI_Translate.SettingsWindow"
-        Title="Local AI Translate – Einstellungen"
+        Title="{l:T settings.windowTitle}"
         Icon="/Assets/local-ai-translate.png"
         Width="760" Height="560" MinWidth="680" MinHeight="420"
         WindowStartupLocation="CenterScreen">
@@ -23,8 +23,8 @@
     <!-- Knopfleiste unten -->
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource LkSurface}" BorderBrush="{DynamicResource LkBorder}" BorderThickness="0,1,0,0" Padding="16,12">
       <DockPanel>
-        <Button x:Name="closeButton" DockPanel.Dock="Right" Content="Schließen" Margin="8,0,0,0" />
-        <Button x:Name="saveButton" DockPanel.Dock="Right" Classes="accent" Content="Speichern" />
+        <Button x:Name="closeButton" DockPanel.Dock="Right" Content="{l:T common.close}" Margin="8,0,0,0" />
+        <Button x:Name="saveButton" DockPanel.Dock="Right" Classes="accent" Content="{l:T common.save}" />
         <TextBlock x:Name="statusLabel" Classes="dimmed" VerticalAlignment="Center" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
@@ -32,24 +32,24 @@
     <TabControl x:Name="tabs" Margin="12,8,12,0">
 
       <!-- Verbindung -->
-      <TabItem Header="Verbindung">
+      <TabItem Header="{l:T settings.tab.connection}">
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,4"
-                       Text="Verbindung zum Local AI Manager. Auf dem eigenen Rechner 127.0.0.1, sonst die IP des Rechners mit dem Local AI Manager. Den Key kopierst du im Manager: Tray → „API-Key kopieren“." />
-            <TextBlock Grid.Row="1" Text="Server" VerticalAlignment="Center" />
+                       Text="{l:T settings.connection.hintLinux}" />
+            <TextBlock Grid.Row="1" Text="{l:T settings.server}" VerticalAlignment="Center" />
             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-              <TextBox x:Name="serverBox" Width="220" PlaceholderText="127.0.0.1 oder IP des PCs" VerticalContentAlignment="Center" />
-              <TextBlock Classes="dimmed" Text="Port" VerticalAlignment="Center" />
+              <TextBox x:Name="serverBox" Width="220" PlaceholderText="{l:T settings.server.placeholder}" VerticalContentAlignment="Center" />
+              <TextBlock Classes="dimmed" Text="{l:T settings.port}" VerticalAlignment="Center" />
               <NumericUpDown x:Name="portBox" Width="130" Minimum="1" Maximum="65535" Increment="1" FormatString="0" />
             </StackPanel>
-            <TextBlock Grid.Row="2" Text="API-Key" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Text="{l:T settings.apiKey}" VerticalAlignment="Center" />
             <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-              <TextBox x:Name="keyBox" Width="320" PasswordChar="•" PlaceholderText="leer = Umgebungsvariable LLAMA_SWAP_KEY" VerticalContentAlignment="Center" />
-              <CheckBox x:Name="showKeyBox" Content="anzeigen" />
+              <TextBox x:Name="keyBox" Width="320" PasswordChar="•" PlaceholderText="{l:T settings.key.placeholder}" VerticalContentAlignment="Center" />
+              <CheckBox x:Name="showKeyBox" Content="{l:T settings.key.show}" />
             </StackPanel>
             <DockPanel Grid.Row="3" Grid.Column="1">
-              <Button x:Name="testButton" Content="Verbindung testen" Margin="0,0,8,0" />
+              <Button x:Name="testButton" Content="{l:T settings.testConnection}" Margin="0,0,8,0" />
               <TextBlock x:Name="connectionLabel" Classes="dimmed" VerticalAlignment="Center" TextWrapping="Wrap" />
             </DockPanel>
           </Grid>
@@ -57,108 +57,111 @@
       </TabItem>
 
       <!-- Modell & Sprachen -->
-      <TabItem Header="Modell &amp; Sprachen">
+      <TabItem Header="{l:T settings.tab.model}">
         <ScrollViewer>
           <Grid Margin="8,4,8,16" ColumnDefinitions="170,*" RowSpacing="6"
                 RowDefinitions="Auto,Auto,Auto,Auto,Auto, Auto,Auto,Auto,Auto">
-            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="section" Text="Modell" />
+            <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="section" Text="{l:T main.model}" />
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Alle Modelle des Local AI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). GPU-Modelle verdrängen Strata/ComfyUI. Läuft das Modell noch nicht, lädt llama-swap es beim ersten Übersetzen." />
-            <TextBlock Grid.Row="2" Text="Modell" VerticalAlignment="Center" />
+                       Text="{l:T settings.model.hintLinux}" />
+            <TextBlock Grid.Row="2" Text="{l:T main.model}" VerticalAlignment="Center" />
             <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <ComboBox x:Name="modelBox" Width="330" IsEditable="True" />
-              <Button x:Name="reloadButton" Content="Liste neu laden" />
+              <Button x:Name="reloadButton" Content="{l:T settings.reloadList}" />
             </StackPanel>
-            <TextBlock Grid.Row="3" Text="Prompt-Format" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Text="{l:T settings.promptFormat}" VerticalAlignment="Center" />
             <ComboBox x:Name="formatBox" Grid.Row="3" Grid.Column="1" Width="320" />
             <TextBlock x:Name="formatHint" Grid.Row="4" Grid.Column="1" Classes="hint" />
 
-            <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Text="Sprachen" Margin="0,18,0,0" />
+            <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Text="{l:T settings.section.languages}" Margin="0,18,0,0" />
             <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Ist der Text schon in der Zielsprache, wird in die jeweils andere dieser beiden übersetzt. Rōmaji: das Modell übersetzt ins Japanische, die Umschrift macht ein eingebautes Wörterbuch." />
-            <TextBlock Grid.Row="7" Text="Hauptsprache" VerticalAlignment="Center" />
+                       Text="{l:T settings.languages.hint}" />
+            <TextBlock Grid.Row="7" Text="{l:T settings.primaryLanguage}" VerticalAlignment="Center" />
             <ComboBox x:Name="primaryBox" Grid.Row="7" Grid.Column="1" Width="200" />
-            <TextBlock Grid.Row="8" Text="Zweitsprache" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="8" Text="{l:T settings.secondaryLanguage}" VerticalAlignment="Center" />
             <ComboBox x:Name="secondaryBox" Grid.Row="8" Grid.Column="1" Width="200" />
           </Grid>
         </ScrollViewer>
       </TabItem>
 
       <!-- Anbieter -->
-      <TabItem Header="Anbieter">
+      <TabItem Header="{l:T settings.providers}">
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,4"
-                       Text="Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio): Adresse und API-Key angeben, die Modelle werden abgerufen und erscheinen in der Modellauswahl als „Anbieter · Modell“. Bildfähigkeit und Kontextgröße werden erkannt und lassen sich je Modell ändern. Die Liste gilt auch für Local AI Chat." />
-            <TextBlock Grid.Row="1" Text="Anbieter" VerticalAlignment="Top" Margin="0,6,0,0" />
+                       Text="{l:T settings.providers.hint}" />
+            <TextBlock Grid.Row="1" Text="{l:T settings.providers}" VerticalAlignment="Top" Margin="0,6,0,0" />
             <ListBox x:Name="providerList" Grid.Row="1" Grid.Column="1" Height="150" />
             <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-              <Button x:Name="addProviderButton" Content="Hinzufügen …" />
-              <Button x:Name="editProviderButton" Content="Bearbeiten …" IsEnabled="False" />
-              <Button x:Name="removeProviderButton" Content="Entfernen" IsEnabled="False" />
+              <Button x:Name="addProviderButton" Content="{l:T common.addEllipsis}" />
+              <Button x:Name="editProviderButton" Content="{l:T common.editEllipsis}" IsEnabled="False" />
+              <Button x:Name="removeProviderButton" Content="{l:T common.remove}" IsEnabled="False" />
             </StackPanel>
           </Grid>
         </ScrollViewer>
       </TabItem>
 
       <!-- Texterkennung -->
-      <TabItem Header="Texterkennung">
+      <TabItem Header="{l:T settings.tab.ocr}">
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,4"
-                       Text="Text in Bildern übersetzen: ein Bild (z. B. ein Bildschirmfoto, eine Tabelle, eine Manga-Seite) im Fenster mit Strg+V einfügen oder hineinziehen. Links steht das Original, rechts das Bild mit der Übersetzung an Stelle des Textes." />
-            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="section" Text="Erkennung" Margin="0,10,0,0" />
-            <TextBlock Grid.Row="2" Text="Verfahren" VerticalAlignment="Center" />
+                       Text="{l:T settings.ocr.hintLinux}" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="section" Text="{l:T settings.recognition}" Margin="0,10,0,0" />
+            <TextBlock Grid.Row="2" Text="{l:T settings.method}" VerticalAlignment="Center" />
             <ComboBox x:Name="ocrMethodBox" Grid.Row="2" Grid.Column="1" Width="330" />
-            <TextBlock Grid.Row="3" Text="Sprache" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Text="{l:T settings.language}" VerticalAlignment="Center" />
             <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <ComboBox x:Name="ocrLanguageBox" Width="330" />
-              <TextBlock Classes="dimmed" Text="(nur Tesseract)" VerticalAlignment="Center" />
+              <TextBlock Classes="dimmed" Text="{l:T settings.tesseractOnly}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock x:Name="ocrLanguageHint" Grid.Row="4" Grid.ColumnSpan="2" Classes="hint" />
-            <TextBlock Grid.Row="5" Text="Bildmodell" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="5" Text="{l:T settings.visionModel}" VerticalAlignment="Center" />
             <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8">
               <ComboBox x:Name="ocrModelBox" Width="330" IsEditable="True" />
-              <TextBlock Classes="dimmed" Text="(mit Bildmodell)" VerticalAlignment="Center" />
+              <TextBlock Classes="dimmed" Text="{l:T settings.withVisionModel}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Bildfähige Modelle tragen im Manager (config.yaml) „metadata: vision: true“ und brauchen eine mmproj-Datei. Langsamer als Tesseract, liest aber auch schwierige Schrift und Sprachen ohne Sprachpaket. „Bildmodell liefert Text und Lage“ ist ein Versuch: die Lage ist oft ungenau." />
-            <CheckBox x:Name="framesBox" Grid.Row="7" Grid.Column="1" Content="Gefundene Textstellen im Original umranden" Margin="0,6,0,0" />
+                       Text="{l:T settings.visionModel.hintLinux}" />
+            <CheckBox x:Name="framesBox" Grid.Row="7" Grid.Column="1" Content="{l:T settings.showFrames}" Margin="0,6,0,0" />
             <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Im linken Bild: grün = übersetzt, grau = unverändert gelassen (Lautmalerei, nur Zahlen, schon in der Zielsprache), rot = Übersetzung fehlgeschlagen. Was nicht umrandet ist, wurde nicht gefunden." />
+                       Text="{l:T settings.frames.hint}" />
           </Grid>
         </ScrollViewer>
       </TabItem>
 
       <!-- Dokumente -->
-      <TabItem Header="Dokumente">
+      <TabItem Header="{l:T settings.tab.documents}">
         <ScrollViewer>
           <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="hint"
-                       Text="PDF ins Hauptfenster ziehen oder mit Strg+O öffnen: links das Original, rechts die Übersetzung. „Seite übersetzen“ nimmt die sichtbare Seite, „Alle Seiten übersetzen“ das ganze Dokument. Jede Seite wird wie ein Bild übersetzt (Verfahren wie unter „Texterkennung“), das Layout bleibt erhalten." />
+                       Text="{l:T settings.pdf.hintLinux}" />
             <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Textdokumente (DOCX, DOC, ODT, TXT, Markdown, AsciiDoc) genauso öffnen: links der Text, rechts erscheint die Übersetzung Absatz für Absatz. Gespeichert wird im selben Format als „Name.de.docx“ (DOC wird DOCX) – mit Formatierung, Tabellen, Bildern, Kopf- und Fußzeilen; in Markdown und AsciiDoc bleiben Code und Links unverändert." />
+                       Text="{l:T settings.textDocs.hint}" />
             <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="hint"
-                       Text="PDFs werden neben dem Original als „Name.de.pdf“ gespeichert (Kürzel der Zielsprache), mit markierbarem Text. Nicht übersetzte Seiten bleiben wie im Original." />
-            <CheckBox x:Name="documentTextBox" Grid.Row="3" Grid.Column="1" Content="Zusätzlich den übersetzten Text als TXT speichern" />
-            <TextBlock Grid.Row="4" Grid.Column="1" Classes="hint" Text="„Name.de.txt“ mit dem übersetzten Text aller Seiten, Seite für Seite." />
-            <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Text="Im Hintergrund" Margin="0,18,0,0" />
+                       Text="{l:T settings.pdfSave.hintLinux}" />
+            <CheckBox x:Name="documentTextBox" Grid.Row="3" Grid.Column="1" Content="{l:T settings.documentText}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Classes="hint" Text="{l:T settings.documentText.hint}" />
+            <TextBlock Grid.Row="5" Grid.ColumnSpan="2" Classes="section" Text="{l:T settings.section.background}" Margin="0,18,0,0" />
             <TextBlock Grid.Row="6" Grid.ColumnSpan="2" Classes="hint"
-                       Text="Ohne Fenster übersetzen: Tray-Menü → „Dokument übersetzen …“ oder im Dateimanager. Den Fortschritt zeigt ein Statusfenster (Tray → „Hintergrund-Übersetzung anzeigen …“), am Ende kommt eine Systemmeldung mit „Öffnen“. Zielsprache wie im Hauptfenster gewählt, die Quellsprache wird je Seite bzw. Dokument erkannt." />
+                       Text="{l:T settings.background.hintLinux}" />
             <CheckBox x:Name="fileManagerBox" Grid.Row="7" Grid.Column="1">
-              <TextBlock TextWrapping="Wrap" Text="Im Dateimanager: Rechtsklick auf eine PDF oder ein Textdokument → „Öffnen mit“ → „Mit Local AI übersetzen“" />
+              <TextBlock TextWrapping="Wrap" Text="{l:T settings.fileManager.hint}" />
             </CheckBox>
           </Grid>
         </ScrollViewer>
       </TabItem>
 
       <!-- Allgemein -->
-      <TabItem Header="Allgemein">
+      <TabItem Header="{l:T settings.tab.general}">
         <ScrollViewer>
-          <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto">
-            <CheckBox x:Name="typingBox" Grid.Row="0" Grid.Column="1" Content="Im Fenster beim Tippen automatisch übersetzen" />
-            <TextBlock Grid.Row="1" Text="Design" VerticalAlignment="Center" />
+          <Grid Margin="8,8,8,16" ColumnDefinitions="170,*" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto">
+            <CheckBox x:Name="typingBox" Grid.Row="0" Grid.Column="1" Content="{l:T settings.translateWhileTyping}" />
+            <TextBlock Grid.Row="1" Text="{l:T settings.theme}" VerticalAlignment="Center" />
             <ComboBox x:Name="themeBox" Grid.Row="1" Grid.Column="1" Width="200" />
+            <TextBlock Grid.Row="2" Text="{l:T settings.language}" VerticalAlignment="Center" />
+            <ComboBox x:Name="languageBox" Grid.Row="2" Grid.Column="1" Width="260" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Classes="hint" TextWrapping="Wrap" Text="{l:T settings.language.hint}" />
           </Grid>
         </ScrollViewer>
       </TabItem>

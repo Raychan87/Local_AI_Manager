@@ -13,7 +13,7 @@ namespace Local_AI_Translate;
 /// </summary>
 internal sealed class ProviderDialog : Window
 {
-    private static readonly string[] VisionChoices = { "Automatisch", "Ja", "Nein" };
+    private static readonly string[] VisionChoices = { Lang.T("popup.auto"), Lang.T("common.yes"), Lang.T("common.no") };
 
     /// <summary>Spalten von Kopfzeile und Tabelle: Zeigen, Modell, Bild, Kontext, Erkannt. Feste Breiten, damit beide fluchten.</summary>
     private const string Columns = "70,*,130,120,330";
@@ -40,7 +40,7 @@ internal sealed class ProviderDialog : Window
     public ProviderDialog(Provider provider, WindowIcon? icon)
     {
         this.provider = provider;
-        Title = provider.Name.Length > 0 ? "Anbieter bearbeiten" : "Anbieter hinzufügen";
+        Title = provider.Name.Length > 0 ? Lang.T("provider.edit") : Lang.T("provider.add");
         if (icon != null) Icon = icon;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -49,17 +49,17 @@ internal sealed class ProviderDialog : Window
         MinWidth = 680;
         MinHeight = 460;
 
-        name = new TextBox { Text = provider.Name, PlaceholderText = "z. B. Blablador", VerticalContentAlignment = VerticalAlignment.Center };
-        url = new TextBox { Text = provider.Url, PlaceholderText = "z. B. https://api.example.org/v1", VerticalContentAlignment = VerticalAlignment.Center };
-        key = new TextBox { Text = provider.Key, PlaceholderText = "leer = ohne Key", PasswordChar = '•', VerticalContentAlignment = VerticalAlignment.Center };
-        showKey = new CheckBox { Content = "anzeigen", Margin = new Thickness(8, 0, 0, 0) };
-        enabled = new CheckBox { Content = "Aktiv (Modelle in der Auswahl zeigen)", IsChecked = provider.Enabled };
-        fetchButton = new Button { Content = "Modelle abrufen" };
+        name = new TextBox { Text = provider.Name, PlaceholderText = Lang.T("provider.name.placeholder"), VerticalContentAlignment = VerticalAlignment.Center };
+        url = new TextBox { Text = provider.Url, PlaceholderText = Lang.T("provider.url.placeholder"), VerticalContentAlignment = VerticalAlignment.Center };
+        key = new TextBox { Text = provider.Key, PlaceholderText = Lang.T("provider.key.placeholder"), PasswordChar = '•', VerticalContentAlignment = VerticalAlignment.Center };
+        showKey = new CheckBox { Content = Lang.T("settings.key.show"), Margin = new Thickness(8, 0, 0, 0) };
+        enabled = new CheckBox { Content = Lang.T("provider.enabled"), IsChecked = provider.Enabled };
+        fetchButton = new Button { Content = Lang.T("provider.fetch") };
         status = new TextBlock { Classes = { "dimmed" }, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 0, 0, 0) };
         table = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), RowSpacing = 4, ColumnSpacing = 8 };
-        var allButton = new Button { Content = "Alle zeigen" };
-        var noneButton = new Button { Content = "Keins zeigen" };
-        var cancelButton = new Button { Content = "Abbrechen" };
+        var allButton = new Button { Content = Lang.T("provider.showAll") };
+        var noneButton = new Button { Content = Lang.T("provider.showNone") };
+        var cancelButton = new Button { Content = Lang.T("common.cancel") };
         var okButton = new Button { Content = "OK", Classes = { "accent" } };
 
         // Aufbau: Felder, Abrufen + Status, Hinweis, Tabelle (füllt), Knöpfe
@@ -81,9 +81,9 @@ internal sealed class ProviderDialog : Window
             Grid.SetColumn(extra, 2);
             fields.Children.Add(extra);
         }
-        Field(0, "Name", name);
-        Field(1, "Adresse", url);
-        Field(2, "API-Key", key, showKey);
+        Field(0, Lang.T("provider.name"), name);
+        Field(1, Lang.T("provider.url"), url);
+        Field(2, Lang.T("settings.apiKey"), key, showKey);
         Field(3, "", enabled);
         var fetchRow = new DockPanel();
         DockPanel.SetDock(fetchButton, Dock.Left);
@@ -94,11 +94,11 @@ internal sealed class ProviderDialog : Window
         var hint = new TextBlock
         {
             Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 6),
-            Text = "Angehakte Modelle stehen in der Auswahl; neue sind oben und nicht angehakt. Bild und Kontext: „Automatisch“ bzw. leer = wie erkannt (Spalte „Erkannt“), sonst von Hand einstellen. Kontext in Token, z. B. 32768 oder 32k.",
+            Text = Lang.T("provider.hintLinux"),
         };
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), ColumnSpacing = 8, Margin = new Thickness(8, 0, 8, 4) };
-        string[] titles = { "Zeigen", "Modell", "Bild", "Kontext (Token)", "Erkannt" };
+        string[] titles = { Lang.T("provider.col.show"), Lang.T("main.model"), Lang.T("provider.col.vision"), Lang.T("provider.col.context"), Lang.T("provider.col.detected") };
         for (int i = 0; i < titles.Length; i++)
         {
             var t = new TextBlock { Text = titles[i], Classes = { "dimmed" } };
@@ -161,13 +161,13 @@ internal sealed class ProviderDialog : Window
     /// <param name="maxAge">Ist der letzte Abruf jünger, wird er gezeigt (beim Öffnen); null = neu abrufen („Modelle abrufen“).</param>
     private async Task FetchAsync(TimeSpan? maxAge)
     {
-        if ((url.Text ?? "").Trim().Length == 0) { SetStatus("Bitte die Adresse angeben.", "yellow"); return; }
+        if ((url.Text ?? "").Trim().Length == 0) { SetStatus(Lang.T("provider.needUrl"), "yellow"); return; }
         if (!TakeRows()) return;
         TakeFields();
         fetching?.Cancel();
         var cts = fetching = new CancellationTokenSource();
         fetchButton.IsEnabled = false;
-        SetStatus("Rufe Modelle ab und erkenne Bild und Kontext …", "dimmed");
+        SetStatus(Lang.T("provider.fetching"), "dimmed");
         try
         {
             ProviderResult result = await Providers.DetectAsync(provider, maxAge, cts.Token);
@@ -221,16 +221,16 @@ internal sealed class ProviderDialog : Window
     /// <summary>Was die Erkennung gefunden hat, z. B. „Bild: ja (Modellliste) · Kontext: 128k (Ollama)“.</summary>
     private static string Detected(ProviderModel m)
     {
-        string added = m.IsNew ? "neu · " : "";
+        string added = m.IsNew ? Lang.T("provider.new") + " · " : "";
         string vision = m.DetectedVision switch
         {
-            true => "Bild: ja",
-            false => "Bild: nein",
-            null => "Bild: unbekannt (nein)",
+            true => Lang.T("provider.vision.yes"),
+            false => Lang.T("provider.vision.no"),
+            null => Lang.T("provider.vision.unknown"),
         } + (m.VisionSource.Length > 0 ? $" ({m.VisionSource})" : "");
-        string context = m.DetectedContext is int c ? $"Kontext: {Providers.ShortContext(c)}" + (m.ContextSource.Length > 0 ? $" ({m.ContextSource})" : "")
-            : "Kontext: unbekannt";
-        return added + vision + " · " + context + (m.LikelyChat ? "" : " · kein Chat-Modell?");
+        string context = m.DetectedContext is int c ? Lang.T("provider.context", Providers.ShortContext(c)) + (m.ContextSource.Length > 0 ? $" ({m.ContextSource})" : "")
+            : Lang.T("provider.context.unknown");
+        return added + vision + " · " + context + (m.LikelyChat ? "" : " · " + Lang.T("provider.notChat"));
     }
 
     private void SetAllShown(bool show)
@@ -244,7 +244,7 @@ internal sealed class ProviderDialog : Window
         if (rows.Count == 0) return;
         int shown = rows.Count(r => r.Show.IsChecked == true);
         int vision = rows.Count(r => r.Vision.SelectedIndex switch { 1 => true, 2 => false, _ => r.Model.DetectedVision ?? false });
-        SetStatus($"{rows.Count} Modelle, {shown} in der Auswahl, {vision} bildfähig.", "green");
+        SetStatus(Lang.T("provider.summary", rows.Count, shown, vision), "green");
     }
 
     /// <summary>Einstellungen der Tabelle in den Anbieter übernehmen (nur Abweichungen von der Erkennung werden gespeichert).</summary>
@@ -266,7 +266,7 @@ internal sealed class ProviderDialog : Window
             {
                 if (!int.TryParse(context, out int c) || c < 256)
                 {
-                    SetStatus($"Kontext von „{m.Name}“: bitte eine Zahl (Token, z. B. 32768 oder 32k) oder leer.", "red");
+                    SetStatus(Lang.T("provider.badContext", m.Name), "red");
                     row.Context.Focus();
                     return false;
                 }
@@ -280,7 +280,7 @@ internal sealed class ProviderDialog : Window
 
     private void Accept()
     {
-        if ((url.Text ?? "").Trim().Length == 0) { SetStatus("Bitte die Adresse angeben.", "yellow"); return; }
+        if ((url.Text ?? "").Trim().Length == 0) { SetStatus(Lang.T("provider.needUrl"), "yellow"); return; }
         if (!TakeRows()) return;
         TakeFields();
         Accepted = true;

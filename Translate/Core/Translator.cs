@@ -20,6 +20,13 @@ internal sealed class Translator
 
     public Translator(LlmClient llm) => this.llm = llm;
 
+    /// <summary>Meldung „Modell … wird geladen“ (<c>status.loadingModel</c>) – solche Meldungen reichen die Aufrufer weiter.</summary>
+    public static bool IsLoadingStatus(string message)
+    {
+        string[] parts = Lang.T("status.loadingModel").Split("{0}");
+        return parts.All(p => message.Contains(p.Trim(), StringComparison.Ordinal));
+    }
+
     public static PromptFormat FormatFor(string model, PromptFormat chosen) =>
         chosen != PromptFormat.Auto ? chosen
         : model.Contains("translategemma", StringComparison.OrdinalIgnoreCase) ? PromptFormat.TranslateGemma : PromptFormat.ChatModel;
@@ -45,8 +52,8 @@ internal sealed class Translator
                 onText("\n\n");
                 if (romaji && !alreadyJapanese) onSide("\n\n");
             }
-            if (chunks.Count > 1) onStatus($"Übersetze Abschnitt {i + 1}/{chunks.Count} …");
-            else if (i == 0) onStatus("Übersetze …");
+            if (chunks.Count > 1) onStatus(Lang.T("status.translatingChunk", i + 1, chunks.Count));
+            else if (i == 0) onStatus(Lang.T("main.translating"));
 
             if (romaji)
             {
@@ -74,7 +81,7 @@ internal sealed class Translator
         try
         {
             List<RunningModel> running = await llm.RunningAsync(ct);
-            if (!running.Any(m => m.Id == model && m.State == "ready")) onStatus($"Modell „{model}“ wird geladen …");
+            if (!running.Any(m => m.Id == model && m.State == "ready")) onStatus(Lang.T("status.loadingModel", model));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch { /* /running nicht erreichbar: die eigentliche Anfrage meldet den Fehler */ }

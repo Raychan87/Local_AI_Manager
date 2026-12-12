@@ -7,7 +7,7 @@ namespace Local_AI_Translate;
 /// </summary>
 internal sealed class ProviderDialog : Form
 {
-    private static readonly string[] VisionChoices = { "Automatisch", "Ja", "Nein" };
+    private static readonly string[] VisionChoices = { Lang.T("provider.auto"), Lang.T("common.yes"), Lang.T("common.no") };
 
     private readonly Provider provider;
     private readonly TextBox name, url, key;
@@ -25,7 +25,7 @@ internal sealed class ProviderDialog : Form
     public ProviderDialog(Provider provider, Icon? icon)
     {
         this.provider = provider;
-        Text = provider.Name.Length > 0 ? "Anbieter bearbeiten" : "Anbieter hinzufügen";
+        Text = provider.Name.Length > 0 ? Lang.T("provider.edit") : Lang.T("provider.add");
         if (icon != null) Icon = icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -40,24 +40,23 @@ internal sealed class ProviderDialog : Form
         HandleCreated += (_, _) => Dwm.TitleBar(Handle);
         Load += (_, _) => Skin.Apply(this);   // Form (Rund/Eckig) für alle Bedienelemente
 
-        nameLabel = Ui.RowLabel("Name");
-        urlLabel = Ui.RowLabel("Adresse");
-        keyLabel = Ui.RowLabel("API-Key");
-        name = Ui.NewInput("z. B. Blablador");
-        url = Ui.NewInput("z. B. https://api.example.org/v1");
-        key = Ui.NewInput("leer = ohne Key");
+        nameLabel = Ui.RowLabel(Lang.T("provider.name"));
+        urlLabel = Ui.RowLabel(Lang.T("provider.url"));
+        keyLabel = Ui.RowLabel(Lang.T("settings.apiKey"));
+        name = Ui.NewInput(Lang.T("provider.name.placeholder"));
+        url = Ui.NewInput(Lang.T("provider.url.placeholder"));
+        key = Ui.NewInput(Lang.T("provider.key.placeholder"));
         key.UseSystemPasswordChar = true;
-        showKey = Ui.NewCheckBox("anzeigen");
-        enabled = Ui.NewCheckBox("Aktiv (Modelle in der Auswahl zeigen)");
-        fetchButton = Ui.NewButton("Modelle abrufen");
-        allButton = Ui.NewButton("Alle zeigen");
-        noneButton = Ui.NewButton("Keins zeigen");
+        showKey = Ui.NewCheckBox(Lang.T("settings.key.show"));
+        enabled = Ui.NewCheckBox(Lang.T("provider.enabled"));
+        fetchButton = Ui.NewButton(Lang.T("provider.fetch"));
+        allButton = Ui.NewButton(Lang.T("provider.showAll"));
+        noneButton = Ui.NewButton(Lang.T("provider.showNone"));
         okButton = Ui.NewButton("OK", primary: true);
-        cancelButton = Ui.NewButton("Abbrechen");
+        cancelButton = Ui.NewButton(Lang.T("common.cancel"));
         status = Ui.RowLabel("", Palette.Dimmed);
         status.AutoEllipsis = true;
-        hint = Ui.RowLabel("Angehakte Modelle stehen in der Auswahl; neue sind oben und nicht angehakt. Bild und Kontext: " +
-                           "„Automatisch“ bzw. leer = wie erkannt (Spalte „Erkannt“), sonst von Hand einstellen.", Palette.Dimmed);
+        hint = Ui.RowLabel(Lang.T("provider.hint"), Palette.Dimmed);
         hint.AutoEllipsis = false;   // bricht um (Höhe in OnLayout)
         hint.TextAlign = ContentAlignment.TopLeft;
         grid = NewGrid();
@@ -101,13 +100,13 @@ internal sealed class ProviderDialog : Form
         g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Palette.Background;
         g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
         g.RowTemplate.Height = S(28);
-        g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Zeigen", Width = S(64) });
-        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Modell", ReadOnly = true, Width = S(300) });
-        var vision = new DataGridViewComboBoxColumn { HeaderText = "Bild", Width = S(120), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox };
+        g.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = Lang.T("provider.col.show"), Width = S(64) });
+        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Lang.T("main.model"), ReadOnly = true, Width = S(300) });
+        var vision = new DataGridViewComboBoxColumn { HeaderText = Lang.T("provider.col.vision"), Width = S(120), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox };
         vision.Items.AddRange(VisionChoices);
         g.Columns.Add(vision);
-        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Kontext (Token)", Width = S(120) });
-        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Erkannt", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
+        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Lang.T("provider.col.context"), Width = S(120) });
+        g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Lang.T("provider.col.detected"), ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
         g.CellValueChanged += (_, _) => UpdateCount();
         g.CurrentCellDirtyStateChanged += (_, _) => { if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
         g.DataError += (_, e) => e.ThrowException = false;
@@ -176,13 +175,13 @@ internal sealed class ProviderDialog : Form
     /// <param name="maxAge">Ist der letzte Abruf jünger, wird er gezeigt (beim Öffnen); null = neu abrufen („Modelle abrufen“).</param>
     private async Task FetchAsync(TimeSpan? maxAge)
     {
-        if (url.Text.Trim().Length == 0) { SetStatus("Bitte die Adresse angeben.", Palette.Yellow); return; }
+        if (url.Text.Trim().Length == 0) { SetStatus(Lang.T("provider.needUrl"), Palette.Yellow); return; }
         TakeRows();
         TakeFields();
         fetching?.Cancel();
         var cts = fetching = new CancellationTokenSource();
         fetchButton.Enabled = false;
-        SetStatus("Rufe Modelle ab und erkenne Bild und Kontext …", Palette.Dimmed);
+        SetStatus(Lang.T("provider.fetching"), Palette.Dimmed);
         try
         {
             ProviderResult result = await Providers.DetectAsync(provider, maxAge, cts.Token);
@@ -192,7 +191,7 @@ internal sealed class ProviderDialog : Form
             if (result.CachedFrom == null) Providers.Prune(result);   // nicht mehr gemeldete Modelle fallen aus der Liste (gespeichert mit OK)
             models = result.Models.OrderByDescending(m => m.IsNew).ToList();   // neue oben
             FillRows();
-            if (result.CachedFrom is DateTime at) SetStatus($"{result.Error} Gezeigt: letzter Stand vom {at:dd.MM. HH:mm}.", Palette.Yellow);
+            if (result.CachedFrom is DateTime at) SetStatus($"{result.Error} " + Lang.T("provider.cached", at.ToString("g")), Palette.Yellow);
         }
         catch (OperationCanceledException) { }
         finally
@@ -207,7 +206,7 @@ internal sealed class ProviderDialog : Form
         foreach (ProviderModel m in models)
         {
             ModelSetting? s = provider.SettingFor(m.Id);
-            string vision = s?.Vision switch { true => "Ja", false => "Nein", _ => "Automatisch" };
+            string vision = s?.Vision switch { true => VisionChoices[1], false => VisionChoices[2], _ => VisionChoices[0] };
             int i = grid.Rows.Add(m.Show, m.Name == m.Id ? m.Id : $"{m.Name}  ({m.Id})", vision, s?.Context?.ToString() ?? "", Detected(m));
             grid.Rows[i].Tag = m;
             if (m.IsNew) grid.Rows[i].Cells[4].Style.ForeColor = Palette.Accent;
@@ -218,16 +217,16 @@ internal sealed class ProviderDialog : Form
     /// <summary>Was die Erkennung gefunden hat, z. B. „Bild: ja (Modellliste) · Kontext: 128k (Ollama)“.</summary>
     private static string Detected(ProviderModel m)
     {
-        string added = m.IsNew ? "neu · " : "";
+        string added = m.IsNew ? Lang.T("provider.new") + " · " : "";
         string vision = m.DetectedVision switch
         {
-            true => "Bild: ja",
-            false => "Bild: nein",
-            null => "Bild: unbekannt (nein)",
+            true => Lang.T("provider.vision.yes"),
+            false => Lang.T("provider.vision.no"),
+            null => Lang.T("provider.vision.unknown"),
         } + (m.VisionSource.Length > 0 ? $" ({m.VisionSource})" : "");
-        string context = m.DetectedContext is int c ? $"Kontext: {Providers.ShortContext(c)}" + (m.ContextSource.Length > 0 ? $" ({m.ContextSource})" : "")
-            : "Kontext: unbekannt";
-        return added + vision + " · " + context + (m.LikelyChat ? "" : " · kein Chat-Modell?");
+        string context = m.DetectedContext is int c ? Lang.T("provider.context", Providers.ShortContext(c)) + (m.ContextSource.Length > 0 ? $" ({m.ContextSource})" : "")
+            : Lang.T("provider.context.unknown");
+        return added + vision + " · " + context + (m.LikelyChat ? "" : " · " + Lang.T("provider.notChat"));
     }
 
     private void SetAllShown(bool show)
@@ -242,13 +241,13 @@ internal sealed class ProviderDialog : Form
         if (models.Count == 0) return;
         int shown = grid.Rows.Cast<DataGridViewRow>().Count(r => r.Cells[0].Value is true);
         int vision = grid.Rows.Cast<DataGridViewRow>().Count(r => r.Tag is ProviderModel m && VisionOf(r, m));
-        SetStatus($"{models.Count} Modelle, {shown} in der Auswahl, {vision} bildfähig.", Palette.Green);
+        SetStatus(Lang.T("provider.summary", models.Count, shown, vision), Palette.Green);
     }
 
     private static bool VisionOf(DataGridViewRow r, ProviderModel m) => (r.Cells[2].Value as string) switch
     {
-        "Ja" => true,
-        "Nein" => false,
+        var v when v == VisionChoices[1] => true,
+        var v when v == VisionChoices[2] => false,
         _ => m.DetectedVision ?? false,
     };
 
@@ -262,7 +261,7 @@ internal sealed class ProviderDialog : Form
             var s = new ModelSetting
             {
                 Show = row.Cells[0].Value is true,   // immer gesetzt: damit steht das Modell in der Liste des Nutzers
-                Vision = (row.Cells[2].Value as string) switch { "Ja" => true, "Nein" => false, _ => null },
+                Vision = (row.Cells[2].Value as string) switch { var v when v == VisionChoices[1] => true, var v when v == VisionChoices[2] => false, _ => null },
             };
             string context = (row.Cells[3].Value as string ?? "").Trim().Replace(".", "").Replace(" ", "");
             if (context.EndsWith('k') || context.EndsWith('K'))
@@ -271,7 +270,7 @@ internal sealed class ProviderDialog : Form
             {
                 if (!int.TryParse(context, out int c) || c < 256)
                 {
-                    SetStatus($"Kontext von „{m.Name}“: bitte eine Zahl (Token, z. B. 32768 oder 32k) oder leer.", Palette.Red);
+                    SetStatus(Lang.T("provider.badContext", m.Name), Palette.Red);
                     return false;
                 }
                 s.Context = c;
@@ -284,7 +283,7 @@ internal sealed class ProviderDialog : Form
 
     private void Accept()
     {
-        if (url.Text.Trim().Length == 0) { SetStatus("Bitte die Adresse angeben.", Palette.Yellow); return; }
+        if (url.Text.Trim().Length == 0) { SetStatus(Lang.T("provider.needUrl"), Palette.Yellow); return; }
         if (!TakeRows()) return;
         TakeFields();
         DialogResult = DialogResult.OK;

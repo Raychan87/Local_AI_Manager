@@ -302,7 +302,7 @@ internal abstract class ZipXmlDocument : TextDocument
         List<(XmlParagraph P, bool Hidden)> paragraphs = Scan(out ZipArchive zip, out Dictionary<string, XDocument> parts);
         using (zip)
         {
-            if (paragraphs.Count != Segments.Count) throw new InvalidOperationException("Absätze passen nicht zum Original.");
+            if (paragraphs.Count != Segments.Count) throw new InvalidOperationException(Lang.T("doc.paragraphMismatch"));
             for (int i = 0; i < paragraphs.Count; i++)
             {
                 TextSegment s = Segments[i];

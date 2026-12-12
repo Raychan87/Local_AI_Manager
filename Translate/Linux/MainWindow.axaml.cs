@@ -27,9 +27,8 @@ namespace Local_AI_Translate;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const string EditHint =
-        "Bearbeiten: Rechteck ziehen = eigener Bereich · Klick = wählen · Doppelklick = Text ändern · " +
-        "rechts ziehen = verschieben, an den Ecken = Größe · Entf = löschen · Strg+Z = zurück · Esc = fertig";
+    private static readonly string EditHint =
+        Lang.T("main.edit.hint");
 
     private readonly Settings settings = null!;
     private readonly Translator translator = null!;
@@ -39,7 +38,7 @@ public partial class MainWindow : Window
     /// <summary>Befehl der Hinweisleiste zum Kopieren (z. B. apt install …).</summary>
     private string? hintCommand;
     private readonly TextRecognizer recognizer = null!;
-    private readonly Language autoDetect = new("", "Automatisch erkennen", "");
+    private readonly Language autoDetect = new("", Lang.T("main.detectAuto"), "");
     private readonly DispatcherTimer typingTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
 
     private readonly ImageView originalView = null!, translatedView = null!;
@@ -103,8 +102,8 @@ public partial class MainWindow : Window
             Overlay = DrawPageState,
             LayerFor = TranslatedLayer,
         }, 2);
-        foreach (PageStrip strip in new[] { originalPages, translatedPages }) strip.Copied += () => SetStatus("Text kopiert.", "green");
-        foreach (ImageView view in new[] { originalView, translatedView }) view.Copied += () => SetStatus("Text kopiert.", "green");
+        foreach (PageStrip strip in new[] { originalPages, translatedPages }) strip.Copied += () => SetStatus(Lang.T("main.textCopied"), "green");
+        foreach (ImageView view in new[] { originalView, translatedView }) view.Copied += () => SetStatus(Lang.T("main.textCopied"), "green");
         // Gemeinsam scrollen und zoomen: beide Leisten zeigen dieselbe Stelle im Dokument (Seite und Anteil der Seite)
         originalPages.Scrolled += () => translatedPages.CopyView(originalPages);
         translatedPages.Scrolled += () => originalPages.CopyView(translatedPages);
@@ -157,13 +156,13 @@ public partial class MainWindow : Window
         hintAction.Click += async (_, _) =>
         {
             if (hintCommand == null || Clipboard == null) return;
-            try { await Clipboard.SetTextAsync(hintCommand); SetStatus("Befehl kopiert – im Terminal einfügen.", "green"); }
-            catch { SetStatus("Kopieren hat nicht geklappt.", "red"); }
+            try { await Clipboard.SetTextAsync(hintCommand); SetStatus(Lang.T("main.commandCopied"), "green"); }
+            catch { SetStatus(Lang.T("main.copyFailed"), "red"); }
         };
         translateButton.Click += (_, _) => Start();
         allButton.Click += (_, _) => TranslatePages(all: true);
         editButton.Click += (_, _) => SetEditMode(!editMode);
-        cancelButton.Click += (_, _) => { run?.Cancel(); RunFinished(); SetStatus("Abgebrochen.", "dimmed"); };
+        cancelButton.Click += (_, _) => { run?.Cancel(); RunFinished(); SetStatus(Lang.T("common.cancelled"), "dimmed"); };
         clearButton.Click += (_, _) => { run?.Cancel(); ExitImageMode(); ExitDocumentMode(); SetInput(""); OnInputChanged(); inputBox.Focus(); };
         copyButton.Click += async (_, _) => await CopyAsync();
         viewButton.Click += (_, _) =>
@@ -273,7 +272,7 @@ public partial class MainWindow : Window
         // Quelle (Dateimanager) nicht warten lassen
         if (pdf != null) Dispatcher.UIThread.Post(() => OpenDocument(pdf));
         else if (png != null) Dispatcher.UIThread.Post(() => TranslateImage(png));
-        else SetStatus("Keine lesbare Datei (unterstützt: PDF, DOCX, DOC, ODT, TXT, MD, ADOC, PNG, JPG, WebP, BMP, GIF).", "yellow");
+        else SetStatus(Lang.T("main.noReadableFileLinux"), "yellow");
     }
 
     /// <summary>Strg+O: PDF, Textdokument oder Bild wählen.</summary>
@@ -283,24 +282,24 @@ public partial class MainWindow : Window
         {
             IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Dokument oder Bild öffnen",
+                Title = Lang.T("main.openTitle"),
                 FileTypeFilter =
                 [
-                    new FilePickerFileType("Dokumente und Bilder")
+                    new FilePickerFileType(Lang.T("main.filter.all"))
                     {
                         Patterns = ["*.pdf", "*.PDF", .. App.DocumentPatterns, "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"],
                     },
                     new FilePickerFileType("PDF") { Patterns = ["*.pdf", "*.PDF"] },
-                    new FilePickerFileType("Textdokumente (Word, ODT, TXT, Markdown, AsciiDoc)") { Patterns = App.DocumentPatterns },
+                    new FilePickerFileType(Lang.T("main.filter.text")) { Patterns = App.DocumentPatterns },
                     FilePickerFileTypes.All,
                 ],
             });
             if (files.Count == 0 || files[0].TryGetLocalPath() is not string path) return;
             if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || TextDocument.IsSupported(path)) OpenDocument(path);
             else if (LinuxImages.FromFile(path) is byte[] png) TranslateImage(png);
-            else SetStatus("Die Datei lässt sich nicht lesen (unterstützt: PDF, DOCX, DOC, ODT, TXT, MD, ADOC, PNG, JPG, WebP, BMP, GIF).", "yellow");
+            else SetStatus(Lang.T("main.fileUnreadableLinux"), "yellow");
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Öffnen hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("main.openFailed", ex.Message), "red"); }
     }
 
     // ================================================================ öffentlich (Tray)
@@ -329,7 +328,7 @@ public partial class MainWindow : Window
     {
         Bitmap image;
         try { image = new Bitmap(new MemoryStream(png)); }
-        catch { SetStatus("Bild lässt sich nicht lesen.", "yellow"); return; }
+        catch { SetStatus(Lang.T("main.imageUnreadable"), "yellow"); return; }
 
         run?.Cancel();
         ExitDocumentMode();
@@ -356,7 +355,7 @@ public partial class MainWindow : Window
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
         translateButton.IsEnabled = false;
         cancelButton.IsEnabled = true;
-        SetStatus("Erkenne Text …", "dimmed");
+        SetStatus(Lang.T("main.recognizing"), "dimmed");
         try
         {
             List<TextRegion> found = await recognizer.RecognizeBlocksAsync(png, settings.ImageOcr, settings,
@@ -367,7 +366,7 @@ public partial class MainWindow : Window
             {
                 RunFinished();
                 outputBox.Text = recognizer.NothingFound(settings.ImageOcr);
-                SetStatus("Kein Text erkannt.", "yellow");
+                SetStatus(Lang.T("main.noText"), "yellow");
                 return;
             }
             blocks = found;
@@ -382,7 +381,7 @@ public partial class MainWindow : Window
             if (!ReferenceEquals(run, cts)) return;
             RunFinished();
             outputBox.Text = TextRecognizer.Describe(ex);
-            SetStatus("Texterkennung fehlgeschlagen.", "red");
+            SetStatus(Lang.T("main.ocrFailed"), "red");
             imageText = true;   // Meldung sichtbar machen
             UpdateMode();
         }
@@ -403,13 +402,13 @@ public partial class MainWindow : Window
         Language? src = CurrentSource();
         Language chosen = targetBox.SelectedItem as Language ?? Languages.German;
         Language effective = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
-        string prefix = effective != chosen ? $"Schon {src!.Name} → {effective.Display}. " : "";
+        string prefix = effective != chosen ? Lang.T("main.already", src!.Name, effective.Display) + " " : "";
         outputBox.Text = "";
         translatedView.SetImage(original, keep: originalImage);
         translatedView.Layer = originalView.Layer;
         translateButton.IsEnabled = false;
         cancelButton.IsEnabled = true;
-        SetStatus(prefix + "Übersetze …", "dimmed");
+        SetStatus(prefix + Lang.T("main.translating"), "dimmed");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (TextRegion b in list) b.State = RegionState.Pending;
         ShowFrames(original, list);
@@ -421,14 +420,14 @@ public partial class MainWindow : Window
                 cts.Token);
             if (!active()) return;
             RenderImage();
-            string done = prefix + $"Fertig in {clock.Elapsed.TotalSeconds:0.0} s · {TextRegions.Summary(list)}";
+            string done = prefix + Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0.0")) + $" · {TextRegions.Summary(list)}";
             SetStatus(done, hintBar.IsVisible || list.Any(b => b.State == RegionState.Failed) ? "yellow" : "dimmed");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
         }
         finally
         {
@@ -491,16 +490,16 @@ public partial class MainWindow : Window
         {
             IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Übersetztes Bild speichern",
-                SuggestedFileName = "Übersetzung.png",
+                Title = Lang.T("main.saveImageTitle"),
+                SuggestedFileName = Lang.T("main.translationFile") + ".png",
                 DefaultExtension = "png",
-                FileTypeChoices = [new FilePickerFileType("PNG-Bild") { Patterns = ["*.png"] }],
+                FileTypeChoices = [new FilePickerFileType(Lang.T("main.filter.png")) { Patterns = ["*.png"] }],
             });
             if (file == null) return;
             await using (Stream stream = await file.OpenWriteAsync()) image.Save(stream, PngBitmapEncoderOptions.Default);
-            SetStatus("Bild gespeichert.", "green");
+            SetStatus(Lang.T("main.imageSaved"), "green");
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("common.saveFailed", ex.Message), "red"); }
     }
 
     // ================================================================ Dokumente (PDF)
@@ -536,7 +535,7 @@ public partial class MainWindow : Window
         imageText = false;
         hintBar.IsVisible = false;
         UpdateMode();
-        SetStatus($"{job.Name}: {job.Pages.Count} Seite{(job.Pages.Count == 1 ? "" : "n")}.", "dimmed");
+        SetStatus($"{job.Name}: {Lang.T(job.Pages.Count == 1 ? "main.page.one" : "main.page.many", job.Pages.Count)}.", "dimmed");
     }
 
     /// <summary>
@@ -615,7 +614,7 @@ public partial class MainWindow : Window
             for (int n = 0; n < list.Count; n++)
             {
                 DocumentPage page = list[n];
-                string prefix = list.Count > 1 ? $"Seite {page.Index + 1} ({n + 1}/{list.Count}) · " : $"Seite {page.Index + 1} · ";
+                string prefix = list.Count > 1 ? Lang.T("main.pageOf", page.Index + 1, n + 1, list.Count) + " · " : Lang.T("main.pageN", page.Index + 1) + " · ";
                 if (list.Count > 1) originalPages.ShowPage(page.Index);
                 await documentTranslator.TranslatePageAsync(job, page, src, chosen, settings,
                     m => SetStatus(prefix + m, "dimmed", active),
@@ -630,14 +629,14 @@ public partial class MainWindow : Window
                 if (page.Hint is OcrHint hint && !hintBar.IsVisible) ShowHint(hint);
             }
             int failed = list.Count(p => p.State == PageState.Failed);
-            string done = $"Fertig in {clock.Elapsed.TotalSeconds:0} s · {list.Count} Seite{(list.Count == 1 ? "" : "n")}" +
-                          (failed > 0 ? $" · {failed} fehlgeschlagen" : "");
+            string done = Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0")) + " · " + Lang.T(list.Count == 1 ? "main.page.one" : "main.page.many", list.Count) +
+                          (failed > 0 ? " · " + Lang.T("main.failedCount", failed) : "");
             if (failed > 0 && list.FirstOrDefault(p => p.State == PageState.Failed)?.Error is string error) done += $" ({error})";
             if (all)
             {
                 string? saved = await SaveDocumentAsync(job, job.OutputPath(chosen, ".pdf"));
                 if (saved == null) return;
-                done += " · gespeichert: " + Path.GetFileName(saved);
+                done += " · " + Lang.T("main.savedAs") + " " + Path.GetFileName(saved);
             }
             SetStatus(done, failed > 0 || hintBar.IsVisible ? "yellow" : all ? "green" : "dimmed");
         }
@@ -645,7 +644,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
         }
         finally
         {
@@ -656,7 +655,7 @@ public partial class MainWindow : Window
     /// <summary>Übersetzte PDF schreiben (und den Text, wenn eingeschaltet); null = fehlgeschlagen (Meldung steht in der Statuszeile).</summary>
     private async Task<string?> SaveDocumentAsync(DocumentJob job, string path)
     {
-        SetStatus("Speichere …", "dimmed");
+        SetStatus(Lang.T("main.saving"), "dimmed");
         try
         {
             await Task.Run(() =>
@@ -669,7 +668,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „PDF speichern unter …“ wählt einen anderen Ort.", "red");
+            SetStatus(Lang.T("main.saveFailedPdf", ex.Message), "red");
             return null;
         }
     }
@@ -677,7 +676,7 @@ public partial class MainWindow : Window
     private async Task SaveDocumentAsAsync()
     {
         if (document is not DocumentJob job) return;
-        if (!job.AnyTranslated) { SetStatus("Noch keine Seite übersetzt.", "yellow"); return; }
+        if (!job.AnyTranslated) { SetStatus(Lang.T("main.noPageTranslated"), "yellow"); return; }
         Language chosen = targetBox.SelectedItem as Language ?? Languages.German;
         string suggested = job.OutputPath(chosen, ".pdf");
         try
@@ -685,7 +684,7 @@ public partial class MainWindow : Window
             IStorageFolder? folder = Path.GetDirectoryName(suggested) is string dir ? await StorageProvider.TryGetFolderFromPathAsync(dir) : null;
             IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Übersetzte PDF speichern",
+                Title = Lang.T("main.savePdfTitle"),
                 SuggestedFileName = Path.GetFileName(suggested),
                 SuggestedStartLocation = folder,
                 DefaultExtension = "pdf",
@@ -693,10 +692,10 @@ public partial class MainWindow : Window
             });
             if (file?.TryGetLocalPath() is not string path) return;
             if (await SaveDocumentAsync(job, path) is string saved)
-                SetStatus("Gespeichert: " + Path.GetFileName(saved) + (job.Pages.All(p => p.Translated != null) ? "" : " (nicht übersetzte Seiten wie im Original)"),
+                SetStatus(Lang.T("main.saved", Path.GetFileName(saved)) + (job.Pages.All(p => p.Translated != null) ? "" : " " + Lang.T("main.untranslatedPagesKept")),
                     "green");
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("common.saveFailed", ex.Message), "red"); }
     }
 
     // ================================================================ Textdokumente (DOCX, ODT, TXT, Markdown …)
@@ -704,7 +703,7 @@ public partial class MainWindow : Window
     /// <summary>Textdokument öffnen: links der Text Absatz für Absatz; „Dokument übersetzen“ übersetzt das ganze Dokument.</summary>
     private async void OpenTextDocument(string path)
     {
-        SetStatus($"Öffne {Path.GetFileName(path)} …", "dimmed");
+        SetStatus(Lang.T("main.opening", Path.GetFileName(path)), "dimmed");
         TextDocument doc;
         try { doc = await Task.Run(() => TextDocument.Open(path)); }
         catch (DocumentException ex) { SetStatus(ex.Message, "yellow"); return; }
@@ -721,8 +720,8 @@ public partial class MainWindow : Window
         SetInput(string.Join("\n\n", doc.Visible.Select(s => s.Plain)));
         outputBox.Text = "";
         UpdateMode();
-        SetStatus($"{doc.Name}: {doc.Visible.Count()} Absätze. „Dokument übersetzen“ übersetzt das ganze Dokument und speichert es als " +
-                  $"{Path.GetFileName(doc.OutputPath(targetBox.SelectedItem as Language ?? Languages.German))}.", "dimmed");
+        SetStatus(Lang.T("main.docLoadedLinux", doc.Name, doc.Visible.Count(),
+                  Path.GetFileName(doc.OutputPath(targetBox.SelectedItem as Language ?? Languages.German))), "dimmed");
     }
 
     private void ExitTextDocument()
@@ -779,16 +778,16 @@ public partial class MainWindow : Window
             ShowDone();
             int translated = visible.Count(s => s.State == SegmentState.Translated);
             int failed = visible.Count(s => s.State == SegmentState.Failed);
-            string done = $"Fertig in {clock.Elapsed.TotalSeconds:0} s · {translated} von {visible.Count} Absätzen übersetzt" +
-                          (failed > 0 ? $" · {failed} ohne brauchbare Übersetzung (wie im Original)" : "");
+            string done = Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0")) + " · " + Lang.T("main.paragraphsTranslated", translated, visible.Count) +
+                          (failed > 0 ? " · " + Lang.T("main.paragraphsFailed", failed) : "");
             if (await SaveTextDocumentAsync(doc, doc.OutputPath(chosen)) is not string saved) return;
-            SetStatus(done + " · gespeichert: " + Path.GetFileName(saved), failed > 0 ? "yellow" : "green");
+            SetStatus(done + " · " + Lang.T("main.savedAs") + " " + Path.GetFileName(saved), failed > 0 ? "yellow" : "green");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
         }
         finally
         {
@@ -799,7 +798,7 @@ public partial class MainWindow : Window
     /// <summary>Übersetztes Textdokument schreiben; null = fehlgeschlagen (Meldung steht in der Statuszeile).</summary>
     private async Task<string?> SaveTextDocumentAsync(TextDocument doc, string path)
     {
-        SetStatus("Speichere …", "dimmed");
+        SetStatus(Lang.T("main.saving"), "dimmed");
         try
         {
             await Task.Run(() => doc.Save(path));
@@ -808,7 +807,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „Speichern unter …“ wählt einen anderen Ort.", "red");
+            SetStatus(Lang.T("main.saveFailed", ex.Message), "red");
             return null;
         }
     }
@@ -816,7 +815,7 @@ public partial class MainWindow : Window
     private async Task SaveTextDocumentAsAsync()
     {
         if (textDocument is not TextDocument doc) return;
-        if (!doc.AnyTranslated) { SetStatus("Noch nichts übersetzt.", "yellow"); return; }
+        if (!doc.AnyTranslated) { SetStatus(Lang.T("main.nothingTranslated"), "yellow"); return; }
         string suggested = doc.OutputPath(textDocumentTarget ?? targetBox.SelectedItem as Language ?? Languages.German);
         string ext = doc.OutputExtension;
         try
@@ -824,7 +823,7 @@ public partial class MainWindow : Window
             IStorageFolder? folder = Path.GetDirectoryName(suggested) is string dir ? await StorageProvider.TryGetFolderFromPathAsync(dir) : null;
             IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Übersetztes Dokument speichern",
+                Title = Lang.T("main.saveDocTitle"),
                 SuggestedFileName = Path.GetFileName(suggested),
                 SuggestedStartLocation = folder,
                 DefaultExtension = ext.TrimStart('.'),
@@ -832,9 +831,9 @@ public partial class MainWindow : Window
             });
             if (file?.TryGetLocalPath() is not string path) return;
             if (await SaveTextDocumentAsync(doc, path) is string saved)
-                SetStatus("Gespeichert: " + Path.GetFileName(saved) + (doc.AllDone ? "" : " (nicht übersetzte Absätze wie im Original)"), "green");
+                SetStatus(Lang.T("main.saved", Path.GetFileName(saved)) + (doc.AllDone ? "" : " " + Lang.T("main.untranslatedParagraphsKept")), "green");
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("common.saveFailed", ex.Message), "red"); }
     }
 
     /// <summary>Textansicht im Dokumentmodus: erkannter Text und Übersetzung aller bisher übersetzten Seiten.</summary>
@@ -843,9 +842,9 @@ public partial class MainWindow : Window
         if (document is not DocumentJob job) return;
         var pages = job.Pages.Where(p => p.Blocks is { Count: > 0 }).ToList();
         string Join(Func<List<TextRegion>, string> text) =>
-            string.Join("\n\n", pages.Select(p => $"--- Seite {p.Index + 1} ---\n\n" + text(p.Blocks!)));
+            string.Join("\n\n", pages.Select(p => "--- " + Lang.T("main.pageN", p.Index + 1) + " ---\n\n" + text(p.Blocks!)));
         SetInput(NormalizeLineBreaks(pages.Count == 0 ? "" : Join(TextRegions.Join)));
-        outputBox.Text = NormalizeLineBreaks(pages.Count == 0 ? "Noch keine Seite übersetzt." : Join(TextRegions.JoinTranslations));
+        outputBox.Text = NormalizeLineBreaks(pages.Count == 0 ? Lang.T("main.noPageTranslated") : Join(TextRegions.JoinTranslations));
     }
 
     /// <summary>Links: Rahmen um die gefundenen Textstellen (wenn eingeschaltet), umgerechnet auf die angezeigte Größe.</summary>
@@ -868,9 +867,9 @@ public partial class MainWindow : Window
         if (document?.Pages[index] is not DocumentPage page) return;
         string? text = page.State switch
         {
-            PageState.Working => page.Translated == null ? "Wird übersetzt …" : null,
-            PageState.Failed => "Fehlgeschlagen" + (page.Error != null ? ": " + page.Error : ""),
-            _ => page.Translated == null ? "Noch nicht übersetzt" : null,
+            PageState.Working => page.Translated == null ? Lang.T("main.beingTranslated") : null,
+            PageState.Failed => Lang.T("main.failed") + (page.Error != null ? ": " + page.Error : ""),
+            _ => page.Translated == null ? Lang.T("main.notTranslated") : null,
         };
         if (text == null) return;
         Color surface = Themed.Get(this, "LkSurface", Colors.White);
@@ -907,7 +906,7 @@ public partial class MainWindow : Window
     {
         if (editMode == on) return;
         editMode = on;
-        editButton.Content = on ? "Bearbeiten beenden" : "Bearbeiten";
+        editButton.Content = on ? Lang.T("main.editEnd") : Lang.T("main.edit");
         if (!on) choice.Select(-1, null);
         originalView.EditMode = translatedView.EditMode = originalPages.EditMode = translatedPages.EditMode = on;
         if (imageMode && originalImage != null && blocks != null) ShowFrames(originalImage, blocks);
@@ -919,7 +918,7 @@ public partial class MainWindow : Window
     private bool Busy()
     {
         if (!cancelButton.IsEnabled) return false;
-        SetStatus("Bitte warten, bis die laufende Übersetzung fertig ist (oder „Abbrechen“).", "yellow");
+        SetStatus(Lang.T("main.waitRunning"), "yellow");
         return true;
     }
 
@@ -985,18 +984,18 @@ public partial class MainWindow : Window
             }
             else return;
             if (!active()) return;
-            if (region == null) { SetStatus("In diesem Bereich wurde kein Text gefunden.", "yellow"); return; }
+            if (region == null) { SetStatus(Lang.T("main.areaNoText"), "yellow"); return; }
             choice.Select(pageIndex, region);
             SetStatus(region.State == RegionState.Translated
-                ? "Bereich übersetzt. Doppelklick darauf, um den Text zu korrigieren."
-                : "Bereich gelesen, aber nicht übersetzt (schon in der Zielsprache oder ohne Buchstaben). Doppelklick zum Bearbeiten.",
+                ? Lang.T("main.areaTranslated")
+                : Lang.T("main.areaNotTranslated"),
                 region.State == RegionState.Translated ? "green" : "yellow");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + TextRecognizer.Describe(ex), "red");
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + TextRecognizer.Describe(ex), "red");
         }
         finally
         {
@@ -1013,7 +1012,7 @@ public partial class MainWindow : Window
         list.Remove(region);
         choice.Select(-1, null);
         _ = RerenderAsync(pageIndex);
-        SetStatus("Bereich gelöscht – dort steht wieder das Original.", "dimmed");
+        SetStatus(Lang.T("main.areaDeleted"), "dimmed");
     }
 
     /// <summary>Doppelklick: Bearbeiten-Feld für die Textstelle.</summary>
@@ -1072,7 +1071,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 AppLog.Error(ex);
-                if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
+                if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
                 return;
             }
             finally
@@ -1081,7 +1080,7 @@ public partial class MainWindow : Window
             }
         }
         await RerenderAsync(pageIndex);
-        SetStatus("Textstelle geändert.", "green");
+        SetStatus(Lang.T("main.regionChanged"), "green");
     }
 
     /// <summary>Textstellen einer Seite (Bildmodus: die des Bildes); null = noch keine.</summary>
@@ -1095,13 +1094,13 @@ public partial class MainWindow : Window
         int? changed = redo ? history.Redo(BlocksOf) : history.Undo(BlocksOf);
         if (changed is not int page)
         {
-            SetStatus(redo ? "Nichts wiederherzustellen." : "Nichts rückgängig zu machen.", "dimmed");
+            SetStatus(redo ? Lang.T("main.nothingToRedo") : Lang.T("main.nothingToUndo"), "dimmed");
             return;
         }
         choice.Select(-1, null);
         if (documentMode) originalPages.RevealPage(page);
         _ = RerenderAsync(page);
-        SetStatus(redo ? "Wiederhergestellt (Strg+Z nimmt es wieder zurück)." : "Rückgängig gemacht (Strg+Y stellt es wieder her).", "dimmed");
+        SetStatus(redo ? Lang.T("main.redone") : Lang.T("main.undone"), "dimmed");
     }
 
     /// <summary>Nach einer Änderung: Bild bzw. Seite mit der Übersetzung neu zeichnen.</summary>
@@ -1116,7 +1115,7 @@ public partial class MainWindow : Window
             originalPages.InvalidatePage(pageIndex);
             translatedPages.InvalidatePage(pageIndex);
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), "red"); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("main.drawError", Errors.Describe(ex)), "red"); }
     }
 
     /// <summary>Sichtbarkeit nach Modus: Textfelder, Bilder oder Seiten; Knöpfe des Modus.</summary>
@@ -1131,9 +1130,9 @@ public partial class MainWindow : Window
         saveButton.IsVisible = imageMode || documentMode || textDocument != null;
         editButton.IsVisible = images;
         allButton.IsVisible = documentMode;
-        viewButton.Content = imageText ? (documentMode ? "Seiten anzeigen" : "Bild anzeigen") : "Text anzeigen";
-        translateButton.Content = documentMode ? "Seite übersetzen" : textDocument != null ? "Dokument übersetzen" : "Übersetzen";
-        saveButton.Content = documentMode ? "PDF speichern unter …" : textDocument != null ? "Speichern unter …" : "Bild speichern";
+        viewButton.Content = imageText ? (documentMode ? Lang.T("main.showPages") : Lang.T("main.showImage")) : Lang.T("main.showText");
+        translateButton.Content = documentMode ? Lang.T("main.translatePage") : textDocument != null ? Lang.T("main.translateDocument") : Lang.T("main.translate");
+        saveButton.Content = documentMode ? Lang.T("main.savePdfAs") : textDocument != null ? Lang.T("main.saveAs") : Lang.T("main.saveImage");
         swapButton.IsEnabled = !imageMode && !documentMode && textDocument == null;
         inputBox.IsReadOnly = imageMode || documentMode || textDocument != null;
         if (imageMode || documentMode || textDocument != null) ShowKanji(false);
@@ -1166,7 +1165,7 @@ public partial class MainWindow : Window
     {
         detected = Languages.Detect(InputText);
         detectedLabel.Text = sourceBox.SelectedIndex == 0 && InputText.Length > 0
-            ? (detected != null ? "erkannt: " + detected.Name : "Sprache unklar – das Modell bestimmt sie")
+            ? (detected != null ? Lang.T("main.detected", detected.Name) : Lang.T("main.languageUnclear"))
             : "";
     }
 
@@ -1213,13 +1212,13 @@ public partial class MainWindow : Window
         Language? src = CurrentSource();
         Language chosen = targetBox.SelectedItem as Language ?? Languages.German;
         Language effective = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
-        string prefix = effective != chosen ? $"Schon {src!.Name} → {effective.Display}. " : "";
+        string prefix = effective != chosen ? Lang.T("main.already", src!.Name, effective.Display) + " " : "";
         ShowKanji(effective.Code == Languages.RomajiCode && src?.Code != "ja");
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
 
         translateButton.IsEnabled = false;
         cancelButton.IsEnabled = true;
-        SetStatus(prefix + "Übersetze …", "dimmed");
+        SetStatus(prefix + Lang.T("main.translating"), "dimmed");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -1229,13 +1228,13 @@ public partial class MainWindow : Window
                 m => SetStatus(prefix + m, "dimmed", active),
                 cts.Token);
             if (active())
-                SetStatus(prefix + $"Fertig in {clock.Elapsed.TotalSeconds:0.0} s" + (tokS is double t ? $" · {t:0} Token/s" : ""), "dimmed");
+                SetStatus(prefix + Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0.0")) + (tokS is double t ? $" · {t:0} Token/s" : ""), "dimmed");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), "red");
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
         }
         finally
         {
@@ -1258,7 +1257,7 @@ public partial class MainWindow : Window
         Language? newTarget = src == null ? null : Languages.Targets.FirstOrDefault(s => s.Code == src.Code);
         if (newTarget == null)
         {
-            SetStatus(src == null ? "Quellsprache unklar – bitte links wählen." : $"{src.Name} ist keine Zielsprache.", "yellow");
+            SetStatus(src == null ? Lang.T("main.sourceUnclear") : Lang.T("main.notATarget", src.Name), "yellow");
             return;
         }
         string newText = outputBox.Text ?? "";
@@ -1284,29 +1283,29 @@ public partial class MainWindow : Window
             if (documentMode && !imageText && document != null)
             {
                 DocumentPage page = document.Pages[translatedPages.CurrentPage];
-                if (page.Translated == null) { SetStatus("Diese Seite ist noch nicht übersetzt.", "yellow"); return; }
+                if (page.Translated == null) { SetStatus(Lang.T("main.pageNotTranslated"), "yellow"); return; }
                 using var bitmap = new Bitmap(new MemoryStream(page.Translated));
                 await Clipboard.SetBitmapAsync(bitmap);
-                SetStatus($"Seite {page.Index + 1} als Bild kopiert.", "green");
+                SetStatus(Lang.T("main.pageCopied", page.Index + 1), "green");
                 return;
             }
             if (imageMode && !imageText && translatedView.Image is Bitmap image)
             {
                 await Clipboard.SetBitmapAsync(image);
-                SetStatus("Bild kopiert.", "green");
+                SetStatus(Lang.T("main.imageCopied"), "green");
                 return;
             }
             string text = outputBox.Text ?? "";
             if (text.Length == 0) return;
             await Clipboard.SetTextAsync(text);
-            SetStatus("Übersetzung kopiert.", "green");
+            SetStatus(Lang.T("main.translationCopied"), "green");
         }
-        catch { SetStatus("Kopieren hat nicht geklappt.", "red"); }
+        catch { SetStatus(Lang.T("main.copyFailed"), "red"); }
     }
 
     private void ShowKanji(bool on) => kanjiTitle.IsVisible = kanjiBox.IsVisible = on;
 
-    private void ShowModel() => modelLabel.Text = "Modell: " + ModelList.DisplayName(settings.Model);
+    private void ShowModel() => modelLabel.Text = Lang.T("main.model") + ": " + ModelList.DisplayName(settings.Model);
 
     /// <summary>
     /// Statuszeile; die Farbe kommt über die Klasse (dimmed, green, yellow, red) aus dem Design. Darf aus jedem Thread

@@ -226,7 +226,7 @@ internal sealed class TextRecognizer
             return await Task.Run(() => TextRegions.AttachBubbles(found, new SpeechBubbles(pixels, typical)), ct);
         }
 
-        onStatus("Erkenne Text …");
+        onStatus(Lang.T("main.recognizing"));
         OcrLayout layout = await system.RecognizeAsync(png, settings.OcrLanguage, ct);
         // Kaum Buchstaben, aber viele dunkle Punkte: Die Erkennung kennt die Schrift vermutlich nicht
         bool few = layout.Letters < 30 && DarkShare(pixels) > 0.03;
@@ -270,7 +270,7 @@ internal sealed class TextRecognizer
             {
                 ct.ThrowIfCancellationRequested();
                 VerticalColumn column = columns[i];
-                onStatus($"Lese senkrechten Text {i + 1}/{columns.Count} …");
+                onStatus(Lang.T("ocr.status.vertical", i + 1, columns.Count));
                 OcrLayout strip = await system.RecognizeAsync(tools.Encode(VerticalText.Strip(pixels, column)), settings.OcrLanguage, ct);
                 string text = VerticalText.Clean(string.Join("", strip.Lines.Select(l => l.Text)));
                 // Liest die OCR weniger als die Hälfte der Zeichen, liest das Bildmodell die Spalte (falls vorhanden)
@@ -302,7 +302,7 @@ internal sealed class TextRecognizer
                 OcrBox area = b.Bubble?.Box ?? ReadArea(b, blocks, layout.Width, layout.Height);
                 byte[] crop = tools.CropPng(png, area);
                 // Beim ersten Ausschnitt meldet AskModelAsync, ob das Modell erst geladen wird; danach nur der Fortschritt
-                if (i > 0) onStatus($"Bildmodell liest Stelle {i + 1}/{blocks.Count} …");
+                if (i > 0) onStatus(Lang.T("ocr.status.block", i + 1, blocks.Count));
                 string text = await TranscribeAsync(crop, model, i == 0 ? onStatus : _ => { }, 1024, ct);
                 text = TextLines.Join(RemoveCjkSpaces(text));
                 if (text.Length > 0 && text != b.Text) { b.Text = text; b.Lines = null; }
@@ -317,7 +317,7 @@ internal sealed class TextRecognizer
             {
                 ct.ThrowIfCancellationRequested();
                 SpeechBubble bubble = unread[i];
-                if (i > 0) onStatus($"Bildmodell liest Sprechblase {i + 1}/{unread.Count} …");
+                if (i > 0) onStatus(Lang.T("ocr.status.bubble", i + 1, unread.Count));
                 string text = await TranscribeAsync(tools.CropPng(png, bubble.Box), model, i == 0 ? onStatus : _ => { }, 1024, ct);
                 text = TextLines.Join(RemoveCjkSpaces(text));
                 if (text.Length == 0) continue;
@@ -347,7 +347,7 @@ internal sealed class TextRecognizer
             foreach (OcrBox row in paragraph.Rows)
             {
                 ct.ThrowIfCancellationRequested();
-                onStatus($"Lese waagerechten Absatz neu, Zeile {++done}/{total} …");
+                onStatus(Lang.T("ocr.status.horizontal", ++done, total));
                 int pad = Math.Max(8, (int)(paragraph.CharSize / 2));
                 OcrLayout read = await system.RecognizeAsync(tools.Encode(VerticalText.Row(pixels, row, pad)), settings.OcrLanguage, ct);
                 var words = read.Lines.SelectMany(l => l.Words)
@@ -378,7 +378,7 @@ internal sealed class TextRecognizer
 
         if (method != OcrMethod.Model)
         {
-            onStatus("Lese den Bereich …");
+            onStatus(Lang.T("ocr.status.area"));
             if (vertical && VerticalText.ManualColumn(pixels, box) is VerticalColumn column)
             {
                 OcrLayout strip = await system.RecognizeAsync(tools.Encode(VerticalText.Strip(pixels, column)), settings.OcrLanguage, ct);
@@ -460,30 +460,30 @@ internal sealed class TextRecognizer
                 .Where(s => s.Code != language.Code && Languages.Script(s.Code) == script && system.Supports(s.Code))
                 .Select(s => s.Name).ToList();
             string message = sameScript.Count > 0
-                ? $"{language.Name} ist für {system.Name} nicht installiert. Der Text wurde über {string.Join(" / ", sameScript)} " +
-                  $"trotzdem gelesen, mit dem Sprachpaket für {language.Name} liest die Erkennung aber genauer (sonst werden " +
-                  $"Wörter oder Sonderzeichen leichter falsch erkannt). {system.HowToAdd(language)}"
-                : $"{language.Name} ist für {system.Name} nicht installiert – deshalb wurde der Text kaum oder nur " +
-                  $"teilweise erkannt. {system.HowToAdd(language)}";
+                ? Lang.T("ocr.hint.sameScript", language.Name, system.Name, string.Join(" / ", sameScript), system.HowToAdd(language))
+
+
+                : Lang.T("ocr.hint.missing", language.Name, system.Name, system.HowToAdd(language));
+
             return new OcrHint(message, language, system.AddCommand(language));
         }
         if (few)
-            return new OcrHint($"Kaum Text erkannt, obwohl das Bild viel Schrift zu enthalten scheint. Ist die Sprache des Textes " +
-                               $"(z. B. Japanisch) für {system.Name} installiert? {system.LanguageHint}", null, null);
+            return new OcrHint(Lang.T("ocr.hint.little", system.Name, system.LanguageHint), null, null);
+                               
         return null;
     }
 
     /// <summary>Meldung, wenn im Bild kein Text gefunden wurde (mit Hinweis auf fehlende Sprachen der System-Texterkennung).</summary>
     public string NothingFound(OcrMethod method) => method != OcrMethod.Model
-        ? "Kein Text im Bild erkannt. Ist die Sprache des Textes installiert? " + system.LanguageHint
-        : "Kein Text im Bild erkannt.";
+        ? Lang.T("ocr.hint.noneInstalled", system.LanguageHint)
+        : Lang.T("ocr.hint.none");
 
     /// <summary>Fehlermeldung für den Nutzer.</summary>
     public static string Describe(Exception ex) => ex switch
     {
         OcrException => ex.Message,
-        LlmException { Status: 404 } => "Bildmodell nicht gefunden (Einstellungen → Texterkennung).",
-        LlmException f => "Das Modell konnte das Bild nicht lesen – ist es bildfähig (mit mmproj)? " + f.Message,
+        LlmException { Status: 404 } => Lang.T("ocr.visionNotFound"),
+        LlmException f => Lang.T("ocr.cannotRead", f.Message),
         _ => Errors.Describe(ex),
     };
 
@@ -493,8 +493,8 @@ internal sealed class TextRecognizer
 
     private string RequireModel(Settings settings) =>
         VisionModel(settings) ?? throw new OcrException(
-            "Kein bildfähiges Modell gefunden (in config.yaml „metadata: vision: true“). " +
-            "Einstellungen → Texterkennung: „" + system.Name + "“ wählen oder ein Modell eintragen.");
+            Lang.T("ocr.noVisionModel", system.Name));
+            
 
     /// <summary>Leerzeichen zwischen zwei Zeichen chinesischer/japanischer Schrift (setzen manche Erkenner zwischen jedes Zeichen).</summary>
     private static readonly Regex CjkSpaces = new(@"(?<=[　-ヿ㐀-䶿一-鿿＀-￯]) +(?=[　-ヿ㐀-䶿一-鿿＀-￯])", RegexOptions.Compiled);
@@ -517,11 +517,11 @@ internal sealed class TextRecognizer
             if (Providers.IsExternal(model)) throw new InvalidOperationException();   // externe Anbieter: kein Laden wie bei llama-swap
             List<RunningModel> running = await llm.RunningAsync(ct);
             onStatus(running.Any(m => m.Id == model && m.State == "ready")
-                ? $"„{ModelList.DisplayName(model)}“ liest den Text …"
-                : $"Modell „{ModelList.DisplayName(model)}“ wird geladen …");
+                ? Lang.T("ocr.status.reading", ModelList.DisplayName(model))
+                : Lang.T("status.loadingModel", ModelList.DisplayName(model)));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { onStatus(Providers.IsExternal(model) ? $"„{ModelList.DisplayName(model)}“ liest den Text …" : "Erkenne Text …"); }
+        catch { onStatus(Providers.IsExternal(model) ? Lang.T("ocr.status.reading", ModelList.DisplayName(model)) : Lang.T("main.recognizing")); }
 
         var request = new JsonObject
         {
@@ -561,10 +561,10 @@ internal sealed class TextRecognizer
         string answer = await AskModelAsync(png, prompt, model, onStatus, 8192, ct);
 
         int start = answer.IndexOf('['), end = answer.LastIndexOf(']');
-        if (start < 0 || end <= start) throw new OcrException("Das Bildmodell hat keine Textstellen geliefert (keine JSON-Liste). Antwort: " + Shorten(answer));
+        if (start < 0 || end <= start) throw new OcrException(Lang.T("ocr.noJson", Shorten(answer)));
         JsonArray? items;
         try { items = JsonNode.Parse(answer[start..(end + 1)]) as JsonArray; }
-        catch { throw new OcrException("Die Antwort des Bildmodells ließ sich nicht lesen. Antwort: " + Shorten(answer)); }
+        catch { throw new OcrException(Lang.T("ocr.badAnswer", Shorten(answer))); }
 
         var raw = new List<(string Text, double X1, double Y1, double X2, double Y2)>();
         foreach (JsonNode? item in items ?? new JsonArray())

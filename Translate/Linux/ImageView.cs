@@ -26,12 +26,12 @@ internal sealed class ImageView : Control, IRegionView
         Focusable = true;
         ClipToBounds = true;
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
-        copyItem = Item("Kopieren", () => _ = CopySelectionAsync());
+        copyItem = Item(Lang.T("common.copy"), () => _ = CopySelectionAsync());
         var menu = new ContextMenu();
         menu.Items.Add(copyItem);
-        menu.Items.Add(Item("Alles markieren", () => { selection.SelectAll(); InvalidateVisual(); }));
+        menu.Items.Add(Item(Lang.T("common.selectAll"), () => { selection.SelectAll(); InvalidateVisual(); }));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("In der Bildanzeige öffnen", () => OpenExternally(image)));
+        menu.Items.Add(Item(Lang.T("image.openExternally"), () => OpenExternally(image)));
         menu.Opening += (_, _) => copyItem.IsEnabled = selection.HasSelection;
         ContextMenu = menu;
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();

@@ -42,7 +42,7 @@ internal sealed class RegionDialog : Window
     {
         this.translate = translate;
         this.unitsPerPixel = unitsPerPixel;
-        Title = "Textstelle bearbeiten";
+        Title = Lang.T("region.title");
         if (icon != null) Icon = icon;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
@@ -52,21 +52,21 @@ internal sealed class RegionDialog : Window
         MinHeight = 460;
 
         original = TextArea(region.Text);
-        retranslateButton = new Button { Content = "Neu übersetzen" };
+        retranslateButton = new Button { Content = Lang.T("region.retranslate") };
         status = new TextBlock { Classes = { "dimmed" }, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         translation = TextArea(region.Translation ?? "");
-        autoSize = new CheckBox { Content = "Schriftgröße automatisch", IsChecked = region.FontSize == null };
+        autoSize = new CheckBox { Content = Lang.T("region.autoSize"), IsChecked = region.FontSize == null };
         double shown = (region.FontSize ?? (region.DrawnSize > 0 ? region.DrawnSize : region.LineHeight)) * unitsPerPixel;
         size = new NumericUpDown
         {
             Minimum = 2, Maximum = 400, Increment = 0.5m, FormatString = "0.0", Width = 130,
             Value = Math.Clamp((decimal)Math.Round(shown * 2) / 2, 2, 400), IsEnabled = region.FontSize != null,
         };
-        keepOriginal = new CheckBox { Content = "Nicht übersetzen (Original stehen lassen)", IsChecked = region.KeepOriginal };
-        deleteButton = new Button { Content = "Bereich löschen" };
-        resetButton = new Button { Content = "Position zurücksetzen", IsEnabled = region.Placement != null };
-        var cancelButton = new Button { Content = "Abbrechen" };
-        applyButton = new Button { Content = "Übernehmen", Classes = { "accent" } };
+        keepOriginal = new CheckBox { Content = Lang.T("region.keepOriginal"), IsChecked = region.KeepOriginal };
+        deleteButton = new Button { Content = Lang.T("region.delete") };
+        resetButton = new Button { Content = Lang.T("region.reset"), IsEnabled = region.Placement != null };
+        var cancelButton = new Button { Content = Lang.T("common.cancel") };
+        applyButton = new Button { Content = Lang.T("common.apply"), Classes = { "accent" } };
         startOriginal = OriginalText;
         lastTranslation = TranslationText;
 
@@ -78,7 +78,7 @@ internal sealed class RegionDialog : Window
             RowSpacing = 6,
         };
         void Add(Control c, int row) { Grid.SetRow(c, row); grid.Children.Add(c); }
-        Add(new TextBlock { Classes = { "dimmed" }, Text = "Erkannter Text (Original) – korrigieren, falls falsch gelesen" }, 0);
+        Add(new TextBlock { Classes = { "dimmed" }, Text = Lang.T("region.original") }, 0);
         Add(original, 1);
         var retranslateRow = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
         DockPanel.SetDock(retranslateButton, Dock.Left);
@@ -86,7 +86,7 @@ internal sealed class RegionDialog : Window
         status.Margin = new Thickness(10, 0, 0, 0);
         retranslateRow.Children.Add(status);
         Add(retranslateRow, 2);
-        Add(new TextBlock { Classes = { "dimmed" }, Text = "Übersetzung" }, 3);
+        Add(new TextBlock { Classes = { "dimmed" }, Text = Lang.T("main.translationFile") }, 3);
         Add(translation, 4);
         var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 6, 0, 0) };
         sizeRow.Children.Add(autoSize);
@@ -116,7 +116,7 @@ internal sealed class RegionDialog : Window
         {
             ResetPlacement = true;
             resetButton.IsEnabled = false;
-            SetStatus("Position wird beim Übernehmen zurückgesetzt.", "dimmed");
+            SetStatus(Lang.T("region.resetOnApply"), "dimmed");
         };
         cancelButton.Click += (_, _) => Close();
         applyButton.Click += async (_, _) => await ApplyAsync();
@@ -140,26 +140,26 @@ internal sealed class RegionDialog : Window
     private async Task<bool> RetranslateAsync()
     {
         string text = OriginalText;
-        if (text.Length == 0) { SetStatus("Kein Text zum Übersetzen.", "yellow"); return false; }
+        if (text.Length == 0) { SetStatus(Lang.T("region.noText"), "yellow"); return false; }
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         SetBusy(true);
-        SetStatus("Übersetze …", "dimmed");
+        SetStatus(Lang.T("main.translating"), "dimmed");
         try
         {
             string result = await translate(text, cts.Token);
             if (cts.IsCancellationRequested) return false;
-            if (result.Length == 0) { SetStatus("Das Modell hat keine brauchbare Übersetzung geliefert.", "yellow"); return false; }
+            if (result.Length == 0) { SetStatus(Lang.T("region.noResult"), "yellow"); return false; }
             translation.Text = result;
             lastTranslation = TranslationText;
-            SetStatus("Neu übersetzt.", "dimmed");
+            SetStatus(Lang.T("region.retranslated"), "dimmed");
             return true;
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            SetStatus("Fehler: " + Errors.Describe(ex), "red");
+            SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), "red");
             return false;
         }
         finally { SetBusy(false); }

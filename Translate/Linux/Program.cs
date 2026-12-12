@@ -8,7 +8,7 @@ internal static class Program
     internal static IReadOnlyList<string> StartFiles { get; private set; } = Array.Empty<string>();
 
     /// <summary>
-    /// --tray: nur das Tray-Symbol, kein Fenster (Autostart).
+    /// --tray: nur das Tray-Symbol, kein Fenster (Autostart). --restart: Neustart nach dem Sprachwechsel.
     /// --translate Datei …: die PDFs im Hintergrund übersetzen (Dateimanager → „Öffnen mit“ → „Mit Local AI übersetzen“);
     /// läuft das Programm schon, bekommt die laufende Instanz die Dateien.
     /// </summary>
@@ -16,6 +16,9 @@ internal static class Program
     public static int Main(string[] args)
     {
         StartFiles = TranslateArguments(args);
+        // --restart (nach dem Sprachwechsel): warten, bis die alte Instanz beendet ist (höchstens 15 s)
+        if (args.Contains("--restart", StringComparer.OrdinalIgnoreCase))
+            for (int i = 0; i < 150 && SingleInstance.IsRunning(); i++) Thread.Sleep(100);
         // Nur eine Instanz: ein zweiter Start (z. B. aus dem Startmenü) holt das Fenster der laufenden nach vorn
         if (SingleInstance.NotifyRunning(StartFiles)) return 0;
 

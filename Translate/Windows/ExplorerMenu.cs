@@ -42,7 +42,7 @@ internal static class ExplorerMenu
             }
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(key, true))
             {
-                k.SetValue("MUIVerb", "Mit Local AI übersetzen", RegistryValueKind.String);
+                k.SetValue("MUIVerb", Lang.T("explorer.verb"), RegistryValueKind.String);
                 k.SetValue("Icon", $"\"{Environment.ProcessPath}\",0", RegistryValueKind.String);
                 // Mehrere markierte Dateien: Explorer startet das Programm einmal je Datei
                 k.SetValue("MultiSelectModel", "Player", RegistryValueKind.String);
@@ -53,7 +53,7 @@ internal static class ExplorerMenu
     }
 
     /// <summary>
-    /// Programm verschoben/kopiert: vorhandenen Eintrag auf den aktuellen Pfad setzen. Ältere Fassungen trugen sich nur für
+    /// Programm verschoben/kopiert oder Sprache gewechselt: vorhandenen Eintrag auf den aktuellen Pfad und Text setzen. Ältere Fassungen trugen sich nur für
     /// PDFs ein – ist der Eintrag an, kommen die Textdokumente dazu.
     /// </summary>
     public static void UpdatePath()
@@ -64,7 +64,10 @@ internal static class ExplorerMenu
             bool current = Keys.All(key =>
             {
                 using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key + @"\command");
-                return k?.GetValue("") is string command && string.Equals(command, Command, StringComparison.OrdinalIgnoreCase);
+                using RegistryKey? v = Registry.CurrentUser.OpenSubKey(key);
+                // Sprache gewechselt: Eintrag mit dem neuen Text schreiben
+                return k?.GetValue("") is string command && string.Equals(command, Command, StringComparison.OrdinalIgnoreCase)
+                    && v?.GetValue("MUIVerb") as string == Lang.T("explorer.verb");
             });
             if (!current) Set(true);
         }

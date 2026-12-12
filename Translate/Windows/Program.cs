@@ -9,7 +9,7 @@ internal static class Program
     private static extern bool AllowSetForegroundWindow(int processId);
 
     /// <summary>
-    /// --tray: nur das Tray-Symbol, kein Fenster (Autostart).
+    /// --tray: nur das Tray-Symbol, kein Fenster (Autostart). --restart: Neustart nach dem Sprachwechsel.
     /// --translate Datei: die PDF im Hintergrund übersetzen (Explorer-Kontextmenü); läuft das Programm schon, bekommt die
     /// laufende Instanz die Datei über eine benannte Pipe.
     /// </summary>
@@ -21,6 +21,12 @@ internal static class Program
         string? file = TranslateArgument(args);
         using var mutex = new Mutex(true, name, out bool first);
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-Show");
+        // --restart (nach dem Sprachwechsel): warten, bis die alte Instanz beendet ist
+        if (!first && args.Contains("--restart", StringComparer.OrdinalIgnoreCase))
+        {
+            try { first = mutex.WaitOne(15000); }
+            catch (AbandonedMutexException) { first = true; }
+        }
         if (!first)
         {
             if (file != null) { SendFile(file); return; }
@@ -36,7 +42,7 @@ internal static class Program
         Application.ThreadException += (_, e) =>
         {
             AppLog.Crash("Fehler im Fenster", e.Exception);
-            MessageBox.Show(e.Exception.Message + "\n\nDetails stehen im Protokoll:\n" + AppLog.FilePath, AppInfo.Title,
+            MessageBox.Show(e.Exception.Message + "\n\n" + Lang.T("crash.details") + "\n" + AppLog.FilePath, AppInfo.Title,
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         ApplicationConfiguration.Initialize();

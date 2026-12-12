@@ -31,7 +31,7 @@ internal sealed class BackgroundWindow : Window
     public BackgroundWindow(BackgroundDocuments background, WindowIcon? icon)
     {
         this.background = background;
-        Title = AppInfo.Versioned("Local AI Translate – Hintergrund-Übersetzung");
+        Title = AppInfo.Versioned("Local AI Translate – " + Lang.T("bg.title"));
         if (icon != null) Icon = icon;
         Width = 540;
         SizeToContent = SizeToContent.Height;
@@ -43,17 +43,17 @@ internal sealed class BackgroundWindow : Window
         bar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 10, Margin = new Thickness(0, 6, 0, 2) };
         timeLine = new TextBlock { Classes = { "dimmed" } };
         idleHint = new TextBlock { Classes = { "hint" } };
-        pauseButton = new Button { Content = "Pause" };
-        cancelButton = new Button { Content = "Diese Datei abbrechen" };
+        pauseButton = new Button { Content = Lang.T("bg.pause") };
+        cancelButton = new Button { Content = Lang.T("bg.cancelFile") };
         fileButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0) };
         fileButtons.Children.Add(pauseButton);
         fileButtons.Children.Add(cancelButton);
         waitingTitle = new TextBlock { Classes = { "section" }, Margin = new Thickness(0, 16, 0, 4) };
         waitingPanel = new StackPanel { Spacing = 2 };
-        resultsTitle = new TextBlock { Classes = { "section" }, Text = "Zuletzt fertig", Margin = new Thickness(0, 16, 0, 4) };
+        resultsTitle = new TextBlock { Classes = { "section" }, Text = Lang.T("bg.recent"), Margin = new Thickness(0, 16, 0, 4) };
         resultsPanel = new StackPanel { Spacing = 4 };
-        clearButton = new Button { Content = "Liste leeren" };
-        var closeButton = new Button { Content = "Schließen", Classes = { "accent" }, HorizontalAlignment = HorizontalAlignment.Right };
+        clearButton = new Button { Content = Lang.T("bg.clearList") };
+        var closeButton = new Button { Content = Lang.T("common.close"), Classes = { "accent" }, HorizontalAlignment = HorizontalAlignment.Right };
         var bottom = new DockPanel { Margin = new Thickness(0, 18, 0, 0) };
         DockPanel.SetDock(clearButton, Dock.Left);
         bottom.Children.Add(clearButton);
@@ -68,8 +68,8 @@ internal sealed class BackgroundWindow : Window
         cancelButton.Click += async (_, _) =>
         {
             if (background.CurrentFile is not string file) return;
-            string next = background.Waiting.Count > 0 ? " Die Warteschlange wird danach angehalten (weiter mit „Fortsetzen“)." : "";
-            if (await Ask($"Übersetzung von {Path.GetFileName(file)} abbrechen?{next}")) background.CancelCurrent();
+            string next = background.Waiting.Count > 0 ? Lang.T("bg.queueHalts") : "";
+            if (await Ask(Lang.T("bg.cancelQuestion", Path.GetFileName(file)) + next)) background.CancelCurrent();
         };
         clearButton.Click += (_, _) => background.RemoveResult(null);
         closeButton.Click += (_, _) => Hide();
@@ -114,26 +114,26 @@ internal sealed class BackgroundWindow : Window
         bool running = background.CurrentFile != null;
         bool waitingForResume = !running && background.Paused;   // zwischen zwei Dateien angehalten
         fileTitle.Text = running ? Path.GetFileName(background.CurrentFile)
-            : waitingForResume ? "Pausiert" : "Keine Übersetzung im Hintergrund";
+            : waitingForResume ? Lang.T("bg.paused") : Lang.T("bg.none");
         SetColor(fileTitle, running ? null : waitingForResume ? "yellow" : "dimmed");
         pageLine.IsVisible = bar.IsVisible = timeLine.IsVisible = cancelButton.IsVisible = running;
         fileButtons.IsVisible = running || waitingForResume;
-        pauseButton.Content = background.Paused ? "Fortsetzen" : "Pause";
+        pauseButton.Content = background.Paused ? Lang.T("bg.resume") : Lang.T("bg.pause");
         idleHint.IsVisible = !running;
         idleHint.Text = waitingForResume
-            ? "Die Warteschlange ist angehalten. „Fortsetzen“ startet die nächste Datei."
-            : "Dokumente übersetzen: Tray-Menü „Dokument übersetzen …“ oder im Dateimanager Rechtsklick auf eine PDF → „Öffnen mit“ → „Mit Local AI übersetzen“.";
+            ? Lang.T("bg.queueHalted")
+            : Lang.T("bg.howToLinux");
         UpdateTimes();
 
         IReadOnlyList<string> waiting = background.Waiting;
         waitingTitle.IsVisible = waitingPanel.IsVisible = waiting.Count > 0;
-        waitingTitle.Text = $"Warteschlange ({waiting.Count})";
+        waitingTitle.Text = Lang.T("bg.queueCount", waiting.Count);
         waitingPanel.Children.Clear();
         foreach (string file in waiting.Take(ShownWaiting))
             waitingPanel.Children.Add(Row(new TextBlock { Text = Path.GetFileName(file), TextTrimming = TextTrimming.CharacterEllipsis },
-                RemoveButton("Aus der Warteschlange nehmen", () => background.RemoveWaiting(file))));
+                RemoveButton(Lang.T("bg.removeFromQueue"), () => background.RemoveWaiting(file))));
         if (waiting.Count > ShownWaiting)
-            waitingPanel.Children.Add(new TextBlock { Classes = { "dimmed" }, Text = $"… und {waiting.Count - ShownWaiting} weitere" });
+            waitingPanel.Children.Add(new TextBlock { Classes = { "dimmed" }, Text = Lang.T("bg.andMore", waiting.Count - ShownWaiting) });
 
         IReadOnlyList<BackgroundResult> results = background.Results;
         resultsTitle.IsVisible = resultsPanel.IsVisible = clearButton.IsVisible = results.Count > 0;
@@ -146,11 +146,11 @@ internal sealed class BackgroundWindow : Window
             if (result.Output != null && File.Exists(result.Output))
             {
                 string output = result.Output;
-                var open = new Button { Content = "Öffnen", Padding = new Thickness(10, 2), MinHeight = 26, VerticalAlignment = VerticalAlignment.Top };
+                var open = new Button { Content = Lang.T("common.open"), Padding = new Thickness(10, 2), MinHeight = 26, VerticalAlignment = VerticalAlignment.Top };
                 open.Click += (_, _) => Desktop.Open(output);
                 links.Add(open);
             }
-            links.Add(RemoveButton("Aus der Liste entfernen", () => background.RemoveResult(result)));
+            links.Add(RemoveButton(Lang.T("bg.removeFromList"), () => background.RemoveResult(result)));
             resultsPanel.Children.Add(Row(text, links.ToArray()));
         }
     }
@@ -186,22 +186,22 @@ internal sealed class BackgroundWindow : Window
         bar.Value = total == 0 ? 0 : (double)done / total;
         if (background.Halted)
         {
-            pageLine.Text = total == 0 ? "Pausiert" : $"Pausiert vor {background.Unit} {Math.Min(done + 1, total)} von {total}";
-            timeLine.Text = "Die Zeit läuft während der Pause nicht mit.";
+            pageLine.Text = total == 0 ? Lang.T("bg.paused") : Lang.T("bg.pausedBefore", background.Unit, Math.Min(done + 1, total), total);
+            timeLine.Text = Lang.T("bg.timeStops");
             return;
         }
         string step = background.Step.Trim();
-        pageLine.Text = (total == 0 ? step : $"{background.Unit} {Math.Min(done + 1, total)} von {total}" + (step.Length > 0 ? " · " + step : ""))
-                        + (background.Paused ? (background.Unit == "Seite" ? " · hält nach dieser Seite an" : " · hält nach diesem Absatz an") : "");
+        pageLine.Text = (total == 0 ? step : Lang.T("bg.unitOf", background.Unit, Math.Min(done + 1, total), total) + (step.Length > 0 ? " · " + step : ""))
+                        + (background.Paused ? " · " + Lang.T(background.Unit == Lang.T("bg.unit.page") ? "bg.haltsAfterPage" : "bg.haltsAfterParagraph") : "");
         TimeSpan elapsed = DateTime.Now - background.FileStarted;
         string rest = background.Remaining switch
         {
-            null => "Restzeit wird ermittelt …",
-            { TotalSeconds: < 60 } => "noch weniger als 1 Min.",
-            { TotalHours: >= 1 } t => $"noch etwa {(int)t.TotalHours} Std. {t.Minutes} Min.",
-            TimeSpan t => $"noch etwa {Math.Ceiling(t.TotalMinutes)} Min.",
+            null => Lang.T("bg.remaining.unknown"),
+            { TotalSeconds: < 60 } => Lang.T("bg.remaining.lessMin"),
+            { TotalHours: >= 1 } t => Lang.T("bg.remaining.hours", (int)t.TotalHours, t.Minutes),
+            TimeSpan t => Lang.T("bg.remaining.minutes", Math.Ceiling(t.TotalMinutes)),
         };
-        timeLine.Text = $"Bisher {Duration(elapsed)} · {rest}";
+        timeLine.Text = Lang.T("bg.elapsed", Duration(elapsed)) + $" · {rest}";
     }
 
     private static string Duration(TimeSpan t) =>
@@ -218,11 +218,11 @@ internal sealed class BackgroundWindow : Window
         bool yes = false;
         var dialog = new Window
         {
-            Title = "Hintergrund-Übersetzung", Width = 440, SizeToContent = SizeToContent.Height, CanResize = false,
+            Title = Lang.T("bg.title"), Width = 440, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Icon = Icon,
         };
-        var yesButton = new Button { Content = "Abbrechen", Classes = { "accent" } };
-        var noButton = new Button { Content = "Weiter übersetzen" };
+        var yesButton = new Button { Content = Lang.T("common.cancel"), Classes = { "accent" } };
+        var noButton = new Button { Content = Lang.T("bg.continue") };
         yesButton.Click += (_, _) => { yes = true; dialog.Close(); };
         noButton.Click += (_, _) => dialog.Close();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };

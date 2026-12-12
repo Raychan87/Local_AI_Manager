@@ -7,10 +7,10 @@ namespace Local_AI_Translate;
 /// </summary>
 internal sealed class SettingsWindow : Form
 {
-    private static readonly string[] TabNames = { "Verbindung", "Modell & Sprachen", "Anbieter", "Markierter Text", "Texterkennung", "Dokumente", "Allgemein" };
+    private static readonly string[] TabNames = { Lang.T("settings.tab.connection"), Lang.T("settings.tab.model"), Lang.T("settings.tab.providers"), Lang.T("settings.tab.selection"), Lang.T("settings.tab.ocr"), Lang.T("settings.tab.documents"), Lang.T("settings.tab.general") };
 
     /// <summary>Erster Eintrag der Bildmodell-Auswahl: kein festes Modell.</summary>
-    private const string AutoVisionModel = "Automatisch (erstes bildfähiges Modell)";
+    private static readonly string AutoVisionModel = Lang.T("settings.visionModel.auto");
 
     private readonly Settings settings;
     private readonly LlmClient llm;
@@ -26,9 +26,9 @@ internal sealed class SettingsWindow : Form
 
     private readonly TextBox server, key;
     private readonly NumberBox port, ccTime;
-    private const string SameAsMain = "Wie Hauptfenster";
+    private static readonly string SameAsMain = Lang.T("settings.sameAsMain");
     private readonly ComboBox popupModel, popupOcrModel;
-    private readonly ComboBox model, format, primary, secondary, clickModifier, clickButton, theme, shape, snipMethod, imageMethod, ocrLanguage, ocrModel, snipLanguage;
+    private readonly ComboBox model, format, primary, secondary, clickModifier, clickButton, theme, shape, language, snipMethod, imageMethod, ocrLanguage, ocrModel, snipLanguage;
     private readonly CheckBox ccEnabled, hotkeyEnabled, clickEnabled, joinLines, translateWhileTyping, autostart, showKey, snipEnabled, showFrames,
         documentText, explorerMenu;
     private readonly HotkeyBox hotkey, snipHotkey;
@@ -46,7 +46,7 @@ internal sealed class SettingsWindow : Form
         this.llm = llm;
         this.systemOcr = systemOcr;
         this.icon = icon;
-        Text = AppInfo.Versioned("Local AI Translate – Einstellungen");
+        Text = AppInfo.Versioned("Local AI Translate – " + Lang.T("settings.title"));
         Icon = icon;
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = true;
@@ -64,38 +64,39 @@ internal sealed class SettingsWindow : Form
         model = Ui.NewCombo();
         h = Ui.RowHeight(this);   // einheitliche Zeilenhöhe für Knöpfe, Auswahlfelder und Beschriftungen
         model.DropDownStyle = ComboBoxStyle.DropDown;
-        server = Ui.NewInput("127.0.0.1 oder IP des PCs");
+        server = Ui.NewInput(Lang.T("settings.server.placeholder"));
         port = Ui.NewNumber(1, 65535, 9292);
         server.TextChanged += (_, _) => UpdatePortField();
-        key = Ui.NewInput("leer = Umgebungsvariable LLAMA_SWAP_KEY");
+        key = Ui.NewInput(Lang.T("settings.key.placeholder"));
         key.UseSystemPasswordChar = true;
-        showKey = Ui.NewCheckBox("anzeigen");
-        var testButton = Ui.NewButton("Verbindung testen");
+        showKey = Ui.NewCheckBox(Lang.T("settings.key.show"));
+        var testButton = Ui.NewButton(Lang.T("settings.testConnection"));
         connection = Ui.RowLabel("", Palette.Dimmed);
-        var reloadButton = Ui.NewButton("Liste neu laden");
-        format = Ui.NewCombo("Automatisch (an der Modell-ID erkennen)", "TranslateGemma", "Chat-Modell (allgemein)");
+        var reloadButton = Ui.NewButton(Lang.T("settings.reloadList"));
+        format = Ui.NewCombo(Lang.T("settings.format.auto"), "TranslateGemma", Lang.T("settings.format.chat"));
         formatHint = Ui.RowLabel("", Palette.Dimmed);
         primary = Ui.NewCombo(Languages.Targets.Cast<object>().ToArray());
         secondary = Ui.NewCombo(Languages.Targets.Cast<object>().ToArray());
 
-        ccEnabled = Ui.NewCheckBox("Strg + C + C");
+        ccEnabled = Ui.NewCheckBox(Lang.T("settings.ccc"));
         ccTime = Ui.NewNumber(200, 1500, 400);
         ccTime.Increment = 50;
-        hotkeyEnabled = Ui.NewCheckBox("Tastenkürzel");
+        hotkeyEnabled = Ui.NewCheckBox(Lang.T("settings.hotkey"));
         hotkey = new HotkeyBox();
-        clickEnabled = Ui.NewCheckBox("Taste + Mausklick");
-        clickModifier = Ui.NewCombo("Alt", "Strg", "Umschalt");
-        clickButton = Ui.NewCombo("Rechtsklick", "Mittelklick");
-        theme = Ui.NewCombo("Wie System", "Hell", "Dunkel");   // Reihenfolge wie AppTheme
-        shape = Ui.NewCombo("Rund", "Eckig");   // Reihenfolge wie AppShape
+        clickEnabled = Ui.NewCheckBox(Lang.T("settings.keyClick"));
+        clickModifier = Ui.NewCombo("Alt", Lang.T("key.ctrl"), Lang.T("key.shift"));
+        clickButton = Ui.NewCombo(Lang.T("settings.rightClick"), Lang.T("settings.middleClick"));
+        language = Ui.NewCombo(Lang.Choices.Select(c => c.Text).ToArray());   // Reihenfolge wie Lang.Choices
+        theme = Ui.NewCombo(Lang.T("settings.theme.system"), Lang.T("settings.theme.light"), Lang.T("settings.theme.dark"));   // Reihenfolge wie AppTheme
+        shape = Ui.NewCombo(Lang.T("settings.shape.round"), Lang.T("settings.shape.square"));   // Reihenfolge wie AppShape
         accent = new AccentPicker();
-        snipEnabled = Ui.NewCheckBox("Tastenkürzel");
+        snipEnabled = Ui.NewCheckBox(Lang.T("settings.hotkey"));
         snipHotkey = new HotkeyBox();
         // Reihenfolge wie OcrMethod
-        snipMethod = Ui.NewCombo(systemOcr.Name + " (schnell, offline)", systemOcr.Name + " findet, Bildmodell liest", "Bildmodell liest das ganze Bild");
-        imageMethod = Ui.NewCombo(systemOcr.Name + " (schnell, offline)", systemOcr.Name + " findet, Bildmodell liest", "Bildmodell liefert Text und Lage (Versuch)");
+        snipMethod = Ui.NewCombo(Lang.T("settings.ocr.system", systemOcr.Name), Lang.T("settings.ocr.hybrid", systemOcr.Name), Lang.T("settings.ocr.visionWhole"));
+        imageMethod = Ui.NewCombo(Lang.T("settings.ocr.system", systemOcr.Name), Lang.T("settings.ocr.hybrid", systemOcr.Name), Lang.T("settings.ocr.visionLayout"));
         ocrLanguage = Ui.NewCombo();
-        ocrLanguage.Items.Add(new OcrLanguage("", "Automatisch (beste installierte Sprache)"));
+        ocrLanguage.Items.Add(new OcrLanguage("", Lang.T("settings.ocrLanguage.auto")));
         ocrLanguage.Items.AddRange(systemOcr.Languages.Cast<object>().ToArray());
         snipLanguage = Ui.NewCombo();
         snipLanguage.Items.AddRange(ocrLanguage.Items.Cast<object>().ToArray());
@@ -105,13 +106,13 @@ internal sealed class SettingsWindow : Form
         popupModel.DropDownStyle = ComboBoxStyle.DropDown;
         popupOcrModel = Ui.NewCombo();
         popupOcrModel.DropDownStyle = ComboBoxStyle.DropDown;
-        exclusions = Ui.NewInput("z. B. game.exe, photoshop.exe");
-        showFrames = Ui.NewCheckBox("Gefundene Textstellen im Original umranden");
-        joinLines = Ui.NewCheckBox("Zeilenumbrüche aus PDFs zu Absätzen zusammenfügen");
-        translateWhileTyping = Ui.NewCheckBox("Im Fenster beim Tippen automatisch übersetzen");
-        autostart = Ui.NewCheckBox("Mit Windows starten (nur im Tray)");
-        documentText = Ui.NewCheckBox("Zusätzlich den übersetzten Text als TXT speichern");
-        explorerMenu = Ui.NewCheckBox("Im Explorer: Rechtsklick auf eine PDF oder ein Textdokument → „Mit Local AI übersetzen“");
+        exclusions = Ui.NewInput(Lang.T("settings.exclusions.placeholder"));
+        showFrames = Ui.NewCheckBox(Lang.T("settings.showFrames"));
+        joinLines = Ui.NewCheckBox(Lang.T("settings.joinLines"));
+        translateWhileTyping = Ui.NewCheckBox(Lang.T("settings.translateWhileTyping"));
+        autostart = Ui.NewCheckBox(Lang.T("settings.autostart"));
+        documentText = Ui.NewCheckBox(Lang.T("settings.documentText"));
+        explorerMenu = Ui.NewCheckBox(Lang.T("settings.explorerMenu"));
 
         foreach (Control c in new Control[] { server, port, key, model, format, primary, secondary, ccTime, hotkey, clickModifier, clickButton, exclusions, theme, shape, snipHotkey, snipMethod, imageMethod, ocrLanguage, snipLanguage, ocrModel, popupModel, popupOcrModel })
             c.Margin = new Padding(0, S(3), S(8), S(3));
@@ -136,9 +137,9 @@ internal sealed class SettingsWindow : Form
             BackColor = Palette.Surface, ForeColor = Palette.Text, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false,
             Width = S(560), Height = S(150), Font = Ui.BaseFont,
         };
-        addProvider = Ui.NewButton("Hinzufügen …");
-        editProvider = Ui.NewButton("Bearbeiten …");
-        removeProvider = Ui.NewButton("Entfernen");
+        addProvider = Ui.NewButton(Lang.T("common.addEllipsis"));
+        editProvider = Ui.NewButton(Lang.T("common.editEllipsis"));
+        removeProvider = Ui.NewButton(Lang.T("common.remove"));
         foreach (Button b in new[] { testButton, reloadButton })
         {
             b.Size = new Size(Ui.ButtonWidth(b), h);
@@ -149,97 +150,81 @@ internal sealed class SettingsWindow : Form
         content = new Panel { Dock = DockStyle.Fill };
 
         NewPage();   // Verbindung
-        Hint("Verbindung zum Local AI Manager. Auf dem PC 127.0.0.1, auf dem Notebook die IP des PCs. " +
-             "Den Key kopierst du im Manager: Tray → „API-Key kopieren“.");
-        Field("Server", server, Caption("Port"), port);
-        Field("API-Key", key, showKey);
+        Hint(Lang.T("settings.connection.hint"));
+        Field(Lang.T("settings.server"), server, Caption(Lang.T("settings.port")), port);
+        Field(Lang.T("settings.apiKey"), key, showKey);
         Field("", testButton, connection);
 
         NewPage();   // Modell & Sprachen
-        Section("Modell");
-        Hint("Alle Modelle des Local AI Managers. Empfohlen: TranslateGemma (läuft auf der CPU, die Grafikkarte bleibt frei). " +
-             "GPU-Modelle verdrängen Strata/ComfyUI. Läuft das Modell noch nicht, lädt llama-swap es beim ersten Übersetzen. " +
-             "Das Mini-Fenster (markierter Text, Ausschnitt) kann ein eigenes Modell haben, z. B. Hauptfenster auf der GPU, Mini-Fenster auf der CPU.");
-        Field("Hauptfenster", model, reloadButton);
-        Field("Mini-Fenster", popupModel);
-        Field("Prompt-Format", format);
+        Section(Lang.T("settings.section.model"));
+        Hint(Lang.T("settings.model.hint"));
+        Field(Lang.T("settings.mainWindow"), model, reloadButton);
+        Field(Lang.T("settings.miniWindow"), popupModel);
+        Field(Lang.T("settings.promptFormat"), format);
         Field("", formatHint);
 
-        Section("Sprachen");
-        Hint("Ist der Text schon in der Zielsprache, wird in die jeweils andere dieser beiden übersetzt. " +
-             "Rōmaji: das Modell übersetzt ins Japanische, die Umschrift macht ein eingebautes Wörterbuch.");
-        Field("Hauptsprache", primary);
-        Field("Zweitsprache", secondary);
+        Section(Lang.T("settings.section.languages"));
+        Hint(Lang.T("settings.languages.hint"));
+        Field(Lang.T("settings.primaryLanguage"), primary);
+        Field(Lang.T("settings.secondaryLanguage"), secondary);
 
         NewPage();   // Anbieter
-        Hint("Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden " +
-             "(z. B. Blablador, OpenRouter, Ollama, LM Studio): Adresse und API-Key angeben, die Modelle werden abgerufen und " +
-             "erscheinen in der Modellauswahl als „Anbieter · Modell“. Bildfähigkeit und Kontextgröße werden erkannt und lassen " +
-             "sich je Modell ändern. Die Liste gilt auch für Local AI Chat.");
-        Field("Anbieter", providerList);
+        Hint(Lang.T("settings.providers.hint"));
+        Field(Lang.T("settings.providers"), providerList);
         Field("", addProvider, editProvider, removeProvider);
 
         NewPage();   // Markierter Text
-        Hint("Markierten Text in allen Programmen übersetzen: Text in einem beliebigen Programm markieren und einen der " +
-             "Auslöser benutzen – die Übersetzung erscheint am Mauszeiger.");
-        Field(ccEnabled, Caption("zweites C innerhalb von"), ccTime, Caption("ms"));
-        Field(hotkeyEnabled, hotkey, Caption("(hineinklicken, Kürzel drücken)"));
+        Hint(Lang.T("settings.selection.hint"));
+        Field(ccEnabled, Caption(Lang.T("settings.secondCWithin")), ccTime, Caption(Lang.T("settings.ms")));
+        Field(hotkeyEnabled, hotkey, Caption(Lang.T("settings.hotkey.hint")));
         Field(clickEnabled, clickModifier, Caption("+"), clickButton);
         Field("", joinLines);
-        Field("Ausnahmen", exclusions);
-        Hint("Programme, in denen kein Auslöser greift (exe-Namen, mit Komma getrennt). " +
-             "Aus Programmen, die als Administrator laufen, kann Windows keinen Text holen.");
+        Field(Lang.T("settings.exclusions"), exclusions);
+        Hint(Lang.T("settings.exclusions.hint"));
 
         NewPage();   // Texterkennung
         // Jeder Bereich hat alle seine Einstellungen selbst (Verfahren, Sprache, Bildmodell) – nichts gilt für beide
-        Section("Ausschnitt");
-        Hint("Bildschirmausschnitt aufziehen (Tastenkürzel oder Tray → „Ausschnitt übersetzen“) – die Übersetzung erscheint " +
-             "als Text im Popup am Ausschnitt.");
-        Field(snipEnabled, snipHotkey, Caption("(hineinklicken, Kürzel drücken)"));
-        Field("Erkennung", snipMethod);
-        Field("Sprache", snipLanguage, Caption("(für " + systemOcr.Name + ")"));
-        Field("Bildmodell", popupOcrModel, Caption("(für Verfahren mit Bildmodell)"));
+        Section(Lang.T("settings.section.snip"));
+        Hint(Lang.T("settings.snip.hint"));
+        Field(snipEnabled, snipHotkey, Caption(Lang.T("settings.hotkey.hint")));
+        Field(Lang.T("settings.recognition"), snipMethod);
+        Field(Lang.T("settings.language"), snipLanguage, Caption(Lang.T("settings.forOcr", systemOcr.Name)));
+        Field(Lang.T("settings.visionModel"), popupOcrModel, Caption(Lang.T("settings.forVisionMethod")));
 
-        Section("Bild im Hauptfenster");
-        Hint("Bild im Fenster mit Strg+V einfügen oder hineinziehen – die Übersetzung erscheint im Bild an Stelle des Textes.");
-        Field("Erkennung", imageMethod);
-        Field("Sprache", ocrLanguage, Caption("(für " + systemOcr.Name + ")"));
-        Field("Bildmodell", ocrModel, Caption("(für Verfahren mit Bildmodell)"));
+        Section(Lang.T("settings.section.image"));
+        Hint(Lang.T("settings.image.hint"));
+        Field(Lang.T("settings.recognition"), imageMethod);
+        Field(Lang.T("settings.language"), ocrLanguage, Caption(Lang.T("settings.forOcr", systemOcr.Name)));
+        Field(Lang.T("settings.visionModel"), ocrModel, Caption(Lang.T("settings.forVisionMethod")));
         Field("", showFrames);
-        Hint("Im linken Bild: grün = übersetzt, grau = unverändert gelassen (Lautmalerei, nur Zahlen, schon in der Zielsprache), " +
-             "rot = Übersetzung fehlgeschlagen. Was nicht umrandet ist, wurde nicht gefunden.");
+        Hint(Lang.T("settings.frames.hint"));
 
-        Section("Gut zu wissen");
-        Hint("Sprache: " + systemOcr.LanguageHint);
-        Hint("Bildmodell: Bildfähige Modelle tragen im Manager (config.yaml) „metadata: vision: true“ und brauchen eine " +
-             "mmproj-Datei. Langsamer als " + systemOcr.Name + ", liest aber auch schwierige Schrift und Sprachen ohne Sprachpaket.");
+        Section(Lang.T("settings.section.goodToKnow"));
+        Hint(Lang.T("settings.languageHint", systemOcr.LanguageHint));
+        Hint(Lang.T("settings.visionModel.hint", systemOcr.Name));
 
         NewPage();   // Dokumente
-        Hint("PDF ins Hauptfenster ziehen oder mit Strg+O öffnen: links das Original, rechts die Übersetzung. „Seite übersetzen“ " +
-             "nimmt die sichtbare Seite, „Alle Seiten übersetzen“ das ganze Dokument. Jede Seite wird wie ein Bild übersetzt " +
-             "(Verfahren wie unter „Texterkennung → Bild im Hauptfenster“), das Layout bleibt erhalten.");
-        Hint("Textdokumente (DOCX, DOC, ODT, TXT, Markdown, AsciiDoc) genauso öffnen: links der Text, rechts erscheint die " +
-             "Übersetzung Absatz für Absatz. Gespeichert wird im selben Format als „Name.de.docx“ (DOC wird DOCX) – mit " +
-             "Formatierung, Tabellen, Bildern, Kopf- und Fußzeilen; in Markdown und AsciiDoc bleiben Code und Links unverändert.");
-        Hint("PDFs werden neben dem Original als „Name.de.pdf“ gespeichert (Kürzel der Zielsprache). Nicht übersetzte Seiten " +
-             "bleiben wie im Original.");
+        Hint(Lang.T("settings.pdf.hint"));
+        Hint(Lang.T("settings.textDocs.hint"));
+        Hint(Lang.T("settings.pdfSave.hint"));
         Field("", documentText);
-        Hint("„Name.de.txt“ mit dem übersetzten Text aller Seiten, Seite für Seite.");
-        Section("Im Hintergrund");
-        Hint("Ohne Fenster übersetzen: Tray-Menü → „Dokument übersetzen …“ oder über das Kontextmenü des Explorers. Der " +
-             "Fortschritt steht im Tooltip des Tray-Symbols, am Ende kommt eine Benachrichtigung (anklicken öffnet die Datei). " +
-             "Zielsprache wie oben im Hauptfenster gewählt, die Quellsprache wird je Seite bzw. Dokument erkannt.");
+        Hint(Lang.T("settings.documentText.hint"));
+        Section(Lang.T("settings.section.background"));
+        Hint(Lang.T("settings.background.hint"));
         Field("", explorerMenu);
-        Hint("Unter Windows 11 steht der Eintrag unter „Weitere Optionen anzeigen“.");
+        Hint(Lang.T("settings.win11.hint"));
 
         NewPage();   // Allgemein
         Field("", translateWhileTyping);
         Field("", autostart);
-        Section("Aussehen");
-        Hint("Design, Form und Akzentfarbe gelten für alle Local-AI-Programme (Manager, Chat, Translate); die anderen übernehmen sie sofort.");
-        Field("Design", theme);
-        Field("Form", shape);
-        Field("Akzentfarbe", accent);
+        Section(Lang.T("settings.section.language"));
+        Hint(Lang.T("settings.language.hint"));
+        Field(Lang.T("settings.language"), language);
+        Section(Lang.T("settings.section.appearance"));
+        Hint(Lang.T("settings.appearance.hint"));
+        Field(Lang.T("settings.theme"), theme);
+        Field(Lang.T("settings.shape"), shape);
+        Field(Lang.T("settings.accent"), accent);
 
         content.Resize += (_, _) => { WrapHints(); FitHeight(); };
         Load += (_, _) => FitHeight();
@@ -265,8 +250,8 @@ internal sealed class SettingsWindow : Form
         }
 
         // Knopfleiste unten
-        saveButton = Ui.NewButton("Speichern", primary: true);
-        closeButton = Ui.NewButton("Schließen");
+        saveButton = Ui.NewButton(Lang.T("common.save"), primary: true);
+        closeButton = Ui.NewButton(Lang.T("common.close"));
         status = Ui.RowLabel("", Palette.Dimmed);
         bar = new Panel { Dock = DockStyle.Bottom, Height = h + S(28), BackColor = Palette.Surface };
         bar.Controls.AddRange(new Control[] { status, saveButton, closeButton });
@@ -516,6 +501,7 @@ internal sealed class SettingsWindow : Form
         joinLines.Checked = settings.JoinLines;
         translateWhileTyping.Checked = settings.TranslateWhileTyping;
         theme.SelectedIndex = (int)Appearance.Theme;
+        language.SelectedIndex = Math.Max(0, Lang.Choices.ToList().FindIndex(c => c.Value == Lang.Setting));
         shape.SelectedIndex = (int)Appearance.Shape;
         accent.Selected = Appearance.Accent;
         autostart.Checked = Autostart.IsEnabled;
@@ -556,8 +542,8 @@ internal sealed class SettingsWindow : Form
         FillVisionModels();
         FillChoice(popupModel, ModelList.Items, settings.PopupModel);
         FillProviders();
-        if (ModelList.Error != null) SetConnection("Keine Verbindung: " + ModelList.Error, Palette.Red);
-        else if (ModelList.Items.Count > 0) SetConnection($"Verbunden – {ModelList.Items.Count} Modelle.", Palette.Green);
+        if (ModelList.Error != null) SetConnection(Lang.T("settings.noConnection") + ": " + ModelList.Error, Palette.Red);
+        else if (ModelList.Items.Count > 0) SetConnection(Lang.T("settings.connected", ModelList.Items.Count), Palette.Green);
     }
 
     /// <summary>Bildmodell-Auswahl: „Automatisch“ und die bildfähigen Modelle; ein eingetipptes Modell bleibt erhalten.</summary>
@@ -649,20 +635,20 @@ internal sealed class SettingsWindow : Form
         if (index >= 0) store.Providers[index] = dialog.Result;
         else store.Providers.Add(dialog.Result);
         try { store.Save(); }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Anbieter nicht gespeichert: " + ex.Message, Palette.Red); return; }
-        SetStatus($"Anbieter „{dialog.Result.Name}“ gespeichert.", Palette.Green);
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("settings.providerNotSaved", ex.Message), Palette.Red); return; }
+        SetStatus(Lang.T("settings.providerSaved", dialog.Result.Name), Palette.Green);
         await TestConnectionAsync(Providers.RecentAge);
     }
 
     private async Task RemoveProviderAsync()
     {
         if (providerList.SelectedItem is not ProviderItem item) return;
-        if (MessageBox.Show(this, $"Anbieter „{item.Provider.Name}“ entfernen?", "Anbieter entfernen", MessageBoxButtons.YesNo,
+        if (MessageBox.Show(this, Lang.T("settings.removeProvider.question", item.Provider.Name), Lang.T("settings.removeProvider"), MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) != DialogResult.Yes) return;
         ProviderStore store = ProviderStore.Load();
         store.Providers.RemoveAll(p => p.Id == item.Provider.Id);
         try { store.Save(); }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Nicht gespeichert: " + ex.Message, Palette.Red); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("common.notSaved", ex.Message), Palette.Red); return; }
         await TestConnectionAsync(Providers.RecentAge);
     }
 
@@ -687,8 +673,8 @@ internal sealed class SettingsWindow : Form
     {
         PromptFormat f = Translator.FormatFor(SelectedModel(), (PromptFormat)Math.Max(0, format.SelectedIndex));
         formatHint.Text = f == PromptFormat.TranslateGemma
-            ? "→ TranslateGemma-Vorlage (Quell- und Zielsprache stehen im Prompt)"
-            : "→ Chat-Modell: Anweisung „übersetze nur“, Denkmodus aus";
+            ? Lang.T("settings.format.gemmaHint")
+            : Lang.T("settings.format.chatHint");
     }
 
     /// <summary>Eigener Port (für einen anderen PC); bleibt erhalten, solange der Port des Managers angezeigt wird.</summary>
@@ -720,7 +706,7 @@ internal sealed class SettingsWindow : Form
     private async Task TestConnectionAsync(TimeSpan? providerMaxAge = null)
     {
         ApplyConnection();
-        SetConnection("Prüfe …", Palette.Dimmed);
+        SetConnection(Lang.T("settings.checking"), Palette.Dimmed);
         await ModelList.LoadAsync(llm, settings, providerMaxAge);
     }
 
@@ -762,19 +748,27 @@ internal sealed class SettingsWindow : Form
         try { if (autostart.Checked != Autostart.IsEnabled) Autostart.Set(autostart.Checked); }
         catch (Exception ex) { AppLog.Error(ex); problems.Add("Autostart: " + ex.Message); }
         try { if (explorerMenu.Checked != ExplorerMenu.IsEnabled) ExplorerMenu.Set(explorerMenu.Checked); }
-        catch (Exception ex) { AppLog.Error(ex); problems.Add("Kontextmenü: " + ex.Message); }
-        if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add("Haupt- und Zweitsprache sind gleich.");
+        catch (Exception ex) { AppLog.Error(ex); problems.Add(Lang.T("settings.problem.contextMenu") + ": " + ex.Message); }
+        if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add(Lang.T("settings.problem.sameLanguages"));
         settings.NotifyChanged();   // Tray richtet die Auslöser neu ein und meldet ein belegtes Kürzel
-        if (settings.HotkeyEnabled && !Triggers.HotkeyOk) problems.Add($"Kürzel {HotkeyBox.Describe(settings.HotkeyKeys)} ist schon belegt.");
-        if (settings.SnipHotkeyEnabled && !Triggers.SnipHotkeyOk) problems.Add($"Kürzel {HotkeyBox.Describe(settings.SnipHotkeyKeys)} ist schon belegt.");
+        if (settings.HotkeyEnabled && !Triggers.HotkeyOk) problems.Add(Lang.T("settings.problem.hotkeyTaken", HotkeyBox.Describe(settings.HotkeyKeys)));
+        if (settings.SnipHotkeyEnabled && !Triggers.SnipHotkeyOk) problems.Add(Lang.T("settings.problem.hotkeyTaken", HotkeyBox.Describe(settings.SnipHotkeyKeys)));
         else if (settings.HotkeyEnabled && settings.SnipHotkeyEnabled && settings.HotkeyKeys == settings.SnipHotkeyKeys)
-            problems.Add("Beide Tastenkürzel sind gleich.");
+            problems.Add(Lang.T("settings.problem.sameHotkeys"));
         if ((settings.ImageOcr != OcrMethod.System && TextRecognizer.VisionModel(settings) == null)
             || (settings.SnipOcr != OcrMethod.System && TextRecognizer.VisionModel(settings.ForPopup()) == null))
-            problems.Add("Kein bildfähiges Modell gefunden.");
-        status.Text = problems.Count == 0 ? "Gespeichert." : "Gespeichert. " + string.Join(" ", problems);
+            problems.Add(Lang.T("settings.problem.noVision"));
+        status.Text = problems.Count == 0 ? Lang.T("common.saved") : Lang.T("common.saved") + " " + string.Join(" ", problems);
         status.ForeColor = problems.Count == 0 ? Palette.Green : Palette.Yellow;
+
+        // Sprache: gilt für alle Local-AI-Programme; Translate übernimmt sie erst nach einem Neustart
+        if (Lang.Save(Lang.Choices[Math.Max(0, language.SelectedIndex)].Value)
+            && MessageBox.Show(this, Lang.T("settings.language.restart"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            RestartRequested?.Invoke();
     }
+
+    /// <summary>Nutzer will nach dem Sprachwechsel neu starten (übernimmt der Tray).</summary>
+    public event Action? RestartRequested;
 }
 
 /// <summary>Feld zum Aufnehmen eines Tastenkürzels: hineinklicken, Kürzel drücken. Entf/Rücktaste löscht.</summary>
@@ -811,7 +805,7 @@ internal sealed class HotkeyBox : TextBox
             Text = Describe(mods) + " + …";
             return true;
         }
-        if (mods == Keys.None || mods == Keys.Shift) { Text = "Bitte mit Strg und/oder Alt"; return true; }
+        if (mods == Keys.None || mods == Keys.Shift) { Text = Lang.T("settings.hotkey.needModifier"); return true; }
         Value = keyData;
         return true;
     }
@@ -825,9 +819,9 @@ internal sealed class HotkeyBox : TextBox
     public static string Describe(Keys k)
     {
         var parts = new List<string>();
-        if (k.HasFlag(Keys.Control)) parts.Add("Strg");
+        if (k.HasFlag(Keys.Control)) parts.Add(Lang.T("key.ctrl"));
         if (k.HasFlag(Keys.Alt)) parts.Add("Alt");
-        if (k.HasFlag(Keys.Shift)) parts.Add("Umschalt");
+        if (k.HasFlag(Keys.Shift)) parts.Add(Lang.T("key.shift"));
         Keys key = k & Keys.KeyCode;
         if (key != Keys.None && key is not (Keys.ControlKey or Keys.ShiftKey or Keys.Menu)) parts.Add(Native.KeyName(key));
         return string.Join(" + ", parts);

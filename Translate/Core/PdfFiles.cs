@@ -31,14 +31,14 @@ internal sealed class PdfFile : IDisposable
     {
         byte[] data;
         try { data = File.ReadAllBytes(path); }
-        catch (Exception ex) { throw new DocumentException("Die Datei lässt sich nicht lesen: " + ex.Message); }
+        catch (Exception ex) { throw new DocumentException(Lang.T("pdf.unreadable", ex.Message)); }
         try
         {
             lock (Gate)
             {
                 using var doc = DocLib.Instance.GetDocReader(data, new PageDimensions(1.0));
                 int count = doc.GetPageCount();
-                if (count == 0) throw new DocumentException("Die PDF hat keine Seiten.");
+                if (count == 0) throw new DocumentException(Lang.T("pdf.noPages"));
                 var sizes = new (double, double)[count];
                 for (int i = 0; i < count; i++)
                 {
@@ -51,7 +51,7 @@ internal sealed class PdfFile : IDisposable
         catch (DocumentException) { throw; }
         catch (Exception ex)
         {
-            throw new DocumentException("Die PDF lässt sich nicht öffnen (beschädigt oder mit Kennwort geschützt?). " + ex.Message);
+            throw new DocumentException(Lang.T("pdf.cannotOpen", ex.Message));
         }
     }
 

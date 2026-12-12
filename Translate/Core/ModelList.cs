@@ -32,7 +32,7 @@ internal static class ModelList
         {
             AppLog.Error(ex);
             Error = ex is HttpRequestException or TaskCanceledException
-                ? "llama-swap nicht erreichbar – läuft der Local AI Manager? Adresse prüfen."
+                ? Lang.T("models.unreachable")
                 : ex.Message;
         }
         ProviderResults = await external;
@@ -66,9 +66,9 @@ internal static class Errors
 {
     public static string Describe(Exception ex) => ex switch
     {
-        HttpRequestException => "llama-swap nicht erreichbar (läuft der Local AI Manager? Adresse in den Einstellungen).",
-        TaskCanceledException => "Zeitüberschreitung – llama-swap antwortet nicht.",
-        LlmException { Status: 404 } f => "Modell nicht gefunden (Einstellungen → Modell). " + f.Message,
+        HttpRequestException => Lang.T("models.unreachable2"),
+        TaskCanceledException => Lang.T("models.timeout"),
+        LlmException { Status: 404 } f => Lang.T("models.notFound", f.Message),
         _ => ex.Message,
     };
 }

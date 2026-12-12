@@ -36,7 +36,7 @@ internal sealed class RegionDialog : Form
     {
         this.translate = translate;
         this.unitsPerPixel = unitsPerPixel;
-        Text = "Textstelle bearbeiten";
+        Text = Lang.T("region.title");
         if (icon != null) Icon = icon;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -52,15 +52,15 @@ internal sealed class RegionDialog : Form
         HandleCreated += (_, _) => Dwm.TitleBar(Handle);
         Load += (_, _) => Skin.Apply(this);   // Form (Rund/Eckig) für alle Bedienelemente
 
-        originalTitle = Ui.RowLabel("Erkannter Text (Original) – korrigieren, falls falsch gelesen", Palette.Dimmed);
+        originalTitle = Ui.RowLabel(Lang.T("region.original"), Palette.Dimmed);
         original = new TextFrame(false);
         original.Box.Text = Lines(region.Text);
-        retranslateButton = Ui.NewButton("Neu übersetzen");
+        retranslateButton = Ui.NewButton(Lang.T("region.retranslate"));
         status = Ui.RowLabel("", Palette.Dimmed);
-        translationTitle = Ui.RowLabel("Übersetzung", Palette.Dimmed);
+        translationTitle = Ui.RowLabel(Lang.T("region.translation"), Palette.Dimmed);
         translation = new TextFrame(false);
         translation.Box.Text = Lines(region.Translation ?? "");
-        autoSize = Ui.NewCheckBox("Schriftgröße automatisch");
+        autoSize = Ui.NewCheckBox(Lang.T("region.autoSize"));
         autoSize.Checked = region.FontSize == null;
         double shown = (region.FontSize ?? (region.DrawnSize > 0 ? region.DrawnSize : region.LineHeight)) * unitsPerPixel;
         size = Ui.NewNumber(2, 400, 12);
@@ -69,13 +69,13 @@ internal sealed class RegionDialog : Form
         size.Value = Math.Clamp((decimal)Math.Round(shown * 2) / 2, size.Minimum, size.Maximum);
         size.Enabled = !autoSize.Checked;
         sizeUnit = Ui.RowLabel(unit, Palette.Dimmed);
-        keepOriginal = Ui.NewCheckBox("Nicht übersetzen (Original stehen lassen)");
+        keepOriginal = Ui.NewCheckBox(Lang.T("region.keepOriginal"));
         keepOriginal.Checked = region.KeepOriginal;
-        deleteButton = Ui.NewButton("Bereich löschen");
-        resetButton = Ui.NewButton("Position zurücksetzen");
+        deleteButton = Ui.NewButton(Lang.T("region.delete"));
+        resetButton = Ui.NewButton(Lang.T("region.reset"));
         resetButton.Enabled = region.Placement != null;
-        cancelButton = Ui.NewButton("Abbrechen");
-        applyButton = Ui.NewButton("Übernehmen", primary: true);
+        cancelButton = Ui.NewButton(Lang.T("common.cancel"));
+        applyButton = Ui.NewButton(Lang.T("common.apply"), primary: true);
         startOriginal = OriginalText;
         lastTranslation = TranslationText;
 
@@ -89,7 +89,7 @@ internal sealed class RegionDialog : Form
         translation.Enabled = retranslateButton.Enabled = !keepOriginal.Checked;
         retranslateButton.Click += async (_, _) => await RetranslateAsync();
         deleteButton.Click += (_, _) => { Choice = RegionDialogResult.Delete; Close(); };
-        resetButton.Click += (_, _) => { ResetPlacement = true; resetButton.Enabled = false; status.Text = "Position wird beim Übernehmen zurückgesetzt."; };
+        resetButton.Click += (_, _) => { ResetPlacement = true; resetButton.Enabled = false; status.Text = Lang.T("region.resetOnApply"); };
         cancelButton.Click += (_, _) => Close();
         applyButton.Click += async (_, _) => await ApplyAsync();
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Close(); } };
@@ -152,20 +152,20 @@ internal sealed class RegionDialog : Form
     private async Task<bool> RetranslateAsync()
     {
         string text = OriginalText;
-        if (text.Length == 0) { status.ForeColor = Palette.Yellow; status.Text = "Kein Text zum Übersetzen."; return false; }
+        if (text.Length == 0) { status.ForeColor = Palette.Yellow; status.Text = Lang.T("region.noText"); return false; }
         running?.Cancel();
         var cts = running = new CancellationTokenSource();
         SetBusy(true);
         status.ForeColor = Palette.Dimmed;
-        status.Text = "Übersetze …";
+        status.Text = Lang.T("main.translating");
         try
         {
             string result = await translate(text, cts.Token);
             if (cts.IsCancellationRequested || IsDisposed) return false;
-            if (result.Length == 0) { status.ForeColor = Palette.Yellow; status.Text = "Das Modell hat keine brauchbare Übersetzung geliefert."; return false; }
+            if (result.Length == 0) { status.ForeColor = Palette.Yellow; status.Text = Lang.T("region.noResult"); return false; }
             translation.Box.Text = Lines(result);
             lastTranslation = TranslationText;
-            status.Text = "Neu übersetzt.";
+            status.Text = Lang.T("region.retranslated");
             return true;
         }
         catch (OperationCanceledException) { return false; }
@@ -174,7 +174,7 @@ internal sealed class RegionDialog : Form
             AppLog.Error(ex);
             if (IsDisposed) return false;
             status.ForeColor = Palette.Red;
-            status.Text = "Fehler: " + Errors.Describe(ex);
+            status.Text = Lang.T("common.error") + ": " + Errors.Describe(ex);
             return false;
         }
         finally

@@ -2,7 +2,7 @@
      Im Bildmodus statt der Textfelder das Original und das übersetzte Bild (ImageView), im Dokumentmodus die Seiten
      (PageStrip) – beide legt MainWindow.axaml.cs in Zeile 3 des Rasters an. -->
 <Window xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Local_AI_Translate"
         x:Class="Local_AI_Translate.MainWindow"
         Title="Local AI Translate"
         Icon="/Assets/local-ai-translate.png"
@@ -13,7 +13,7 @@
 
     <!-- Kopf: Titel links, „Einstellungen“ rechts -->
     <TextBlock Grid.ColumnSpan="3" Text="Local AI Translate" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
-    <Button x:Name="settingsButton" Grid.Column="2" HorizontalAlignment="Right" Content="Einstellungen" />
+    <Button x:Name="settingsButton" Grid.Column="2" HorizontalAlignment="Right" Content="{l:T settings.title}" />
 
     <!-- Sprachzeile: Auswahlfelder bündig mit den Textfeldern, Tausch-Knopf in der Mitte -->
     <DockPanel Grid.Row="1">
@@ -21,7 +21,7 @@
       <TextBlock x:Name="detectedLabel" Classes="dimmed" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
     </DockPanel>
     <Button x:Name="swapButton" Grid.Row="1" Grid.Column="1" Content="⇄" FontSize="16" Padding="0" Width="36"
-            HorizontalAlignment="Center" HorizontalContentAlignment="Center" ToolTip.Tip="Quell- und Zielsprache tauschen" />
+            HorizontalAlignment="Center" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T main.swap}" />
     <DockPanel Grid.Row="1" Grid.Column="2">
       <ComboBox x:Name="targetBox" Width="220" VerticalAlignment="Center" />
       <TextBlock x:Name="modelLabel" Classes="dimmed" Margin="8,0,0,0" VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
@@ -32,17 +32,17 @@
             BorderBrush="{DynamicResource LkYellow}" BorderThickness="4,1,1,1" CornerRadius="4" Padding="12,8">
       <DockPanel>
         <Button x:Name="hintClose" DockPanel.Dock="Right" Content="✕" Margin="8,0,0,0" VerticalAlignment="Center" />
-        <Button x:Name="hintAction" DockPanel.Dock="Right" Content="Befehl kopieren" Margin="8,0,0,0" VerticalAlignment="Center" />
+        <Button x:Name="hintAction" DockPanel.Dock="Right" Content="{l:T main.copyCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
         <SelectableTextBlock x:Name="hintText" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
 
     <!-- Textfelder -->
     <TextBox x:Name="inputBox" Grid.Row="3" Classes="text"
-             PlaceholderText="Text eingeben oder einfügen …  (Strg+Enter übersetzt sofort)&#10;&#10;Oder ein Bild mit Text: mit Strg+V einfügen oder hineinziehen.&#10;Oder eine PDF oder ein Textdokument (Word, ODT, TXT, Markdown, AsciiDoc): hineinziehen oder mit Strg+O öffnen." />
+             PlaceholderText="{l:T main.input.placeholderLinux}" />
     <Grid x:Name="outputPanel" Grid.Row="3" Grid.Column="2" RowDefinitions="*,Auto,Auto">
       <TextBox x:Name="outputBox" Classes="text" IsReadOnly="True" />
-      <TextBlock x:Name="kanjiTitle" Grid.Row="1" Classes="dimmed" Text="Japanisch (Kanji)" Margin="0,6,0,4" />
+      <TextBlock x:Name="kanjiTitle" Grid.Row="1" Classes="dimmed" Text="{l:T main.kanji}" Margin="0,6,0,4" />
       <TextBox x:Name="kanjiBox" Grid.Row="2" Classes="text" IsReadOnly="True" Height="110" />
     </Grid>
 
@@ -53,15 +53,15 @@
     <!-- Knopfzeile: links die Knöpfe des Modus, rechts Kopieren/Speichern -->
     <DockPanel Grid.Row="5" Grid.ColumnSpan="3" LastChildFill="False">
       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
-        <Button x:Name="translateButton" Classes="accent" Content="Übersetzen" />
-        <Button x:Name="allButton" Content="Alle Seiten übersetzen" IsVisible="False" />
-        <Button x:Name="cancelButton" Content="Abbrechen" IsEnabled="False" />
-        <Button x:Name="clearButton" Content="Leeren" />
-        <Button x:Name="viewButton" Content="Text anzeigen" IsVisible="False" />
-        <Button x:Name="editButton" Content="Bearbeiten" IsVisible="False" />
+        <Button x:Name="translateButton" Classes="accent" Content="{l:T main.translate}" />
+        <Button x:Name="allButton" Content="{l:T main.translateAll}" IsVisible="False" />
+        <Button x:Name="cancelButton" Content="{l:T common.cancel}" IsEnabled="False" />
+        <Button x:Name="clearButton" Content="{l:T main.clear}" />
+        <Button x:Name="viewButton" Content="{l:T main.showText}" IsVisible="False" />
+        <Button x:Name="editButton" Content="{l:T main.edit}" IsVisible="False" />
       </StackPanel>
-      <Button x:Name="copyButton" DockPanel.Dock="Right" Content="Kopieren" Margin="8,0,0,0" />
-      <Button x:Name="saveButton" DockPanel.Dock="Right" Content="Bild speichern" Margin="8,0,0,0" IsVisible="False" />
+      <Button x:Name="copyButton" DockPanel.Dock="Right" Content="{l:T common.copy}" Margin="8,0,0,0" />
+      <Button x:Name="saveButton" DockPanel.Dock="Right" Content="{l:T main.saveImage}" Margin="8,0,0,0" IsVisible="False" />
     </DockPanel>
   </Grid>
 </Window>

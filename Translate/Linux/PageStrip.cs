@@ -47,9 +47,9 @@ internal sealed class PageStrip : Grid, IRegionView
         hbar.ValueChanged += (_, e) => { if (!syncing) { hoffset = e.NewValue; OnMoved(); } };
         canvas.SizeChanged += (_, e) => OnResized(e.PreviousSize.Width);
 
-        copyItem = new MenuItem { Header = "Kopieren" };
+        copyItem = new MenuItem { Header = Lang.T("common.copy") };
         copyItem.Click += (_, _) => _ = CopySelectionAsync();
-        var all = new MenuItem { Header = "Seite ganz markieren" };
+        var all = new MenuItem { Header = Lang.T("pages.selectPage") };
         all.Click += (_, _) => SelectPage(menuPage);
         var menu = new ContextMenu();
         menu.Items.Add(copyItem);
@@ -476,7 +476,7 @@ internal sealed class PageStrip : Grid, IRegionView
                 else
                 {
                     g.FillRectangle(Brushes.White, r);
-                    var text = new FormattedText($"Seite {i + 1} …", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    var text = new FormattedText(Lang.T("main.pageN", i + 1) + " …", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                         Typeface.Default, 14, Brushes.Gray);
                     g.DrawText(text, new Point(r.X + (r.Width - text.Width) / 2, r.Y + (r.Height - text.Height) / 2));
                 }

@@ -86,10 +86,10 @@ internal sealed class MainWindow : Form
         Load += (_, _) => Skin.Apply(this);   // Form (Rund/Eckig) für alle Bedienelemente
 
         title = new Label { Text = "Local AI Translate", Font = Ui.TitleFont, AutoSize = true, ForeColor = Palette.Text, BackColor = Color.Transparent };
-        settingsButton = Ui.NewButton("Einstellungen");
+        settingsButton = Ui.NewButton(Lang.T("settings.title"));
 
         source = Ui.NewCombo();
-        source.Items.Add(new Language("", "Automatisch erkennen", ""));
+        source.Items.Add(new Language("", Lang.T("main.detectAuto"), "", NameEn: Lang.T("main.detectAuto")));
         source.Items.AddRange(Languages.Sources.Cast<object>().ToArray());
         source.SelectedIndex = 0;
         detectedLabel = Ui.RowLabel("", Palette.Dimmed);
@@ -100,26 +100,24 @@ internal sealed class MainWindow : Form
         modelLabel = Ui.RowLabel("", Palette.Dimmed, ContentAlignment.MiddleRight);
 
         left = new TextFrame(false);
-        Input.PlaceholderText = "Text eingeben oder einfügen …  (Strg+Enter übersetzt sofort)\r\n\r\n" +
-                                "Oder ein Bild mit Text: mit Strg+V einfügen oder hineinziehen.\r\n" +
-                                "Oder eine PDF oder ein Textdokument (Word, ODT, TXT, Markdown, AsciiDoc): hineinziehen oder mit Strg+O öffnen.";
+        Input.PlaceholderText = Lang.T("main.input.placeholder");
         right = new TextFrame(true);
-        kanjiTitle = Ui.RowLabel("Japanisch (Kanji)", Palette.Dimmed);
+        kanjiTitle = Ui.RowLabel(Lang.T("main.kanji"), Palette.Dimmed);
         kanjiFrame = new TextFrame(true);
 
-        translateButton = Ui.NewButton("Übersetzen", primary: true);
-        cancelButton = Ui.NewButton("Abbrechen");
+        translateButton = Ui.NewButton(Lang.T("main.translate"), primary: true);
+        cancelButton = Ui.NewButton(Lang.T("common.cancel"));
         cancelButton.Enabled = false;
-        clearButton = Ui.NewButton("Leeren");
-        copyButton = Ui.NewButton("Kopieren");
-        viewButton = Ui.NewButton("Text anzeigen");
-        saveButton = Ui.NewButton("Bild speichern");
+        clearButton = Ui.NewButton(Lang.T("main.clear"));
+        copyButton = Ui.NewButton(Lang.T("common.copy"));
+        viewButton = Ui.NewButton(Lang.T("main.showText"));
+        saveButton = Ui.NewButton(Lang.T("main.saveImage"));
         status = Ui.RowLabel("", Palette.Dimmed);
         originalView = new ImageView();
         translatedView = new ImageView();
         hintBar = new HintBar();
-        allButton = Ui.NewButton("Alle Seiten übersetzen");
-        editButton = Ui.NewButton("Bearbeiten");
+        allButton = Ui.NewButton(Lang.T("main.translateAll"));
+        editButton = Ui.NewButton(Lang.T("main.edit"));
         originalPages = new PageStrip { ImageFor = (i, w) => originalImages?.Get(i, w), Overlay = DrawFrames, LayerFor = OriginalLayer };
         translatedPages = new PageStrip
         {
@@ -127,8 +125,8 @@ internal sealed class MainWindow : Form
             Overlay = DrawPageState,
             LayerFor = TranslatedLayer,
         };
-        foreach (PageStrip strip in new[] { originalPages, translatedPages }) strip.Copied += () => SetStatus("Text kopiert.", Palette.Green);
-        foreach (ImageView view in new[] { originalView, translatedView }) view.Copied += () => SetStatus("Text kopiert.", Palette.Green);
+        foreach (PageStrip strip in new[] { originalPages, translatedPages }) strip.Copied += () => SetStatus(Lang.T("main.textCopied"), Palette.Green);
+        foreach (ImageView view in new[] { originalView, translatedView }) view.Copied += () => SetStatus(Lang.T("main.textCopied"), Palette.Green);
         // Gemeinsam scrollen und zoomen: beide Leisten zeigen dieselbe Stelle im Dokument (Seite und Anteil der Seite)
         originalPages.Scrolled += () => translatedPages.CopyView(originalPages);
         translatedPages.Scrolled += () => originalPages.CopyView(translatedPages);
@@ -175,7 +173,7 @@ internal sealed class MainWindow : Form
         ModelList.Changed += () => { if (IsHandleCreated) BeginInvoke(ShowModel); };
         swapButton.Click += (_, _) => Swap();
         translateButton.Click += (_, _) => Start();
-        cancelButton.Click += (_, _) => { run?.Cancel(); RunFinished(); SetStatus("Abgebrochen.", Palette.Dimmed); };
+        cancelButton.Click += (_, _) => { run?.Cancel(); RunFinished(); SetStatus(Lang.T("common.cancelled"), Palette.Dimmed); };
         clearButton.Click += (_, _) => { run?.Cancel(); ExitImageMode(); ExitDocumentMode(); Input.Clear(); Input.Focus(); };
         allButton.Click += (_, _) => TranslatePages(all: true);
         editButton.Click += (_, _) => SetEditMode(!editMode);
@@ -186,23 +184,23 @@ internal sealed class MainWindow : Form
                 if (documentMode && !imageText && document != null)
                 {
                     DocumentPage page = document.Pages[translatedPages.CurrentPage];
-                    if (page.Translated == null) { SetStatus("Diese Seite ist noch nicht übersetzt.", Palette.Yellow); return; }
+                    if (page.Translated == null) { SetStatus(Lang.T("main.pageNotTranslated"), Palette.Yellow); return; }
                     using var image = new Bitmap(new MemoryStream(page.Translated));
                     Clipboard.SetImage(image);
-                    SetStatus($"Seite {page.Index + 1} als Bild kopiert.", Palette.Green);
+                    SetStatus(Lang.T("main.pageCopied", page.Index + 1), Palette.Green);
                 }
                 else if (imageMode && !imageText && translatedView.Image != null)
                 {
                     Clipboard.SetImage(translatedView.Image);
-                    SetStatus("Bild kopiert.", Palette.Green);
+                    SetStatus(Lang.T("main.imageCopied"), Palette.Green);
                 }
                 else if (Output.TextLength > 0)
                 {
                     Clipboard.SetText(Output.Text);
-                    SetStatus("Übersetzung kopiert.", Palette.Green);
+                    SetStatus(Lang.T("main.translationCopied"), Palette.Green);
                 }
             }
-            catch { SetStatus("Kopieren hat nicht geklappt.", Palette.Red); }
+            catch { SetStatus(Lang.T("main.copyFailed"), Palette.Red); }
         };
         viewButton.Click += (_, _) =>
         {
@@ -214,7 +212,7 @@ internal sealed class MainWindow : Form
         hintBar.Action.Click += (_, _) =>
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:regionlanguage") { UseShellExecute = true }); }
-            catch { SetStatus("Windows-Einstellungen ließen sich nicht öffnen.", Palette.Red); }
+            catch { SetStatus(Lang.T("main.windowsSettingsFailed"), Palette.Red); }
         };
         saveButton.Click += (_, _) =>
         {
@@ -254,7 +252,7 @@ internal sealed class MainWindow : Form
                 // Quelle (z. B. Explorer) nicht warten lassen
                 if (Images.DocumentFile(e.Data) is string file) BeginInvoke(() => OpenDocument(file));
                 else if (Images.FromData(e.Data) is byte[] png) BeginInvoke(() => TranslateImage(png));
-                else SetStatus("Bild lässt sich nicht lesen (unterstützt: PNG, JPG, BMP, GIF, TIFF).", Palette.Yellow);
+                else SetStatus(Lang.T("main.imageUnreadableTypes"), Palette.Yellow);
             };
         }
         ResizeEnd += (_, _) =>
@@ -395,7 +393,7 @@ internal sealed class MainWindow : Form
             using var loaded = Image.FromStream(ms);
             image = new Bitmap(loaded);
         }
-        catch { SetStatus("Bild lässt sich nicht lesen.", Palette.Yellow); return; }
+        catch { SetStatus(Lang.T("main.imageUnreadable"), Palette.Yellow); return; }
 
         run?.Cancel();
         ExitDocumentMode();
@@ -420,18 +418,18 @@ internal sealed class MainWindow : Form
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
         translateButton.Enabled = false;
         cancelButton.Enabled = true;
-        SetStatus("Erkenne Text …", Palette.Dimmed);
+        SetStatus(Lang.T("main.recognizing"), Palette.Dimmed);
         try
         {
             List<TextRegion> found = await recognizer.RecognizeBlocksAsync(png, settings.ImageOcr, settings,
                 m => { if (active()) SetStatus(m, Palette.Dimmed); }, cts.Token);
             if (!active()) return;
-            if (recognizer.Hint is OcrHint hint) hintBar.ShowHint(hint.Message, "Spracheinstellungen öffnen");
+            if (recognizer.Hint is OcrHint hint) hintBar.ShowHint(hint.Message, Lang.T("main.openLanguageSettings"));
             if (found.Count == 0)
             {
                 RunFinished();
                 Output.Text = recognizer.NothingFound(settings.ImageOcr);
-                SetStatus("Kein Text erkannt.", Palette.Yellow);
+                SetStatus(Lang.T("main.noText"), Palette.Yellow);
                 return;
             }
             blocks = found;
@@ -447,7 +445,7 @@ internal sealed class MainWindow : Form
             if (!ReferenceEquals(run, cts)) return;
             RunFinished();
             Output.Text = TextRecognizer.Describe(ex);
-            SetStatus("Texterkennung fehlgeschlagen.", Palette.Red);
+            SetStatus(Lang.T("main.ocrFailed"), Palette.Red);
             imageText = true;   // Meldung sichtbar machen
             UpdateMode();
         }
@@ -468,13 +466,13 @@ internal sealed class MainWindow : Form
         Language? src = CurrentSource();
         Language chosen = target.SelectedItem as Language ?? Languages.German;
         Language effective = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
-        string prefix = effective != chosen ? $"Schon {src!.Name} → {effective.Display}. " : "";
+        string prefix = effective != chosen ? Lang.T("main.already", src!.Name, effective.Display) + " " : "";
         Output.Clear();
         translatedView.Image = new Bitmap(original);
         translatedView.Layer = originalView.Layer;
         translateButton.Enabled = false;
         cancelButton.Enabled = true;
-        SetStatus(prefix + "Übersetze …", Palette.Dimmed);
+        SetStatus(prefix + Lang.T("main.translating"), Palette.Dimmed);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (TextRegion b in list) b.State = RegionState.Pending;
         ShowFrames(original, list);
@@ -494,14 +492,14 @@ internal sealed class MainWindow : Form
                 cts.Token);
             if (!active()) return;
             Show();
-            string done = prefix + $"Fertig in {clock.Elapsed.TotalSeconds:0.0} s · {TextRegions.Summary(list)}";
+            string done = prefix + Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0.0")) + $" · {TextRegions.Summary(list)}";
             SetStatus(done, hintBar.Visible || list.Any(b => b.State == RegionState.Failed) ? Palette.Yellow : Palette.Dimmed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), Palette.Red);
         }
         finally
         {
@@ -525,15 +523,15 @@ internal sealed class MainWindow : Form
         string texts = string.Join(";", TextDocument.Extensions.Select(e => "*" + e));
         using var dialog = new OpenFileDialog
         {
-            Title = "Dokument oder Bild öffnen",
-            Filter = $"Dokumente und Bilder|*.pdf;{texts};*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|PDF (*.pdf)|*.pdf|" +
-                     $"Textdokumente (Word, ODT, TXT, Markdown, AsciiDoc)|{texts}|Bilder|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|Alle Dateien (*.*)|*.*",
+            Title = Lang.T("main.openTitle"),
+            Filter = Lang.T("main.filter.all") + $"|*.pdf;{texts};*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|PDF (*.pdf)|*.pdf|" +
+                     Lang.T("main.filter.text") + $"|{texts}|" + Lang.T("main.filter.images") + "|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|" + Lang.T("main.filter.any") + " (*.*)|*.*",
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (Path.GetExtension(dialog.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || TextDocument.IsSupported(dialog.FileName))
             OpenDocument(dialog.FileName);
         else if (Images.FromFile(dialog.FileName) is byte[] png) TranslateImage(png);
-        else SetStatus("Die Datei lässt sich nicht lesen (unterstützt: PDF, DOCX, DOC, ODT, TXT, MD, ADOC, PNG, JPG, BMP, GIF, TIFF).", Palette.Yellow);
+        else SetStatus(Lang.T("main.fileUnreadable"), Palette.Yellow);
     }
 
     /// <summary>
@@ -569,7 +567,7 @@ internal sealed class MainWindow : Form
         imageText = false;
         hintBar.Visible = false;
         UpdateMode();
-        SetStatus($"{job.Name}: {job.Pages.Count} Seite{(job.Pages.Count == 1 ? "" : "n")}.", Palette.Dimmed);
+        SetStatus($"{job.Name}: {Lang.T(job.Pages.Count == 1 ? "main.page.one" : "main.page.many", job.Pages.Count)}.", Palette.Dimmed);
     }
 
     /// <summary>
@@ -652,7 +650,7 @@ internal sealed class MainWindow : Form
             for (int n = 0; n < list.Count; n++)
             {
                 DocumentPage page = list[n];
-                string prefix = list.Count > 1 ? $"Seite {page.Index + 1} ({n + 1}/{list.Count}) · " : $"Seite {page.Index + 1} · ";
+                string prefix = list.Count > 1 ? Lang.T("main.pageOf", page.Index + 1, n + 1, list.Count) + " · " : Lang.T("main.pageN", page.Index + 1) + " · ";
                 if (list.Count > 1) originalPages.ShowPage(page.Index);
                 await documentTranslator.TranslatePageAsync(job, page, src, chosen, settings,
                     m => { if (active()) SetStatus(prefix + m, Palette.Dimmed); },
@@ -664,17 +662,17 @@ internal sealed class MainWindow : Form
                     },
                     live: true, cts.Token);
                 if (!active()) return;
-                if (page.Hint is OcrHint hint && !hintBar.Visible) hintBar.ShowHint(hint.Message, "Spracheinstellungen öffnen");
+                if (page.Hint is OcrHint hint && !hintBar.Visible) hintBar.ShowHint(hint.Message, Lang.T("main.openLanguageSettings"));
             }
             int failed = list.Count(p => p.State == PageState.Failed);
-            string done = $"Fertig in {clock.Elapsed.TotalSeconds:0} s · {list.Count} Seite{(list.Count == 1 ? "" : "n")}" +
-                          (failed > 0 ? $" · {failed} fehlgeschlagen" : "");
+            string done = Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0")) + " · " + Lang.T(list.Count == 1 ? "main.page.one" : "main.page.many", list.Count) +
+                          (failed > 0 ? " · " + Lang.T("main.failedCount", failed) : "");
             if (failed > 0 && list.FirstOrDefault(p => p.State == PageState.Failed)?.Error is string error) done += $" ({error})";
             if (all)
             {
                 string? saved = await SaveDocumentAsync(job, job.OutputPath(chosen, ".pdf"));
                 if (saved == null) return;
-                done += " · gespeichert: " + Path.GetFileName(saved);
+                done += " · " + Lang.T("main.savedAs") + " " + Path.GetFileName(saved);
             }
             SetStatus(done, failed > 0 || hintBar.Visible ? Palette.Yellow : all ? Palette.Green : Palette.Dimmed);
         }
@@ -682,7 +680,7 @@ internal sealed class MainWindow : Form
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), Palette.Red);
         }
         finally
         {
@@ -693,7 +691,7 @@ internal sealed class MainWindow : Form
     /// <summary>Übersetzte PDF schreiben (und den Text, wenn eingeschaltet); null = fehlgeschlagen (Meldung steht in der Statuszeile).</summary>
     private async Task<string?> SaveDocumentAsync(DocumentJob job, string path)
     {
-        SetStatus("Speichere …", Palette.Dimmed);
+        SetStatus(Lang.T("main.saving"), Palette.Dimmed);
         try
         {
             await Task.Run(() =>
@@ -706,7 +704,7 @@ internal sealed class MainWindow : Form
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „PDF speichern unter …“ wählt einen anderen Ort.", Palette.Red);
+            SetStatus(Lang.T("main.saveFailedPdf", ex.Message), Palette.Red);
             return null;
         }
     }
@@ -714,17 +712,17 @@ internal sealed class MainWindow : Form
     private async void SaveDocumentAs()
     {
         if (document is not DocumentJob job) return;
-        if (!job.AnyTranslated) { SetStatus("Noch keine Seite übersetzt.", Palette.Yellow); return; }
+        if (!job.AnyTranslated) { SetStatus(Lang.T("main.noPageTranslated"), Palette.Yellow); return; }
         Language chosen = target.SelectedItem as Language ?? Languages.German;
         string suggested = job.OutputPath(chosen, ".pdf");
         using var dialog = new SaveFileDialog
         {
-            Filter = "PDF (*.pdf)|*.pdf", Title = "Übersetzte PDF speichern",
+            Filter = "PDF (*.pdf)|*.pdf", Title = Lang.T("main.savePdfTitle"),
             FileName = Path.GetFileName(suggested), InitialDirectory = Path.GetDirectoryName(suggested),
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (await SaveDocumentAsync(job, dialog.FileName) is string saved)
-            SetStatus("Gespeichert: " + Path.GetFileName(saved) + (job.Pages.All(p => p.Translated != null) ? "" : " (nicht übersetzte Seiten wie im Original)"),
+            SetStatus(Lang.T("main.saved", Path.GetFileName(saved)) + (job.Pages.All(p => p.Translated != null) ? "" : " " + Lang.T("main.untranslatedPagesKept")),
                 Palette.Green);
     }
 
@@ -733,7 +731,7 @@ internal sealed class MainWindow : Form
     /// <summary>Textdokument öffnen: links der Text Absatz für Absatz; „Übersetzen“ übersetzt das ganze Dokument.</summary>
     private async void OpenTextDocument(string path)
     {
-        SetStatus($"Öffne {Path.GetFileName(path)} …", Palette.Dimmed);
+        SetStatus(Lang.T("main.opening", Path.GetFileName(path)), Palette.Dimmed);
         TextDocument doc;
         try { doc = await Task.Run(() => TextDocument.Open(path)); }
         catch (DocumentException ex) { SetStatus(ex.Message, Palette.Yellow); return; }
@@ -752,8 +750,8 @@ internal sealed class MainWindow : Form
         Output.Clear();
         UpdateMode();
         int count = doc.Visible.Count();
-        SetStatus($"{doc.Name}: {count} Absätze. „Übersetzen“ übersetzt das ganze Dokument und speichert es als " +
-                  $"{Path.GetFileName(doc.OutputPath(target.SelectedItem as Language ?? Languages.German))}.", Palette.Dimmed);
+        SetStatus(Lang.T("main.docLoaded", doc.Name, count,
+                  Path.GetFileName(doc.OutputPath(target.SelectedItem as Language ?? Languages.German))), Palette.Dimmed);
     }
 
     private void ExitTextDocument()
@@ -809,16 +807,16 @@ internal sealed class MainWindow : Form
             if (!active()) return;
             int translated = visible.Count(s => s.State == SegmentState.Translated);
             int failed = visible.Count(s => s.State == SegmentState.Failed);
-            string done = $"Fertig in {clock.Elapsed.TotalSeconds:0} s · {translated} von {visible.Count} Absätzen übersetzt" +
-                          (failed > 0 ? $" · {failed} ohne brauchbare Übersetzung (wie im Original)" : "");
+            string done = Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0")) + " · " + Lang.T("main.paragraphsTranslated", translated, visible.Count) +
+                          (failed > 0 ? " · " + Lang.T("main.paragraphsFailed", failed) : "");
             if (await SaveTextDocumentAsync(doc, doc.OutputPath(chosen)) is not string saved) return;
-            SetStatus(done + " · gespeichert: " + Path.GetFileName(saved), failed > 0 ? Palette.Yellow : Palette.Green);
+            SetStatus(done + " · " + Lang.T("main.savedAs") + " " + Path.GetFileName(saved), failed > 0 ? Palette.Yellow : Palette.Green);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), Palette.Red);
         }
         finally
         {
@@ -829,7 +827,7 @@ internal sealed class MainWindow : Form
     /// <summary>Übersetztes Textdokument schreiben; null = fehlgeschlagen (Meldung steht in der Statuszeile).</summary>
     private async Task<string?> SaveTextDocumentAsync(TextDocument doc, string path)
     {
-        SetStatus("Speichere …", Palette.Dimmed);
+        SetStatus(Lang.T("main.saving"), Palette.Dimmed);
         try
         {
             await Task.Run(() => doc.Save(path));
@@ -838,7 +836,7 @@ internal sealed class MainWindow : Form
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            SetStatus($"Speichern hat nicht geklappt ({ex.Message}). „Speichern unter …“ wählt einen anderen Ort.", Palette.Red);
+            SetStatus(Lang.T("main.saveFailed", ex.Message), Palette.Red);
             return null;
         }
     }
@@ -846,17 +844,17 @@ internal sealed class MainWindow : Form
     private async void SaveTextDocumentAs()
     {
         if (textDocument is not TextDocument doc) return;
-        if (!doc.AnyTranslated) { SetStatus("Noch nichts übersetzt.", Palette.Yellow); return; }
+        if (!doc.AnyTranslated) { SetStatus(Lang.T("main.nothingTranslated"), Palette.Yellow); return; }
         string suggested = doc.OutputPath(textDocumentTarget ?? target.SelectedItem as Language ?? Languages.German);
         string ext = doc.OutputExtension;
         using var dialog = new SaveFileDialog
         {
-            Filter = $"{ext.TrimStart('.').ToUpperInvariant()} (*{ext})|*{ext}", Title = "Übersetztes Dokument speichern",
+            Filter = $"{ext.TrimStart('.').ToUpperInvariant()} (*{ext})|*{ext}", Title = Lang.T("main.saveDocTitle"),
             FileName = Path.GetFileName(suggested), InitialDirectory = Path.GetDirectoryName(suggested),
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (await SaveTextDocumentAsync(doc, dialog.FileName) is string saved)
-            SetStatus("Gespeichert: " + Path.GetFileName(saved) + (doc.AllDone ? "" : " (nicht übersetzte Absätze wie im Original)"), Palette.Green);
+            SetStatus(Lang.T("main.saved", Path.GetFileName(saved)) + (doc.AllDone ? "" : " " + Lang.T("main.untranslatedParagraphsKept")), Palette.Green);
     }
 
     /// <summary>Textansicht im Dokumentmodus: erkannter Text und Übersetzung aller bisher übersetzten Seiten.</summary>
@@ -865,10 +863,10 @@ internal sealed class MainWindow : Form
         if (document is not DocumentJob job) return;
         var pages = job.Pages.Where(p => p.Blocks is { Count: > 0 }).ToList();
         string Join(Func<List<TextRegion>, string> text) =>
-            string.Join("\n\n", pages.Select(p => $"--- Seite {p.Index + 1} ---\n\n" + text(p.Blocks!)));
+            string.Join("\n\n", pages.Select(p => "--- " + Lang.T("main.pageN", p.Index + 1) + " ---\n\n" + text(p.Blocks!)));
         skipAuto = true;
         Input.Text = NormalizeLineBreaks(pages.Count == 0 ? "" : Join(TextRegions.Join));
-        Output.Text = NormalizeLineBreaks(pages.Count == 0 ? "Noch keine Seite übersetzt." : Join(TextRegions.JoinTranslations));
+        Output.Text = NormalizeLineBreaks(pages.Count == 0 ? Lang.T("main.noPageTranslated") : Join(TextRegions.JoinTranslations));
     }
 
     /// <summary>Links: Rahmen um die gefundenen Textstellen (wenn eingeschaltet), umgerechnet auf die angezeigte Größe.</summary>
@@ -892,9 +890,9 @@ internal sealed class MainWindow : Form
         if (document?.Pages[index] is not DocumentPage page) return;
         string? text = page.State switch
         {
-            PageState.Working => page.Translated == null ? "Wird übersetzt …" : null,
-            PageState.Failed => "Fehlgeschlagen" + (page.Error != null ? ": " + page.Error : ""),
-            _ => page.Translated == null ? "Noch nicht übersetzt" : null,
+            PageState.Working => page.Translated == null ? Lang.T("main.beingTranslated") : null,
+            PageState.Failed => Lang.T("main.failed") + (page.Error != null ? ": " + page.Error : ""),
+            _ => page.Translated == null ? Lang.T("main.notTranslated") : null,
         };
         if (text == null) return;
         using (var veil = new SolidBrush(Color.FromArgb(150, Palette.Surface))) g.FillRectangle(veil, r);
@@ -924,9 +922,8 @@ internal sealed class MainWindow : Form
 
     // ================================================================ Bearbeiten
 
-    private const string EditHint =
-        "Bearbeiten: Rechteck ziehen = eigener Bereich · Klick = wählen · Doppelklick = Text ändern · " +
-        "rechts ziehen = verschieben, an den Ecken = Größe · Entf = löschen · Strg+Z = zurück · Esc = fertig";
+    private static readonly string EditHint =
+        Lang.T("main.edit.hint");
 
     private RegionEditor WireEditor(RegionEditor editor)
     {
@@ -949,7 +946,7 @@ internal sealed class MainWindow : Form
     {
         if (editMode == on) return;
         editMode = on;
-        editButton.Text = on ? "Bearbeiten beenden" : "Bearbeiten";
+        editButton.Text = on ? Lang.T("main.editEnd") : Lang.T("main.edit");
         if (!on) choice.Select(-1, null);
         originalView.EditMode = translatedView.EditMode = originalPages.EditMode = translatedPages.EditMode = on;
         if (imageMode && originalImage != null && blocks != null) ShowFrames(originalImage, blocks);
@@ -962,7 +959,7 @@ internal sealed class MainWindow : Form
     private bool Busy()
     {
         if (!cancelButton.Enabled) return false;
-        SetStatus("Bitte warten, bis die laufende Übersetzung fertig ist (oder „Abbrechen“).", Palette.Yellow);
+        SetStatus(Lang.T("main.waitRunning"), Palette.Yellow);
         return true;
     }
 
@@ -1028,18 +1025,18 @@ internal sealed class MainWindow : Form
             }
             else return;
             if (!active()) return;
-            if (region == null) { SetStatus("In diesem Bereich wurde kein Text gefunden.", Palette.Yellow); return; }
+            if (region == null) { SetStatus(Lang.T("main.areaNoText"), Palette.Yellow); return; }
             choice.Select(pageIndex, region);
             SetStatus(region.State == RegionState.Translated
-                ? "Bereich übersetzt. Doppelklick darauf, um den Text zu korrigieren."
-                : "Bereich gelesen, aber nicht übersetzt (schon in der Zielsprache oder ohne Buchstaben). Doppelklick zum Bearbeiten.",
+                ? Lang.T("main.areaTranslated")
+                : Lang.T("main.areaNotTranslated"),
                 region.State == RegionState.Translated ? Palette.Green : Palette.Yellow);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + TextRecognizer.Describe(ex), Palette.Red);
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + TextRecognizer.Describe(ex), Palette.Red);
         }
         finally
         {
@@ -1056,7 +1053,7 @@ internal sealed class MainWindow : Form
         list.Remove(region);
         choice.Select(-1, null);
         _ = RerenderAsync(pageIndex);
-        SetStatus("Bereich gelöscht – dort steht wieder das Original.", Palette.Dimmed);
+        SetStatus(Lang.T("main.areaDeleted"), Palette.Dimmed);
     }
 
     /// <summary>Doppelklick: Bearbeiten-Feld für die Textstelle.</summary>
@@ -1115,7 +1112,7 @@ internal sealed class MainWindow : Form
             catch (Exception ex)
             {
                 AppLog.Error(ex);
-                if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
+                if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), Palette.Red);
                 return;
             }
             finally
@@ -1124,7 +1121,7 @@ internal sealed class MainWindow : Form
             }
         }
         await RerenderAsync(pageIndex);
-        SetStatus("Textstelle geändert.", Palette.Green);
+        SetStatus(Lang.T("main.regionChanged"), Palette.Green);
     }
 
     /// <summary>Textstellen einer Seite (Bildmodus: die des Bildes); null = noch keine.</summary>
@@ -1138,13 +1135,13 @@ internal sealed class MainWindow : Form
         int? changed = redo ? history.Redo(BlocksOf) : history.Undo(BlocksOf);
         if (changed is not int page)
         {
-            SetStatus(redo ? "Nichts wiederherzustellen." : "Nichts rückgängig zu machen.", Palette.Dimmed);
+            SetStatus(redo ? Lang.T("main.nothingToRedo") : Lang.T("main.nothingToUndo"), Palette.Dimmed);
             return;
         }
         choice.Select(-1, null);
         if (documentMode) originalPages.RevealPage(page);
         _ = RerenderAsync(page);
-        SetStatus(redo ? "Wiederhergestellt (Strg+Z nimmt es wieder zurück)." : "Rückgängig gemacht (Strg+Y stellt es wieder her).", Palette.Dimmed);
+        SetStatus(redo ? Lang.T("main.redone") : Lang.T("main.undone"), Palette.Dimmed);
     }
 
     /// <summary>Nach einer Änderung: Bild bzw. Seite mit der Übersetzung neu zeichnen.</summary>
@@ -1159,7 +1156,7 @@ internal sealed class MainWindow : Form
             originalPages.InvalidatePage(pageIndex);
             translatedPages.InvalidatePage(pageIndex);
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Fehler beim Zeichnen: " + Errors.Describe(ex), Palette.Red); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("main.drawError", Errors.Describe(ex)), Palette.Red); }
     }
 
     /// <summary>Bildmodus: Übersetzung neu ins Bild schreiben (nach dem Übersetzen und nach jeder Änderung).</summary>
@@ -1186,10 +1183,10 @@ internal sealed class MainWindow : Form
         viewButton.Visible = saveButton.Visible = imageMode || documentMode;
         editButton.Visible = images;
         allButton.Visible = documentMode;
-        viewButton.Text = imageText ? (documentMode ? "Seiten anzeigen" : "Bild anzeigen") : "Text anzeigen";
-        translateButton.Text = documentMode ? "Seite übersetzen" : "Übersetzen";
-        saveButton.Text = documentMode ? "PDF speichern unter …" : textDocument != null ? "Speichern unter …" : "Bild speichern";
-        if (textDocument != null) { saveButton.Visible = true; translateButton.Text = "Dokument übersetzen"; }
+        viewButton.Text = imageText ? (documentMode ? Lang.T("main.showPages") : Lang.T("main.showImage")) : Lang.T("main.showText");
+        translateButton.Text = documentMode ? Lang.T("main.translatePage") : Lang.T("main.translate");
+        saveButton.Text = documentMode ? Lang.T("main.savePdfAs") : textDocument != null ? Lang.T("main.saveAs") : Lang.T("main.saveImage");
+        if (textDocument != null) { saveButton.Visible = true; translateButton.Text = Lang.T("main.translateDocument"); }
         swapButton.Enabled = !imageMode && !documentMode && textDocument == null;
         Input.ReadOnly = imageMode || documentMode || textDocument != null;
         Input.BackColor = Palette.Surface;   // ReadOnly würde sonst den grauen Systemhintergrund nehmen
@@ -1202,15 +1199,15 @@ internal sealed class MainWindow : Form
         if (translatedView.Image is not Image image) return;
         using var dialog = new SaveFileDialog
         {
-            Filter = "PNG-Bild (*.png)|*.png", FileName = "Übersetzung.png", Title = "Übersetztes Bild speichern",
+            Filter = Lang.T("main.filter.png") + " (*.png)|*.png", FileName = Lang.T("main.translationFile") + ".png", Title = Lang.T("main.saveImageTitle"),
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
             image.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
-            SetStatus("Bild gespeichert.", Palette.Green);
+            SetStatus(Lang.T("main.imageSaved"), Palette.Green);
         }
-        catch (Exception ex) { AppLog.Error(ex); SetStatus("Speichern hat nicht geklappt: " + ex.Message, Palette.Red); }
+        catch (Exception ex) { AppLog.Error(ex); SetStatus(Lang.T("common.saveFailed", ex.Message), Palette.Red); }
     }
 
     /// <summary>Bild aus der Zwischenablage, wenn sie keinen Text enthält (Text hat Vorrang, z. B. bei Excel-Zellen).</summary>
@@ -1239,7 +1236,7 @@ internal sealed class MainWindow : Form
         Output.Text = NormalizeLineBreaks(translation);
         kanjiFrame.Box.Text = NormalizeLineBreaks(kanji);
         ShowKanji(kanji.Length > 0);
-        SetStatus("Aus dem Popup übernommen.", Palette.Dimmed);
+        SetStatus(Lang.T("main.fromPopup"), Palette.Dimmed);
     }
 
     // ================================================================ Übersetzen
@@ -1248,7 +1245,7 @@ internal sealed class MainWindow : Form
     {
         detected = Languages.Detect(Input.Text);
         detectedLabel.Text = source.SelectedIndex == 0 && Input.TextLength > 0
-            ? (detected != null ? "erkannt: " + detected.Name : "Sprache unklar – das Modell bestimmt sie")
+            ? (detected != null ? Lang.T("main.detected", detected.Name) : Lang.T("main.languageUnclear"))
             : "";
         typingTimer.Stop();
         if (skipAuto) { skipAuto = false; return; }
@@ -1292,13 +1289,13 @@ internal sealed class MainWindow : Form
         Language? src = CurrentSource();
         Language chosen = target.SelectedItem as Language ?? Languages.German;
         Language effective = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
-        string prefix = effective != chosen ? $"Schon {src!.Name} → {effective.Display}. " : "";
+        string prefix = effective != chosen ? Lang.T("main.already", src!.Name, effective.Display) + " " : "";
         ShowKanji(effective.Code == Languages.RomajiCode && src?.Code != "ja");
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
 
         translateButton.Enabled = false;
         cancelButton.Enabled = true;
-        SetStatus(prefix + "Übersetze …", Palette.Dimmed);
+        SetStatus(prefix + Lang.T("main.translating"), Palette.Dimmed);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -1308,13 +1305,13 @@ internal sealed class MainWindow : Form
                 m => { if (active()) SetStatus(prefix + m, Palette.Dimmed); },
                 cts.Token);
             if (active())
-                SetStatus(prefix + $"Fertig in {clock.Elapsed.TotalSeconds:0.0} s" + (tokS is double t ? $" · {t:0} Token/s" : ""), Palette.Dimmed);
+                SetStatus(prefix + Lang.T("main.doneIn", clock.Elapsed.TotalSeconds.ToString("0.0")) + (tokS is double t ? $" · {t:0} Token/s" : ""), Palette.Dimmed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Error(ex);
-            if (ReferenceEquals(run, cts)) SetStatus("Fehler: " + Errors.Describe(ex), Palette.Red);
+            if (ReferenceEquals(run, cts)) SetStatus(Lang.T("common.error") + ": " + Errors.Describe(ex), Palette.Red);
         }
         finally
         {
@@ -1337,7 +1334,7 @@ internal sealed class MainWindow : Form
         Language? newTarget = src == null ? null : Languages.Targets.FirstOrDefault(s => s.Code == src.Code);
         if (newTarget == null)
         {
-            SetStatus(src == null ? "Quellsprache unklar – bitte links wählen." : $"{src.Name} ist keine Zielsprache.", Palette.Yellow);
+            SetStatus(src == null ? Lang.T("main.sourceUnclear") : Lang.T("main.notATarget", src.Name), Palette.Yellow);
             return;
         }
         string newText = Output.Text;
@@ -1354,7 +1351,7 @@ internal sealed class MainWindow : Form
         Restart();
     }
 
-    private void ShowModel() => modelLabel.Text = "Modell: " + ModelList.DisplayName(settings.Model);
+    private void ShowModel() => modelLabel.Text = Lang.T("main.model") + ": " + ModelList.DisplayName(settings.Model);
 
     private void SetStatus(string text, Color color)
     {

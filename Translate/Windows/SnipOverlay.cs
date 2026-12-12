@@ -92,7 +92,7 @@ internal static class SnipOverlay
             Cursor = Cursors.Cross;
             KeyPreview = true;
             BackColor = Color.Black;
-            Text = "Local AI Translate – Ausschnitt";
+            Text = "Local AI Translate – " + Lang.T("snip.title");
 
             KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) session.Finish(null); };
             Deactivate += (_, _) =>
@@ -186,7 +186,7 @@ internal static class SnipOverlay
             // Hinweis oben mittig auf dem Bildschirm mit dem Mauszeiger
             if (session.Start == null && screen.Contains(Cursor.Position))
             {
-                const string hint = "Bereich zum Übersetzen aufziehen  ·  Esc bricht ab";
+                string hint = Lang.T("snip.hint");
                 using var font = new Font("Segoe UI", 11f);
                 Size ts = TextRenderer.MeasureText(hint, font);
                 var box = new Rectangle((Width - ts.Width) / 2 - 14, 24, ts.Width + 28, ts.Height + 14);

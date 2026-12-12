@@ -28,8 +28,7 @@ internal sealed class WindowsOcr : ISystemOcr
     }
 
     public string LanguageHint =>
-        "Weitere Sprachen (z. B. Japanisch): Windows-Einstellungen → Zeit und Sprache → Sprache und Region → Sprache hinzufügen " +
-        "(mit „Optische Zeichenerkennung“). Ohne Sprachpaket geht es auch mit einem bildfähigen Modell.";
+        Lang.T("ocr.windows.languageHint");
 
     public bool Supports(string languageCode)
     {
@@ -43,9 +42,9 @@ internal sealed class WindowsOcr : ISystemOcr
     }
 
     public string HowToAdd(Language language) =>
-        $"Abhilfe: Windows-Einstellungen → Zeit und Sprache → Sprache und Region → Sprache hinzufügen → {language.Name}, dabei " +
-        "„Optische Zeichenerkennung“ anhaken (Anzeigesprache muss es nicht werden). Danach das Bild neu einfügen. " +
-        "Ohne Sprachpaket: Verfahren „Bildmodell liefert Text und Lage“.";
+        Lang.T("ocr.windows.howToAdd", language.Name);
+
+
 
     public string? AddCommand(Language language) => null;
 
@@ -69,7 +68,7 @@ internal sealed class WindowsOcr : ISystemOcr
             }
         }
         catch { }
-        if (engines.Count == 0) throw new OcrException("Windows-OCR: keine Erkennungssprache installiert. " + LanguageHint);
+        if (engines.Count == 0) throw new OcrException(Lang.T("ocr.windows.none") + " " + LanguageHint);
 
         using var stream = new InMemoryRandomAccessStream();
         using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))

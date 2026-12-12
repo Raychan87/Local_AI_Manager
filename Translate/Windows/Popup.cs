@@ -37,7 +37,7 @@ internal sealed class Popup : Form
     /// <summary>Erster Eintrag der Eingangssprache: automatisch, mit der erkannten Sprache in Klammern.</summary>
     private sealed class AutoSource
     {
-        public string Text { get; set; } = "Automatisch";
+        public string Text { get; set; } = Lang.T("popup.auto");
         public override string ToString() => Text;
     }
 
@@ -67,12 +67,12 @@ internal sealed class Popup : Form
         closeButton.FlatAppearance.BorderSize = 0;
         closeButton.BackColor = Palette.Background;
         output = new TextFrame(true);
-        kanjiTitle = Ui.RowLabel("Japanisch (Kanji)", Palette.Dimmed);
+        kanjiTitle = Ui.RowLabel(Lang.T("main.kanji"), Palette.Dimmed);
         kanji = new TextFrame(true);
-        copyButton = Ui.NewButton("Kopieren", primary: true);
-        replaceButton = Ui.NewButton("Ersetzen");
-        openButton = Ui.NewButton("Im Fenster öffnen");
-        nextButton = Ui.NewButton("Nächste Markierung");
+        copyButton = Ui.NewButton(Lang.T("common.copy"), primary: true);
+        replaceButton = Ui.NewButton(Lang.T("popup.replace"));
+        openButton = Ui.NewButton(Lang.T("popup.openInWindow"));
+        nextButton = Ui.NewButton(Lang.T("popup.nextSelection"));
         liveButton = Ui.NewButton("Live");
         status = Ui.RowLabel("", Palette.Dimmed);
 
@@ -82,8 +82,8 @@ internal sealed class Popup : Form
         copyButton.Click += (_, _) =>
         {
             if (output.Box.TextLength == 0) return;
-            try { Clipboard.SetText(output.Box.Text); SetStatus("Kopiert.", Palette.Green); }
-            catch { SetStatus("Kopieren hat nicht geklappt.", Palette.Red); }
+            try { Clipboard.SetText(output.Box.Text); SetStatus(Lang.T("common.copied"), Palette.Green); }
+            catch { SetStatus(Lang.T("main.copyFailed"), Palette.Red); }
         };
         replaceButton.Click += async (_, _) => await ReplaceAsync();
         openButton.Click += (_, _) =>
@@ -95,13 +95,13 @@ internal sealed class Popup : Form
         nextButton.Click += (_, _) =>
         {
             SetWatch(watch == SelectionWatch.Once ? SelectionWatch.Off : SelectionWatch.Once);
-            SetStatus(watch == SelectionWatch.Once ? "Jetzt Text markieren (ziehen oder Doppelklick) – noch mal klicken bricht ab." : "",
+            SetStatus(watch == SelectionWatch.Once ? Lang.T("popup.selectNow") : "",
                 Palette.Dimmed);
         };
         liveButton.Click += (_, _) =>
         {
             SetWatch(watch == SelectionWatch.Live ? SelectionWatch.Off : SelectionWatch.Live);
-            SetStatus(watch == SelectionWatch.Live ? "Live: jeder markierte Text wird sofort übersetzt – „Live“ noch mal klicken beendet." : "",
+            SetStatus(watch == SelectionWatch.Live ? Lang.T("popup.liveOn") : "",
                 Palette.Dimmed);
         };
         source.SelectedIndexChanged += (_, _) => { if (!filling) Start(); };   // falsch erkannt: von Hand wählen, neu übersetzen
@@ -181,7 +181,7 @@ internal sealed class Popup : Form
         var cts = new CancellationTokenSource();
         run = cts;
         bool active() => ReferenceEquals(run, cts) && !cts.IsCancellationRequested;
-        SetStatus("Erkenne Text …", Palette.Dimmed);
+        SetStatus(Lang.T("main.recognizing"), Palette.Dimmed);
         try
         {
             string text = await recognizer.RecognizeTextAsync(png, settings.SnipOcr, settings.ForPopup(), m => { if (active()) SetStatus(m, Palette.Dimmed); }, cts.Token);
@@ -201,7 +201,7 @@ internal sealed class Popup : Form
             AppLog.Error(ex);
             if (!ReferenceEquals(run, cts)) return;
             output.Box.Text = TextRecognizer.Describe(ex);
-            SetStatus("Texterkennung fehlgeschlagen.", Palette.Red);
+            SetStatus(Lang.T("main.ocrFailed"), Palette.Red);
         }
     }
 
@@ -266,7 +266,7 @@ internal sealed class Popup : Form
         if (!Visible) return;
         if (watch == SelectionWatch.Off) SetWatch(SelectionWatch.Once);
         else Rearm();
-        SetStatus(hint + (watch == SelectionWatch.Live ? " Live läuft weiter." : " Bitte noch einmal markieren."), Palette.Yellow);
+        SetStatus(hint + (watch == SelectionWatch.Live ? Lang.T("popup.liveContinues") : Lang.T("popup.selectAgain")), Palette.Yellow);
     }
 
     /// <summary>Warten erneut einschalten (bei „Nächste Markierung“ hat sich der Hook nach der Markierung schon abgeschaltet).</summary>
@@ -365,14 +365,14 @@ internal sealed class Popup : Form
 
         // Eingangssprache: von Hand gewählt (gilt bis zum Schließen), sonst am Text erkannt
         Language? detected = Languages.Detect(original);
-        auto.Text = detected != null ? $"Automatisch ({detected.Name})" : "Automatisch";
+        auto.Text = detected != null ? Lang.T("popup.autoDetected", detected.Name) : Lang.T("popup.auto");
         source.Invalidate();
         Language? src = source.SelectedIndex > 0 ? source.SelectedItem as Language : detected;
         Language chosen = Languages.Target(settings.TargetLanguage);
         Language effective = Languages.EffectiveTarget(src, chosen, Languages.Target(settings.PrimaryLanguage), Languages.Target(settings.SecondaryLanguage));
-        string note = effective != chosen ? $"Schon {src!.Name} → {effective.Display}. " : "";
+        string note = effective != chosen ? Lang.T("main.already", src!.Name, effective.Display) + " " : "";
         ShowKanji(effective.Code == Languages.RomajiCode && src?.Code != "ja");
-        SetStatus(note + "Übersetze …", Palette.Dimmed);
+        SetStatus(note + Lang.T("main.translating"), Palette.Dimmed);
         try
         {
             await translator.TranslateAsync(new TranslationJob(original, src, effective, settings.ForPopup().Model, settings.Format),
@@ -400,7 +400,7 @@ internal sealed class Popup : Form
         if (!ok)
         {
             Show();
-            SetStatus("Einfügen hat nicht geklappt.", Palette.Red);
+            SetStatus(Lang.T("popup.pasteFailed"), Palette.Red);
         }
     }
 

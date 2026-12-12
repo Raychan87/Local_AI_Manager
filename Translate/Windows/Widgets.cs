@@ -436,7 +436,7 @@ internal sealed class ProgressLine : Control
 /// </summary>
 internal sealed class AccentPicker : Control
 {
-    private const string WindowsText = "Wie Windows";
+    private static readonly string WindowsText = Lang.T("accent.windows");
     private readonly ToolTip tip = Skin.Tip(new ToolTip());
     private readonly List<(string Id, string Name, Rectangle Box)> items = new();
     private string selected = Appearance.DefaultAccent;

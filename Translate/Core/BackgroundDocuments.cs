@@ -41,7 +41,7 @@ internal sealed class BackgroundDocuments
     /// <summary>Datei, die gerade übersetzt wird; null = keine.</summary>
     public string? CurrentFile { get; private set; }
     /// <summary>Einheit des Fortschritts: „Seite“ bei PDFs, „Absatz“ bei Textdokumenten.</summary>
-    public string Unit { get; private set; } = "Seite";
+    public string Unit { get; private set; } = Lang.T("bg.unit.page");
     /// <summary>Seiten (bzw. Absätze) der Datei (0 = noch nicht geöffnet).</summary>
     public int PageCount { get; private set; }
     /// <summary>Fertige Seiten der Datei.</summary>
@@ -164,8 +164,8 @@ internal sealed class BackgroundDocuments
         DateTime since = DateTime.Now;
         Halted = true;
         string step = Step;
-        SetStep("pausiert");
-        Progress?.Invoke(CurrentFile != null ? $"{Path.GetFileName(CurrentFile)}: pausiert" : "pausiert");
+        SetStep(Lang.T("bg.step.paused"));
+        Progress?.Invoke(CurrentFile != null ? $"{Path.GetFileName(CurrentFile)}: {Lang.T("bg.step.paused")}" : Lang.T("bg.step.paused"));
         try { await resume.Task.WaitAsync(ct); }
         finally
         {
@@ -190,9 +190,9 @@ internal sealed class BackgroundDocuments
             CurrentFile = path;
             PageCount = PagesDone = 0;
             FileStarted = lastPageDone = DateTime.Now;
-            SetStep("öffne die Datei …");
+            SetStep(Lang.T("bg.step.opening"));
             using var token = cts = new CancellationTokenSource();
-            Unit = TextDocument.IsSupported(path) ? "Absatz" : "Seite";
+            Unit = TextDocument.IsSupported(path) ? Lang.T("bg.unit.paragraph") : Lang.T("bg.unit.page");
             try
             {
                 if (TextDocument.IsSupported(path)) { await RunTextDocumentAsync(path, name, token.Token); continue; }
@@ -202,15 +202,15 @@ internal sealed class BackgroundDocuments
                 foreach (DocumentPage page in job.Pages)
                 {
                     await WaitWhilePausedAsync(token.Token);
-                    string waiting = queue.Count > 0 ? $" (+{queue.Count} wartend)" : "";
-                    Progress?.Invoke($"{name}: Seite {page.Index + 1}/{job.Pages.Count}{waiting}");
+                    string waiting = queue.Count > 0 ? " " + Lang.T("bg.waiting", queue.Count) : "";
+                    Progress?.Invoke($"{name}: {Lang.T("bg.unit.page")} {page.Index + 1}/{job.Pages.Count}{waiting}");
                     Changed?.Invoke();
                     await translator.TranslatePageAsync(job, page, null, target, settings, SetStep, _ => { }, live: false, token.Token);
                     PagesDone++;
                     lastPageDone = DateTime.Now;
                 }
-                Progress?.Invoke($"{name}: speichere …");
-                SetStep("speichere …");
+                Progress?.Invoke($"{name}: {Lang.T("bg.step.saving")}");
+                SetStep(Lang.T("bg.step.saving"));
                 string output = job.OutputPath(target, ".pdf");
                 await Task.Run(() =>
                 {
@@ -220,11 +220,11 @@ internal sealed class BackgroundDocuments
                 int failed = job.Pages.Count(p => p.State == PageState.Failed);
                 string? error = job.Pages.FirstOrDefault(p => p.State == PageState.Failed)?.Error;
                 Finish(failed == 0
-                    ? $"{name} ist übersetzt: {Path.GetFileName(output)}."
-                    : $"{name} ist übersetzt, {failed} Seite{(failed == 1 ? "" : "n")} fehlgeschlagen ({error}): " +
-                      $"{Path.GetFileName(output)}.", output);
+                    ? Lang.T("bg.done", name, Path.GetFileName(output))
+                    : Lang.T(failed == 1 ? "bg.donePageFailed" : "bg.donePagesFailed", name, failed, error,
+                          Path.GetFileName(output)), output);
             }
-            catch (OperationCanceledException) { Finish($"Übersetzung von {name} abgebrochen.", null); }
+            catch (OperationCanceledException) { Finish(Lang.T("bg.cancelled", name), null); }
             catch (DocumentException ex) { Finish($"{name}: {ex.Message}", null); }
             catch (Exception ex) { AppLog.Error(ex); Finish($"{name}: {Errors.Describe(ex)}", null); }
             finally
@@ -251,27 +251,27 @@ internal sealed class BackgroundDocuments
         TextDocument doc = await Task.Run(() => TextDocument.Open(path), ct);
         PageCount = doc.Visible.Count();
         Language target = Languages.Target(settings.TargetLanguage);
-        string Waiting() => queue.Count > 0 ? $" (+{queue.Count} wartend)" : "";
-        Progress?.Invoke($"{name}: Absatz 1/{PageCount}{Waiting()}");
+        string Waiting() => queue.Count > 0 ? " " + Lang.T("bg.waiting", queue.Count) : "";
+        Progress?.Invoke($"{name}: {Lang.T("bg.unit.paragraph")} 1/{PageCount}{Waiting()}");
         await textTranslator.TranslateAsync(doc, null, target, settings,
             s =>
             {
                 if (s.Hidden) return;
                 PagesDone++;
                 lastPageDone = DateTime.Now;
-                Progress?.Invoke($"{name}: Absatz {Math.Min(PagesDone + 1, PageCount)}/{PageCount}{Waiting()}");
+                Progress?.Invoke($"{name}: {Lang.T("bg.unit.paragraph")} {Math.Min(PagesDone + 1, PageCount)}/{PageCount}{Waiting()}");
                 Changed?.Invoke();
             },
-            m => SetStep(m.Contains("geladen") ? m : ""), ct, WaitWhilePausedAsync);
-        Progress?.Invoke($"{name}: speichere …");
-        SetStep("speichere …");
+            m => SetStep(Translator.IsLoadingStatus(m) ? m : ""), ct, WaitWhilePausedAsync);
+        Progress?.Invoke($"{name}: {Lang.T("bg.step.saving")}");
+        SetStep(Lang.T("bg.step.saving"));
         string output = doc.OutputPath(target);
         await Task.Run(() => doc.Save(output), CancellationToken.None);
         int failed = doc.Visible.Count(s => s.State == SegmentState.Failed);
         Finish(failed == 0
-            ? $"{name} ist übersetzt: {Path.GetFileName(output)}."
-            : $"{name} ist übersetzt, {(failed == 1 ? "1 Absatz blieb" : $"{failed} Absätze blieben")} wie im Original: " +
-              $"{Path.GetFileName(output)}.", output);
+            ? Lang.T("bg.done", name, Path.GetFileName(output))
+            : Lang.T(failed == 1 ? "bg.doneParagraphKept" : "bg.doneParagraphsKept", name, failed,
+                  Path.GetFileName(output)), output);
     }
 
     /// <summary>Schritt merken (Meldungen der Erkennung und Übersetzung); kann aus einem anderen Thread kommen.</summary>
@@ -285,7 +285,7 @@ internal sealed class BackgroundDocuments
     {
         results.Insert(0, new BackgroundResult(message, output, DateTime.Now));
         if (results.Count > KeptResults) results.RemoveAt(results.Count - 1);
-        Finished?.Invoke(output != null ? message + " Klicken zum Öffnen." : message, output);
+        Finished?.Invoke(output != null ? message + " " + Lang.T("bg.clickToOpen") : message, output);
         Changed?.Invoke();
     }
 }

@@ -66,7 +66,7 @@ public partial class App : Application
                 UpdateMenu();
             });
             background.Changed += () => Dispatcher.UIThread.Post(UpdateMenu);
-            background.Finished += (message, output) => Notifications.Show("Local AI Translate", message.Replace(" Klicken zum Öffnen.", ""), output);
+            background.Finished += (message, output) => Notifications.Show("Local AI Translate", message.Replace(" " + Lang.T("bg.clickToOpen"), ""), output);
             if (hasTray) CreateTray();
 
             settings.Changed += () =>
@@ -96,7 +96,7 @@ public partial class App : Application
             && (Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase) || TextDocument.IsSupported(f))).ToList();
         if (documents.Count == 0)
         {
-            Notifications.Show("Local AI Translate", "Keine Datei zum Übersetzen gefunden (unterstützt: PDF, DOCX, DOC, ODT, TXT, Markdown, AsciiDoc).");
+            Notifications.Show("Local AI Translate", Lang.T("app.noFile"));
             return;
         }
         foreach (string file in documents) background.Add(file);
@@ -113,16 +113,16 @@ public partial class App : Application
     private void CreateTray()
     {
         var menu = new NativeMenu();
-        menu.Add(MenuItem("Öffnen", () => window?.ShowAndFocus()));
-        menu.Add(MenuItem("Zwischenablage übersetzen", () => _ = TranslateClipboardAsync()));
-        menu.Add(MenuItem("Dokument übersetzen …", () => _ = ChooseDocumentsAsync()));
-        showBackground = MenuItem("Hintergrund-Übersetzung anzeigen …", ShowBackground);
-        cancelBackground = MenuItem("Hintergrund-Übersetzung abbrechen", () => background.Cancel());
+        menu.Add(MenuItem(Lang.T("common.open"), () => window?.ShowAndFocus()));
+        menu.Add(MenuItem(Lang.T("tray.translateClipboard"), () => _ = TranslateClipboardAsync()));
+        menu.Add(MenuItem(Lang.T("tray.translateDocument"), () => _ = ChooseDocumentsAsync()));
+        showBackground = MenuItem(Lang.T("tray.showBackground"), ShowBackground);
+        cancelBackground = MenuItem(Lang.T("tray.cancelBackground"), () => background.Cancel());
         menu.Add(showBackground);
         menu.Add(cancelBackground);
-        menu.Add(MenuItem("Einstellungen …", OpenSettings));
+        menu.Add(MenuItem(Lang.T("tray.settings"), OpenSettings));
         menu.Add(new NativeMenuItemSeparator());
-        menu.Add(MenuItem("Beenden", Exit));
+        menu.Add(MenuItem(Lang.T("common.exit"), Exit));
         UpdateMenu();
 
         tray = new TrayIcon { Icon = icon, ToolTipText = "Local AI Translate", Menu = menu, IsVisible = true };
@@ -158,13 +158,13 @@ public partial class App : Application
         {
             IReadOnlyList<IStorageFile> files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Dokumente im Hintergrund übersetzen",
+                Title = Lang.T("tray.chooseTitle"),
                 AllowMultiple = true,
                 FileTypeFilter =
                 [
-                    new FilePickerFileType("PDF und Textdokumente") { Patterns = ["*.pdf", "*.PDF", .. DocumentPatterns] },
+                    new FilePickerFileType(Lang.T("tray.filter.all")) { Patterns = ["*.pdf", "*.PDF", .. DocumentPatterns] },
                     new FilePickerFileType("PDF") { Patterns = ["*.pdf", "*.PDF"], MimeTypes = ["application/pdf"] },
-                    new FilePickerFileType("Textdokumente (Word, ODT, TXT, Markdown, AsciiDoc)") { Patterns = DocumentPatterns },
+                    new FilePickerFileType(Lang.T("main.filter.text")) { Patterns = DocumentPatterns },
                 ],
             });
             List<string> paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
@@ -187,6 +187,7 @@ public partial class App : Application
         }
         settingsWindow = new SettingsWindow(settings, llm, recognizer.System);
         settingsWindow.Closed += (_, _) => settingsWindow = null;
+        settingsWindow.RestartRequested += Restart;
         settingsWindow.Show();
     }
 
@@ -198,6 +199,14 @@ public partial class App : Application
         try { if (window.Clipboard != null) text = await window.Clipboard.TryGetTextAsync() ?? ""; } catch { }
         if (text.Trim().Length > 0) window.TranslateText(text);
         else if (await window.ClipboardImageAsync() is byte[] png) window.TranslateImage(png);
+    }
+
+    /// <summary>Neu starten (nach dem Sprachwechsel): neue Instanz mit --restart wartet, bis diese beendet ist.</summary>
+    private void Restart()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart") { UseShellExecute = false }); }
+        catch (Exception ex) { AppLog.Error(ex); return; }
+        Exit();
     }
 
     private void Exit()

@@ -31,7 +31,7 @@ internal sealed class BlockTranslator
                 && Languages.Detect(text)?.Code == target.Code) { b.State = RegionState.Unchanged; continue; }
             if (!done.TryGetValue(text, out string? translation))
             {
-                onStatus($"Übersetze {i + 1}/{blocks.Count} …");
+                onStatus(Lang.T("status.translatingN", i + 1, blocks.Count));
                 translation = await TranslateTextAsync(text, source, target, settings, onStatus, ct);
                 done[text] = translation;
             }
@@ -60,7 +60,7 @@ internal sealed class BlockTranslator
         text = text.Trim();
         var sb = new StringBuilder();
         await translator.TranslateAsync(new TranslationJob(text, source, target, settings.Model, settings.Format),
-            s => sb.Append(s), _ => { }, m => { if (m.Contains("geladen")) onStatus(m); }, ct);
+            s => sb.Append(s), _ => { }, m => { if (Translator.IsLoadingStatus(m)) onStatus(m); }, ct);
         ct.ThrowIfCancellationRequested();   // abgebrochen, während die letzte Antwort noch kam
         string translation = Tidy(text, sb.ToString().Trim());
         return Rambling(text, translation) ? "" : translation;

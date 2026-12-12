@@ -198,7 +198,7 @@ internal sealed class DocumentJob : IDisposable
         var sb = new StringBuilder();
         foreach (DocumentPage page in Pages.Where(p => p.Blocks != null))
         {
-            sb.Append("--- Seite ").Append(page.Index + 1).AppendLine(" ---").AppendLine();
+            sb.Append("--- ").Append(Lang.T("main.pageN", page.Index + 1)).AppendLine(" ---").AppendLine();
             sb.AppendLine(TextRegions.JoinTranslations(page.Blocks!).Replace("\n", Environment.NewLine)).AppendLine();
         }
         System.IO.File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
@@ -331,7 +331,7 @@ internal sealed class DocumentTranslator(TextRecognizer recognizer, BlockTransla
         onUpdate(page);
         try
         {
-            onStatus("Lese die Seite …");
+            onStatus(Lang.T("ocr.status.page"));
             // Selbst aufgezogene Bereiche bleiben (mit korrigiertem Text), alles andere wird neu erkannt
             List<TextRegion> manual = page.Blocks?.Where(b => b.Manual).ToList() ?? new List<TextRegion>();
             byte[] png = await SourceAsync(job, page, ct);

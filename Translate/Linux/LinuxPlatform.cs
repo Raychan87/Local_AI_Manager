@@ -38,7 +38,7 @@ internal static class Notifications
                 // Wartet, bis die Meldung geschlossen oder der Knopf gedrückt wird; gibt dann den Namen der Aktion aus
                 var info = Info(title, message);
                 info.ArgumentList.Insert(0, "--wait");
-                info.ArgumentList.Insert(0, "open=Öffnen");
+                info.ArgumentList.Insert(0, "open=" + Lang.T("common.open"));
                 info.ArgumentList.Insert(0, "-A");
                 using Process? p = Process.Start(info);
                 if (p != null)
@@ -88,8 +88,8 @@ internal static class FileManagerMenu
     private static string Content =>
         "[Desktop Entry]\n" +
         "Type=Application\n" +
-        "Name=Mit Local AI übersetzen\n" +
-        "Comment=PDF oder Textdokument im Hintergrund übersetzen (Local AI Translate)\n" +
+        "Name=" + Lang.T("explorer.verb") + "\n" +
+        "Comment=" + Lang.T("desktop.comment") + "\n" +
         $"Exec=\"{Command.Replace("\"", "\\\"")}\" --translate %F\n" +
         "Icon=local-ai-translate\n" +
         "MimeType=application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;" +
@@ -201,6 +201,20 @@ internal sealed class SingleInstance : IDisposable
         catch { return false; }
     }
 
+    /// <summary>true: eine Instanz lauscht noch (Nachricht „ping“ wird ignoriert).</summary>
+    public static bool IsRunning()
+    {
+        try
+        {
+            using var s = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            s.Connect(new UnixDomainSocketEndPoint(SocketPath));
+            s.Send("ping"u8.ToArray());
+            s.Shutdown(SocketShutdown.Send);
+            return true;
+        }
+        catch { return false; }
+    }
+
     /// <summary>Auf weitere Starts lauschen; die Rückrufe laufen in einem Fremd-Thread.</summary>
     public void Listen(Action onShow, Action<IReadOnlyList<string>> onTranslate)
     {
@@ -229,6 +243,7 @@ internal sealed class SingleInstance : IDisposable
                     try { message = await reader.ReadToEndAsync(timeout.Token); } catch { }
                     string[] lines = message.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (lines.Length > 1 && lines[0] == "translate") onTranslate(lines.Skip(1).ToList());
+                    else if (lines is ["ping"]) { }
                     else onShow();
                 }
                 catch (ObjectDisposedException) { return; }

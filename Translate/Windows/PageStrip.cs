@@ -37,9 +37,9 @@ internal sealed class PageStrip : Control, IRegionView
         hbar.ValueChanged += OnOffsetChanged;
         HandleCreated += (_, _) => { bar.Apply(); hbar.Apply(); };
         menu = new ContextMenuStrip { Renderer = new MenuRenderer(), ShowImageMargin = false };
-        copyItem = new ToolStripMenuItem("Kopieren") { ForeColor = Palette.Text };
+        copyItem = new ToolStripMenuItem(Lang.T("common.copy")) { ForeColor = Palette.Text };
         copyItem.Click += (_, _) => CopySelection();
-        var all = new ToolStripMenuItem("Seite ganz markieren") { ForeColor = Palette.Text };
+        var all = new ToolStripMenuItem(Lang.T("pages.selectPage")) { ForeColor = Palette.Text };
         all.Click += (_, _) => SelectPage(menuPage);
         menu.Items.AddRange(new ToolStripItem[] { copyItem, all });
         menu.Opening += (_, _) => copyItem.Enabled = selection.HasSelection;
@@ -518,7 +518,7 @@ internal sealed class PageStrip : Control, IRegionView
             {
                 using var back = new SolidBrush(Color.White);
                 g.FillRectangle(back, r);
-                TextRenderer.DrawText(g, $"Seite {i + 1} …", Font, r, Color.Gray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, Lang.T("main.pageN", i + 1) + " …", Font, r, Color.Gray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
             Overlay?.Invoke(g, i, r);
             if (Editing) Editor!.Paint(g, i);

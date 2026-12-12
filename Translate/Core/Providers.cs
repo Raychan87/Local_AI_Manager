@@ -242,13 +242,13 @@ internal static class Providers
     /// <summary>Stand eines Anbieters für die Liste in den Einstellungen.</summary>
     public static string StateText(Provider p, ProviderResult? r)
     {
-        if (!p.Enabled) return "aus";
-        if (r == null) return "noch nicht abgerufen";
-        if (r.Error != null && r.CachedFrom == null) return "Fehler: " + r.Error;
+        if (!p.Enabled) return Lang.T("provider.state.off");
+        if (r == null) return Lang.T("provider.state.notFetched");
+        if (r.Error != null && r.CachedFrom == null) return Lang.T("common.error") + ": " + r.Error;
         int added = r.Models.Count(m => m.IsNew);
-        string state = $"{r.Models.Count(m => m.Show)} von {r.Models.Count} Modellen in der Auswahl"
-                       + (added == 1 ? " · 1 neues Modell" : added > 1 ? $" · {added} neue Modelle" : "");
-        return r.CachedFrom is DateTime at ? $"Fehler: {r.Error} – letzter Stand vom {at:dd.MM. HH:mm}: {state}" : state;
+        string state = Lang.T("provider.state.shown", r.Models.Count(m => m.Show), r.Models.Count)
+                       + (added == 1 ? " · " + Lang.T("provider.state.newOne") : added > 1 ? " · " + Lang.T("provider.state.newMany", added) : "");
+        return r.CachedFrom is DateTime at ? Lang.T("provider.state.cached", r.Error, at.ToString("g"), state) : state;
     }
 
     /// <summary>
@@ -259,7 +259,7 @@ internal static class Providers
     public static async Task<ProviderResult> DetectAsync(Provider p, TimeSpan? maxAge = null, CancellationToken ct = default)
     {
         string url = p.Url.Trim().TrimEnd('/');
-        if (url.Length == 0) return new ProviderResult(p, new(), "Keine Adresse angegeben.");
+        if (url.Length == 0) return new ProviderResult(p, new(), Lang.T("provider.noUrl"));
         if (!url.Contains("://")) url = "https://" + url;
         ProviderCache? cache = p.Cache is ProviderCache last && (last.Url == url || last.Url == url + "/v1") ? last : null;
         if (cache != null && maxAge is TimeSpan age && DateTime.Now - cache.Fetched < age) return FromCache(p, cache, null);
@@ -278,10 +278,10 @@ internal static class Providers
             if (list == null)
                 return Failed(status switch
                 {
-                    401 or 403 => "API-Key falsch oder fehlt.",
-                    404 => "Keine Modellliste unter dieser Adresse (meist endet sie auf /v1).",
-                    0 => "Nicht erreichbar.",
-                    _ => $"Fehler {status} beim Abruf der Modelle.",
+                    401 or 403 => Lang.T("provider.badKey"),
+                    404 => Lang.T("provider.noList"),
+                    0 => Lang.T("provider.unreachable"),
+                    _ => Lang.T("provider.fetchError", status),
                 });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -296,7 +296,7 @@ internal static class Providers
             if (id == null) continue;
             string? name = Text(m!["display_name"]) ?? Text(m["name"]);
             var f = new Found(id) { Name = name != null && name.Length < 80 ? name : id };
-            ReadFields(m, f, "Modellliste");
+            ReadFields(m, f, Lang.T("provider.source.list"));
             found.Add(f);
         }
 
@@ -324,8 +324,8 @@ internal static class Providers
 
         foreach (Found f in found)
         {
-            if (f.Vision == null && GuessVision(f.Id) is bool v) { f.Vision = v; f.VisionSource = "am Namen vermutet"; }
-            if (f.Context == null && GuessContext(f.Id) is int c) { f.Context = c; f.ContextSource = "am Namen vermutet"; }
+            if (f.Vision == null && GuessVision(f.Id) is bool v) { f.Vision = v; f.VisionSource = Lang.T("provider.source.guessed"); }
+            if (f.Context == null && GuessContext(f.Id) is int c) { f.Context = c; f.ContextSource = Lang.T("provider.source.guessed"); }
         }
         p.Cache = new ProviderCache
         {

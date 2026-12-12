@@ -9,11 +9,11 @@ namespace Local_AI_Translate;
 /// <summary>Einstellungen unter Linux (nicht modal). Speichern übernimmt alles und meldet Probleme in der Leiste unten.</summary>
 public partial class SettingsWindow : Window
 {
-    private static readonly string[] FormatNames = { "Automatisch (an der Modell-ID erkennen)", "TranslateGemma", "Chat-Modell (allgemein)" };
-    private static readonly string[] ThemeNames = { "Wie System", "Hell", "Dunkel" };
+    private static readonly string[] FormatNames = { Lang.T("settings.format.auto"), "TranslateGemma", Lang.T("settings.format.chat") };
+    private static readonly string[] ThemeNames = { Lang.T("settings.theme.system"), Lang.T("settings.theme.light"), Lang.T("settings.theme.dark") };
 
     /// <summary>Erster Eintrag der Bildmodell-Auswahl: kein festes Modell.</summary>
-    private const string AutoVisionModel = "Automatisch (erstes bildfähiges Modell)";
+    private static readonly string AutoVisionModel = Lang.T("settings.visionModel.auto");
 
     private readonly Settings settings = null!;
     private readonly LlmClient llm = null!;
@@ -25,7 +25,7 @@ public partial class SettingsWindow : Window
     internal SettingsWindow(Settings settings, LlmClient llm, ISystemOcr systemOcr)
     {
         InitializeComponent();
-        Title = AppInfo.Versioned("Local AI Translate – Einstellungen");
+        Title = AppInfo.Versioned(Lang.T("settings.windowTitle"));
         this.settings = settings;
         this.llm = llm;
         this.systemOcr = systemOcr;
@@ -34,9 +34,10 @@ public partial class SettingsWindow : Window
         primaryBox.ItemsSource = Languages.Targets;
         secondaryBox.ItemsSource = Languages.Targets;
         themeBox.ItemsSource = ThemeNames;
+        languageBox.ItemsSource = Lang.Choices.Select(c => c.Text).ToArray();   // Reihenfolge wie Lang.Choices
         ocrMethodBox.ItemsSource = new[]   // Reihenfolge wie OcrMethod
         {
-            systemOcr.Name + " (schnell, offline)", systemOcr.Name + " findet, Bildmodell liest", "Bildmodell liefert Text und Lage (Versuch)",
+            Lang.T("settings.ocr.system", systemOcr.Name), Lang.T("settings.ocr.hybrid", systemOcr.Name), Lang.T("settings.ocr.visionLayout"),
         };
         ocrLanguageBox.ItemsSource = new[] { new OcrLanguage("", "Automatisch (beste installierte Sprache)") }.Concat(systemOcr.Languages).ToArray();
         ocrLanguageHint.Text = systemOcr.LanguageHint;
@@ -58,7 +59,7 @@ public partial class SettingsWindow : Window
         providerList.SelectionChanged += (_, _) =>
         {
             editProviderButton.IsEnabled = removeProviderButton.IsEnabled = providerList.SelectedItem != null;
-            removeProviderButton.Content = "Entfernen";   // Rückfrage zurücksetzen
+            removeProviderButton.Content = Lang.T("common.remove");   // Rückfrage zurücksetzen
         };
         ModelList.Changed += OnModelListChanged;
         Closed += (_, _) => ModelList.Changed -= OnModelListChanged;
@@ -103,6 +104,7 @@ public partial class SettingsWindow : Window
         secondaryBox.SelectedItem = Languages.Target(settings.SecondaryLanguage);
         typingBox.IsChecked = settings.TranslateWhileTyping;
         themeBox.SelectedIndex = (int)settings.Theme;
+        languageBox.SelectedIndex = Math.Max(0, Lang.Choices.ToList().FindIndex(c => c.Value == Lang.Setting));
         ocrMethodBox.SelectedIndex = (int)settings.ImageOcr;
         framesBox.IsChecked = settings.ShowRegionFrames;
         documentTextBox.IsChecked = settings.DocumentTextFile;
@@ -153,8 +155,8 @@ public partial class SettingsWindow : Window
         if (settings == null) return;
         PromptFormat f = Translator.FormatFor(SelectedModel(), (PromptFormat)Math.Max(0, formatBox.SelectedIndex));
         formatHint.Text = f == PromptFormat.TranslateGemma
-            ? "→ TranslateGemma-Vorlage (Quell- und Zielsprache stehen im Prompt)"
-            : "→ Chat-Modell: Anweisung „übersetze nur“, Denkmodus aus";
+            ? Lang.T("settings.format.gemmaHint")
+            : Lang.T("settings.format.chatHint");
     }
 
     /// <summary>Eigener Port (für einen anderen PC); bleibt erhalten, solange der Port des Managers angezeigt wird.</summary>
@@ -172,7 +174,7 @@ public partial class SettingsWindow : Window
         }
         else portBox.Value = ownPort;
         portBox.IsEnabled = !local;
-        ToolTip.SetTip(portBox, local ? "Dieser PC: Port aus den Einstellungen des Managers" : null);
+        ToolTip.SetTip(portBox, local ? Lang.T("settings.port.localTip") : null);
     }
 
     private void ApplyConnection()
@@ -188,7 +190,7 @@ public partial class SettingsWindow : Window
     private async Task TestConnectionAsync(TimeSpan? providerMaxAge = null)
     {
         ApplyConnection();
-        SetLabel(connectionLabel, "Prüfe …", "dimmed");
+        SetLabel(connectionLabel, Lang.T("settings.checking"), "dimmed");
         await ModelList.LoadAsync(llm, settings, providerMaxAge);
     }
 
@@ -212,10 +214,41 @@ public partial class SettingsWindow : Window
 
         var problems = new List<string>();
         try { if ((fileManagerBox.IsChecked == true) != FileManagerMenu.IsEnabled) FileManagerMenu.Set(fileManagerBox.IsChecked == true); }
-        catch (Exception ex) { AppLog.Error(ex); problems.Add("Dateimanager-Eintrag: " + ex.Message); }
-        if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add("Haupt- und Zweitsprache sind gleich.");
-        if (settings.ImageOcr != OcrMethod.System && TextRecognizer.VisionModel(settings) == null) problems.Add("Kein bildfähiges Modell gefunden.");
-        SetLabel(statusLabel, problems.Count == 0 ? "Gespeichert." : "Gespeichert. " + string.Join(" ", problems), problems.Count == 0 ? "green" : "yellow");
+        catch (Exception ex) { AppLog.Error(ex); problems.Add(Lang.T("settings.problem.fileManager") + ": " + ex.Message); }
+        if (settings.PrimaryLanguage == settings.SecondaryLanguage) problems.Add(Lang.T("settings.problem.sameLanguages"));
+        if (settings.ImageOcr != OcrMethod.System && TextRecognizer.VisionModel(settings) == null) problems.Add(Lang.T("settings.problem.noVision"));
+        SetLabel(statusLabel, problems.Count == 0 ? Lang.T("common.saved") : Lang.T("common.saved") + " " + string.Join(" ", problems), problems.Count == 0 ? "green" : "yellow");
+
+        // Sprache: gilt für alle Local-AI-Programme; Translate übernimmt sie erst nach einem Neustart
+        if (Lang.Save(Lang.Choices[Math.Max(0, languageBox.SelectedIndex)].Value))
+            _ = AskRestartAsync();
+    }
+
+    /// <summary>Nutzer will nach dem Sprachwechsel neu starten (übernimmt die App).</summary>
+    public event Action? RestartRequested;
+
+    /// <summary>Rückfrage „Jetzt neu starten?“ als kleines Fenster.</summary>
+    private async Task AskRestartAsync()
+    {
+        bool yes = false;
+        var dialog = new Window
+        {
+            Title = Title, Width = 440, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Icon = Icon,
+        };
+        var yesButton = new Button { Content = Lang.T("common.yes"), Classes = { "accent" } };
+        var noButton = new Button { Content = Lang.T("common.no") };
+        yesButton.Click += (_, _) => { yes = true; dialog.Close(); };
+        noButton.Click += (_, _) => dialog.Close();
+        var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        buttons.Children.Add(noButton);
+        buttons.Children.Add(yesButton);
+        var panel = new StackPanel { Margin = new Thickness(18, 16) };
+        panel.Children.Add(new TextBlock { Text = Lang.T("settings.language.restart"), TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        panel.Children.Add(buttons);
+        dialog.Content = panel;
+        await dialog.ShowDialog(this);
+        if (yes) RestartRequested?.Invoke();
     }
 
     // ================================================================ Anbieter
@@ -252,8 +285,8 @@ public partial class SettingsWindow : Window
         if (index >= 0) store.Providers[index] = dialog.Result;
         else store.Providers.Add(dialog.Result);
         try { store.Save(); }
-        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, "Anbieter nicht gespeichert: " + ex.Message, "red"); return; }
-        SetLabel(statusLabel, $"Anbieter „{dialog.Result.Name}“ gespeichert.", "green");
+        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, Lang.T("settings.providerNotSaved", ex.Message), "red"); return; }
+        SetLabel(statusLabel, Lang.T("settings.providerSaved", dialog.Result.Name), "green");
         await TestConnectionAsync(Providers.RecentAge);
     }
 
@@ -261,16 +294,16 @@ public partial class SettingsWindow : Window
     private async Task RemoveProviderAsync()
     {
         if (providerList.SelectedItem is not ProviderItem item) return;
-        if (removeProviderButton.Content as string != "Wirklich entfernen?")
+        if (removeProviderButton.Content as string != Lang.T("common.reallyRemove"))
         {
-            removeProviderButton.Content = "Wirklich entfernen?";
+            removeProviderButton.Content = Lang.T("common.reallyRemove");
             return;
         }
-        removeProviderButton.Content = "Entfernen";
+        removeProviderButton.Content = Lang.T("common.remove");
         ProviderStore store = ProviderStore.Load();
         store.Providers.RemoveAll(p => p.Id == item.Provider.Id);
         try { store.Save(); }
-        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, "Nicht gespeichert: " + ex.Message, "red"); return; }
+        catch (Exception ex) { AppLog.Error(ex); SetLabel(statusLabel, Lang.T("common.notSaved", ex.Message), "red"); return; }
         SetLabel(statusLabel, $"Anbieter „{item.Provider.Name}“ entfernt.", "green");
         await TestConnectionAsync(Providers.RecentAge);
     }

@@ -20,7 +20,7 @@ internal sealed class BackgroundWindow : Form
     public BackgroundWindow(BackgroundDocuments background, Icon icon)
     {
         this.background = background;
-        Text = AppInfo.Versioned("Local AI Translate – Hintergrund-Übersetzung");
+        Text = AppInfo.Versioned("Local AI Translate – " + Lang.T("bg.title"));
         Icon = icon;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = true;
@@ -39,12 +39,12 @@ internal sealed class BackgroundWindow : Form
         pageLine = Ui.RowLabel("", Palette.Text);
         bar = new ProgressStrip();
         timeLine = Ui.RowLabel("", Palette.Dimmed);
-        waitingTitle = Section("Warteschlange");
-        resultsTitle = Section("Zuletzt fertig");
-        pauseButton = Ui.NewButton("Pause");
-        cancelButton = Ui.NewButton("Diese Datei abbrechen");
-        closeButton = Ui.NewButton("Schließen", primary: true);
-        clearButton = Ui.NewButton("Liste leeren");
+        waitingTitle = Section(Lang.T("bg.queue"));
+        resultsTitle = Section(Lang.T("bg.recent"));
+        pauseButton = Ui.NewButton(Lang.T("bg.pause"));
+        cancelButton = Ui.NewButton(Lang.T("bg.cancelFile"));
+        closeButton = Ui.NewButton(Lang.T("common.close"), primary: true);
+        clearButton = Ui.NewButton(Lang.T("bg.clearList"));
         Controls.AddRange(new Control[]
         {
             fileTitle, pageLine, bar, timeLine, pauseButton, cancelButton, waitingTitle, resultsTitle, closeButton, clearButton,
@@ -54,8 +54,8 @@ internal sealed class BackgroundWindow : Form
         cancelButton.Click += (_, _) =>
         {
             if (background.CurrentFile is not string file) return;
-            string next = background.Waiting.Count > 0 ? " Die Warteschlange wird danach angehalten (weiter mit „Fortsetzen“)." : "";
-            if (MessageBox.Show(this, $"Übersetzung von {Path.GetFileName(file)} abbrechen?{next}", "Hintergrund-Übersetzung",
+            string next = background.Waiting.Count > 0 ? Lang.T("bg.queueHalts") : "";
+            if (MessageBox.Show(this, Lang.T("bg.cancelQuestion", Path.GetFileName(file)) + next, Lang.T("bg.title"),
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 background.CancelCurrent();
         };
@@ -121,7 +121,7 @@ internal sealed class BackgroundWindow : Form
         bool waitingForResume = !running && background.Paused;   // zwischen zwei Dateien angehalten
 
         fileTitle.Text = running ? Path.GetFileName(background.CurrentFile)
-            : waitingForResume ? "Pausiert" : "Keine Übersetzung im Hintergrund";
+            : waitingForResume ? Lang.T("bg.paused") : Lang.T("bg.none");
         fileTitle.ForeColor = running ? Palette.Accent : waitingForResume ? Palette.Yellow : Palette.Dimmed;
         fileTitle.SetBounds(r, y, inner, h);
         y += h;
@@ -138,16 +138,16 @@ internal sealed class BackgroundWindow : Form
             UpdateTimes();
         }
         else if (waitingForResume)
-            y += Wrapped("Die Warteschlange ist angehalten. „Fortsetzen“ startet die nächste Datei.", Palette.Dimmed, r, y, inner);
+            y += Wrapped(Lang.T("bg.queueHalted"), Palette.Dimmed, r, y, inner);
         else
         {
-            y += Wrapped("Dokumente übersetzen: Tray-Menü „Dokument übersetzen …“ oder im Explorer Rechtsklick auf eine PDF.",
+            y += Wrapped(Lang.T("bg.howTo"),
                 Palette.Dimmed, r, y, inner);
         }
         if (pauseButton.Visible)
         {
             // Pause / Fortsetzen und „Diese Datei abbrechen“ unter dem Stand der Datei
-            pauseButton.Text = background.Paused ? "Fortsetzen" : "Pause";
+            pauseButton.Text = background.Paused ? Lang.T("bg.resume") : Lang.T("bg.pause");
             pauseButton.SetBounds(r, y + S(6), Ui.ButtonWidth(pauseButton), h);
             cancelButton.SetBounds(pauseButton.Right + g, y + S(6), Ui.ButtonWidth(cancelButton), h);
             y += h + S(6);
@@ -158,14 +158,14 @@ internal sealed class BackgroundWindow : Form
         if (waiting.Count > 0)
         {
             y += S(10);
-            waitingTitle.Text = $"Warteschlange ({waiting.Count})";
+            waitingTitle.Text = Lang.T("bg.queueCount", waiting.Count);
             waitingTitle.SetBounds(r, y, inner, h);
             y += h;
             const int shown = 6;
             foreach (string file in waiting.Take(shown))
             {
                 // „×“ rechts: diese Datei aus der Warteschlange nehmen
-                LinkLabel remove = Link("×", "Aus der Warteschlange nehmen", () => background.RemoveWaiting(file));
+                LinkLabel remove = Link("×", Lang.T("bg.removeFromQueue"), () => background.RemoveWaiting(file));
                 remove.Font = Ui.SectionFont;
                 int removeW = remove.PreferredSize.Width;
                 Row(Path.GetFileName(file), Palette.Text).SetBounds(r, y, inner - removeW - g, S(24));
@@ -174,7 +174,7 @@ internal sealed class BackgroundWindow : Form
             }
             if (waiting.Count > shown)
             {
-                Row($"… und {waiting.Count - shown} weitere", Palette.Dimmed).SetBounds(r, y, inner, S(24));
+                Row(Lang.T("bg.andMore", waiting.Count - shown), Palette.Dimmed).SetBounds(r, y, inner, S(24));
                 y += S(24);
             }
         }
@@ -189,14 +189,14 @@ internal sealed class BackgroundWindow : Form
             foreach (BackgroundResult result in results)
             {
                 // Rechts neben der Meldung: „Öffnen“ (falls es die Datei gibt) und „×“ (Eintrag entfernen)
-                LinkLabel remove = Link("×", "Aus der Liste entfernen", () => background.RemoveResult(result));
+                LinkLabel remove = Link("×", Lang.T("bg.removeFromList"), () => background.RemoveResult(result));
                 remove.Font = Ui.SectionFont;
                 int linksW = remove.PreferredSize.Width + g;
                 LinkLabel? open = null;
                 if (result.Output != null && File.Exists(result.Output))
                 {
                     string output = result.Output;
-                    open = Link("Öffnen", null, () => OpenFile(output));
+                    open = Link(Lang.T("common.open"), null, () => OpenFile(output));
                     linksW += open.PreferredSize.Width + g;
                 }
                 Color color = result.Output != null ? Palette.Text : Palette.Yellow;
@@ -271,25 +271,25 @@ internal sealed class BackgroundWindow : Form
         string step = background.Step.Trim();
         pageLine.Text = total == 0
             ? step
-            : $"{background.Unit} {Math.Min(done + 1, total)} von {total}" + (step.Length > 0 ? " · " + step : "");
+            : Lang.T("bg.unitOf", background.Unit, Math.Min(done + 1, total), total) + (step.Length > 0 ? " · " + step : "");
         bar.Value = total == 0 ? 0 : (double)done / total;
         if (background.Halted)
         {
-            pageLine.Text = total == 0 ? "Pausiert" : $"Pausiert vor {background.Unit} {Math.Min(done + 1, total)} von {total}";
-            timeLine.Text = "Die Zeit läuft während der Pause nicht mit.";
+            pageLine.Text = total == 0 ? Lang.T("bg.paused") : Lang.T("bg.pausedBefore", background.Unit, Math.Min(done + 1, total), total);
+            timeLine.Text = Lang.T("bg.timeStops");
             return;
         }
-        if (background.Paused) pageLine.Text += (background.Unit == "Seite" ? " · hält nach dieser Seite an" : " · hält nach diesem Absatz an");
+        if (background.Paused) pageLine.Text += " · " + Lang.T(background.Unit == Lang.T("bg.unit.page") ? "bg.haltsAfterPage" : "bg.haltsAfterParagraph");
         TimeSpan elapsed = DateTime.Now - background.FileStarted;
         TimeSpan? left = background.Remaining;
         string rest = left switch
         {
-            null => "Restzeit wird ermittelt …",
-            { TotalSeconds: < 60 } => "noch weniger als 1 Min.",
-            { TotalHours: >= 1 } t => $"noch etwa {(int)t.TotalHours} Std. {t.Minutes} Min.",
-            TimeSpan t => $"noch etwa {Math.Ceiling(t.TotalMinutes)} Min.",
+            null => Lang.T("bg.remaining.unknown"),
+            { TotalSeconds: < 60 } => Lang.T("bg.remaining.lessMin"),
+            { TotalHours: >= 1 } t => Lang.T("bg.remaining.hours", (int)t.TotalHours, t.Minutes),
+            TimeSpan t => Lang.T("bg.remaining.minutes", Math.Ceiling(t.TotalMinutes)),
         };
-        timeLine.Text = $"Bisher {Duration(elapsed)} · {rest}";
+        timeLine.Text = Lang.T("bg.elapsed", Duration(elapsed)) + $" · {rest}";
     }
 
     private static string Duration(TimeSpan t) =>

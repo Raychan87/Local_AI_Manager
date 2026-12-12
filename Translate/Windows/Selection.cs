@@ -17,14 +17,14 @@ internal static class Selection
     {
         await Task.Delay(120);
         string? text = await ReadTextAsync();
-        return string.IsNullOrWhiteSpace(text) ? new(null, "In der Zwischenablage ist kein Text.") : new(text, null);
+        return string.IsNullOrWhiteSpace(text) ? new(null, Lang.T("selection.clipboardEmpty")) : new(text, null);
     }
 
     /// <summary>Strg+C an das Fenster schicken, Text lesen, vorherige Zwischenablage wiederherstellen.</summary>
     public static async Task<Result> CopyAsync(IntPtr window)
     {
         if (Native.IsElevatedTarget(window))
-            return new(null, "Das Programm läuft als Administrator – Windows lässt keinen Text herauskopieren.");
+            return new(null, Lang.T("selection.admin"));
 
         IDataObject? backup = Backup();
         uint before = Native.GetClipboardSequenceNumber();
@@ -46,7 +46,7 @@ internal static class Selection
         }
         await RestoreAsync(backup);
         if (string.IsNullOrWhiteSpace(text))
-            return new(null, copied ? "Die Markierung enthält keinen Text." : "Kein markierter Text gefunden.");
+            return new(null, copied ? Lang.T("selection.noText") : Lang.T("tray.noSelection"));
         return new(text, null);
     }
 

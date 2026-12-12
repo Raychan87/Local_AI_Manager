@@ -46,7 +46,7 @@ internal sealed class LlmClient : IDisposable
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(8000);
         using HttpResponseMessage r = await http.GetAsync(baseUrl + "/v1/models", cts.Token);
-        if ((int)r.StatusCode == 401) throw new LlmException(401, "API-Key falsch oder fehlt (Einstellungen).");
+        if ((int)r.StatusCode == 401) throw new LlmException(401, Lang.T("llm.badKey"));
         r.EnsureSuccessStatusCode();
         JsonNode? j = JsonNode.Parse(await r.Content.ReadAsStringAsync(cts.Token));
         var list = new List<ModelInfo>();
@@ -107,7 +107,7 @@ internal sealed class LlmClient : IDisposable
         string path = raw ? "/completions" : "/chat/completions";
         var external = Providers.Resolve(request["model"]?.GetValue<string>() ?? "");
         if (Providers.IsExternal(request["model"]?.GetValue<string>() ?? "") && external == null)
-            throw new LlmException(404, "Anbieter des Modells ist ausgeschaltet oder gelöscht (Einstellungen → Anbieter).");
+            throw new LlmException(404, Lang.T("llm.providerOff"));
         HttpRequestMessage req;
         if (external is (Provider provider, string model))
         {
@@ -121,7 +121,7 @@ internal sealed class LlmClient : IDisposable
         try { r = await (external != null ? externalHttp : http).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
         catch (HttpRequestException ex) when (external != null)
         {
-            throw new LlmException(0, $"{external.Value.Provider.Name} nicht erreichbar ({ex.Message}).");
+            throw new LlmException(0, Lang.T("llm.providerUnreachable", external.Value.Provider.Name, ex.Message));
         }
         finally { req.Dispose(); }
         using HttpResponseMessage response = r;
@@ -129,8 +129,8 @@ internal sealed class LlmClient : IDisposable
         {
             string error = await r.Content.ReadAsStringAsync(ct);
             if ((int)r.StatusCode == 401)
-                error = external != null ? $"API-Key von {external.Value.Provider.Name} falsch oder fehlt (Einstellungen → Anbieter)."
-                                         : "API-Key falsch oder fehlt (Einstellungen).";
+                error = external != null ? Lang.T("llm.providerBadKey", external.Value.Provider.Name)
+                                         : Lang.T("llm.badKey");
             throw new LlmException((int)r.StatusCode, error.Length > 400 ? error[..400] + " …" : error);
         }
         double? tokS = null;

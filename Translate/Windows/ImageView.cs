@@ -22,11 +22,11 @@ internal sealed class ImageView : Control, IRegionView
                  ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         BackColor = Palette.Surface;
         menu = new ContextMenuStrip { Renderer = new MenuRenderer(), ShowImageMargin = false };
-        copyItem = Item("Kopieren", () => CopySelection());
+        copyItem = Item(Lang.T("common.copy"), () => CopySelection());
         menu.Items.Add(copyItem);
-        menu.Items.Add(Item("Alles markieren", () => { selection.SelectAll(); Invalidate(); }));
+        menu.Items.Add(Item(Lang.T("common.selectAll"), () => { selection.SelectAll(); Invalidate(); }));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("In der Bildanzeige öffnen", OpenExternally));
+        menu.Items.Add(Item(Lang.T("image.openExternally"), OpenExternally));
         menu.Opening += (_, _) => copyItem.Enabled = selection.HasSelection;
         ContextMenuStrip = menu;
     }

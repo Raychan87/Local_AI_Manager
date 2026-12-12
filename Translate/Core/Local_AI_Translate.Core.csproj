@@ -39,6 +39,10 @@
   <ItemGroup>
     <PackageReference Include="DocSharp.Binary.Doc" Version="0.21.0" />
   </ItemGroup>
+  <!-- Texte der Oberfläche (Deutsch/Englisch), siehe Lang.cs -->
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang/%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(NuGetPackageRoot)kawazu\1.1.4\content\*.*" LogicalName="IpaDic/%(Filename)%(Extension)" Visible="false" />
   </ItemGroup>

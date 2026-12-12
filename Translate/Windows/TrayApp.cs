@@ -46,7 +46,7 @@ internal sealed class TrayApp : ApplicationContext
             {
                 settings.TrayHintShown = true;
                 settings.Save();
-                tray?.ShowBalloonTip(4000, "Local AI Translate", "Läuft im Infobereich weiter. Beenden über Rechtsklick aufs Symbol.", ToolTipIcon.Info);
+                tray?.ShowBalloonTip(4000, "Local AI Translate", Lang.T("tray.stillRunning"), ToolTipIcon.Info);
             }
         };
 
@@ -57,19 +57,19 @@ internal sealed class TrayApp : ApplicationContext
         });
 
         menu = new ContextMenuStrip { Renderer = new MenuRenderer(), ShowImageMargin = false };
-        menu.Items.Add(MenuItem("Öffnen", () => window.ShowAndFocus()));
-        menu.Items.Add(MenuItem("Zwischenablage übersetzen", TranslateClipboard));
-        menu.Items.Add(MenuItem("Ausschnitt übersetzen", () => _ = SnipAsync(fromMenu: true)));
-        menu.Items.Add(MenuItem("Dokument übersetzen …", ChooseDocuments));
-        showBackground = MenuItem("Hintergrund-Übersetzung anzeigen …", ShowBackground);
+        menu.Items.Add(MenuItem(Lang.T("common.open"), () => window.ShowAndFocus()));
+        menu.Items.Add(MenuItem(Lang.T("tray.translateClipboard"), TranslateClipboard));
+        menu.Items.Add(MenuItem(Lang.T("tray.translateSnip"), () => _ = SnipAsync(fromMenu: true)));
+        menu.Items.Add(MenuItem(Lang.T("tray.translateDocument"), ChooseDocuments));
+        showBackground = MenuItem(Lang.T("tray.showBackground"), ShowBackground);
         showBackground.Visible = false;
         menu.Items.Add(showBackground);
-        cancelBackground = MenuItem("Hintergrund-Übersetzung abbrechen", () => background?.Cancel());
+        cancelBackground = MenuItem(Lang.T("tray.cancelBackground"), () => background?.Cancel());
         cancelBackground.Visible = false;
         menu.Items.Add(cancelBackground);
-        menu.Items.Add(MenuItem("Einstellungen …", OpenSettings));
+        menu.Items.Add(MenuItem(Lang.T("tray.settings"), OpenSettings));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(MenuItem("Beenden", Exit));
+        menu.Items.Add(MenuItem(Lang.T("common.exit"), Exit));
         tray = new NotifyIcon { Icon = icon, Text = "Local AI Translate", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) window.ShowAndFocus(); };
         tray.BalloonTipClicked += (_, _) => balloonClick?.Invoke();
@@ -168,8 +168,8 @@ internal sealed class TrayApp : ApplicationContext
             if (first)
             {
                 balloonClick = ShowBackground;
-                tray.ShowBalloonTip(3000, "Local AI Translate", $"Übersetze {Path.GetFileName(file)} im Hintergrund. " +
-                    "Klicken, um den Fortschritt zu sehen (später: Tray-Menü → „Hintergrund-Übersetzung anzeigen“).", ToolTipIcon.Info);
+                tray.ShowBalloonTip(3000, "Local AI Translate", Lang.T("tray.backgroundStarted", Path.GetFileName(file)),
+                    ToolTipIcon.Info);
             }
         });
     }
@@ -189,9 +189,9 @@ internal sealed class TrayApp : ApplicationContext
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Dokumente im Hintergrund übersetzen", Multiselect = true,
-            Filter = $"PDF und Textdokumente|*.pdf;{string.Join(";", TextDocument.Extensions.Select(e => "*" + e))}|PDF (*.pdf)|*.pdf|" +
-                     $"Textdokumente (Word, ODT, TXT, Markdown, AsciiDoc)|{string.Join(";", TextDocument.Extensions.Select(e => "*" + e))}",
+            Title = Lang.T("tray.chooseTitle"), Multiselect = true,
+            Filter = Lang.T("tray.filter.all") + $"|*.pdf;{string.Join(";", TextDocument.Extensions.Select(e => "*" + e))}|PDF (*.pdf)|*.pdf|" +
+                     Lang.T("main.filter.text") + $"|{string.Join(";", TextDocument.Extensions.Select(e => "*" + e))}",
         };
         if (dialog.ShowDialog() != DialogResult.OK) return;
         foreach (string file in dialog.FileNames) TranslateInBackground(file);
@@ -219,7 +219,7 @@ internal sealed class TrayApp : ApplicationContext
 
         if (result.Text == null)
         {
-            popup.ShowMessage(point, result.Hint ?? "Kein markierter Text gefunden.");
+            popup.ShowMessage(point, result.Hint ?? Lang.T("tray.noSelection"));
             return;
         }
         string text = settings.JoinLines ? TextLines.Join(result.Text) : result.Text.Trim();
@@ -241,7 +241,7 @@ internal sealed class TrayApp : ApplicationContext
         finally { fetchingText = false; }
 
         if (!popup.Visible) return;   // inzwischen geschlossen
-        if (result.Text == null) { popup.SelectionFailed(result.Hint ?? "Kein markierter Text gefunden."); return; }
+        if (result.Text == null) { popup.SelectionFailed(result.Hint ?? Lang.T("tray.noSelection")); return; }
         popup.TakeSelection(settings.JoinLines ? TextLines.Join(result.Text) : result.Text.Trim(), source);
     }
 
@@ -275,6 +275,7 @@ internal sealed class TrayApp : ApplicationContext
         }
         settingsWindow = new SettingsWindow(settings, llm, recognizer.System, icon);
         settingsWindow.FormClosed += (_, _) => settingsWindow = null;
+        settingsWindow.RestartRequested += Restart;
         settingsWindow.Show();
     }
 
@@ -286,6 +287,14 @@ internal sealed class TrayApp : ApplicationContext
         window.ShowAndFocus();
         if (text.Trim().Length > 0) window.TranslateText(text);
         else if (png != null) window.TranslateImage(png);
+    }
+
+    /// <summary>Neu starten (nach dem Sprachwechsel): neue Instanz mit --restart wartet, bis diese beendet ist.</summary>
+    private void Restart()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart") { UseShellExecute = false }); }
+        catch (Exception ex) { AppLog.Error(ex); return; }
+        Exit();
     }
 
     private void Exit()

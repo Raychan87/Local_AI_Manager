@@ -238,7 +238,7 @@ internal abstract class TextDocument
     /// <summary>Datei öffnen und in Absätze zerlegen; DocumentException mit lesbarer Meldung, wenn das nicht geht.</summary>
     public static TextDocument Open(string path)
     {
-        if (!File.Exists(path)) throw new DocumentException($"Die Datei {System.IO.Path.GetFileName(path)} gibt es nicht (mehr).");
+        if (!File.Exists(path)) throw new DocumentException(Lang.T("doc.missing", System.IO.Path.GetFileName(path)));
         string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
         try
         {
@@ -250,23 +250,23 @@ internal abstract class TextDocument
                 ".md" or ".markdown" => new MarkdownDocument(path),
                 ".adoc" or ".asciidoc" or ".asc" => new AsciiDocDocument(path),
                 ".txt" => new PlainTextDocument(path),
-                _ => throw new DocumentException($"{System.IO.Path.GetFileName(path)}: Dieses Format wird nicht unterstützt."),
+                _ => throw new DocumentException(Lang.T("doc.unsupported", System.IO.Path.GetFileName(path))),
             };
-            if (doc.Segments.Count == 0) throw new DocumentException($"{doc.Name}: Kein Text zum Übersetzen gefunden.");
+            if (doc.Segments.Count == 0) throw new DocumentException(Lang.T("doc.noText", doc.Name));
             return doc;
         }
         catch (DocumentException) { throw; }
-        catch (IOException ex) { throw new DocumentException($"{System.IO.Path.GetFileName(path)} lässt sich nicht lesen: {ex.Message}"); }
-        catch (UnauthorizedAccessException) { throw new DocumentException($"Kein Zugriff auf {System.IO.Path.GetFileName(path)}."); }
+        catch (IOException ex) { throw new DocumentException(Lang.T("doc.unreadable", System.IO.Path.GetFileName(path), ex.Message)); }
+        catch (UnauthorizedAccessException) { throw new DocumentException(Lang.T("doc.noAccess", System.IO.Path.GetFileName(path))); }
         catch (Exception ex) when (ext == ".doc")
         {
-            throw new DocumentException($"{System.IO.Path.GetFileName(path)} lässt sich nicht umwandeln ({ex.Message}). " +
-                                        "Bitte in Word als .docx speichern und diese Datei öffnen.");
+            throw new DocumentException(Lang.T("doc.docConvert", System.IO.Path.GetFileName(path), ex.Message));
+                                        
         }
         catch (Exception ex)
         {
-            throw new DocumentException($"{System.IO.Path.GetFileName(path)} lässt sich nicht lesen – beschädigt oder kein " +
-                                        $"gültiges {ext.TrimStart('.').ToUpperInvariant()} ({ex.Message}).");
+            throw new DocumentException(Lang.T("doc.corrupt", System.IO.Path.GetFileName(path), ext.TrimStart('.').ToUpperInvariant(), ex.Message));
+                                        
         }
     }
 
@@ -367,7 +367,7 @@ internal sealed class TextDocumentTranslator
             if (!done.TryGetValue(segment.Source, out string? translation))
             {
                 if (beforeSegment != null) await beforeSegment(ct);   // Hintergrund: Pause abwarten
-                onStatus($"Übersetze Absatz {number}/{total} …");
+                onStatus(Lang.T("status.translatingParagraph", number, total));
                 translation = await translator.TranslateTextAsync(segment.Source, source, target, settings, onStatus, ct);
                 if (translation.Length > 0) done[segment.Source] = translation;
             }

@@ -346,9 +346,9 @@ internal static class TextRegions
         int translated = blocks.Count(b => b.State == RegionState.Translated);
         int unchanged = blocks.Count(b => b.State == RegionState.Unchanged);
         int failed = blocks.Count(b => b.State == RegionState.Failed);
-        var parts = new List<string> { $"{translated} übersetzt" };
-        if (unchanged > 0) parts.Add($"{unchanged} unverändert");
-        if (failed > 0) parts.Add($"{failed} fehlgeschlagen");
+        var parts = new List<string> { Lang.T("regions.translated", translated) };
+        if (unchanged > 0) parts.Add(Lang.T("regions.unchanged", unchanged));
+        if (failed > 0) parts.Add(Lang.T("main.failedCount", failed));
         return string.Join(" · ", parts);
     }
 
