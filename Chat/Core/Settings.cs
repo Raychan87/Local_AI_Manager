@@ -42,8 +42,14 @@ internal sealed class Settings
     public int SearchPort { get; set; } = 9296;
     public string? EncryptedKey { get; set; }
     public string? LastModel { get; set; }
-    /// <summary>Ordner der Zentrale (KI-OS, Einstieg AGENTS.md); leer = Unterordner „hub“ des Datenordners (<see cref="Central"/>).</summary>
+    /// <summary>Früher: Ordner der einen Zentrale. Wird beim Start zu <see cref="PrivateFolder"/> (<see cref="Central.Migrate"/>).</summary>
     public string CentralFolder { get; set; } = "";
+    /// <summary>Zentrale „Work“ (KI-OS, Einstieg AGENTS.md); leer = hub\work im Datenordner (<see cref="Central"/>).</summary>
+    public string WorkFolder { get; set; } = "";
+    /// <summary>Zentrale „Privat“; leer = hub\private im Datenordner.</summary>
+    public string PrivateFolder { get; set; } = "";
+    /// <summary>Allgemeine Skills (für alle Chats, auch anonyme); leer = hub\.agents\skills im Datenordner.</summary>
+    public string SharedSkillsFolder { get; set; } = "";
     /// <summary>Ordner, die der Nutzer für Chats freigeben kann (je Chat gewählt).</summary>
     public List<Location> Locations { get; set; } = new();
     /// <summary>Ausgeschaltete Skills (Ordnernamen).</summary>

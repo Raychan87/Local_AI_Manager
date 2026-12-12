@@ -37,8 +37,8 @@ const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],
   locations: [], projects: [], skills: [], central: null,
-  currentProject: null,                       // in der Seitenleiste gewähltes Projekt (Filter der Chatliste)
-  chat: { projectId: null, folders: [], mode: "askChanges", commands: false, changes: [] },   // Einstellungen des offenen Chats
+  // Einstellungen des offenen Chats; hub: Bereich (work, private, anonymous), hubLocked: im Projekt oder Work/Privat nach der 1. Nachricht fest
+  chat: { projectId: null, hub: "anonymous", hubLocked: false, folders: [], mode: "askChanges", commands: false, changes: [] },
   dragChat: null,                             // gerade gezogener Chat (Drag & Drop in Projekte)
 };
 /** Dateibereich: gewünscht offen, aufgeklappte Ordner, geöffnete Datei {source, path, editor, dirty, writable}. */
@@ -442,7 +442,12 @@ function showChat(c) {
   regenerateButton();
   if (c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
   // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
-  state.chat = { projectId: c.projectId || null, folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, changes: c.changes || [] };
+  state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous", hubLocked: !!c.hubLocked,
+                 folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, changes: c.changes || [] };
+  showHub();
+  // angewähltes Projekt folgt dem offenen Chat (Chat ohne Projekt: keine Auswahl)
+  state.selectedProject = state.chat.projectId;
+  if (state.chatList) showChatList(state.chatList);
   refreshFilePanel();
   showFolderButton(); $("#folderPanel").hidden = true;
   markChatList();
@@ -544,7 +549,7 @@ input.addEventListener("keydown", (e) => {
 function options() {
   return { model: $("#modelSelect").value, web: $("#toggleWeb").classList.contains("on"), browser: $("#toggleBrowser").classList.contains("on"), images: $("#toggleImages").classList.contains("on"),
            helper: $("#toggleHelper").classList.contains("on"),
-           folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands };
+           folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands, hub: state.chat.hub };
 }
 
 function submit() {
@@ -1071,6 +1076,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#imagePropsDialog").hidden) { $("#imagePropsDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#providerDialog").hidden) { $("#providerDialog").hidden = true; providerEdit = null; return; }
   if (e.key === "Escape" && !$("#skillDialog").hidden) { $("#skillDialog").hidden = true; return; }
+  if (e.key === "Escape" && !$("#projectDeleteDialog").hidden) { $("#projectDeleteDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#projectDialog").hidden) { $("#projectDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#folderPanel").hidden) { $("#folderPanel").hidden = true; return; }
   if (e.key === "Escape") { $("#lightbox").hidden = true; $("#contextMenu").hidden = true; if (state.busy) post({ type: "stop" }); }
@@ -1079,55 +1085,148 @@ document.addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------------ Seitenleiste
 
-function newChat() { if (state.busy) return; showTab("chatView"); post({ type: "newChat", projectId: state.currentProject }); input.focus(); }
+/** „＋ Neuer Chat“: im angewählten Projekt, sonst ohne Projekt (anonym). */
+function newChat() { if (state.busy) return; showTab("chatView"); post({ type: "newChat", projectId: state.selectedProject }); input.focus(); }
 $("#newChat").onclick = newChat;
 
-function showChatList(list) {
-  state.chatList = list;
-  if (state.currentProject) list = list.filter((c) => c.projectId === state.currentProject);
-  const z = $("#chatList"); z.innerHTML = "";
-  if (state.currentProject && !list.length) z.append(el("div", "muted small", "Noch kein Chat in diesem Projekt – „＋ Neuer Chat“."));
+/** Bereiche: Wert, Name in der Seitenleiste, Zeichen. Reihenfolge wie in der Seitenleiste. */
+const HUBS = [["work", "Work", "💼"], ["private", "Privat", "🏠"], ["anonymous", "Anonym", "🔒"]];
+const hubLabel = (hub) => { const h = HUBS.find((x) => x[0] === hub) || HUBS[2]; return `${h[2]} ${h[1]}`; };
+/** Tatsächlicher Bereich eines Chats der Liste: im Projekt der des Projekts. */
+function chatHub(c) { const p = c.projectId && state.projects.find((x) => x.id === c.projectId); return p ? p.hub : (c.hub || "anonymous"); }
+
+/** Auswahl des Bereichs neben „Helfer“: vor der 1. Nachricht wählbar, Anonym auch danach (nur zu Work/Privat); im Projekt gesperrt. */
+function showHub() {
+  const s = $("#hubSelect");
+  s.value = state.chat.hub; s.disabled = state.chat.hubLocked;
+  fitLayout();   // gesperrt ohne Pfeil: andere Breite
+  s.title = state.chat.projectId ? "Bereich des Projekts – im Projekt fest (Projekt bearbeiten: ⚙)."
+    : state.chat.hubLocked ? "Bereich dieses Chats – nach der ersten Nachricht fest."
+    : "Bereich: welche Zentrale die KI in diesem Chat sieht. Work und Privat sind nach der ersten Nachricht fest; ein anonymer Chat kann noch zu Work oder Privat werden.";
+}
+$("#hubSelect").onchange = () => {
+  if (state.chat.hubLocked) return;
+  const hub = $("#hubSelect").value;
+  const saved = (state.chatList || []).some((c) => c.id === state.chatId);   // hat schon Nachrichten
+  if (saved && !confirm(`Diesen Chat nach ${hubLabel(hub)} verschieben? Die KI sieht dann die Zentrale ${hubLabel(hub)}. Zurück nach Anonym oder in den anderen Bereich geht danach nicht mehr.`)) {
+    showHub(); return;
+  }
+  state.chat.hub = hub;
+  post({ type: "chatHub", id: state.chatId, hub });
+  refreshFilePanel();
+};
+
+/** Auf- und zugeklappte Abschnitte (Projekte, Bereiche, einzelne Projekte) bleiben gespeichert. */
+function isOpen(key, standard) { const v = stored("fold:" + key); return v === null ? standard : v === "1"; }
+function fold(key, standard) { store("fold:" + key, isOpen(key, standard) ? "0" : "1"); if (state.chatList) showChatList(state.chatList); }
+
+/** Kopfzeile eines Abschnitts: +/− links vom Namen, Klick klappt auf und zu; actions rechts. */
+/** select: Klick auf die Zeile wählt aus (Projekte); ohne select klappt die ganze Zeile auf und zu. */
+function sectionHead(cls, key, standard, text, actions = [], select = null) {
+  const open = isOpen(key, standard);
+  const h = el("div", cls);
+  const b = el("button", "fold", open ? "−" : "+"); b.title = open ? "Zuklappen" : "Aufklappen";
+  b.onclick = (ev) => { ev.stopPropagation(); fold(key, standard); };
+  h.append(b, el("span", "title", text), ...actions);
+  h.onclick = (ev) => { if (actions.includes(ev.target)) return; if (select) select(); else fold(key, standard); };
+  return { head: h, open };
+}
+
+/** Chats eines Abschnitts nach Heute, Gestern, Letzte 7 Tage, Älter. */
+function appendChats(z, list, empty) {
+  if (!list.length) { z.append(el("div", "muted small emptyHint", empty)); return; }
   const today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
   let group = null;
   for (const c of list) {
     const d = new Date(c.modified);
     const g = d.toDateString() === today ? "Heute" : d.toDateString() === yesterday ? "Gestern" : (Date.now() - d < 7 * 864e5 ? "Letzte 7 Tage" : "Älter");
     if (g !== group) { z.append(el("div", "group", g)); group = g; }
-    const e = el("div", "chatEntry"); e.dataset.id = c.id;
-    const t = el("span", "title", c.title); e.title = c.title;
-    const rename = el("button", "action", "✎"); rename.title = "Umbenennen";
-    const del = el("button", "action", "🗑"); del.title = "Löschen";
-    e.append(t);
-    const project = !state.currentProject && c.projectId ? state.projects.find((p) => p.id === c.projectId) : null;
-    if (project) { const tag = el("span", "projectTag", "📚 " + project.name); tag.title = "Projekt " + project.name; e.append(tag); }
-    e.append(rename, del);
-    e.onclick = (ev) => { if (ev.target === rename || ev.target === del || ev.target.tagName === "INPUT") return; if (!state.busy) { showTab("chatView"); post({ type: "openChat", id: c.id }); } };
-    // in ein Projekt ziehen bzw. heraus; Rechtsklick: verschieben
-    e.draggable = true;
-    e.ondragstart = (ev) => {
-      state.dragChat = c;
-      ev.dataTransfer.setData("text/plain", c.title); ev.dataTransfer.effectAllowed = "move";
-      $("#projectNone").classList.toggle("visible", !!c.projectId);
-      document.body.classList.add("draggingChat");
-    };
-    e.ondragend = () => { state.dragChat = null; document.body.classList.remove("draggingChat"); for (const t of document.querySelectorAll(".dropTarget")) t.classList.remove("dropTarget"); };
-    e.oncontextmenu = (ev) => {
-      ev.preventDefault();
-      const entries = state.projects.filter((p) => p.id !== c.projectId).map((p) => [`In Projekt „${p.name}“ verschieben`, () => post({ type: "chatMove", id: c.id, projectId: p.id })]);
-      if (c.projectId) entries.push(["Aus dem Projekt nehmen", () => post({ type: "chatMove", id: c.id, projectId: null })]);
-      if (!entries.length) entries.push(["Noch keine Projekte – ＋ bei „Projekte“", () => {}]);
-      showMenu(ev.clientX, ev.clientY, entries);
-    };
-    rename.onclick = () => {
-      const i = el("input"); i.value = c.title; t.replaceWith(i); i.focus(); i.select();
-      const done = (ok) => { if (ok && i.value.trim()) post({ type: "renameChat", id: c.id, title: i.value.trim() }); else i.replaceWith(t); };
-      i.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); };
-      i.onblur = () => done(true);
-    };
-    del.onclick = () => { if (confirm(`„${c.title}“ löschen?`)) post({ type: "deleteChat", id: c.id }); };
-    z.append(e);
+    z.append(chatEntry(c));
+  }
+}
+
+function showChatList(list) {
+  state.chatList = list;
+  const z = $("#chatList"); z.innerHTML = "";
+  // Projekte, darin je Projekt seine Chats
+  const add = el("button", "btn sectionBtn", "+ Anlegen"); add.title = "Neues Projekt anlegen"; add.onclick = () => openProject(null);
+  // angewähltes Projekt: „＋ Neuer Chat“ legt den Chat darin an (Nutzer 12.12.2026)
+  if (state.selectedProject && !state.projects.some((p) => p.id === state.selectedProject)) state.selectedProject = null;
+  const selected = state.projects.find((p) => p.id === state.selectedProject);
+  $("#newChat").textContent = selected ? `＋ Neuer Chat in „${selected.name}“` : "＋ Neuer Chat";
+  $("#newChat").title = (selected ? `Neuer Chat im Projekt „${selected.name}“ – Projekt erneut anklicken, um die Auswahl aufzuheben` : "Neuer Chat") + " (Strg+N)";
+  const projects = sectionHead("section", "projects", true, "Projekte", [add]);
+  z.append(projects.head);
+  if (projects.open) {
+    state.projects.forEach((p, i) => {
+      if (i > 0) z.append(el("div", "projectSep"));   // kurzer Trennstrich zwischen Projekten
+      const edit = el("button", "action", "⚙"); edit.title = "Projekt bearbeiten";
+      edit.onclick = () => openProject(p);
+      const own = list.filter((c) => c.projectId === p.id);
+      // Klick auf das Projekt wählt es an (und klappt es auf), erneuter Klick hebt die Auswahl auf
+      const e = sectionHead("projectEntry", "project:" + p.id, false, `📚 ${p.name}`, [edit], () => {
+        state.selectedProject = state.selectedProject === p.id ? null : p.id;
+        if (state.selectedProject && !isOpen("project:" + p.id, false)) store("fold:project:" + p.id, "1");
+        showChatList(state.chatList);
+      });
+      e.head.title = `${p.path}${p.exists ? "" : " – nicht gefunden"} · Bereich: ${hubLabel(p.hub)} · anklicken, dann „＋ Neuer Chat“`;
+      e.head.classList.toggle("active", state.selectedProject === p.id);
+      dropTarget(e.head, (c) => c.projectId !== p.id && (chatHub(c) === p.hub || chatHub(c) === "anonymous"),
+                 (c) => post({ type: "chatMove", id: c.id, projectId: p.id }));
+      z.append(e.head);
+      if (e.open) { const box = el("div", "projectChats"); appendChats(box, own, "Noch kein Chat – Projekt anklicken, dann oben „Neuer Chat“."); z.append(box); }
+    });
+    if (!state.projects.length) z.append(el("div", "muted small emptyHint", "Noch keine Projekte."));
+  }
+  // Bereiche: Chats ohne (bekanntes) Projekt
+  for (const [hub, name, icon] of HUBS) {
+    const own = list.filter((c) => !c.projectId && (c.hub || "anonymous") === hub);
+    const sec = sectionHead("section", "hub:" + hub, true, `${icon} ${name}`);
+    // gezogener Chat: aus einem Projekt gleichen Bereichs heraus, oder ein anonymer Chat wird Work/Privat
+    dropTarget(sec.head, (c) => c.projectId ? chatHub(c) === hub : c.hub === "anonymous" && hub !== "anonymous",
+               (c) => c.projectId ? post({ type: "chatMove", id: c.id, projectId: null }) : post({ type: "chatHub", id: c.id, hub }));
+    z.append(sec.head);
+    if (sec.open) appendChats(z, own, "Keine Chats.");
   }
   markChatList();
+}
+
+/** Ein Eintrag der Chatliste: öffnen, umbenennen, löschen, ziehen bzw. Rechtsklick zum Verschieben. */
+function chatEntry(c) {
+  const e = el("div", "chatEntry"); e.dataset.id = c.id;
+  const t = el("span", "title", c.title); e.title = c.title;
+  const rename = el("button", "action", "✎"); rename.title = "Umbenennen";
+  const del = el("button", "action", "🗑"); del.title = "Löschen";
+  e.append(t, rename, del);
+  e.onclick = (ev) => { if (ev.target === rename || ev.target === del || ev.target.tagName === "INPUT") return; if (!state.busy) { showTab("chatView"); post({ type: "openChat", id: c.id }); } };
+  // in ein Projekt gleichen Bereichs ziehen bzw. heraus; Rechtsklick: verschieben
+  e.draggable = true;
+  e.ondragstart = (ev) => {
+    state.dragChat = c;
+    ev.dataTransfer.setData("text/plain", c.title); ev.dataTransfer.effectAllowed = "move";
+    document.body.classList.add("draggingChat");
+  };
+  e.ondragend = () => { state.dragChat = null; document.body.classList.remove("draggingChat"); for (const t of document.querySelectorAll(".dropTarget")) t.classList.remove("dropTarget"); };
+  e.oncontextmenu = (ev) => {
+    ev.preventDefault();
+    const hub = chatHub(c);
+    const entries = state.projects.filter((p) => p.id !== c.projectId && (p.hub === hub || hub === "anonymous"))
+      .map((p) => [`In Projekt „${p.name}“ verschieben` + (p.hub !== hub ? ` (wird ${hubLabel(p.hub)})` : ""), () => post({ type: "chatMove", id: c.id, projectId: p.id })]);
+    // anonymer Chat ohne Projekt: kann noch zu Work oder Privat werden (nur in diese Richtung)
+    if (!c.projectId && hub === "anonymous")
+      for (const h of ["work", "private"]) entries.push([`Nach ${hubLabel(h)} verschieben`, () => post({ type: "chatHub", id: c.id, hub: h })]);
+    if (c.projectId) entries.push([`Aus dem Projekt nehmen (bleibt ${hubLabel(hub)})`, () => post({ type: "chatMove", id: c.id, projectId: null })]);
+    if (!entries.length) entries.push([`Kein Projekt im Bereich ${hubLabel(hub)} – ＋ bei „Projekte“`, () => {}]);   // Work/Privat ohne passendes Projekt
+    showMenu(ev.clientX, ev.clientY, entries);
+  };
+  rename.onclick = () => {
+    const i = el("input"); i.value = c.title; t.replaceWith(i); i.focus(); i.select();
+    const done = (ok) => { if (ok && i.value.trim()) post({ type: "renameChat", id: c.id, title: i.value.trim() }); else i.replaceWith(t); };
+    i.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); };
+    i.onblur = () => done(true);
+  };
+  del.onclick = () => { if (confirm(`„${c.title}“ löschen?`)) post({ type: "deleteChat", id: c.id }); };
+  return e;
 }
 function markChatList() { for (const e of document.querySelectorAll(".chatEntry")) e.classList.toggle("active", e.dataset.id === state.chatId); }
 
@@ -1294,7 +1393,9 @@ function openSettings() {
   $("#settingsDeleteKey").checked = false;
   $("#settingsAdBlock").checked = e.adBlock !== false;
   fillHelperModels(e.helperModel || "");
-  $("#settingsCentralFolder").value = state.central?.folder || "";
+  $("#settingsWorkFolder").value = state.central?.work.folder || "";
+  $("#settingsPrivateFolder").value = state.central?.private.folder || "";
+  $("#settingsSharedSkillsFolder").value = state.central?.sharedSkillsFolder || "";
   post({ type: "centralCheck" });
   const a = state.appearance || {};
   $("#settingsTheme").value = a.theme || "system"; $("#settingsShape").value = a.shape || "round";
@@ -1386,7 +1487,8 @@ $("#settingsSave").onclick = () => {
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
-    centralFolder: $("#settingsCentralFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
+    workFolder: $("#settingsWorkFolder").value.trim(), privateFolder: $("#settingsPrivateFolder").value.trim(),
+    sharedSkillsFolder: $("#settingsSharedSkillsFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
     helperModel: $("#settingsHelperModel").value };
   Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
@@ -1857,37 +1959,46 @@ function fillModelSelect(s, value, empty) {
 
 // ------------------------------------------------------------------ Zentrale
 
+const HUB_FIELDS = { work: "#settingsWorkFolder", private: "#settingsPrivateFolder" };
+
+/** Zentralen Work und Privat: Ordner, ob es ihn und die AGENTS.md gibt. */
 function showCentral(m) {
   state.central = m;
-  const z = $("#centralStatus"); z.innerHTML = "";
-  const where = m.isDataFolder ? `Standard im Datenordner: ${m.root}` : m.root;
-  z.append(el("span", null, (m.exists ? "📂 " : "⚠ ") + where + (m.exists ? "" : " – Ordner nicht gefunden")), el("br"),
-           el("span", null, m.hasEntry ? "✔ AGENTS.md vorhanden – sie geht jedem Chat mit." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat an, sie mit dir einzurichten."));
-  $("#centralSetup").textContent = m.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
+  for (const b of document.querySelectorAll(".hubBlock")) {
+    const h = m[b.dataset.hub];
+    const z = b.querySelector(".hubStatus"); z.innerHTML = "";
+    const where = h.isDefault ? `Standard im Datenordner: ${h.root}` : h.root;
+    z.append(el("span", null, (h.exists ? "📂 " : "📁 ") + where + (h.exists ? "" : " – wird beim ersten Chat angelegt")), el("br"),
+             el("span", null, h.hasEntry ? "✔ AGENTS.md vorhanden – sie geht jedem Chat dieses Bereichs mit." : "AGENTS.md fehlt noch – die KI bietet im nächsten Chat dieses Bereichs an, sie mit dir einzurichten."));
+    b.querySelector(".hubSetup").textContent = h.hasEntry ? "AGENTS.md anpassen …" : "AGENTS.md einrichten …";
+  }
+  $("#settingsSharedSkillsFolder").title = m.sharedSkillsRoot;
 }
-$("#centralPick").onclick = () => post({ type: "pickFolder", purpose: "central" });
-$("#centralSetup").onclick = () => {
-  if ($("#settingsCentralFolder").value.trim() !== (state.central?.folder || "")) { toast("Bitte erst „Speichern & verbinden“ – der Ordner der Zentrale wurde geändert."); return; }
-  startAgentsSetup(null);
-};
+for (const b of document.querySelectorAll(".hubBlock")) {
+  const hub = b.dataset.hub;
+  b.querySelector(".hubPick").onclick = () => post({ type: "pickFolder", purpose: hub });
+  b.querySelector(".hubOpen").onclick = () => post({ type: "centralOpen", hub });
+  b.querySelector(".hubSetup").onclick = () => {
+    if ($(HUB_FIELDS[hub]).value.trim() !== (state.central?.[hub].folder || "")) { toast("Bitte erst „Speichern & verbinden“ – der Ordner der Zentrale wurde geändert."); return; }
+    startAgentsSetup(null, hub);
+  };
+}
+$("#sharedSkillsPick").onclick = () => post({ type: "pickFolder", purpose: "sharedSkills" });
 
 /**
  * Knopf „AGENTS.md einrichten/anpassen“: neuer Chat (im Projekt bzw. ohne), darin die Bitte an die KI, den eingebauten
  * Skill zu nutzen. Gesendet wird, sobald der neue Chat da ist (case "chat").
  */
-function startAgentsSetup(project) {
+function startAgentsSetup(project, hub) {
   if (state.busy) { toast("Bitte warten, bis die Antwort fertig ist."); return; }
-  const has = project ? project.hasEntry : state.central?.hasEntry;
-  const where = project ? `des Projekts „${project.name}“ (Projekt/AGENTS.md)` : "der Zentrale (Zentrale/AGENTS.md)";
+  const has = project ? project.hasEntry : state.central?.[hub].hasEntry;
+  const where = project ? `des Projekts „${project.name}“ (Projekt/AGENTS.md)` : `der Zentrale ${hubLabel(hub)} (${hub}/AGENTS.md)`;
   state.pendingSend = `Ich möchte die AGENTS.md ${where} ${has ? "anpassen" : "einrichten"}. Nutze dazu den Skill „AGENTS.md einrichten“.`;
   if (!$("#settings").hidden) $("#settingsCancel").click();
   $("#projectDialog").hidden = true; projectEdit = null;
-  state.currentProject = project ? project.id : null;
-  showProjects(); if (state.chatList) showChatList(state.chatList);
   showTab("chatView");
-  post({ type: "newChat", projectId: state.currentProject });
+  post(project ? { type: "newChat", projectId: project.id } : { type: "newChat", hub });
 }
-$("#centralOpen").onclick = () => post({ type: "centralOpen" });
 
 // ------------------------------------------------------------------ Ordner (Einstellungen und Eingabeleiste)
 
@@ -2135,48 +2246,29 @@ function showAsk(m) {
 
 // ------------------------------------------------------------------ Projekte
 
-function showProjects() {
-  if (state.currentProject && !state.projects.some((p) => p.id === state.currentProject)) state.currentProject = null;
-  const z = $("#projectList"); z.innerHTML = "";
-  for (const p of state.projects) {
-    const e = el("div", "projectEntry" + (p.id === state.currentProject ? " active" : ""));
-    const t = el("span", "title", "📚 " + p.name); e.title = p.path + (p.exists ? "" : " – nicht gefunden");
-    const edit = el("button", "action", "⚙"); edit.title = "Projekt bearbeiten";
-    edit.onclick = (ev) => { ev.stopPropagation(); openProject(p); };
-    e.onclick = () => {
-      state.currentProject = state.currentProject === p.id ? null : p.id;
-      showProjects(); if (state.chatList) showChatList(state.chatList);
-      // Projekt gewählt und der offene Chat gehört nicht dazu: neuer Chat im Projekt
-      if (state.currentProject && state.chat.projectId !== state.currentProject && !state.busy) newChat();
-    };
-    e.append(t, edit);
-    dropTarget(e, p.id);
-    z.append(e);
-  }
-  if (!state.projects.length) z.append(el("div", "muted small projectHint", "Noch keine Projekte."));
-  $("#newChat").textContent = state.currentProject ? "＋ Neuer Chat im Projekt" : "＋ Neuer Chat";
-}
-$("#projectAdd").onclick = () => openProject(null);
+/** Projekte stehen in der Chatliste (Abschnitt „Projekte“). */
+function showProjects() { if (state.chatList) showChatList(state.chatList); }
 
-/** Projekt (oder „Ohne Projekt“, projectId null) als Ziel für gezogene Chats. */
-function dropTarget(e, projectId) {
-  e.addEventListener("dragover", (ev) => { if (!state.dragChat || state.dragChat.projectId === projectId) return; ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; e.classList.add("dropTarget"); });
+/** Ziel für gezogene Chats: allowed(chat) prüft, ob der Bereich passt; act(chat) verschiebt. */
+function dropTarget(e, allowed, act) {
+  e.addEventListener("dragover", (ev) => { if (!state.dragChat || !allowed(state.dragChat)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; e.classList.add("dropTarget"); });
   e.addEventListener("dragleave", () => e.classList.remove("dropTarget"));
   e.addEventListener("drop", (ev) => {
     e.classList.remove("dropTarget");
-    const c = state.dragChat; if (!c) return;
+    const c = state.dragChat; if (!c || !allowed(c)) return;
     ev.preventDefault(); ev.stopPropagation();
-    post({ type: "chatMove", id: c.id, projectId });
+    act(c);
   });
 }
-dropTarget($("#projectNone"), null);
 
 let projectEdit = null;
 function openProject(p) {
   projectEdit = p ? { id: p.id, folders: structuredClone(p.folders) } : { id: null, folders: [] };
   $("#projectName").value = p?.name || ""; $("#projectPath").value = p?.path || "";
-  $("#projectUseCentral").checked = p ? p.useCentral : true;
-  $("#projectDelete").textContent = "Aus der Liste nehmen"; $("#projectDelete").classList.remove("confirm");
+  // Bereich: fest, sobald das Projekt Chats hat
+  const used = !!p && (state.chatList || []).some((c) => c.projectId === p.id);
+  $("#projectHub").value = p ? p.hub : "anonymous"; $("#projectHub").disabled = used;
+  $("#projectHub").title = used ? "Das Projekt hat schon Chats – der Bereich bleibt fest." : "";
   fillProjectDialog();
   $("#projectDialog").hidden = false; $("#projectName").focus();
 }
@@ -2216,20 +2308,35 @@ const fileSize = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1
 $("#projectPick").onclick = () => post({ type: "pickFolder", purpose: "project" });
 $("#projectSetup").onclick = () => { const p = state.projects.find((x) => x.id === projectEdit?.id); if (p) startAgentsSetup(p); };
 $("#projectCancel").onclick = () => { $("#projectDialog").hidden = true; projectEdit = null; };
+/** „Projekt löschen …“: Rückfrage mit Wahl – Chats behalten (wandern in den Bereich des Projekts) oder samt Chats löschen. */
 $("#projectDelete").onclick = () => {
-  const b = $("#projectDelete");
-  if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich? Ordner und Chats bleiben (ohne Projekt)."; return; }
-  post({ type: "projectDelete", id: projectEdit.id }); $("#projectDialog").hidden = true; projectEdit = null;
+  const p = state.projects.find((x) => x.id === projectEdit?.id); if (!p) return;
+  const n = (state.chatList || []).filter((c) => c.projectId === p.id).length;
+  $("#projectDeleteTitle").textContent = `Projekt „${p.name}“ löschen?`;
+  $("#projectDeleteText").textContent = "Der Projektordner und freigegebene Ordner bleiben unangetastet. " + (n === 0
+    ? "Das Projekt hat keine Chats."
+    : `Das Projekt hat ${n === 1 ? "einen Chat" : n + " Chats"}. „Chats behalten“: ${n === 1 ? "er steht" : "sie stehen"} danach unter ${hubLabel(p.hub)}. „Samt Chats löschen“: ${n === 1 ? "er wird" : "sie werden"} mit Anhängen und Ausgabe endgültig gelöscht.`);
+  $("#projectDeleteKeep").hidden = n === 0;
+  $("#projectDeleteAll").textContent = n === 0 ? "Projekt löschen" : n === 1 ? "Samt Chat löschen" : `Samt ${n} Chats löschen`;
+  $("#projectDeleteDialog").hidden = false;
 };
+function projectDeleteDone(type) {
+  post({ type, id: projectEdit.id });
+  $("#projectDeleteDialog").hidden = true; $("#projectDialog").hidden = true; projectEdit = null;
+}
+$("#projectDeleteCancel").onclick = () => $("#projectDeleteDialog").hidden = true;
+$("#projectDeleteKeep").onclick = () => projectDeleteDone("projectDelete");
+$("#projectDeleteAll").onclick = () => projectDeleteDone("projectDeleteAll");
 $("#projectSave").onclick = () => {
   if (!$("#projectPath").value.trim()) { toast("Bitte den Projektordner angeben oder „Durchsuchen …“."); $("#projectPath").focus(); return; }
   post({ type: "projectSave", project: { id: projectEdit.id, name: $("#projectName").value.trim(), path: $("#projectPath").value.trim(),
-    useCentral: $("#projectUseCentral").checked, folders: projectEdit.folders } });
+    hub: $("#projectHub").value, folders: projectEdit.folders } });
   $("#projectDialog").hidden = true; projectEdit = null;
 };
 
 // ------------------------------------------------------------------ Skills
 
+const SKILL_ICONS = { work: "💼 ", private: "🏠 " };
 function showSkills() {
   const z = $("#skillList"); z.innerHTML = "";
   for (const k of state.skills) {
@@ -2237,7 +2344,7 @@ function showSkills() {
     const on = el("input"); on.type = "checkbox"; on.checked = k.enabled; on.title = "Eingeschaltet";
     on.onchange = () => post({ type: "skillToggle", id: k.id, enabled: on.checked });
     const info = el("div", "info");
-    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? ` · ${k.files} weitere Datei(en)` : "") + ` · ${k.source}`));
+    info.append(el("span", null, k.name), el("span", "muted small", (k.description || "—") + (k.files > 0 ? ` · ${k.files} weitere Datei(en)` : "") + ` · ${SKILL_ICONS[k.scope] || ""}${k.source}`));
     info.title = k.folderPath;
     const edit = el("button", "btn flat", k.editable ? "Bearbeiten …" : "Ansehen …"); edit.onclick = () => openSkill(k);
     e.append(on, info, edit);
@@ -2249,31 +2356,31 @@ function showSkills() {
 let skillEdit = null;
 function openSkill(k) {
   skillEdit = k;
-  // Skills aus Benutzerordner (andere Tools) nur ansehen; ändern lassen sich die der Zentrale
+  // Skills aus Benutzerordner (andere Tools) und eingebaute nur ansehen; ändern lassen sich allgemeine, Work und Privat
   const readOnly = !!k && !k.editable;
   $("#skillTitle").textContent = !k ? "Skill anlegen" : readOnly ? `Skill (${k.source}, nur ansehen)` : "Skill bearbeiten";
   $("#skillName").value = k?.name || ""; $("#skillDescription").value = k?.description || ""; $("#skillBody").value = k?.body || "";
   for (const f of ["#skillName", "#skillDescription", "#skillBody"]) $(f).readOnly = readOnly;
   $("#skillFilesHint").textContent = k
     ? `Ordner: ${k.folderPath}` + (k.files > 0 ? ` – dazu ${k.files} weitere Datei(en) (Vorlagen, Beispiele), die die KI bei Bedarf liest.` : readOnly ? "" : " – weitere Dateien (Vorlagen, Beispiele) kannst du dort ablegen.")
-    : `Kommt nach ${state.skillsFolder}. Weitere Dateien (Vorlagen, Beispiele) kannst du nach dem Speichern dort ablegen.`;
+    : `Art: ${$("#skillScope").selectedOptions[0].textContent} – kommt nach ${state.skillsFolders[$("#skillScope").value]}. Weitere Dateien (Vorlagen, Beispiele) kannst du nach dem Speichern dort ablegen.`;
   $("#skillSave").hidden = readOnly;
   $("#skillDelete").hidden = !k || readOnly; $("#skillDelete").textContent = "Löschen"; $("#skillDelete").classList.remove("confirm");
   $("#skillDialog").hidden = false; $("#skillName").focus();
 }
 $("#skillAdd").onclick = () => openSkill(null);
-$("#skillImport").onclick = () => post({ type: "skillImport" });
-$("#skillsOpenFolder").onclick = () => post({ type: "skillsOpenFolder" });
+$("#skillImport").onclick = () => post({ type: "skillImport", scope: $("#skillScope").value });
+$("#skillsOpenFolder").onclick = () => post({ type: "skillsOpenFolder", scope: $("#skillScope").value });
 $("#skillCancel").onclick = () => $("#skillDialog").hidden = true;
 $("#skillDelete").onclick = () => {
   const b = $("#skillDelete");
   if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Wirklich löschen (Papierkorb)?"; return; }
-  post({ type: "skillDelete", id: skillEdit.id }); $("#skillDialog").hidden = true;
+  post({ type: "skillDelete", id: skillEdit.id, scope: skillEdit.scope }); $("#skillDialog").hidden = true;
 };
 $("#skillSave").onclick = () => {
   if (!$("#skillName").value.trim()) { toast("Bitte einen Namen angeben."); $("#skillName").focus(); return; }
   if (!$("#skillDescription").value.trim()) { toast("Bitte eine Beschreibung angeben – danach wählt die KI den Skill aus."); $("#skillDescription").focus(); return; }
-  post({ type: "skillSave", id: skillEdit?.id || null, name: $("#skillName").value.trim(), description: $("#skillDescription").value.trim(), body: $("#skillBody").value });
+  post({ type: "skillSave", id: skillEdit?.id || null, scope: skillEdit?.scope || $("#skillScope").value, name: $("#skillName").value.trim(), description: $("#skillDescription").value.trim(), body: $("#skillBody").value });
   $("#skillDialog").hidden = true;
 };
 
@@ -2289,8 +2396,11 @@ function setFilePanel(show) {
   $("#filePanel").hidden = !show || $("#chatView").hidden;
   fitLayout();
   $("#filesButton").classList.toggle("on", show);
+  $("#filePanelOpen").hidden = show;
   if (show) refreshFilePanel();
 }
+$("#filePanelOpen").onclick = () => setFilePanel(true);
+$("#filePanelHandle").onclick = () => setFilePanel(false);
 $("#filesButton").onclick = () => setFilePanel(!files.wanted);
 $("#filePanelClose").onclick = () => setFilePanel(false);
 $("#fileRefresh").onclick = () => refreshFilePanel();
@@ -2307,9 +2417,23 @@ const stored = (key) => { try { return localStorage.getItem(key); } catch { retu
 const store = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { } };
 const sidebarWidth = () => $("#sidebar").getBoundingClientRect().width;
 
-/** Dateibereich höchstens so breit, dass der Chat CHAT_MIN behält. */
+/**
+ * Mindestbreite des Chats: alle Knöpfe der Eingabeleiste in einer Zeile (Knöpfe + Abstände + Innenabstand und Rand der
+ * Eingabe + 44 px Rand), mindestens CHAT_MIN. Ohne sichtbaren Chat (Reiter „Bilder“) CHAT_MIN.
+ */
+function chatMin() {
+  const bar = $("#composer .bar.actions");
+  if ($("#chatView").hidden || !bar) return CHAT_MIN;
+  const items = [...bar.children].filter((e) => !e.classList.contains("spacer") && e.getClientRects().length);
+  const gap = parseFloat(getComputedStyle(bar).columnGap) || 0, c = getComputedStyle($("#composer"));
+  const need = items.reduce((sum, e) => sum + e.getBoundingClientRect().width, 0) + gap * items.length
+    + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderRightWidth) + 44;
+  return Math.max(CHAT_MIN, Math.ceil(need));
+}
+
+/** Dateibereich höchstens so breit, dass der Chat seine Mindestbreite (chatMin) behält. */
 function fitPanel(width) {
-  const max = Math.max(PANEL_MIN, innerWidth - sidebarWidth() - CHAT_MIN);
+  const max = Math.max(PANEL_MIN, innerWidth - sidebarWidth() - chatMin());
   const w = Math.max(PANEL_MIN, Math.min(max, width ?? $("#filePanel").getBoundingClientRect().width));
   $("#filePanel").style.width = w + "px";
   return w;
@@ -2322,7 +2446,7 @@ let reportedMinWidth = "";
 function fitLayout() {
   const panelOpen = !$("#filePanel").hidden;
   if (panelOpen) fitPanel();
-  const width = Math.ceil(sidebarWidth() + CHAT_MIN + (panelOpen ? PANEL_MIN : 0)), scale = devicePixelRatio || 1;
+  const width = Math.ceil(sidebarWidth() + chatMin() + (panelOpen ? PANEL_MIN : 0)), scale = devicePixelRatio || 1;
   if (`${width}/${scale}` === reportedMinWidth) return;
   reportedMinWidth = `${width}/${scale}`;
   post({ type: "minWidth", width, scale });
@@ -2331,10 +2455,13 @@ function setSidebarWidth(w) { $("#sidebar").style.width = Math.max(SIDEBAR_MIN, 
 function setSidebarCollapsed(collapsed) {
   $("#sidebar").classList.toggle("collapsed", collapsed);
   $("#sidebarToggle").title = (collapsed ? "Seitenleiste ausklappen" : "Seitenleiste einklappen") + " (Strg+B)";
+  $("#sidebarHandle").classList.toggle("right", collapsed); $("#sidebarHandle").classList.toggle("left", !collapsed);
+  $("#sidebarHandle").title = $("#sidebarToggle").title;
   store("sidebarCollapsed", collapsed ? 1 : 0);
   fitLayout();
 }
 $("#sidebarToggle").onclick = () => setSidebarCollapsed(!$("#sidebar").classList.contains("collapsed"));
+$("#sidebarHandle").onclick = () => $("#sidebarToggle").click();
 addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") { e.preventDefault(); $("#sidebarToggle").click(); }
 });
@@ -2344,6 +2471,7 @@ if (Number(stored("filePanelWidth")) >= PANEL_MIN) $("#filePanel").style.width =
 if (stored("fileListHeight")) $("#filePanel").style.setProperty("--listHeight", stored("fileListHeight") + "px");
 addEventListener("resize", fitLayout);
 fitLayout();
+document.fonts?.ready.then(fitLayout);   // Knopfbreiten stehen erst mit geladener Schrift fest (chatMin)
 
 /** Ziehen mit der Maus: move(ev) bei Bewegung, done() am Ende. */
 function drag(e, rows, move, done) {
@@ -2358,7 +2486,7 @@ function drag(e, rows, move, done) {
 $("#sidebarResize").onmousedown = (e) => drag(e, false,
   (ev) => {
     // nur so breit, dass Chat und Dateibereich ihr Minimum behalten (sonst würde das Fenster breiter)
-    const room = innerWidth - CHAT_MIN - ($("#filePanel").hidden ? 0 : PANEL_MIN);
+    const room = innerWidth - chatMin() - ($("#filePanel").hidden ? 0 : PANEL_MIN);
     setSidebarWidth(Math.min(ev.clientX, Math.max(sidebarWidth(), room)));
     fitLayout();
   },
@@ -3141,10 +3269,11 @@ bridge.listen((m) => {
       showStatus(); break;
     case "providers": showProviders(m.list); break;
     case "central": showCentral(m); break;
-    case "skills": state.skills = m.list; state.skillsFolder = m.folder; showSkills(); break;
+    case "skills": state.skills = m.list; state.skillsFolders = m.folders; showSkills(); break;
     case "locations": state.locations = m.list; showLocations(); break;
-    case "folderPicked":   // purpose: Freigabe (Standard), Zentrale oder Projekt
-      if (m.purpose === "central") $("#settingsCentralFolder").value = m.path;
+    case "folderPicked":   // purpose: Freigabe (Standard), Zentrale (work, private), allgemeine Skills oder Projekt
+      if (HUB_FIELDS[m.purpose]) $(HUB_FIELDS[m.purpose]).value = m.path;
+      else if (m.purpose === "sharedSkills") $("#settingsSharedSkillsFolder").value = m.path;
       else if (m.purpose === "project") $("#projectPath").value = m.path;
       else { $("#locationPath").value = m.path; if (!$("#locationName").value.trim()) $("#locationName").value = m.path.split(/[\\/]/).filter(Boolean).pop() || ""; }
       break;
@@ -3164,7 +3293,12 @@ bridge.listen((m) => {
       // offene Datei hat die KI geändert: neu laden, wenn nichts Ungespeichertes drin ist
       if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; openFolderFile(m.change.path); }
       break;
-    case "chatProject": if (m.id === state.chatId) state.chat.projectId = m.projectId || null; break;
+    case "chatProject":
+      if (m.id === state.chatId) {
+        state.chat.projectId = m.projectId || null; state.chat.hub = m.hub; state.chat.hubLocked = !!m.locked; showHub(); refreshFilePanel();
+        state.selectedProject = state.chat.projectId; if (state.chatList) showChatList(state.chatList);
+      }
+      break;
     case "toast": toast(m.text, m.error ? 6000 : 2600); break;
     case "engineWarning": showEngineWarning(m); break;
     case "browserCleared": toast(m.ok ? "Browser-Daten gelöscht." : "Browser-Daten ließen sich nicht ganz löschen – bitte später noch einmal."); break;
@@ -3185,7 +3319,7 @@ bridge.listen((m) => {
       // Knopf „AGENTS.md einrichten/anpassen“: Bitte in den neuen, leeren Chat schreiben und senden
       if (state.pendingSend && !m.messages.length) { input.value = state.pendingSend; state.pendingSend = null; resizeInput(); submit(); }
       break;
-    case "user": state.chatId = m.id; showUser(m.message); scrollDown(true); break;
+    case "user": state.chatId = m.id; state.chat.hubLocked = state.chat.hubLocked || state.chat.hub !== "anonymous"; showHub(); showUser(m.message); scrollDown(true); break;
     case "responseStart": responseStart(); liveStart(); break;
     case "stream": stream(m.kind, m.t); liveToken(); break;
     case "promptProgress": promptProgress(m); break;

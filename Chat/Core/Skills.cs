@@ -5,19 +5,20 @@ namespace Local_AI_Chat;
 
 /// <summary>
 /// Ein Skill: Ordnername (ID), Name und Beschreibung aus dem Kopf der SKILL.md, Anleitung (Rest der Datei), Ordner und Herkunft
-/// („Projekt“, „Zentrale“, „Benutzerordner“). Nur Skills der Zentrale lassen sich im Chat bearbeiten und löschen.
+/// („Projekt“, „Work“, „Privat“, „Allgemein“, „Benutzerordner“, „Eingebaut“). Scope: allgemein, work oder private – nur diese
+/// Skills lassen sich im Chat bearbeiten und löschen; sonst null.
 /// </summary>
-internal sealed record Skill(string Id, string Name, string Description, string Body, string Folder, string Source)
+internal sealed record Skill(string Id, string Name, string Description, string Body, string Folder, string Source, string? Scope = null)
 {
-    public bool Editable => Source == Central.CentralName;
+    public bool Editable => Scope != null;
 }
 
 /// <summary>
 /// Skills im offenen Format (Claude Code, Codex, Cursor u. a.): je Skill ein Ordner mit einer SKILL.md (Kopf zwischen „---“
 /// mit name und description, danach die Anleitung) und optional weiteren Dateien. Gelesen aus .agents/skills und .claude/skills
-/// im Projektordner, in der Zentrale und im Benutzerordner – bei gleichem Ordnernamen gilt diese Reihenfolge. Ist die Zentrale
-/// im Projekt abgeschaltet, gelten nur die Skills des Projekts. Neue Skills kommen nach Zentrale/.agents/skills
-/// (Entscheidungen des Nutzers 11.12.2026). Im Systemprompt stehen nur Name und Beschreibung; die Anleitung lädt das Modell
+/// im Projektordner, in der Zentrale des Bereichs (Work bzw. Privat) und im Benutzerordner, dazu die allgemeinen Skills (eigener
+/// Ordner, für alle Chats) – Vorrang bei gleichem Ordnernamen: Projekt, Zentrale, Allgemein, Benutzerordner, Eingebaut. Anonyme
+/// Chats haben alle außer denen der Zentralen (Entscheidungen des Nutzers 11. und 12.12.2026). Im Systemprompt stehen nur Name und Beschreibung; die Anleitung lädt das Modell
 /// bei Bedarf mit skill_load, weitere Dateien mit skill_read_file.
 /// </summary>
 internal static class Skills
@@ -25,45 +26,83 @@ internal static class Skills
     private const int MaxFileChars = 60_000;
     private const int MaxListedFiles = 100;
 
-    /// <summary>Ordner, in den neue Skills kommen: Zentrale/.agents/skills.</summary>
-    public static string Folder(Settings settings) => Path.Combine(Central.Root(settings), Central.SkillFolders[0]);
+    /// <summary>Art der allgemeinen Skills (neben <see cref="Central.Work"/> und <see cref="Central.Private"/>).</summary>
+    public const string Shared = "shared";
 
-    /// <summary>Skill-Ordner mit Herkunft, in der Reihenfolge ihres Vorrangs.</summary>
-    private static IEnumerable<(string Dir, string Source)> Sources(Settings settings, Project? project)
+    public static string NormalizeScope(string? scope) => scope is Central.Work or Central.Private ? scope : Shared;
+
+    /// <summary>Ordner, in den neue Skills einer Art kommen: allgemeiner Skill-Ordner bzw. .agents/skills der Zentrale.</summary>
+    public static string Folder(Settings settings, string scope) => NormalizeScope(scope) == Shared
+        ? Central.SharedSkillsRoot(settings)
+        : Path.Combine(Central.Root(settings, scope)!, Central.SkillFolders[0]);
+
+    private static string ScopeLabel(string scope) => scope == Shared ? "Allgemein" : Central.Label(scope);
+
+    /// <summary>Skill-Ordner einer bearbeitbaren Art (allgemein: nur der eingestellte Ordner, Zentrale: beide Skill-Ordner).</summary>
+    private static IEnumerable<(string Dir, string Source, string? Scope)> ScopeSources(Settings settings, string scope)
     {
-        if (project != null && Projects.RootOf(project) is string root)
-            foreach (string f in Central.SkillFolders) yield return (Path.Combine(root, f), Central.ProjectName);
-        if (!Central.Uses(project)) yield break;
-        foreach (string f in Central.SkillFolders) yield return (Path.Combine(Central.Root(settings), f), Central.CentralName);
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (home.Length > 0)
-            foreach (string f in Central.SkillFolders) yield return (Path.Combine(home, f), "Benutzerordner");
+        if (scope == Shared) { yield return (Central.SharedSkillsRoot(settings), ScopeLabel(scope), scope); yield break; }
+        if (Central.Root(settings, scope) is string root)
+            foreach (string f in Central.SkillFolders) yield return (Path.Combine(root, f), ScopeLabel(scope), scope);
     }
 
-    /// <summary>Alle Skills (Ordner mit SKILL.md) für ein Projekt bzw. ohne Projekt, nach Name sortiert; je ID nur der mit Vorrang.</summary>
-    public static List<Skill> List(Settings settings, Project? project = null)
+    private static IEnumerable<(string Dir, string Source, string? Scope)> HomeSources()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length > 0)
+            foreach (string f in Central.SkillFolders) yield return (Path.Combine(home, f), "Benutzerordner", null);
+    }
+
+    /// <summary>Skill-Ordner eines Chats mit Herkunft, in der Reihenfolge ihres Vorrangs.</summary>
+    private static IEnumerable<(string Dir, string Source, string? Scope)> Sources(Settings settings, Project? project, string hub)
+    {
+        if (project != null && Projects.RootOf(project) is string root)
+            foreach (string f in Central.SkillFolders) yield return (Path.Combine(root, f), Central.ProjectName, null);
+        if (hub != Central.Anonymous)
+            foreach (var x in ScopeSources(settings, hub)) yield return x;
+        foreach (var x in ScopeSources(settings, Shared)) yield return x;
+        foreach (var x in HomeSources()) yield return x;
+    }
+
+    /// <summary>Skills aus den Ordnern; dedupe: je ID nur der erste (Vorrang) – je Herkunft getrennt, wenn perSource.</summary>
+    private static List<Skill> Collect(IEnumerable<(string Dir, string Source, string? Scope)> sources, bool perSource)
     {
         var list = new List<Skill>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (dir, source) in Sources(settings, project))
+        foreach (var (dir, source, scope) in sources)
         {
             try
             {
                 if (!Directory.Exists(dir)) continue;
                 foreach (string d in Directory.GetDirectories(dir))
-                    if (!seen.Contains(Path.GetFileName(d)) && Read(d, source) is Skill s) { seen.Add(s.Id); list.Add(s); }
+                {
+                    string key = (perSource ? source + "/" : "") + Path.GetFileName(d);
+                    if (!seen.Contains(key) && Read(d, source, scope) is Skill s) { seen.Add(key); list.Add(s); }
+                }
             }
             catch (Exception ex) { AppLog.Error(ex); }
         }
         // eingebaute zuletzt: eine eigene Fassung gleichen Namens geht vor
+        var ids = list.Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (Skill s in BuiltInSkills.All())
-            if (seen.Add(s.Id)) list.Add(s);
+            if (ids.Add(s.Id)) list.Add(s);
         return list.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    public static Skill? Find(Settings settings, string id) => IsValidId(id) ? List(settings).FirstOrDefault(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) : null;
+    /// <summary>Skills eines Chats (Projekt, Zentrale des Bereichs, allgemeine, Benutzerordner, eingebaute), nach Name sortiert.</summary>
+    public static List<Skill> List(Settings settings, Project? project, string hub) => Collect(Sources(settings, project, hub), perSource: false);
 
-    private static Skill? Read(string dir, string source)
+    /// <summary>Alle Skills für die Einstellungen: allgemeine, Work, Privat, Benutzerordner, eingebaute (ohne Projekte).</summary>
+    public static List<Skill> All(Settings settings) =>
+        Collect(ScopeSources(settings, Shared).Concat(ScopeSources(settings, Central.Work)).Concat(ScopeSources(settings, Central.Private)).Concat(HomeSources()),
+                perSource: true);
+
+    /// <summary>Bearbeitbarer Skill einer Art.</summary>
+    public static Skill? Find(Settings settings, string scope, string id) =>
+        IsValidId(id) ? Collect(ScopeSources(settings, NormalizeScope(scope)), perSource: false)
+                        .FirstOrDefault(s => s.Scope != null && s.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) : null;
+
+    private static Skill? Read(string dir, string source, string? scope)
     {
         string file = Path.Combine(dir, "SKILL.md");
         if (!File.Exists(file)) return null;
@@ -71,7 +110,7 @@ internal static class Skills
         {
             var (head, body) = Split(File.ReadAllText(file));
             string id = Path.GetFileName(dir);
-            return new Skill(id, head.GetValueOrDefault("name") is { Length: > 0 } n ? n : id, head.GetValueOrDefault("description") ?? "", body.Trim(), dir, source);
+            return new Skill(id, head.GetValueOrDefault("name") is { Length: > 0 } n ? n : id, head.GetValueOrDefault("description") ?? "", body.Trim(), dir, source, scope);
         }
         catch { return null; }
     }
@@ -126,13 +165,13 @@ internal static class Skills
     // ------------------------------------------------------------------ Verwaltung (Einstellungen → Skills)
 
     /// <summary>Skill anlegen (id null) oder ändern: schreibt die SKILL.md, weitere Dateien bleiben. Ergebnis: ID.</summary>
-    public static string Save(Settings settings, string? id, string name, string description, string body)
+    public static string Save(Settings settings, string scope, string? id, string name, string description, string body)
     {
         name = name.Trim();
         if (name.Length == 0) throw new Exception("Bitte einen Namen angeben.");
-        string folder = Folder(settings);
+        string folder = Folder(settings, scope);
         string dir;
-        if (id != null && Find(settings, id) is Skill existing)
+        if (id != null && Find(settings, scope, id) is Skill existing)
         {
             if (!existing.Editable) throw new Exception($"„{existing.Name}“ liegt im {existing.Source} und wird hier nicht geändert.");
             dir = existing.Folder;
@@ -156,9 +195,9 @@ internal static class Skills
     /// Ordner übernehmen: enthält er eine SKILL.md, ist er ein Skill; sonst werden seine Unterordner mit SKILL.md
     /// übernommen. Vorhandene Skills gleichen Namens werden nicht überschrieben (Zusatz „-2“). Ergebnis: Anzahl.
     /// </summary>
-    public static int Import(Settings settings, string source)
+    public static int Import(Settings settings, string scope, string source)
     {
-        string folder = Folder(settings);
+        string folder = Folder(settings, scope);
         var dirs = File.Exists(Path.Combine(source, "SKILL.md"))
             ? new List<string> { source }
             : Directory.GetDirectories(source).Where(d => File.Exists(Path.Combine(d, "SKILL.md"))).ToList();
@@ -181,15 +220,15 @@ internal static class Skills
             if (new DirectoryInfo(d).LinkTarget == null && Path.GetFileName(d) is not (".git" or "node_modules")) Copy(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
-    /// <summary>Skill der Zentrale in den Papierkorb (Skills aus Projekt und Benutzerordner bleiben).</summary>
-    public static async Task DeleteAsync(Settings settings, string id)
+    /// <summary>Allgemeinen Skill bzw. Skill einer Zentrale in den Papierkorb (Skills aus Projekt und Benutzerordner bleiben).</summary>
+    public static async Task DeleteAsync(Settings settings, string scope, string id)
     {
-        if (Find(settings, id) is { Editable: true } s) await Trash.MoveAsync(s.Folder, folder: true);
+        if (Find(settings, scope, id) is { Editable: true } s) await Trash.MoveAsync(s.Folder, folder: true);
     }
 
-    /// <summary>Skills für einen Chat: alle eingeschalteten aus Projekt, Zentrale und Benutzerordner.</summary>
-    public static List<Skill> For(Settings settings, Project? project) =>
-        List(settings, project).Where(s => !settings.DisabledSkills.Contains(s.Id)).ToList();
+    /// <summary>Skills für einen Chat: alle eingeschalteten aus Projekt, Zentrale des Bereichs, allgemeine und Benutzerordner.</summary>
+    public static List<Skill> For(Settings settings, Project? project, string hub) =>
+        List(settings, project, hub).Where(s => !settings.DisabledSkills.Contains(s.Id)).ToList();
 
     // ------------------------------------------------------------------ Werkzeuge für das Modell
 

@@ -134,5 +134,5 @@ Port in use? Manager → **Einstellungen** (settings) → **Ports** (llama-swap,
 | Translate cannot read an image | install `tesseract-ocr` and the language packs |
 | Programs do not get the key | in the manager: **Einstellungen …** (Settings) → *Zugangsschlüssel* or **API-Key kopieren** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
-| Finding errors | logs in the data folder under `Data/Logs` (default `~/Local_AI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them) |
+| Finding errors | logs in the data folder under `Data/Logs` (default `~/Local_AI/Data/Logs`): `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; `manager.log` also records adding/removing models and moves to the trash) |
 | Upgrading from "Local KI" (packages `local-ki-*`) | Close the programs, run `./migrate-to-local-ai.sh` from the repo (no sudo), then install the new packages – apt removes the old ones. Moves settings, chats and keys to `~/.config/Local_AI` and the data folder `~/LocalKI` to `~/Local_AI`; recreate Strata presets with the old path (the script lists them) |

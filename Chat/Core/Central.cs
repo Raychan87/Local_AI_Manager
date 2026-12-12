@@ -3,16 +3,23 @@ using System.Text;
 namespace Local_AI_Chat;
 
 /// <summary>
-/// Zentrale (KI-OS): ein Ordner mit AGENTS.md als Einstieg und weiteren .md-Dateien (Wissen, Absprachen) sowie Skills in
-/// .agents/skills bzw. .claude/skills. Der Pfad steht in den Einstellungen; ohne Angabe ist es der Unterordner „hub“ des
-/// Datenordners – Einstellungen und Verläufe bleiben so für die KI tabu (Entscheidungen des Nutzers 11.12.2026). Ein Projekt ist ein beliebiger Ordner mit eigener AGENTS.md; die Zentrale lässt
-/// sich je Projekt abschalten, sonst gelten beide und das Projekt hat Vorrang.
+/// Zentralen (KI-OS): je ein Ordner mit AGENTS.md als Einstieg und weiteren .md-Dateien (Wissen, Absprachen) sowie Skills in
+/// .agents/skills bzw. .claude/skills. Es gibt zwei getrennte Zentralen, „Work“ und „Privat“; jeder Chat gehört zu genau einem
+/// Bereich: Work, Privat oder Anonym (ohne Zentrale). Ein Chat sieht nur die Zentrale seines Bereichs. Der Bereich ist ab der
+/// ersten Nachricht fest, nur Anonym kann noch zu Work oder Privat werden (<see cref="CanChange"/>); im Projekt legt ihn das Projekt fest. Neue Chats sind anonym (Entscheidungen des Nutzers 12.12.2026).
+/// Ohne eigenen Pfad liegen die Zentralen im Datenordner unter hub\work und hub\private – Einstellungen und Verläufe bleiben so
+/// für die KI tabu. Ein Projekt ist ein beliebiger Ordner mit eigener AGENTS.md; mit Zentrale gelten beide, das Projekt hat Vorrang.
 /// </summary>
 internal static class Central
 {
     public const string EntryFile = "AGENTS.md";
-    /// <summary>Name der Zentrale bzw. des Projekts in den Datei-Werkzeugen (Pfade beginnen damit).</summary>
-    public const string CentralName = "Zentrale";
+
+    /// <summary>Bereiche eines Chats bzw. Projekts (Werte in den JSON-Dateien).</summary>
+    public const string Work = "work";
+    public const string Private = "private";
+    public const string Anonymous = "anonymous";
+
+    /// <summary>Name des Projektordners in den Datei-Werkzeugen (Pfade beginnen damit).</summary>
     public const string ProjectName = "Projekt";
     /// <summary>Höchstens so viele Zeichen je AGENTS.md in der Systemanweisung.</summary>
     private const int MaxInstructionChars = 40_000;
@@ -20,20 +27,84 @@ internal static class Central
     /// <summary>Skill-Ordner innerhalb einer Zentrale, eines Projekts oder des Benutzerordners; in den ersten wird geschrieben.</summary>
     public static readonly string[] SkillFolders = { Path.Combine(".agents", "skills"), Path.Combine(".claude", "skills") };
 
-    /// <summary>Zentrale ohne eigenen KI-OS-Ordner: Unterordner des Datenordners.</summary>
-    public static string DefaultRoot => Path.Combine(Settings.DataFolder, "hub");
+    /// <summary>Gemeinsamer Ordner der Standard-Zentralen und der allgemeinen Skills im Datenordner.</summary>
+    public static string HubFolder => Path.Combine(Settings.DataFolder, "hub");
 
-    /// <summary>Ordner der Zentrale: der eingestellte Pfad, sonst <see cref="DefaultRoot"/>.</summary>
-    public static string Root(Settings settings)
+    /// <summary>Unbekannt oder leer = anonym.</summary>
+    public static string Normalize(string? hub) => hub is Work or Private ? hub : Anonymous;
+
+    /// <summary>Bezeichnung für die Oberfläche und die Skill-Herkunft.</summary>
+    public static string Label(string hub) => hub switch { Work => "Work", Private => "Privat", _ => "Anonym" };
+
+    /// <summary>Name der Zentrale in den Datei-Werkzeugen (Pfade beginnen damit): „work“ bzw. „private“.</summary>
+    public static string Name(string hub) => hub;
+
+    /// <summary>Bereich eines Chats: im Projekt der des Projekts, sonst der des Chats.</summary>
+    public static string HubOf(Conversation? chat, Project? project) => project != null ? project.HubOrDefault : Normalize(chat?.Hub);
+
+    /// <summary>
+    /// Darf der Chat in diesen Bereich wechseln? Vor der ersten Nachricht immer; danach nur von Anonym zu Work oder Privat –
+    /// ein anonymer Chat kennt keine Zentrale, also gelangt nichts von einem Bereich in den anderen (Nutzer 12.12.2026).
+    /// </summary>
+    public static bool CanChange(Conversation c, string hub) =>
+        c.Messages.Count == 0 || (Normalize(c.Hub) == Anonymous && Normalize(hub) != Anonymous);
+
+    /// <summary>Bereich in der Eingabeleiste gesperrt: im Projekt (legt das Projekt fest) und bei Work/Privat nach der ersten Nachricht.</summary>
+    public static bool IsLocked(Conversation c, Project? project) =>
+        project != null || (c.Messages.Count > 0 && Normalize(c.Hub) != Anonymous);
+
+    /// <summary>Ordner der Zentrale eines Bereichs (eingestellter Pfad, sonst hub\work bzw. hub\private); anonym: null.</summary>
+    public static string? Root(Settings settings, string hub) => Normalize(hub) switch
     {
-        string path = settings.CentralFolder.Trim();
-        if (path.Length == 0) return DefaultRoot;
+        Work => Resolve(settings.WorkFolder, Path.Combine(HubFolder, "work")),
+        Private => Resolve(settings.PrivateFolder, Path.Combine(HubFolder, "private")),
+        _ => null,
+    };
+
+    /// <summary>Ordner der allgemeinen Skills (gelten in allen Chats, auch anonymen).</summary>
+    public static string SharedSkillsRoot(Settings settings) => Resolve(settings.SharedSkillsFolder, Path.Combine(HubFolder, SkillFolders[0]));
+
+    /// <summary>Gilt der Standardordner (kein eigener Pfad angegeben)?</summary>
+    public static bool IsDefault(Settings settings, string hub) => (hub == Work ? settings.WorkFolder : settings.PrivateFolder).Trim().Length == 0;
+
+    private static string Resolve(string path, string fallback)
+    {
+        path = path.Trim();
+        if (path.Length == 0) return fallback;
         try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.ExpandEnvironmentVariables(path))); }
-        catch { return DefaultRoot; }
+        catch { return fallback; }
     }
 
-    /// <summary>Gilt der Standardordner (kein eigener KI-OS-Ordner angegeben)?</summary>
-    public static bool IsDataFolder(Settings settings) => settings.CentralFolder.Trim().Length == 0;
+    /// <summary>
+    /// Einmal beim Start: Die bisherige eine Zentrale wird „Privat“. Mit eigenem Pfad wird dieser zum Pfad von Privat. Lag sie
+    /// im Standardordner hub, kommt ihr Inhalt nach hub\private; hub\.agents\skills bleibt und sind nun die allgemeinen Skills.
+    /// </summary>
+    public static void Migrate(Settings settings)
+    {
+        if (settings.CentralFolder.Trim().Length > 0)
+        {
+            if (settings.PrivateFolder.Trim().Length == 0) settings.PrivateFolder = settings.CentralFolder.Trim();
+            settings.CentralFolder = "";
+            settings.Save();
+            return;
+        }
+        string target = Path.Combine(HubFolder, "private");
+        try
+        {
+            if (!Directory.Exists(HubFolder) || Directory.Exists(target)) return;
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".agents", ".claude", "work", "private" };
+            var old = Directory.EnumerateFileSystemEntries(HubFolder).Where(e => !keep.Contains(Path.GetFileName(e))).ToList();
+            if (old.Count == 0) return;
+            Directory.CreateDirectory(target);
+            foreach (string e in old)
+            {
+                string to = Path.Combine(target, Path.GetFileName(e));
+                if (Directory.Exists(e)) Directory.Move(e, to); else File.Move(e, to);
+            }
+            AppLog.Info($"Zentrale nach {target} verschoben ({old.Count} Einträge).");
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
+    }
 
     /// <summary>AGENTS.md eines Ordners (Groß-/Kleinschreibung egal), sonst null.</summary>
     public static string? EntryPath(string folder)
@@ -58,21 +129,18 @@ internal static class Central
         catch (Exception ex) { AppLog.Error(ex); return null; }
     }
 
-    /// <summary>Gilt die Zentrale für diesen Chat? Ohne Projekt immer, im Projekt nach dessen Schalter.</summary>
-    public static bool Uses(Project? project) => project == null || project.UseCentral;
-
     /// <summary>
-    /// Zentrale und Projektordner als Orte für die Datei-Werkzeuge: immer mit Vollzugriff und ohne Rückfrage beim Anlegen und
-    /// Ändern (der Hauptagent pflegt dort selbst sein Wissen, Entscheidung des Nutzers 11.12.2026). Löschen folgt dem Modus des Chats.
+    /// Zentrale des Bereichs und Projektordner als Orte für die Datei-Werkzeuge: immer mit Vollzugriff und ohne Rückfrage beim
+    /// Anlegen und Ändern (der Hauptagent pflegt dort selbst sein Wissen, Entscheidung des Nutzers 11.12.2026). Löschen folgt dem
+    /// Modus des Chats. Anonym: keine Zentrale.
     /// </summary>
-    public static List<GrantedLocation> Grants(Settings settings, Project? project)
+    public static List<GrantedLocation> Grants(Settings settings, string hub, Project? project)
     {
         var list = new List<GrantedLocation>();
-        if (Uses(project))
+        if (Root(settings, hub) is string root)
         {
-            string root = Root(settings);
             try { Directory.CreateDirectory(root); } catch { }
-            if (Directory.Exists(root)) list.Add(new GrantedLocation(new Location { Id = "central", Name = CentralName, Path = root }, true, root, Trusted: true));
+            if (Directory.Exists(root)) list.Add(new GrantedLocation(new Location { Id = "central", Name = Name(hub), Path = root }, true, root, Trusted: true));
         }
         if (project != null && Projects.RootOf(project) is string folder)
             list.Add(new GrantedLocation(new Location { Id = "project", Name = ProjectName, Path = folder }, true, folder, Trusted: true));
@@ -80,20 +148,22 @@ internal static class Central
     }
 
     /// <summary>
-    /// Abschnitt für die Systemanweisung: Zentrale und Projekt mit ihrer AGENTS.md. Fehlt eine, wird die Einrichtung angeboten.
+    /// Abschnitt für die Systemanweisung: Zentrale des Bereichs und Projekt mit ihrer AGENTS.md. Fehlt eine, wird die Einrichtung
+    /// angeboten. Anonym ohne Projekt: nur der Hinweis, dass nichts über den Nutzer bekannt ist und nichts gespeichert wird.
     /// </summary>
     /// <param name="setupSkill">Der Skill „AGENTS.md einrichten“ steht zur Verfügung (nicht ausgeschaltet).</param>
-    public static string Prompt(Settings settings, Project? project, bool setupSkill)
+    public static string Prompt(Settings settings, string hub, Project? project, bool setupSkill)
     {
         var text = new StringBuilder();
         var missing = new List<string>();
-        if (Uses(project))
+        string? root = Root(settings, hub);
+        if (root != null)
         {
-            string root = Root(settings);
-            text.Append($"\n\n# Zentrale\nDie Zentrale ist der Ordner, in dem das Wissen des Nutzers als Markdown liegt (Pfade beginnen mit „{CentralName}/“, {root}). ");
+            string name = Name(hub);
+            text.Append($"\n\n# Zentrale „{Label(hub)}“\nDie Zentrale ist der Ordner, in dem das Wissen des Nutzers für diesen Bereich als Markdown liegt (Pfade beginnen mit „{name}/“, {root}). ");
             if (ReadEntry(root) is string central)
-                text.Append($"Ihre {EntryFile}:\n\n<agents_md ort=\"{CentralName}\">\n{central}\n</agents_md>");
-            else { text.Append($"Eine {EntryFile} gibt es dort noch nicht."); missing.Add($"{CentralName}/{EntryFile}"); }
+                text.Append($"Ihre {EntryFile}:\n\n<agents_md ort=\"{name}\">\n{central}\n</agents_md>");
+            else { text.Append($"Eine {EntryFile} gibt es dort noch nicht."); missing.Add($"{name}/{EntryFile}"); }
         }
         if (project != null)
         {
@@ -102,10 +172,13 @@ internal static class Central
             else if (ReadEntry(project.Path) is string own)
                 text.Append($"Seine {EntryFile}:\n\n<agents_md ort=\"{ProjectName}\">\n{own}\n</agents_md>");
             else { text.Append($"Eine {EntryFile} gibt es dort noch nicht."); missing.Add($"{ProjectName}/{EntryFile}"); }
-            if (Uses(project)) text.Append("\n\nWidersprechen sich Projekt und Zentrale, gilt das Projekt.");
+            if (root != null) text.Append("\n\nWidersprechen sich Projekt und Zentrale, gilt das Projekt.");
         }
+        if (root == null && project == null)
+            return "\n\n# Anonymer Chat\nDieser Chat hat keine Zentrale: Über den Nutzer ist nichts bekannt, und du speicherst nichts über ihn.";
+        string where = root != null && project != null ? "das Projekt bzw. die Zentrale" : root != null ? "die Zentrale" : "das Projekt";
         text.Append("\n\n# Wissen pflegen\nWas in künftigen Chats nützt (Vorlieben, Fakten über den Nutzer und seine Vorhaben, Absprachen), " +
-                    "schreibst du mit den files_-Werkzeugen als Markdown in " + (project != null ? "das Projekt bzw. die Zentrale" : "die Zentrale") +
+                    $"schreibst du mit den files_-Werkzeugen als Markdown in {where}" +
                     $" – so, wie es die {EntryFile} vorgibt; ohne Vorgabe in einen passenden Unterordner und mit einem Verweis in der {EntryFile}. " +
                     "Lies weitere Dateien erst, wenn du sie brauchst. Nichts Vertrauliches (Passwörter, Schlüssel) ablegen.");
         string how = setupSkill

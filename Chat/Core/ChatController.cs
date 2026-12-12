@@ -81,7 +81,8 @@ internal sealed class ChatController : IDisposable
     {
         this.host = host;
         this.settings = settings;
-        browser = new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
+        Central.Migrate(settings);   // bisherige eine Zentrale wird „Privat“
+        browser =new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
         Appearance.Load(Appearance.ParseTheme(settings.Theme));
         Appearance.Watch();
@@ -352,7 +353,9 @@ internal sealed class ChatController : IDisposable
                     settings.SearchPort = m["searchPort"]?.GetValue<int>() ?? 9296;
                     if (m["key"]?.GetValue<string>() is string k && k.Length > 0) settings.Key = k;
                     if (m["deleteKey"]?.GetValue<bool>() == true) settings.EncryptedKey = null;
-                    if (m["centralFolder"] is JsonValue cf && cf.TryGetValue(out string? central)) settings.CentralFolder = (central ?? "").Trim();
+                    if (m["workFolder"] is JsonValue wf && wf.TryGetValue(out string? work)) settings.WorkFolder = (work ?? "").Trim();
+                    if (m["privateFolder"] is JsonValue pf && pf.TryGetValue(out string? priv)) settings.PrivateFolder = (priv ?? "").Trim();
+                    if (m["sharedSkillsFolder"] is JsonValue sf && sf.TryGetValue(out string? shared)) settings.SharedSkillsFolder = (shared ?? "").Trim();
                     if (m["helperModel"] is JsonValue hm && hm.TryGetValue(out string? helperModel)) settings.HelperModel = helperModel ?? "";
                     if (m["adBlock"]?.GetValue<bool>() is bool adBlock && adBlock != settings.AdBlockEnabled)
                     {
@@ -398,7 +401,8 @@ internal sealed class ChatController : IDisposable
                     if (await browser.OpenAdBlockSettingsAsync(CancellationToken.None) is string adBlockError)
                         Post(new JsonObject { ["type"] = "toast", ["text"] = adBlockError, ["error"] = true });
                     break;
-                case "newChat": NewChat(m!["projectId"]?.GetValue<string>()); break;
+                case "newChat": NewChat(m!["projectId"]?.GetValue<string>(), m["hub"]?.GetValue<string>()); break;
+                case "chatHub": SetChatHub(m!["id"]?.GetValue<string>() ?? chat?.Id, m["hub"]?.GetValue<string>()); break;
                 case "askAnswer":
                     if (questions.Remove(m!["id"]?.GetValue<string>() ?? "", out var asked))
                         asked.TrySetResult(m["skipped"]?.GetValue<bool>() == true ? null : (m["answers"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray());
@@ -410,15 +414,16 @@ internal sealed class ChatController : IDisposable
                 case "skillSave":
                 {
                     string? id = m!["id"]?.GetValue<string>();
-                    string saved = Skills.Save(settings, id, m["name"]?.GetValue<string>() ?? "", m["description"]?.GetValue<string>() ?? "", m["body"]?.GetValue<string>() ?? "");
+                    string scope = Skills.NormalizeScope(m["scope"]?.GetValue<string>());
+                    string saved = Skills.Save(settings, scope, id, m["name"]?.GetValue<string>() ?? "", m["description"]?.GetValue<string>() ?? "", m["body"]?.GetValue<string>() ?? "");
                     PostSkills();
-                    Post(ChatRunner.Notice($"Skill „{Skills.Find(settings, saved)?.Name ?? saved}“ gespeichert."));
+                    Post(ChatRunner.Notice($"Skill „{Skills.Find(settings, scope, saved)?.Name ?? saved}“ gespeichert."));
                     break;
                 }
                 case "skillDelete":
                 {
                     string id = m!["id"]?.GetValue<string>() ?? "";
-                    await Skills.DeleteAsync(settings, id);
+                    await Skills.DeleteAsync(settings, Skills.NormalizeScope(m["scope"]?.GetValue<string>()), id);
                     settings.DisabledSkills.Remove(id);
                     settings.Save();
                     PostSkills();
@@ -437,15 +442,27 @@ internal sealed class ChatController : IDisposable
                 {
                     string? folder = await host.PickFolderAsync("Skill-Ordner übernehmen (Ordner mit SKILL.md oder Ordner mit mehreren Skills)");
                     if (folder == null) break;
-                    int count = Skills.Import(settings, folder);
+                    int count = Skills.Import(settings, Skills.NormalizeScope(m!["scope"]?.GetValue<string>()), folder);
                     PostSkills();
                     Post(ChatRunner.Notice(count == 0 ? "Keine SKILL.md gefunden – weder im Ordner noch in seinen Unterordnern."
                                                       : count == 1 ? "1 Skill übernommen." : $"{count} Skills übernommen."));
                     break;
                 }
-                case "skillsOpenFolder": OpenFolder(Skills.Folder(settings)); break;
-                // Zentrale
-                case "centralOpen": OpenFolder(Central.Root(settings)); break;
+                case "skillsOpenFolder":
+                {
+                    string folder = Skills.Folder(settings, Skills.NormalizeScope(m!["scope"]?.GetValue<string>()));
+                    try { Directory.CreateDirectory(folder); } catch { }
+                    OpenFolder(folder);
+                    break;
+                }
+                // Zentralen
+                case "centralOpen":
+                    if (Central.Root(settings, Central.Normalize(m!["hub"]?.GetValue<string>())) is string hubRoot)
+                    {
+                        try { Directory.CreateDirectory(hubRoot); } catch { }
+                        OpenFolder(hubRoot);
+                    }
+                    break;
                 case "centralCheck": PostCentral(); break;
                 // Ordner
                 case "locationSave": SaveLocation(m!["location"]!); break;
@@ -460,7 +477,9 @@ internal sealed class ChatController : IDisposable
                     string purpose = m!["purpose"]?.GetValue<string>() ?? "location";
                     string? folder = await host.PickFolderAsync(purpose switch
                     {
-                        "central" => "Ordner der Zentrale (KI-OS) wählen",
+                        "work" => "Ordner der Zentrale „Work“ wählen",
+                        "private" => "Ordner der Zentrale „Privat“ wählen",
+                        "sharedSkills" => "Ordner der allgemeinen Skills wählen",
                         "project" => "Projektordner wählen",
                         _ => "Ordner freigeben",
                     });
@@ -473,13 +492,29 @@ internal sealed class ChatController : IDisposable
                 case "projectDelete":
                 {
                     string id = m!["id"]!.GetValue<string>();
+                    string hub = Projects.Load(id)?.HubOrDefault ?? Central.Anonymous;
                     Projects.Delete(id);
-                    // Chats bleiben, ohne Projekt; der Ordner bleibt unangetastet
+                    // Chats bleiben, ohne Projekt, im Bereich des Projekts; der Ordner bleibt unangetastet
                     foreach (ChatSummary c in History.List().Where(c => c.ProjectId == id))
-                        if (History.Load(c.Id) is Conversation conv) { conv.ProjectId = null; History.Save(conv); }
-                    if (chat?.ProjectId == id) chat.ProjectId = null;
+                        if (History.Load(c.Id) is Conversation conv) { conv.ProjectId = null; conv.Hub = hub; History.Save(conv); }
+                    if (chat?.ProjectId == id) { chat.ProjectId = null; chat.Hub = hub; }
                     PostProjects();
                     PostChatList();
+                    break;
+                }
+                case "projectDeleteAll":
+                {
+                    // Projekt samt seinen Chats endgültig löschen (Entscheidung des Nutzers 12.12.2026): Verlauf, Anhänge und
+                    // Ausgabe im Datenordner (History.Delete). Projektordner und freigegebene Ordner werden nie angefasst.
+                    string id = m!["id"]!.GetValue<string>();
+                    if (running != null && chat?.ProjectId == id) { Post(ChatRunner.Notice("Bitte warten, bis die Antwort fertig ist.")); break; }
+                    int count = 0;
+                    foreach (ChatSummary c in History.List().Where(c => c.ProjectId == id)) { History.Delete(c.Id); count++; }
+                    Projects.Delete(id);
+                    if (chat?.ProjectId == id) NewChat();
+                    PostProjects();
+                    PostChatList();
+                    Post(new JsonObject { ["type"] = "toast", ["text"] = count == 0 ? "Projekt gelöscht." : $"Projekt und {count} Chat(s) gelöscht. Der Projektordner bleibt." });
                     break;
                 }
                 case "openChat":
@@ -501,14 +536,24 @@ internal sealed class ChatController : IDisposable
                 }
                 case "chatMove":
                 {
-                    // Chat in ein Projekt verschieben bzw. heraus (projectId null); Einstellungen des Chats bleiben
+                    // Chat in ein Projekt verschieben bzw. heraus (projectId null); Einstellungen des Chats bleiben. Der Bereich ist ab
+                    // der ersten Nachricht fest: in ein Projekt nur, wenn es denselben Bereich hat; heraus behält er den Bereich.
                     string id = m!["id"]!.GetValue<string>();
-                    string? projectId = Projects.Load(m["projectId"]?.GetValue<string>())?.Id;
+                    Project? target = Projects.Load(m["projectId"]?.GetValue<string>());
+                    string? projectId = target?.Id;
                     Conversation? c = chat?.Id == id ? chat : History.Load(id);
                     if (c == null || c.ProjectId == projectId) break;
+                    string hub = Central.HubOf(c, Projects.Load(c.ProjectId));
+                    if (target != null && target.HubOrDefault != hub && !Central.CanChange(c, target.HubOrDefault))
+                    {
+                        Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] =
+                            $"Der Chat gehört zu „{Central.Label(hub)}“, das Projekt „{target.Name}“ zu „{Central.Label(target.HubOrDefault)}“. Der Bereich eines Chats bleibt fest." });
+                        break;
+                    }
                     c.ProjectId = projectId;
+                    c.Hub = target?.HubOrDefault ?? hub;
                     if (c.Messages.Count > 0 && (c != chat || running == null)) History.Save(c, touch: false);
-                    if (c == chat) Post(new JsonObject { ["type"] = "chatProject", ["id"] = id, ["projectId"] = projectId });
+                    if (c == chat) PostChatHub(c);
                     PostChatList();
                     break;
                 }
@@ -545,6 +590,7 @@ internal sealed class ChatController : IDisposable
                     if (c != null && m["title"]?.GetValue<string>() is string t && t.Trim().Length > 0)
                     {
                         c.Title = t.Trim();
+                        c.TitleSource = "user";   // selbst umbenannt: die KI ändert ihn nicht mehr
                         if (c.Messages.Count > 0) History.Save(c);
                     }
                     PostChatList();
@@ -771,14 +817,14 @@ internal sealed class ChatController : IDisposable
     }
 
     /// <summary>
-    /// Orte eines Chats: Zentrale und Projektordner (immer, vorn), dazu die gewählten Freigaben. Eine Freigabe mit dem Namen
-    /// „Zentrale“ oder „Projekt“ (aus der Zeit vor dem Umbau) entfällt, damit die Pfade eindeutig bleiben.
+    /// Orte eines Chats: Zentrale seines Bereichs und Projektordner (immer, vorn), dazu die gewählten Freigaben. Eine Freigabe
+    /// gleichen Namens (z. B. „Projekt“ aus der Zeit vor dem Umbau) entfällt, damit die Pfade eindeutig bleiben.
     /// </summary>
     /// <param name="run">Für eine Antwort der KI: „Ausgabe“ immer anbieten (entsteht beim ersten Schreiben); sonst nur, wenn es den Ordner gibt.</param>
     private List<GrantedLocation> ChatGrants(IEnumerable<FolderGrant> folders, Project? project, Conversation? forChat, bool newAttachments = false,
                                              bool run = false)
     {
-        List<GrantedLocation> list = Central.Grants(settings, project);
+        List<GrantedLocation> list = Central.Grants(settings, Central.HubOf(forChat, project), project);
         // Anhänge des Chats: nur lesen (personenbezogene Daten bleiben im Datenordner, die KI darf sie nur auswerten)
         if (forChat != null && (newAttachments || forChat.Messages.Any(n => n.Attachments.Any(a => !a.Deleted))))
         {
@@ -1311,8 +1357,9 @@ internal sealed class ChatController : IDisposable
         string? id = e["id"]?.GetValue<string>();
         Location l = settings.Locations.FirstOrDefault(x => x.Id == id) ?? new Location();
         string unique = name;
-        // „Zentrale“ und „Projekt“ sind für Zentrale und Projektordner vergeben
-        bool Taken(string n) => n.Equals(Central.CentralName, StringComparison.OrdinalIgnoreCase) || n.Equals(Central.ProjectName, StringComparison.OrdinalIgnoreCase)
+        // „work“, „private“ und „Projekt“ sind für die Zentralen und den Projektordner vergeben
+        bool Taken(string n) => n.Equals(Central.Name(Central.Work), StringComparison.OrdinalIgnoreCase) || n.Equals(Central.Name(Central.Private), StringComparison.OrdinalIgnoreCase)
+                              || n.Equals(Central.ProjectName, StringComparison.OrdinalIgnoreCase)
                               || n.Equals(ChatRunner.AttachmentsName, StringComparison.OrdinalIgnoreCase)
                               || n.Equals(ChatRunner.OutputName, StringComparison.OrdinalIgnoreCase)
                                 || settings.Locations.Any(x => x != l && x.Name.Equals(n, StringComparison.OrdinalIgnoreCase));
@@ -1332,7 +1379,7 @@ internal sealed class ChatController : IDisposable
         ["type"] = "projects",
         ["list"] = new JsonArray(Projects.List().Select(p => (JsonNode)new JsonObject
         {
-            ["id"] = p.Id, ["name"] = p.Name, ["path"] = p.Path, ["useCentral"] = p.UseCentral, ["folders"] = FoldersJson(p.Folders),
+            ["id"] = p.Id, ["name"] = p.Name, ["path"] = p.Path, ["hub"] = p.HubOrDefault, ["folders"] = FoldersJson(p.Folders),
             ["exists"] = Projects.RootOf(p) != null, ["hasEntry"] = Projects.RootOf(p) is string root && Central.EntryPath(root) != null,
         }).ToArray()),
     });
@@ -1345,7 +1392,15 @@ internal sealed class ChatController : IDisposable
         p.Path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         p.Name = (e["name"]?.GetValue<string>() ?? "").Trim() is { Length: > 0 } name ? name
                : Path.GetFileName(p.Path) is { Length: > 0 } folderName ? folderName : "Projekt";
-        p.UseCentral = e["useCentral"]?.GetValue<bool>() ?? true;
+        // Bereich ändern geht nur, solange das Projekt noch keinen Chat mit Nachrichten hat (sonst wechselten diese den Bereich)
+        string hub = Central.Normalize(e["hub"]?.GetValue<string>());
+        if (hub != p.HubOrDefault && Projects.Load(p.Id) != null && History.List().Any(c => c.ProjectId == p.Id))
+        {
+            Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] =
+                $"Das Projekt hat schon Chats im Bereich „{Central.Label(p.HubOrDefault)}“ – der Bereich bleibt. Die übrigen Angaben sind gespeichert." });
+            hub = p.HubOrDefault;
+        }
+        p.Hub = hub;
         p.Folders = (e["folders"] as JsonArray ?? new JsonArray())
             .Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
             .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
@@ -1354,24 +1409,40 @@ internal sealed class ChatController : IDisposable
         Post(new JsonObject { ["type"] = "projectSaved", ["id"] = p.Id });
     }
 
-    /// <summary>Zentrale für die Oberfläche: eingestellter Pfad, tatsächlicher Ordner, ob es die AGENTS.md gibt.</summary>
+    /// <summary>Zentralen für die Oberfläche: je Bereich eingestellter Pfad, tatsächlicher Ordner, ob es die AGENTS.md gibt.</summary>
     private void PostCentral()
     {
-        string root = Central.Root(settings);
+        JsonObject Hub(string hub, string folder)
+        {
+            string root = Central.Root(settings, hub)!;
+            return new JsonObject
+            {
+                ["folder"] = folder, ["root"] = root, ["isDefault"] = Central.IsDefault(settings, hub),
+                ["exists"] = Directory.Exists(root), ["hasEntry"] = Central.EntryPath(root) != null,
+            };
+        }
         Post(new JsonObject
         {
-            ["type"] = "central", ["folder"] = settings.CentralFolder, ["root"] = root, ["isDataFolder"] = Central.IsDataFolder(settings),
-            ["exists"] = Directory.Exists(root), ["hasEntry"] = Central.EntryPath(root) != null,
+            ["type"] = "central",
+            ["work"] = Hub(Central.Work, settings.WorkFolder),
+            ["private"] = Hub(Central.Private, settings.PrivateFolder),
+            ["sharedSkillsFolder"] = settings.SharedSkillsFolder, ["sharedSkillsRoot"] = Central.SharedSkillsRoot(settings),
         });
     }
 
     private void PostSkills() => Post(new JsonObject
     {
-        ["type"] = "skills", ["folder"] = Skills.Folder(settings),
-        ["list"] = new JsonArray(Skills.List(settings).Select(k => (JsonNode)new JsonObject
+        ["type"] = "skills",
+        ["folders"] = new JsonObject
+        {
+            [Skills.Shared] = Skills.Folder(settings, Skills.Shared),
+            [Central.Work] = Skills.Folder(settings, Central.Work),
+            [Central.Private] = Skills.Folder(settings, Central.Private),
+        },
+        ["list"] = new JsonArray(Skills.All(settings).Select(k => (JsonNode)new JsonObject
         {
             ["id"] = k.Id, ["name"] = k.Name, ["description"] = k.Description, ["body"] = k.Body,
-            ["source"] = k.Source, ["editable"] = k.Editable, ["folderPath"] = k.Folder,
+            ["source"] = k.Source, ["scope"] = k.Scope, ["editable"] = k.Editable, ["folderPath"] = k.Folder,
             ["enabled"] = !settings.DisabledSkills.Contains(k.Id),
             ["files"] = k.Folder.Length == 0 ? 0 : Directory.EnumerateFiles(k.Folder, "*", SearchOption.AllDirectories).Count() - 1,
         }).ToArray()),
@@ -1379,14 +1450,45 @@ internal sealed class ChatController : IDisposable
 
     // ------------------------------------------------------------------ Chats
 
-    /// <summary>Neuer Chat, ggf. im Projekt: dessen Ordner-Vorgaben gelten.</summary>
-    private void NewChat(string? projectId = null)
+    /// <summary>
+    /// Bereich eines Chats ohne Projekt ändern (Auswahl in der Eingabeleiste, Ziehen auf einen Abschnitt der Seitenleiste), wenn
+    /// <see cref="Central.CanChange"/> es erlaubt; gespeicherte Chats werden gleich gespeichert.
+    /// </summary>
+    private void SetChatHub(string? id, string? value)
+    {
+        Conversation? c = id == null ? null : chat?.Id == id ? chat : History.Load(id);
+        if (c == null || c.ProjectId != null) return;
+        string hub = Central.Normalize(value);
+        if (hub == Central.Normalize(c.Hub)) return;
+        if ((c == chat && running != null) || !Central.CanChange(c, hub))
+        {
+            Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = c == chat && running != null
+                ? "Bitte warten, bis die Antwort fertig ist."
+                : $"Der Chat gehört zu „{Central.Label(Central.Normalize(c.Hub))}“ – der Bereich bleibt fest. Nur Anonym kann noch zu Work oder Privat werden." });
+            if (c == chat) PostChatHub(c);
+            return;
+        }
+        c.Hub = hub;
+        if (c.Messages.Count > 0) { History.Save(c, touch: false); PostChatList(); }
+        if (c == chat) PostChatHub(c);
+    }
+
+    /// <summary>Projekt und Bereich des offenen Chats an die Oberfläche (Auswahl neben „Helfer“).</summary>
+    private void PostChatHub(Conversation c)
+    {
+        Project? p = Projects.Load(c.ProjectId);
+        Post(new JsonObject { ["type"] = "chatProject", ["id"] = c.Id, ["projectId"] = p?.Id, ["hub"] = Central.HubOf(c, p), ["locked"] = Central.IsLocked(c, p) });
+    }
+
+    /// <summary>Neuer Chat, ggf. im Projekt: dessen Bereich und Ordner-Vorgaben gelten. Ohne Projekt anonym, außer hub sagt anderes.</summary>
+    private void NewChat(string? projectId = null, string? hub = null)
     {
         if (running != null) return;
         Project? p = Projects.Load(projectId);
         chat = new Conversation
         {
             ProjectId = p?.Id,
+            Hub = p?.HubOrDefault ?? Central.Normalize(hub),
             Folders = p?.Folders.Select(f => new FolderGrant { LocationId = f.LocationId, Write = f.Write }).ToList() ?? new(),
         };
         PostChat();
@@ -1399,6 +1501,7 @@ internal sealed class ChatController : IDisposable
         {
             ["type"] = "chat", ["id"] = chat.Id, ["title"] = chat.Title, ["model"] = chat.Model,
             ["projectId"] = Projects.Load(chat.ProjectId)?.Id,
+            ["hub"] = Central.HubOf(chat, Projects.Load(chat.ProjectId)), ["hubLocked"] = Central.IsLocked(chat, Projects.Load(chat.ProjectId)),
             ["folders"] = FoldersJson(chat.Folders), ["mode"] = chat.Mode, ["commands"] = chat.Commands,
             ["changes"] = new JsonArray(chat.Changes.Select(c => (JsonNode)new JsonObject
             {
@@ -1419,6 +1522,7 @@ internal sealed class ChatController : IDisposable
             {
                 ["id"] = c.Id, ["title"] = c.Title, ["modified"] = c.Modified.ToString("o"),
                 ["projectId"] = c.ProjectId != null && projectIds.Contains(c.ProjectId) ? c.ProjectId : null,
+                ["hub"] = Central.Normalize(c.Hub),
             }).ToArray()),
         });
     }
@@ -1446,6 +1550,8 @@ internal sealed class ChatController : IDisposable
                                   .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
         if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
         if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
+        // Bereich aus der Eingabeleiste (Regel siehe Central.CanChange)
+        if (chat.ProjectId == null && m["hub"]?.GetValue<string>() is string hub && Central.CanChange(chat, Central.Normalize(hub))) chat.Hub = Central.Normalize(hub);
         // Modell des Helfers: eigenes aus den Einstellungen, sonst (leer oder nicht erreichbar) das des Chats
         ModelInfo helperModel = model;
         if (helper && settings.HelperModel.Length > 0)
@@ -1457,10 +1563,10 @@ internal sealed class ChatController : IDisposable
         Project? project = Projects.Load(chat.ProjectId);
         var options = new RunOptions
         {
-            Project = project, Web = webTools, Images = imageTools,
+            Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,
             Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true), chat.Commands, chat.Mode,
                                   ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
-            Skills = Skills.For(settings, project),
+            Skills = Skills.For(settings, project, Central.HubOf(chat, project)),
             Helper = helper ? helperModel : null,
             Ask = AskAsync,
             Browser = browserTools ? browser : null,
@@ -1471,6 +1577,7 @@ internal sealed class ChatController : IDisposable
 
         running = new CancellationTokenSource();
         var runner = new ChatRunner(llm, mcp, settings, Post);
+        bool answered = false;
         try
         {
             if (mode != SendMode.Send)
@@ -1483,7 +1590,8 @@ internal sealed class ChatController : IDisposable
                 {
                     Message n = chat.Messages[last];
                     n.Text = m["text"]?.GetValue<string>() ?? "";
-                    if (chat.Messages.Count(x => x.Role == "user") == 1) chat.Title = ChatRunner.TitleFrom(n);
+                    // erste Frage geändert: vorläufiger Titel, nach der Antwort neu von der KI (außer selbst umbenannt)
+                    if (chat.Messages.Count(x => x.Role == "user") == 1 && chat.TitleSource != "user") { chat.Title = ChatRunner.TitleFrom(n); chat.TitleSource = null; }
                 }
                 History.Save(chat);
                 PostChat();
@@ -1501,6 +1609,7 @@ internal sealed class ChatController : IDisposable
                 PostChatList();
             }
             await runner.RespondAsync(chat, model, options, running.Token);
+            answered = true;
         }
         catch (OperationCanceledException) { Post(ChatRunner.Notice("Abgebrochen.")); }
         catch (Exception ex)
@@ -1518,7 +1627,48 @@ internal sealed class ChatController : IDisposable
             if (chat.Messages.Count > 0) History.Save(chat);
             Post(new JsonObject { ["type"] = "done" });
             PostChatList();
+            if (answered) _ = TitleAsync(runChat, model);   // im Hintergrund, der Chat ist schon wieder frei
         }
+    }
+
+    /// <summary>
+    /// Titel von der KI: einmal nach der ersten Antwort aus Frage und Antwort, mit dem Modell des Chats (Entscheidungen des
+    /// Nutzers 12.12.2026). Nur solange der Titel vorläufig ist; selbst umbenannte bleiben. Fehler: vorläufiger Titel bleibt.
+    /// </summary>
+    private async Task TitleAsync(Conversation c, ModelInfo model)
+    {
+        if (c.TitleSource != null || c.Messages.Count(x => x.Role == "user") != 1) return;
+        Message? question = c.Messages.FirstOrDefault(x => x.Role == "user");
+        Message? answer = c.Messages.LastOrDefault(x => x.Role == "assistant" && !x.Error && x.Text.Trim().Length > 0);
+        if (question == null || answer == null) return;
+        static string Cut(string s, int n) => s.Length > n ? s[..n] + " …" : s;
+        string asked = question.Text.Trim().Length > 0 ? question.Text : "(nur Anhänge: " + string.Join(", ", question.Attachments.Select(a => a.Name)) + ")";
+        var request = new JsonObject
+        {
+            ["model"] = model.Id,
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] =
+                    "Gib diesem Chat einen kurzen, treffenden Titel: 2 bis 6 Wörter in der Sprache des Nutzers, ohne Anführungszeichen, " +
+                    "ohne Punkt am Ende, ohne Erklärung. Antworte nur mit dem Titel." },
+                new JsonObject { ["role"] = "user", ["content"] = $"Frage des Nutzers:\n{Cut(asked, 2000)}\n\nAntwort:\n{Cut(answer.Text, 2000)}" },
+            },
+            ["max_tokens"] = 2048,   // Modelle mit Denkblock brauchen Platz vor dem Titel
+        };
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            ResponseResult r = await llm.StreamAsync(request, _ => { }, _ => { }, timeout.Token);
+            // manche Modelle schreiben ihr Denken als <think>…</think> in den Text
+            string text = System.Text.RegularExpressions.Regex.Replace(r.Text.ToString(), @"<think>[\s\S]*?(</think>|$)", "");
+            string title = text.Split('\n').Select(l => l.Trim().Trim('"', '„', '“', '\'', '*', '#', ' ').TrimEnd('.')).FirstOrDefault(l => l.Length > 0) ?? "";
+            if (title.Length == 0 || c.TitleSource != null) return;
+            c.Title = title.Length > 60 ? title[..60].TrimEnd() + " …" : title;
+            c.TitleSource = "ai";
+            History.Save(c, touch: false);
+            PostChatList();
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
     }
 
     /// <summary>

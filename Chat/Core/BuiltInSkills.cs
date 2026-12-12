@@ -1,7 +1,7 @@
 namespace Local_AI_Chat;
 
 /// <summary>
-/// Skills, die der Chat mitbringt (Quelle „Eingebaut“, ohne Ordner). Ein Skill gleichen Ordnernamens in Projekt, Zentrale
+/// Skills, die der Chat mitbringt (Quelle „Eingebaut“, ohne Ordner). Ein Skill gleichen Ordnernamens in Projekt, Zentrale, allgemeinen Skills
 /// oder Benutzerordner geht vor – so lässt sich ein eingebauter Skill durch eine eigene Fassung ersetzen.
 /// </summary>
 internal static class BuiltInSkills
@@ -26,7 +26,7 @@ internal static class BuiltInSkills
         Eine AGENTS.md, die der KI in jedem Chat sagt, wer der Nutzer ist, was er erwartet und wo was liegt – kurz genug, dass sie bei jeder Anfrage mitgehen kann.
 
         # Vorgehen
-        1. **Welche Datei?** Zentrale (`Zentrale/AGENTS.md`, gilt überall) oder Projekt (`Projekt/AGENTS.md`, nur für dieses Projekt). Ist es unklar, frag. Gibt es die Datei schon, lies sie zuerst; beim Anpassen änderst du nur, was der Nutzer will, und fragst gezielt nach dem, was sich ändern soll.
+        1. **Welche Datei?** Zentrale des Chats (`work/AGENTS.md` bzw. `private/AGENTS.md`, gilt für alle Chats dieses Bereichs) oder Projekt (`Projekt/AGENTS.md`, nur für dieses Projekt). Ist es unklar, frag. Gibt es die Datei schon, lies sie zuerst; beim Anpassen änderst du nur, was der Nutzer will, und fragst gezielt nach dem, was sich ändern soll.
         2. **Ausfragen:** in kleinen Runden, höchstens zwei bis drei Fragen auf einmal. Gibt es das Werkzeug ask_user, stellst du die Fragen damit (Antwortvorschläge zum Anklicken, Mehrfachauswahl, wo mehreres passt; eine eigene Antwort ist immer möglich) – sonst im Text mit Beispielen. „Weiß nicht“, „egal“ oder Überspringen ist in Ordnung – dann fällt der Punkt weg. Fass zwischendurch kurz zusammen, was du verstanden hast.
            - Zentrale: Wer ist der Nutzer (Rolle, Beruf, Kenntnisse; Name und Anrede nur, wenn er will)? Wofür nutzt er die KI? Sprache, Ton, Länge und Form der Antworten? Regeln – was immer, was nie (z. B. erst fragen, nichts löschen, Quellen nennen)? Wie soll Wissen abgelegt werden (Unterordner und Dateinamen vorschlagen)?
            - Projekt: Sieh dir vorher den Ordner an (files_list, wichtige Dateien wie README lesen) und mach Vorschläge. Dann: Zweck und Ziel, Aufbau (wichtige Ordner und Dateien), Befehle (bauen, testen, starten), Regeln und Konventionen, was nicht angefasst werden darf.

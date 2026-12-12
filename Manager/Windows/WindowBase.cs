@@ -225,6 +225,7 @@ internal abstract class WindowBase : Form
 
     protected static void ToRecycleBin(string f)
     {
+        ManagerLog.Event($"Papierkorb: {f}");
         if (Directory.Exists(f))
             Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(f, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                                                                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);

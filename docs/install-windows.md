@@ -157,6 +157,6 @@ On the laptop the matching `.exe` is enough: server = IP of the PC, key = the sa
 | Chat says "nicht verbunden" (not connected) | is the manager running? Check server and key in the chat settings |
 | Image functions greyed out | ComfyUI is not installed → setup dialog or **Versionen** |
 | No access to a Hugging Face repo although the token is set | the repo is gated: request access / accept the licence on its page. With a *fine-grained* token also enable "Read access to contents of all public gated repos you can access" |
-| Finding errors | logs in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; no chat content) |
+| Finding errors | logs in `Data\Logs`: `manager.log`, `chat.log`, `translate.log` (only on warnings and errors, with the steps before them; no chat content; `manager.log` also records adding/removing models and moves to the recycle bin) |
 | Moving the folder | works, all paths are relative; Strata remembers the old data folder – create the preset again with the new path (`--data-dir`) |
 | Upgrading from "Local KI" (old names `Local_KI_*.exe`) | Close the programs, run `migrate-to-local-ai.bat` in the program folder, then `build-all.bat` or put the new exe files from the release there. Moves settings, chats and keys to `%APPDATA%\Local_AI`, updates autostart, Explorer menu and desktop shortcut, deletes the old exe files |

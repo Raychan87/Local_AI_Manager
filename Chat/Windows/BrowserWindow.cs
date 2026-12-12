@@ -70,7 +70,8 @@ internal sealed class BrowserWindow : Form, IBrowserPage
 
     public Task<string?> AdBlockIdAsync(CancellationToken ct) => Task.FromResult(adBlockId);
 
-    public void BringToFront()
+    /// <summary>Fenster nach vorn, auch aus anderen Threads (ersetzt bewusst Control.BringToFront).</summary>
+    public new void BringToFront()
     {
         if (IsDisposed) return;
         if (InvokeRequired) { try { BeginInvoke(BringToFront); } catch (InvalidOperationException) { } return; }

@@ -4,8 +4,9 @@ namespace Local_AI_Manager;
 /// Kurzes Protokoll des Managers in Data/Logs/manager.log: nur Warnungen und Fehler rund um llama-swap, Vorlagen,
 /// Updates (llama-swap startet nicht, hängender Prozess, Port belegt …). Hilft, wenn llama-swap.log gar nicht erst entsteht.
 /// Normale Abläufe (<see cref="Info"/>) bleiben nur im Speicher: die Startzeile und die letzten 50 Zeilen. Erst eine
-/// Warnung oder ein Fehler (<see cref="Write"/>) schreibt sie als Vorgeschichte vor die Meldung. Ohne Probleme bleibt
-/// die Datei unverändert. Wird über 512 KB gekürzt (die zweite Hälfte bleibt).
+/// Warnung oder ein Fehler (<see cref="Write"/>) schreibt sie als Vorgeschichte vor die Meldung. Dazu kommen Änderungen,
+/// die sich sonst nicht nachvollziehen lassen (<see cref="Event"/>: Modell eingetragen/entfernt, Dateien in den Papierkorb).
+/// Ohne Probleme und Änderungen bleibt die Datei unverändert. Wird über 512 KB gekürzt (die zweite Hälfte bleibt).
 /// </summary>
 internal static class ManagerLog
 {
@@ -29,6 +30,9 @@ internal static class ManagerLog
             while (buffer.Count > BufferLines) buffer.Dequeue();
         }
     }
+
+    /// <summary>Änderung, die belegbar bleiben soll (z. B. Eintrag in config.yaml entfernt): sofort schreiben wie <see cref="Write"/>.</summary>
+    public static void Event(string text) => Write(text);
 
     /// <summary>Warnung oder Fehler: sofort schreiben, davor die Startzeile und die gemerkten Abläufe.</summary>
     public static void Write(string text)

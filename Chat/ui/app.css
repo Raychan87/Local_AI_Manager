@@ -35,6 +35,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------------- Seitenleiste */
 #sidebar { width: 250px; flex: none; position: relative; background: var(--sidebar); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 12px; gap: 10px; min-width: 0; }
 #sidebarResize { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+/* Griffe am Rand (Seitenleiste, Dateibereich): kleine Lasche mit Pfeil, mittig; der übrige Rand bleibt zum Ziehen der Breite */
+.edgeHandle { position: absolute; top: 50%; transform: translateY(-50%); width: 14px; height: 44px; padding: 0; z-index: 4;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
+/* Pfeil als Dreieck aus Rändern (Zeichen wie ◀ zeigt Windows als Emoji) */
+.edgeHandle::before { content: ""; border: 4px solid transparent; }
+.edgeHandle.left::before { border-right: 5px solid currentColor; border-left-width: 0; }
+.edgeHandle.right::before { border-left: 5px solid currentColor; border-right-width: 0; }
+/* Hover: Akzentfarbe über deckender Fläche – sonst scheint die Randlinie durch */
+.edgeHandle:hover { color: var(--text); border-color: var(--accentLine); background: linear-gradient(var(--accentSoft), var(--accentSoft)), var(--surface); }
+.edgeHandle[hidden] { display: none; }
+#sidebarHandle { right: -8px; }
+#filePanelHandle { left: -8px; }
+#chatView { position: relative; }
+#filePanelOpen { right: 0; border-right: 0; border-radius: 6px 0 0 6px; }
 .sidebarTop { display: flex; gap: 6px; align-items: center; }
 #newChat { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
@@ -365,17 +380,31 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--rs); } ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------------- Projekte (Seitenleiste) */
-#projectArea { display: flex; flex-direction: column; margin: 0 -4px; padding: 0 4px; max-height: 32vh; overflow-y: auto; flex: none; }
-.projectsHeader { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
-.projectsHeader .action { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 15px; padding: 0 4px; }
-.projectsHeader .action:hover { color: var(--text); }
-.projectEntry { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: var(--r); cursor: pointer; color: var(--entryText); }
+/* Chatliste: Abschnitte Projekte, Work, Privat, Anonym (mit +/− aufklappbar), darin nach Datum */
+#chatList > .section { display: flex; align-items: center; gap: 6px; padding: 6px 9px 4px; margin-top: 8px; border-top: 1px solid var(--line);
+  font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; cursor: pointer; user-select: none; }
+#chatList > .section:first-child { margin-top: 0; border-top: 0; }
+#chatList > .section:hover { color: var(--text); }
+#chatList > .section .title { flex: 1; }
+.section .action { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 15px; padding: 0 4px; }
+.section .action:hover { color: var(--text); }
+/* sichtbarer Knopf im Abschnittskopf („＋ Anlegen“): normale Schrift statt Großbuchstaben, passt auch bei schmalster Seitenleiste */
+.section .sectionBtn { flex: none; padding: 1px 6px; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text); white-space: nowrap; }
+.section .sectionBtn:hover { border-color: var(--accentLine); background: var(--accentSoft); }
+#chatList > .section .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold { border: 0; background: none; cursor: pointer; color: var(--muted); width: 14px; padding: 0; font: inherit; font-weight: 600; text-align: center; flex: none; }
+/* Trennstrich zwischen Projekten: kürzer und feiner als die zwischen den Abschnitten */
+.projectSep { height: 1px; background: var(--line); opacity: .6; margin: 4px 28px 4px 30px; flex: none; }
+.projectChats { margin-left: 14px; display: flex; flex-direction: column; gap: 2px; }
+.projectChats .group { margin-top: 6px; }
+#chatList .emptyHint { padding: 2px 9px 4px 29px; }
+.section.dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accentSoft); border-radius: var(--r); }
+.projectEntry { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: var(--r); cursor: pointer; color: var(--entryText); user-select: none; }
 .projectEntry:hover { background: var(--surface); }
 .projectEntry.active { background: var(--accentSoft); color: var(--text); }
 .projectEntry .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .projectEntry .action { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 0 3px; color: var(--muted); }
 .projectEntry:hover .action, .projectEntry.active .action { visibility: visible; }
-.chatEntry .projectTag { font-size: 11px; color: var(--muted); max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 
 /* ---------------- Eingabeleiste: Agent, Ordner */
 #composer { position: relative; }
@@ -458,6 +487,10 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .entry select { padding: 3px 6px !important; }
 .entry .missing { color: var(--red); }
 .btn.danger { color: var(--red); }
+/* roter Knopf für Löschen (wie „Entfernen …“ im Manager) */
+.btn.dangerFill { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.dangerFill:hover { filter: brightness(1.1); }
+#projectDeleteDialog { z-index: 46; }   /* über dem Projektdialog */
 .btn.confirm, button.confirm { color: var(--red); }
 .checks { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .checks label { flex-direction: row !important; color: var(--text) !important; }
@@ -557,8 +590,6 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 
 /* Drag & Drop: Chats in Projekte */
 .projectEntry.dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accentSoft); }
-#projectNone { display: none; color: var(--muted); }
-body.draggingChat #projectNone.visible { display: flex; }
 .chatEntry[draggable="true"] { -webkit-user-drag: element; }
 .fileChip.deleted { color: var(--muted); border-style: dashed; }
 .fileChip.open { cursor: pointer; } .fileChip.open:hover { text-decoration: underline; }
@@ -578,6 +609,9 @@ body.draggingChat #projectNone.visible { display: flex; }
 .ctl:disabled { opacity: .5; cursor: default; }
 select.ctl { display: block; padding: 0 8px; text-overflow: ellipsis; overflow: hidden; min-width: 0; text-align: left; }
 #modelSelect { flex: 1 1 0; }
+/* Bereich des Chats: gesperrt (nach der 1. Nachricht, im Projekt) als festes Abzeichen ohne Pfeil */
+#hubSelect { flex: none; width: auto; }
+#hubSelect:disabled { opacity: 1; appearance: none; cursor: default; padding: 0 11px; border-color: var(--accentLine); background: var(--accentSoft); }
 
 /* Statuszeile unter der Eingabe: live Token/s, geladene Modelle, Dateibereich */
 #statusBar { max-width: 860px; width: calc(100% - 44px); margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 6px; }

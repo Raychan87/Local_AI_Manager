@@ -19,8 +19,8 @@ internal sealed class FolderGrant
 }
 
 /// <summary>
-/// Projekt: ein beliebiger Ordner mit eigener AGENTS.md (und eigenem Wissen und Skills darin). Mit <see cref="UseCentral"/>
-/// gilt zusätzlich die Zentrale, das Projekt hat dann Vorrang. Der Chat merkt sich nur die Liste (projects.json im
+/// Projekt: ein beliebiger Ordner mit eigener AGENTS.md (und eigenem Wissen und Skills darin). <see cref="Hub"/> legt den Bereich
+/// aller Chats im Projekt fest (Work, Privat oder ohne Zentrale); mit Zentrale hat das Projekt Vorrang. Der Chat merkt sich nur die Liste (projects.json im
 /// Einstellungsordner); der Ordner selbst gehört dem Nutzer.
 /// </summary>
 internal sealed class Project
@@ -28,7 +28,12 @@ internal sealed class Project
     public string Id { get; set; } = "p" + Guid.NewGuid().ToString("N")[..10];
     public string Name { get; set; } = "";
     public string Path { get; set; } = "";
+    /// <summary>Bereich der Chats im Projekt (<see cref="Central"/>: work, private, anonymous); null = aus der Zeit vor den zwei Zentralen.</summary>
+    public string? Hub { get; set; }
+    /// <summary>Früher: Zentrale zusätzlich verwenden. Ohne <see cref="Hub"/> gilt: an = Privat (die bisherige Zentrale), aus = ohne Zentrale.</summary>
     public bool UseCentral { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string HubOrDefault => Hub != null ? Central.Normalize(Hub) : UseCentral ? Central.Private : Central.Anonymous;
     /// <summary>Weitere freigegebene Ordner als Vorgabe für neue Chats im Projekt.</summary>
     public List<FolderGrant> Folders { get; set; } = new();
 }

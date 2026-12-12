@@ -55,7 +55,7 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf „→ … (Downgrade)“: alte Version zurückspielen.</summary>
     public event Action<Tool>? RollbackClicked;
     private readonly List<(Rectangle Field, Tool W, ToolAction A)> updateFields = new();
-    private readonly List<Rectangle> releaseFields = new();   // Zeilen der eigenen Programme: Klick öffnet die Release-Seite
+    private readonly List<Rectangle> releaseFields = new();   // Texte der eigenen Programme: Klick öffnet die Release-Seite
     private bool overRelease;
     private readonly ToolTip tip = new();
     private (Tool W, ToolAction A)? hover;
@@ -490,6 +490,9 @@ internal sealed class StatusWindow : Form
             TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, ThemeColors.Dimmed);
     }
 
+    /// <summary>Breite, die <see cref="SwapStatus"/> rechts neben dem Namen belegt (für die Spalten der Versionen).</summary>
+    private int SwapStatusWidth() => S(10) + S(9) + S(5) + TextRenderer.MeasureText("startet …", fSmall).Width;
+
     /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
     private void SwapStatus(int nameRight, int rowY, int h)
     {
@@ -525,67 +528,80 @@ internal sealed class StatusWindow : Form
             return;
         }
         ProgramVersions();
-        foreach (VersionRow v in z.Versions)
+        int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
+        bool idle = z.UpdateRunning == null;
+        // erst messen: je Zeile Version, Aktionen (links nach rechts), „alt löschen“, ✕ – dann Zeilen planen (VersionColumns)
+        var rows = z.Versions.Select(v =>
         {
-            int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
-            bool missing = !Updater.Exists(v.Tool);
+            bool missing = !Updater.Exists(v.Tool), running = z.UpdateRunning == v.Tool;
+            var actions = new List<(string Text, Font Font, Color Color, ToolAction? Action, bool Underline)>();
+            if (running)
+                actions.Add((z.UpdateText ?? "wird aktualisiert …", fSmall, ThemeColors.Yellow, null, false));
+            else if (v.IsNew != null || missing)
+                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
+                actions.Add((missing ? "→ installieren" : "→ " + v.IsNew + " (Update)", fText,
+                             missing && !Updater.Required(v.Tool) ? ThemeColors.Accent : ThemeColors.Red, ToolAction.Update, true));
+            // „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
+            if (!running && Updater.RollbackSource(v.Tool) != null)
+                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)", fText, ThemeColors.Dimmed, ToolAction.Rollback, true));
             string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
-            int rightX = width - S(16);
-            bool idle = z.UpdateRunning == null;
-            // ganz rechts: ✕ = deinstallieren, davor „alt löschen“, wenn ein Update alte Versionen hinterlassen hat
-            if (!missing && Updater.Uninstallable(v.Tool) && z.UpdateRunning != v.Tool)
+            int name = TextRenderer.MeasureText(v.Name, fText).Width + (v.Tool == Tool.LlamaSwap ? SwapStatusWidth() : 0);
+            int action = actions.Sum(a => TextRenderer.MeasureText(a.Text, a.Font).Width) + Math.Max(0, actions.Count - 1) * S(10);
+            return (v, missing, inst, actions, old: !running && Updater.OldVersions(v.Tool).Count > 0,
+                    remove: !missing && Updater.Uninstallable(v.Tool) && !running,
+                    measure: new VersionColumns.Row(name, TextRenderer.MeasureText(inst, fText).Width, action, false, false));
+        }).ToList();
+        const string oldText = "alt löschen";
+        VersionColumns.Plan plan = VersionColumns.Make(
+            rows.Select(r => r.measure with { Old = r.old, Remove = r.remove }).ToList(), S(16), width - S(16),
+            TextRenderer.MeasureText("✕", fText).Width, TextRenderer.MeasureText(oldText, fSmall).Width, S(10));
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var (v, missing, inst, actions, old, remove, _) = rows[i];
+            bool two = plan.TwoLines[i];
+            // ✕ = deinstallieren, ganz rechts in der ersten Zeile
+            if (remove)
             {
                 Size gx = TextRenderer.MeasureText("✕", fText);
-                var fx = new Rectangle(rightX - gx.Width, y, gx.Width, h);
-                TextRenderer.DrawText(g!, "✕", fText, fx, idle ? ThemeColors.Dimmed : ThemeColors.Border, AlignRight);
+                var fx = new Rectangle((int)plan.RemoveLeft, y, gx.Width, h);
+                TextRenderer.DrawText(g!, "✕", fText, fx, idle ? ThemeColors.Dimmed : ThemeColors.Border, AlignLeft);
                 if (idle) updateFields.Add((fx, v.Tool, ToolAction.Uninstall));
-                rightX -= gx.Width + S(8);
             }
-            if (z.UpdateRunning != v.Tool && Updater.OldVersions(v.Tool).Count > 0)
+            // von rechts füllen: „alt löschen“, Aktionen, Version – bei zwei Zeilen Version allein in der ersten Zeile
+            int lineRight = (int)plan.Right;
+            int actionWidth = actions.Sum(a => TextRenderer.MeasureText(a.Text, a.Font).Width) + Math.Max(0, actions.Count - 1) * S(10);
+            void Links(int rowY)
             {
-                const string t = "alt löschen";
-                Size go = TextRenderer.MeasureText(t, fSmall);
-                var fo = new Rectangle(rightX - go.Width, y, go.Width, h);
-                TextRenderer.DrawText(g!, t, fSmall, fo, ThemeColors.Dimmed, AlignRight);
-                using (var p = new Pen(ThemeColors.Dimmed, 1))
-                    g!.DrawLine(p, fo.Left, fo.Bottom - S(4), fo.Right, fo.Bottom - S(4));
-                if (idle) updateFields.Add((fo, v.Tool, ToolAction.DeleteOld));
-                rightX -= go.Width + S(10);
+                int right = lineRight;
+                if (old)
+                {
+                    Size go = TextRenderer.MeasureText(oldText, fSmall);
+                    var fo = new Rectangle(right - go.Width, rowY, go.Width, h);
+                    TextRenderer.DrawText(g!, oldText, fSmall, fo, ThemeColors.Dimmed, AlignRight);
+                    using (var p = new Pen(ThemeColors.Dimmed, 1))
+                        g!.DrawLine(p, fo.Left, fo.Bottom - S(4), fo.Right, fo.Bottom - S(4));
+                    if (idle) updateFields.Add((fo, v.Tool, ToolAction.DeleteOld));
+                    right -= go.Width + S(10);
+                }
+                // Aktionen links nach rechts, rechtsbündig vor „alt löschen“; zu lang (Fortschritt): links gekürzt
+                int x = Math.Max(S(32), right - actionWidth);
+                foreach (var a in actions)
+                {
+                    int tw = Math.Min(TextRenderer.MeasureText(a.Text, a.Font).Width, Math.Max(S(40), right - x));
+                    var field = new Rectangle(x, rowY, tw, h);
+                    TextRenderer.DrawText(g!, a.Text, a.Font, field, a.Color, AlignLeft | TextFormatFlags.EndEllipsis);
+                    if (a.Underline)
+                        using (var p = new Pen(a.Color, 1))
+                            g!.DrawLine(p, field.Left, field.Bottom - S(3), field.Right, field.Bottom - S(3));
+                    if (idle && a.Action is ToolAction act) updateFields.Add((field, v.Tool, act));
+                    x += tw + S(10);
+                }
+                lineRight = right - (actions.Count > 0 ? actionWidth + S(10) : 0);
             }
-            // davor „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
-            if (z.UpdateRunning != v.Tool && Updater.RollbackSource(v.Tool) != null)
-            {
-                string t = "→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)";
-                Size gb = TextRenderer.MeasureText(t, fText);
-                var fb = new Rectangle(rightX - gb.Width, y, gb.Width, h);
-                TextRenderer.DrawText(g!, t, fText, fb, ThemeColors.Dimmed, AlignRight);
-                using (var p = new Pen(ThemeColors.Dimmed, 1))
-                    g!.DrawLine(p, fb.Left, fb.Bottom - S(3), fb.Right, fb.Bottom - S(3));
-                if (idle) updateFields.Add((fb, v.Tool, ToolAction.Rollback));
-                rightX -= gb.Width + S(10);
-            }
-            if (z.UpdateRunning == v.Tool)
-            {
-                string t = z.UpdateText ?? "wird aktualisiert …";
-                int tw = Math.Min(TextRenderer.MeasureText(t, fSmall).Width, width - S(140));
-                TextRenderer.DrawText(g!, t, fSmall, new Rectangle(rightX - tw, y, tw, h), ThemeColors.Yellow, AlignRight | TextFormatFlags.EndEllipsis);
-                rightX -= tw + S(10);
-            }
-            else if (v.IsNew != null || missing)
-            {
-                string t = missing ? "→ installieren" : "→ " + v.IsNew + " (Update)";
-                Size gr = TextRenderer.MeasureText(t, fText);
-                var fieldControl = new Rectangle(rightX - gr.Width, y, gr.Width, h);
-                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
-                Color tc = missing && !Updater.Required(v.Tool) ? ThemeColors.Accent : ThemeColors.Red;
-                TextRenderer.DrawText(g!, t, fText, fieldControl, tc, AlignRight);
-                using (var p = new Pen(tc, 1))
-                    g!.DrawLine(p, fieldControl.Left, fieldControl.Bottom - S(3), fieldControl.Right, fieldControl.Bottom - S(3));
-                if (idle) updateFields.Add((fieldControl, v.Tool, ToolAction.Update));
-                rightX -= gr.Width + S(10);
-            }
+            if (!two) Links(y);
             Size gi = TextRenderer.MeasureText(inst, fText);
-            TextRenderer.DrawText(g!, inst, fText, new Rectangle(rightX - gi.Width, y, gi.Width, h),
+            int versionRight = two ? (int)plan.Right : lineRight;
+            TextRenderer.DrawText(g!, inst, fText, new Rectangle(versionRight - gi.Width, y, gi.Width, h),
                                   missing ? (Updater.Required(v.Tool) ? ThemeColors.Red : ThemeColors.Dimmed)
                                         : v.IsNew == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, v.Name, fText, new Rectangle(S(16), y, S(110), h), ThemeColors.Text, AlignLeft);
@@ -596,6 +612,7 @@ internal sealed class StatusWindow : Form
                 using (var p = new Pen(ThemeColors.Text, 1))
                     g!.DrawLine(p, nameField.Left, nameField.Bottom - S(3), nameField.Right, nameField.Bottom - S(3));
             if (v.Tool == Tool.LlamaSwap) SwapStatus(S(16) + nameWidth, y, h);
+            if (two) { y += h; Links(y); }
             y += h;
             // Fehler auch bei installierten Werkzeugen zeigen – sonst sieht ein fehlgeschlagener GitHub-Abgleich aus wie „aktuell“
             if (v.Error != null && !missing)
@@ -622,14 +639,18 @@ internal sealed class StatusWindow : Form
                 TextRenderer.DrawText(g!, t, fText, f, ThemeColors.Red, AlignRight);
                 using (var pen = new Pen(ThemeColors.Red, 1))
                     g!.DrawLine(pen, f.Left, f.Bottom - S(3), f.Right, f.Bottom - S(3));
+                releaseFields.Add(f);
                 rightX -= gr.Width + S(10);
             }
             string inst = p.Installed ?? "?";
             Size gi = TextRenderer.MeasureText(inst, fText);
-            TextRenderer.DrawText(g!, inst, fText, new Rectangle(rightX - gi.Width, y, gi.Width, h),
+            var versionField = new Rectangle(rightX - gi.Width, y, gi.Width, h);
+            TextRenderer.DrawText(g!, inst, fText, versionField,
                                   p.Newer == null && z.ProgramsError == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, p.Name, fText, new Rectangle(S(16), y, rightX - S(26), h), ThemeColors.Text, AlignLeft);
-            releaseFields.Add(new Rectangle(S(16), y, width - S(32), h));
+            // nur die Texte (Name, Version, „→ … (Release)“) öffnen GitHub, nicht der leere Raum dazwischen (Nutzer 12.12.2026)
+            releaseFields.Add(new Rectangle(S(16), y, Math.Min(TextRenderer.MeasureText(p.Name, fText).Width, rightX - S(26)), h));
+            releaseFields.Add(versionField);
             y += h;
         }
         if (z.ProgramsError != null) TextLine(z.ProgramsError, null, ThemeColors.Dimmed, fSmall);

@@ -76,11 +76,15 @@ internal sealed class Conversation
 {
     public string Id { get; set; } = DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
     public string Title { get; set; } = "Neuer Chat";
+    /// <summary>Herkunft des Titels: null = vorläufig (Anfang der Frage), "ai" = von der KI erzeugt, "user" = selbst umbenannt (bleibt).</summary>
+    public string? TitleSource { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime Modified { get; set; } = DateTime.Now;
     public string? Model { get; set; }
     /// <summary>Projekt des Chats; IDs früherer Projekte (vor dem Umbau 11.12.2026) passen zu keinem Projekt mehr.</summary>
     public string? ProjectId { get; set; }
+    /// <summary>Bereich (<see cref="Central"/>: work, private, anonymous), ab der ersten Nachricht fest; null = anonym (auch alle Chats von vor dem 12.12.2026).</summary>
+    public string? Hub { get; set; }
     /// <summary>Freigegebene Ordner dieses Chats.</summary>
     public List<FolderGrant> Folders { get; set; } = new();
     /// <summary>Rückfrage-Modus (<see cref="PermissionModes"/>).</summary>
@@ -103,7 +107,7 @@ internal sealed class ChangeSummary
 }
 
 /// <summary>Eintrag der Chatliste.</summary>
-internal sealed record ChatSummary(string Id, string Title, DateTime Modified, string? ProjectId);
+internal sealed record ChatSummary(string Id, string Title, DateTime Modified, string? ProjectId, string? Hub);
 
 /// <summary>Unterhaltungen in %APPDATA%\Local_AI_Chat\chats\&lt;id&gt;.json, Bilder/Anhänge in chats\&lt;id&gt;\.</summary>
 internal static class History
@@ -125,7 +129,8 @@ internal static class History
                 list.Add(new ChatSummary(Path.GetFileNameWithoutExtension(f),
                           d.RootElement.TryGetProperty("Title", out JsonElement t) ? t.GetString() ?? "?" : "?",
                           d.RootElement.TryGetProperty("Modified", out JsonElement m) && m.TryGetDateTime(out DateTime z) ? z : File.GetLastWriteTime(f),
-                          d.RootElement.TryGetProperty("ProjectId", out JsonElement pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null));
+                          d.RootElement.TryGetProperty("ProjectId", out JsonElement pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null,
+                          d.RootElement.TryGetProperty("Hub", out JsonElement h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null));
             }
             catch { }
         }

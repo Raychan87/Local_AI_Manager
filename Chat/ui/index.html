@@ -14,6 +14,8 @@
 <div id="app">
   <aside id="sidebar">
     <div id="sidebarResize" title="Breite ziehen"></div>
+    <!-- Griff am Rand: Seitenleiste ein- und ausklappen (wie ☰ und Strg+B) -->
+    <button id="sidebarHandle" class="edgeHandle left" title="Seitenleiste einklappen (Strg+B)"></button>
     <div class="sidebarTop">
       <button id="sidebarToggle" class="btn flat icon" title="Seitenleiste ein-/ausklappen (Strg+B)">☰</button>
       <nav id="tabs">
@@ -22,11 +24,7 @@
       </nav>
     </div>
     <button id="newChat" class="btn wide" title="Neuer Chat (Strg+N)">＋ Neuer Chat</button>
-    <div id="projectArea">
-      <div class="group projectsHeader"><span>Projekte</span><button id="projectAdd" class="action" title="Neues Projekt">＋</button></div>
-      <div id="projectList"></div>
-      <div id="projectNone" class="projectEntry dropOnly" title="Chat hierher ziehen, um ihn aus dem Projekt zu nehmen">↩ Ohne Projekt</div>
-    </div>
+    <!-- Chats nach Projekten und Bereichen (Work, Privat, Anonym), je aufklappbar, darin nach Datum -->
     <div id="chatList"></div>
     <div id="sidebarBottom">
       <div id="connection" class="muted"><span class="dot"></span><span id="connectionText">verbinde …</span></div>
@@ -38,6 +36,8 @@
     <div id="mainRow">
 
     <section id="chatView" class="view">
+      <!-- Griff am rechten Rand bei geschlossenem Dateibereich: öffnen (wie „Dateien“) -->
+      <button id="filePanelOpen" class="edgeHandle left" title="Dateibereich öffnen"></button>
       <div id="messages">
         <div id="welcome">
           <h1>Local AI Chat</h1>
@@ -59,6 +59,9 @@
           <button id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen">🖥 Browser</button>
           <button id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben">🖼 Bilder</button>
           <button id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)">🧭 Helfer</button>
+          <select id="hubSelect" class="ctl" title="Bereich: welche Zentrale die KI in diesem Chat sieht. Nach der ersten Nachricht fest; im Projekt legt ihn das Projekt fest.">
+            <option value="anonymous">🔒 Anonym</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option>
+          </select>
           <span class="spacer"></span>
           <button id="sendButton" class="ctl accent" title="Senden (Enter)">Senden</button>
         </div>
@@ -105,6 +108,7 @@
     <!-- Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs; darunter die geöffnete Datei -->
     <aside id="filePanel" hidden>
       <div id="filePanelResize" title="Breite ziehen"></div>
+      <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen"></button>
       <div class="panelHead">
         <nav id="fileTabs">
           <button class="tab active" data-page="fileTree">Ordner</button>
@@ -147,7 +151,7 @@
     <nav id="settingsTabs">
       <button class="tab active" data-page="settingsConnection">Verbindung</button>
       <button class="tab" data-page="settingsProviders">Anbieter</button>
-      <button class="tab" data-page="settingsCentral">Zentrale</button>
+      <button class="tab" data-page="settingsCentral">Zentralen</button>
       <button class="tab" data-page="settingsSkills">Skills</button>
       <button class="tab" data-page="settingsFolders">Ordner</button>
       <button class="tab" data-page="settingsHelper">Sub-Agent</button>
@@ -172,16 +176,24 @@
         <div><button id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
       </section>
       <section id="settingsCentral" class="settingsPage">
-        <p class="muted small">Die Zentrale (KI-OS) ist der Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md: Sie geht jedem Chat mit. Skills liegen darin unter .agents\skills. Ohne Angabe liegt sie im Datenordner des Chats im Unterordner „hub“ (Einstellungen und Verläufe bleiben für die KI tabu). In Projekten lässt sich die Zentrale abschalten.</p>
-        <label>Ordner der Zentrale<input id="settingsCentralFolder" placeholder="leer = Unterordner hub im Datenordner, z. B. K:\.KI_Zentrale"></label>
-        <div class="bar"><button id="centralPick" class="btn">Durchsuchen …</button><span class="spacer"></span><button id="centralOpen" class="btn flat">Zentrale öffnen</button></div>
-        <p id="centralStatus" class="muted small"></p>
-        <div class="bar"><button id="centralSetup" class="btn" title="Neuer Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button></div>
+        <p class="muted small">Eine Zentrale (KI-OS) ist ein Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md, Skills liegen darin unter .agents\skills. Es gibt zwei getrennte Zentralen: Work und Privat. Jeder Chat wählt in der Eingabeleiste seinen Bereich – Work, Privat oder Anonym (ohne Zentrale) – und sieht nur dessen Zentrale; nach der ersten Nachricht ist der Bereich fest. Ohne Angabe liegen die Zentralen im Datenordner unter hub\work bzw. hub\private (Einstellungen und Verläufe bleiben für die KI tabu).</p>
+        <div class="hubBlock" data-hub="work">
+          <label>💼 Ordner der Zentrale Work<input id="settingsWorkFolder" placeholder="leer = hub\work im Datenordner"></label>
+          <div class="bar"><button class="btn hubPick">Durchsuchen …</button><button class="btn hubSetup" title="Neuer Work-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button><span class="spacer"></span><button class="btn flat hubOpen">Öffnen</button></div>
+          <p class="muted small hubStatus"></p>
+        </div>
+        <div class="hubBlock" data-hub="private">
+          <label>🏠 Ordner der Zentrale Privat<input id="settingsPrivateFolder" placeholder="leer = hub\private im Datenordner"></label>
+          <div class="bar"><button class="btn hubPick">Durchsuchen …</button><button class="btn hubSetup" title="Neuer Privat-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt">AGENTS.md einrichten …</button><span class="spacer"></span><button class="btn flat hubOpen">Öffnen</button></div>
+          <p class="muted small hubStatus"></p>
+        </div>
       </section>
       <section id="settingsSkills" class="settingsPage">
-        <p class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Gelesen werden .agents\skills und .claude\skills im Projekt, in der Zentrale und im Benutzerordner; neue Skills kommen in die Zentrale.</p>
+        <p class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Es gibt drei Arten: Allgemein (für alle Chats, auch anonyme), Work und Privat (nur in Chats dieses Bereichs, liegen in der Zentrale unter .agents\skills). Dazu kommen Skills aus dem Projekt und aus dem Benutzerordner (.agents\skills bzw. .claude\skills, nur ansehen).</p>
+        <label>Ordner der allgemeinen Skills<input id="settingsSharedSkillsFolder" placeholder="leer = hub\.agents\skills im Datenordner"></label>
+        <div class="bar"><button id="sharedSkillsPick" class="btn">Durchsuchen …</button></div>
         <div id="skillList" class="entryList"></div>
-        <div class="bar"><button id="skillAdd" class="btn">＋ Skill anlegen</button><button id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button id="skillsOpenFolder" class="btn flat">Skills-Ordner öffnen</button></div>
+        <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“"><option value="shared">Allgemein</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option></select><button id="skillAdd" class="btn">＋ Skill anlegen</button><button id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
       </section>
       <section id="settingsFolders" class="settingsPage">
         <p class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „📁 Ordner“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
@@ -243,6 +255,20 @@
   </div>
 </div>
 
+<!-- Rückfrage „Projekt löschen“: Chats behalten oder samt Chats löschen; Projektordner und freigegebene Ordner bleiben immer -->
+<div id="projectDeleteDialog" class="modal" hidden>
+  <div class="modalContent">
+    <h2 id="projectDeleteTitle">Projekt löschen?</h2>
+    <p id="projectDeleteText"></p>
+    <div class="bar">
+      <span class="spacer"></span>
+      <button id="projectDeleteCancel" class="btn flat">Abbrechen</button>
+      <button id="projectDeleteKeep" class="btn">Chats behalten</button>
+      <button id="projectDeleteAll" class="btn dangerFill">Samt Chats löschen</button>
+    </div>
+  </div>
+</div>
+
 <div id="projectDialog" class="modal" hidden>
   <div class="modalContent wide">
     <h2 id="projectTitle">Projekt</h2>
@@ -251,7 +277,9 @@
         <label>Name<input id="projectName" placeholder="leer = Name des Ordners"></label>
         <label>Projektordner<input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt"></label>
         <div class="bar"><button id="projectPick" class="btn">Durchsuchen …</button></div>
-        <label class="small"><span><input id="projectUseCentral" type="checkbox"> Zentrale zusätzlich verwenden (bei Widersprüchen gilt das Projekt)</span></label>
+        <label>Bereich (gilt für alle Chats im Projekt; bei Widersprüchen mit der Zentrale gilt das Projekt)<select id="projectHub">
+          <option value="anonymous">🔒 Keine Zentrale (anonym)</option><option value="work">💼 Work</option><option value="private">🏠 Privat</option>
+        </select></label>
         <p id="projectStatus" class="muted small"></p>
         <div class="bar"><button id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt">AGENTS.md einrichten …</button></div>
       </div>
@@ -261,7 +289,7 @@
       </div>
     </div>
     <div class="bar">
-      <button id="projectDelete" class="btn flat danger">Projekt löschen</button>
+      <button id="projectDelete" class="btn dangerFill">Projekt löschen …</button>
       <span class="spacer"></span>
       <button id="projectCancel" class="btn flat">Schließen</button>
       <button id="projectSave" class="btn accent">Speichern</button>

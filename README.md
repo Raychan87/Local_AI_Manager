@@ -77,18 +77,29 @@ Per chat you choose which folders the AI may access:
 - **Rückfrage** (confirmation): on changes, only on deletes, only on commands, or never (YOLO) – after reading web pages the chat always asks before commands and changes outside „Ausgabe“ (output)
 - **Befehle im Terminal erlauben** (allow terminal commands) – deleted files go to the recycle bin
 
-### Zentrale (hub, AI OS)
+### Zentralen (hubs, AI OS)
 
-Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI reads and maintains it itself.
+Your knowledge lives as Markdown in a folder. The AI reads and maintains it itself. There are two separate hubs:
 
-| Location              | Contents                                                                         |
+| Area             | Hub                               | Not set: in the data folder |
+| ---------------- | --------------------------------- | --------------------------- |
+| 💼 Work           | knowledge and skills for work      | `hub\work`                  |
+| 🏠 Privat (private) | knowledge and skills for private use | `hub\private`            |
+| 🔒 Anonym (anonymous) | none – the AI knows nothing about you and stores nothing | – |
+
+- You pick the area per chat at the bottom next to **Helfer** (helper); after the first message it is fixed – only an anonymous chat can still become Work or Privat (private)
+- New chats are **Anonym** (anonymous); in a project the project sets the area
+- The sidebar groups chats into **Projekte** (projects), **Work**, **Privat** (private) and **Anonym** (anonymous), collapsible with `+`/`−`, and by date inside
+- Chat in a project: click the project, then **Neuer Chat** (new chat) at the top; new project via **+ Anlegen** (create)
+
+| Location in a hub     | Contents                                                                         |
 | --------------------- | -------------------------------------------------------------------------------- |
-| `AGENTS.md`           | entry point: rules and knowledge about you, sent with every chat                 |
+| `AGENTS.md`           | entry point: rules and knowledge about you, sent with every chat of the area     |
 | more `.md` files      | details the AI reads and extends when needed                                     |
-| `.agents\skills`      | skills (also read: `.claude\skills`, in the project and in the user folder)       |
-| Project               | any folder with its own `AGENTS.md`; the project wins, the Zentrale can be off   |
+| `.agents\skills`      | skills for this area only                                                        |
+| Project               | any folder with its own `AGENTS.md`; the project wins                            |
 
-- Not set: subfolder `hub` in the chat's data folder
+- **Skills:** general ones (for all chats, including anonymous; not set: `hub\.agents\skills`), Work, Privat (private), plus project and user folder (`.agents\skills`, `.claude\skills`)
 - If `AGENTS.md` is missing, the AI offers to set it up with you – with a **Rückfrage** (question) to click:
 
 <img src="docs/images/chat-ask.png" alt="Question with choices" width="800">
@@ -104,9 +115,10 @@ Your knowledge lives as Markdown in a folder, e.g. `K:\.KI_Zentrale`. The AI rea
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat („Öffnen“ (open), „Speichern unter“ (save as), „Im Ordner zeigen“ (show in folder)); stored in the chat's „Ausgabe“ (output) folder, deleted with the chat |
-| Zentrale (hub)     | knowledge as Markdown with `AGENTS.md`, maintained by the AI                                                                                              |
-| Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares                                                                                        |
-| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor                                                                                             |
+| Zentralen (hubs)   | Work and Privat (private) kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Privat or Anonym (anonymous) |
+| Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
+| Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
+| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Privat (private) only                                                |
 | Helfer (helper)    | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Einstellungen → Sub-Agent** (Settings → Sub-agent) |
 | Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |

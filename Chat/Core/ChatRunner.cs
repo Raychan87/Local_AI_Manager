@@ -6,10 +6,12 @@ namespace Local_AI_Chat;
 /// <summary>Eingehender Anhang aus der Oberfläche (Datei-Auswahl, Ziehen, Strg+V).</summary>
 internal sealed record NewAttachment(string Name, string Mime, byte[] Data);
 
-/// <summary>Was für eine Antwort gilt: Projekt, eingeschaltete Werkzeuge, Ordner (samt Zentrale und Projekt), Skills, Helfer.</summary>
+/// <summary>Was für eine Antwort gilt: Projekt, Bereich, eingeschaltete Werkzeuge, Ordner (samt Zentrale und Projekt), Skills, Helfer.</summary>
 internal sealed class RunOptions
 {
     public Project? Project { get; init; }
+    /// <summary>Bereich des Chats (<see cref="Central"/>: work, private, anonymous).</summary>
+    public string Hub { get; init; } = Central.Anonymous;
     public bool Web { get; init; }
     public bool Images { get; init; }
     public required FileTools Files { get; init; }
@@ -388,7 +390,7 @@ internal sealed class ChatRunner
     // bzw. des Projekts (Central.Prompt), Werkzeug-Hinweise und Datum hängt SystemPrompt an.
     private const string MainPrompt = """
         # Ziel
-        Hilf dem Nutzer bei allem, worum er bittet: Fragen beantworten, Texte und Code schreiben, mit seinen Dateien arbeiten, Bilder erstellen. Der Chat läuft lokal auf seinem PC. Wer der Nutzer ist und welche Regeln gelten, steht in der AGENTS.md (unten) – sie geht diesen Grundregeln vor.
+        Hilf dem Nutzer bei allem, worum er bittet: Fragen beantworten, Texte und Code schreiben, mit seinen Dateien arbeiten, Bilder erstellen. Der Chat läuft lokal auf seinem PC. Wer der Nutzer ist und welche Regeln gelten, steht in der AGENTS.md (unten, falls vorhanden) – sie geht diesen Grundregeln vor.
 
         # Vorgehen
         - Antworte auf das, was gefragt ist. Hintergrund nur, wenn er beim Verstehen hilft.
@@ -423,7 +425,7 @@ internal sealed class ChatRunner
     private string SystemPrompt(RunOptions o, bool sub)
     {
         var text = new StringBuilder((sub ? HelperPrompt : MainPrompt).Trim());
-        if (!sub) text.Append(Central.Prompt(settings, o.Project, o.Skills.Any(s => s.Id == BuiltInSkills.AgentsSetupId)));
+        if (!sub) text.Append(Central.Prompt(settings, o.Hub, o.Project, o.Skills.Any(s => s.Id == BuiltInSkills.AgentsSetupId)));
         var hints = new List<string> { Guard.Rule };
         if (o.Web)
             hints.Add("Für aktuelle Fakten, Nachrichten oder wenn du unsicher bist: web_search nutzen und danach wichtige Treffer mit " +
@@ -448,19 +450,22 @@ internal sealed class ChatRunner
                       "sie danach nur kurz. „" + OutputName + "“ gehört zu diesem Chat und wird mit ihm gelöscht.");
         if (!sub && o.DeleteAttachments != null)
             hints.Add("Angehängte Dateien liegen nur lesbar im Ordner „" + AttachmentsName + "“. Sie können personenbezogene Daten enthalten: " +
-                      "kopiere sie nicht in andere Ordner und speichere daraus nichts in der Zentrale, außer der Nutzer will es (Ergebnisse gehören nach „" + OutputName + "“). Bittet der Nutzer " +
+                      "kopiere sie nicht in andere Ordner und speichere daraus nichts in der Zentrale oder im Projekt, außer der Nutzer will es (Ergebnisse gehören nach „" + OutputName + "“). Bittet der Nutzer " +
                       "darum, die Anhänge zu löschen, rufe " + DeleteAttachmentsTool + " auf – sonst nie.");
         if (o.Skills.Count > 0) hints.Add(Skills.Prompt(o.Skills));
-        if (!sub)
-            hints.Add($"Neue Skills legst du als Ordner mit SKILL.md (Kopf mit name und description) in {Central.CentralName}/.agents/skills an" +
-                      (o.Project != null ? $", nur für dieses Projekt nützliche in {Central.ProjectName}/.agents/skills." : "."));
+        // neue Skills: in die Zentrale des Bereichs bzw. ins Projekt; anonym ohne Projekt gibt es keinen Ort dafür
+        bool hasHub = o.Hub != Central.Anonymous;
+        if (!sub && (hasHub || o.Project != null))
+            hints.Add("Neue Skills legst du als Ordner mit SKILL.md (Kopf mit name und description) in " +
+                      (hasHub ? $"{Central.Name(o.Hub)}/.agents/skills an" : $"{Central.ProjectName}/.agents/skills an") +
+                      (hasHub && o.Project != null ? $", nur für dieses Projekt nützliche in {Central.ProjectName}/.agents/skills." : "."));
         if (!sub && o.Ask != null)
             hints.Add("Brauchst du vom Nutzer eine Entscheidung oder Angaben mit naheliegenden Antwortmöglichkeiten, frag mit " + AskTool +
                       " (Antworten zum Anklicken, dazu immer ein Feld für eine eigene Antwort) statt die Möglichkeiten im Text aufzuzählen. " +
                       "Danach wartet der Chat auf seine Antwort.");
         if (!sub && o.Helper != null)
             hints.Add("Mit " + DelegateTool + " gibst du Aufgaben an einen Helfer ab, bei denen viel gelesen wird und ein kurzes Ergebnis reicht: " +
-                      "im Web recherchieren, Ordner oder die Zentrale durchsuchen, lange Dokumente auswerten. So bleibt dein Kontext frei. " +
+                      "im Web recherchieren, Ordner durchsuchen, lange Dokumente auswerten. So bleibt dein Kontext frei. " +
                       "Der Helfer kann nur lesen und arbeitet im Hintergrund, während du weiterarbeitest; sein Bericht kommt von selbst (Werkzeug " +
                       WaitTool + "), brauchst du ihn sofort, rufe " + WaitTool + " auf. Änderungen machst du selbst. Beschreibe die Aufgabe " +
                       "vollständig mit allem Hintergrund – der Helfer kennt den Chat nicht.");
@@ -739,7 +744,7 @@ internal sealed class ChatRunner
                                                                              string imageFolder, RunOptions parent, CancellationToken ct)
     {
         if (task.Trim().Length == 0) return ("Fehler: keine Aufgabe.", new());
-        var o = new RunOptions { Project = parent.Project, Web = parent.Web, Images = false, Files = parent.Files.ReadOnly(), Skills = parent.Skills };
+        var o = new RunOptions { Project = parent.Project, Hub = parent.Hub, Web = parent.Web, Images = false, Files = parent.Files.ReadOnly(), Skills = parent.Skills };
         JsonArray tools = Tools(o, sub: true);
         var messages = new JsonArray
         {

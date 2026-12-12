@@ -55,6 +55,7 @@ internal static class ConfigFile
 
         InGroup(lines, models2.Select(m => m.Id), groupName);
         Save(lines);
+        ManagerLog.Event($"config.yaml: eingetragen {string.Join(", ", models2.Select(m => m.Id))} (Gruppe {groupName})");
     }
 
     /// <summary>IDs in groups → gruppe → members anhängen.</summary>
@@ -225,6 +226,7 @@ internal static class ConfigFile
             }
         }
         Save(lines);
+        ManagerLog.Event($"config.yaml: entfernt {string.Join(", ", ids)}");
     }
 
     private static int BlockEnd(string[] lines, int header)

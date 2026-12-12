@@ -14,7 +14,7 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 | Programm                     | Wofür                                                      | Windows | Linux |
 | ---------------------------- | ----------------------------------------------------------- | :-----: | :---: |
 | **Local AI Manager**   | Zentrale im Tray: installiert, startet und überwacht alles |   ✅   |  ✅   |
-| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Zentrale (KI-OS)   |   ✅   |  🧪  |
+| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Zentralen (KI-OS)  |   ✅   |  🧪  |
 | **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente      |   ✅   |  🧪  |
 | **ComfyUI-MCP**        | Bild-Werkzeuge für Chat und VS Code (58 Rezepte)           |   ✅   |  🧪  |
 
@@ -75,18 +75,29 @@ Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
 - **Rückfrage:** bei Änderungen, nur beim Löschen, nur bei Befehlen oder nie (YOLO) – nach dem Lesen von Webseiten fragt der Chat vor Befehlen und Änderungen außerhalb „Ausgabe“ immer
 - **Befehle im Terminal erlauben** – Gelöschtes kommt in den Papierkorb
 
-### Zentrale (KI-OS)
+### Zentralen (KI-OS)
 
-Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI liest und pflegt ihn selbst.
+Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selbst. Es gibt zwei getrennte Zentralen:
 
-| Ort                     | Inhalt                                                                                   |
+| Bereich     | Zentrale                     | Ohne Angabe im Datenordner |
+| ----------- | ---------------------------- | -------------------------- |
+| 💼 Work      | Wissen und Skills für Arbeit | `hub\work`                 |
+| 🏠 Privat    | Wissen und Skills für Privat | `hub\private`              |
+| 🔒 Anonym    | keine – die KI weiß nichts über dich und speichert nichts | – |
+
+- Den Bereich wählst du je Chat unten neben **Helfer**; nach der ersten Nachricht ist er fest – nur ein anonymer Chat kann noch zu Work oder Privat werden
+- Neue Chats sind **Anonym**; in einem Projekt legt das Projekt den Bereich fest
+- Die Seitenleiste trennt die Chats nach **Projekte**, **Work**, **Privat** und **Anonym** (mit `+`/`−` auf- und zuklappbar), darin nach Datum
+- Chat in einem Projekt: Projekt anklicken, dann oben **Neuer Chat**; neues Projekt über **+ Anlegen**
+
+| Ort in einer Zentrale   | Inhalt                                                                                   |
 | ----------------------- | ---------------------------------------------------------------------------------------- |
-| `AGENTS.md`             | Einstieg: Regeln und Wissen über dich, geht jedem Chat mit                               |
+| `AGENTS.md`             | Einstieg: Regeln und Wissen über dich, geht jedem Chat des Bereichs mit                  |
 | weitere `.md`-Dateien   | Details, die die KI bei Bedarf liest und ergänzt                                         |
-| `.agents\skills`        | Skills (gelesen auch `.claude\skills`, im Projekt und im Benutzerordner)                  |
-| Projekt                 | beliebiger Ordner mit eigener `AGENTS.md`; Projekt geht vor, Zentrale abschaltbar        |
+| `.agents\skills`        | Skills nur für diesen Bereich                                                             |
+| Projekt                 | beliebiger Ordner mit eigener `AGENTS.md`; Projekt geht vor                               |
 
-- Ohne Angabe: Unterordner `hub` im Datenordner des Chats
+- **Skills:** allgemeine (für alle Chats, auch anonyme; ohne Angabe `hub\.agents\skills`), Work, Privat, dazu Projekt und Benutzerordner (`.agents\skills`, `.claude\skills`)
 - Fehlt die `AGENTS.md`, bietet die KI an, sie mit dir einzurichten – per **Rückfrage** zum Anklicken:
 
 <img src="docs/images/chat-ask.png" alt="Rückfrage mit Auswahl" width="800">
@@ -102,9 +113,10 @@ Dein Wissen liegt als Markdown in einem Ordner, z. B. `K:\.KI_Zentrale`. Die KI 
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |
-| Zentrale         | Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt                                                                                                          |
-| Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln                                                                                                |
-| Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor                                                                                                |
+| Zentralen        | Work und Privat getrennt, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; Chats je Bereich Work, Privat oder Anonym                                    |
+| Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln; löschen nur aus der Liste oder samt Chats (der Ordner bleibt immer)                            |
+| Titel            | Die KI gibt jedem Chat nach der ersten Antwort einen passenden Titel (selbst umbenannte bleiben)                                                                  |
+| Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein, nur Work oder nur Privat                                                          |
 | Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus; eigenes Modell (auch externer Anbieter) unter **Einstellungen → Sub-Agent** |
 | Rückfragen       | bis zu 4 Fragen mit Auswahl, Empfehlung und eigener Antwort                                                                                                       |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |

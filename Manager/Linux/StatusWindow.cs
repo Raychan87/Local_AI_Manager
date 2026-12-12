@@ -202,7 +202,7 @@ internal sealed class StatusView : Control
     private double y, width;
     private double contentHeight = 300;
     private readonly List<(Rect Field, Tool W, ToolAction A)> updateFields = new();
-    private readonly List<Rect> releaseFields = new();   // Zeilen der eigenen Programme: Klick öffnet die Release-Seite
+    private readonly List<Rect> releaseFields = new();   // Texte der eigenen Programme: Klick öffnet die Release-Seite
     private bool overRelease;
     private (Tool W, ToolAction A)? hover;
     private Rect restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
@@ -459,6 +459,9 @@ internal sealed class StatusView : Control
             TextLine(z.SwapRunning ? "noch keine Anfrage" : "–", null, Dimmed);
     }
 
+    /// <summary>Breite, die <see cref="SwapStatus"/> rechts neben dem Namen belegt (für die Spalten der Versionen).</summary>
+    private static double SwapStatusWidth() => 10 + 9 + 5 + Format("startet …", FSmall, TextBrush).Width;
+
     /// <summary>Zustand von llama-swap als Punkt und Text rechts neben dem Namen (Zeile „llama-swap“ unter Versionen).</summary>
     private void SwapStatus(double nameRight, double rowY, double h)
     {
@@ -494,71 +497,79 @@ internal sealed class StatusView : Control
             return;
         }
         ProgramVersions();
-        foreach (VersionRow v in z.Versions)
+        double h = LineHeight(FText) + 2;
+        bool idle = z.UpdateRunning == null;
+        // erst messen: je Zeile Version, Aktionen (links nach rechts), „alt löschen“, ✕ – dann Zeilen planen (VersionColumns)
+        var rows = z.Versions.Select(v =>
         {
-            double h = LineHeight(FText) + 2;
-            bool missing = !Updater.Exists(v.Tool);
-            bool installable = Updater.Installable(v.Tool);
+            bool missing = !Updater.Exists(v.Tool), running = z.UpdateRunning == v.Tool, installable = Updater.Installable(v.Tool);
+            var actions = new List<(string Text, double Size, IBrush Brush, ToolAction? Action, bool Underline)>();
+            if (running)
+                actions.Add((z.UpdateText ?? "wird aktualisiert …", FSmall, Yellow, null, false));
+            else if ((v.IsNew != null || missing) && installable)
+                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
+                actions.Add((missing ? "→ installieren" : "→ " + v.IsNew + " (Update)", FText,
+                             missing && !Updater.Required(v.Tool) ? Accent : Red, ToolAction.Update, true));
+            else if (missing && !installable)
+                actions.Add(("sudo apt install " + v.Name, FSmall, Dimmed, null, false));
+            // „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
+            if (!running && Updater.RollbackSource(v.Tool) != null)
+                actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)", FText, Dimmed, ToolAction.Rollback, true));
             string inst = missing ? (Updater.Required(v.Tool) ? "fehlt" : "(optional)") : v.Installed ?? "?";
-            double rightX = width - 16;
-            bool idle = z.UpdateRunning == null;
-            // ganz rechts: ✕ = deinstallieren, davor „alt löschen“, wenn ein Update alte Versionen hinterlassen hat
-            if (!missing && Updater.Uninstallable(v.Tool) && z.UpdateRunning != v.Tool)
+            double name = Format(v.Name, FText, TextBrush, 110).Width + (v.Tool == Tool.LlamaSwap ? SwapStatusWidth() : 0);
+            double action = actions.Sum(a => Format(a.Text, a.Size, a.Brush).Width) + Math.Max(0, actions.Count - 1) * 10;
+            return (v, missing, inst, actions, old: !running && Updater.OldVersions(v.Tool).Count > 0,
+                    remove: !missing && Updater.Uninstallable(v.Tool) && !running,
+                    measure: new VersionColumns.Row(name, Format(inst, FText, TextBrush).Width, action, false, false));
+        }).ToList();
+        const string oldText = "alt löschen";
+        VersionColumns.Plan plan = VersionColumns.Make(
+            rows.Select(r => r.measure with { Old = r.old, Remove = r.remove }).ToList(), 16, width - 16,
+            Format("✕", FText, Dimmed).Width, Format(oldText, FSmall, Dimmed).Width, 10);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var (v, missing, inst, actions, old, remove, _) = rows[i];
+            bool two = plan.TwoLines[i];
+            // ✕ = deinstallieren, ganz rechts in der ersten Zeile
+            if (remove)
             {
                 FormattedText fx = Format("✕", FText, idle ? Dimmed : Ui.Brush("LkBorder"));
-                var field = new Rect(rightX - fx.Width, y, fx.Width, h);
+                var field = new Rect(plan.RemoveLeft, y, fx.Width, h);
                 g!.DrawText(fx, new Point(field.X, y + (h - fx.Height) / 2));
                 if (idle) updateFields.Add((field, v.Tool, ToolAction.Uninstall));
-                rightX -= fx.Width + 8;
             }
-            if (z.UpdateRunning != v.Tool && Updater.OldVersions(v.Tool).Count > 0)
+            // von rechts füllen: „alt löschen“, Aktionen, Version – bei zwei Zeilen Version allein in der ersten Zeile
+            double lineRight = plan.Right;
+            double actionWidth = actions.Sum(a => Format(a.Text, a.Size, a.Brush).Width) + Math.Max(0, actions.Count - 1) * 10;
+            void Links(double rowY)
             {
-                FormattedText fo = Format("alt löschen", FSmall, Dimmed);
-                var field = new Rect(rightX - fo.Width, y, fo.Width, h);
-                g!.DrawText(fo, new Point(field.X, y + (h - fo.Height) / 2));
-                g.DrawLine(new Pen(Dimmed, 1), new Point(field.Left, field.Bottom - 3), new Point(field.Right, field.Bottom - 3));
-                if (idle) updateFields.Add((field, v.Tool, ToolAction.DeleteOld));
-                rightX -= fo.Width + 10;
+                double right = lineRight;
+                if (old)
+                {
+                    FormattedText fo = Format(oldText, FSmall, Dimmed);
+                    var field = new Rect(right - fo.Width, rowY, fo.Width, h);
+                    g!.DrawText(fo, new Point(field.X, rowY + (h - fo.Height) / 2));
+                    g.DrawLine(new Pen(Dimmed, 1), new Point(field.Left, field.Bottom - 3), new Point(field.Right, field.Bottom - 3));
+                    if (idle) updateFields.Add((field, v.Tool, ToolAction.DeleteOld));
+                    right -= fo.Width + 10;
+                }
+                // Aktionen links nach rechts, rechtsbündig vor „alt löschen“; zu lang (Fortschritt): gekürzt
+                double x = Math.Max(32, right - actionWidth);
+                foreach (var a in actions)
+                {
+                    FormattedText ft = Format(a.Text, a.Size, a.Brush, Math.Max(40, right - x));
+                    var field = new Rect(x, rowY, ft.Width, h);
+                    g!.DrawText(ft, new Point(x, rowY + (h - ft.Height) / 2));
+                    if (a.Underline) g.DrawLine(new Pen(a.Brush, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
+                    if (idle && a.Action is ToolAction act) updateFields.Add((field, v.Tool, act));
+                    x += ft.Width + 10;
+                }
+                lineRight = right - (actions.Count > 0 ? actionWidth + 10 : 0);
             }
-            // davor „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
-            if (z.UpdateRunning != v.Tool && Updater.RollbackSource(v.Tool) != null)
-            {
-                string t = "→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : "alte Version") + " (Downgrade)";
-                FormattedText fb = Format(t, FText, Dimmed);
-                var field = new Rect(rightX - fb.Width, y, fb.Width, h);
-                g!.DrawText(fb, new Point(field.X, y + (h - fb.Height) / 2));
-                g.DrawLine(new Pen(Dimmed, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
-                if (idle) updateFields.Add((field, v.Tool, ToolAction.Rollback));
-                rightX -= fb.Width + 10;
-            }
-            if (z.UpdateRunning == v.Tool)
-            {
-                string t = z.UpdateText ?? "wird aktualisiert …";
-                FormattedText ft = Format(t, FSmall, Yellow, Math.Max(40, width - 160));
-                g!.DrawText(ft, new Point(rightX - ft.Width, y + (h - ft.Height) / 2));
-                rightX -= ft.Width + 10;
-            }
-            else if ((v.IsNew != null || missing) && installable)
-            {
-                string t = missing ? "→ installieren" : "→ " + v.IsNew + " (Update)";
-                // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
-                IBrush tc = missing && !Updater.Required(v.Tool) ? Accent : Red;
-                FormattedText ft = Format(t, FText, tc);
-                var field = new Rect(rightX - ft.Width, y, ft.Width, h);
-                g!.DrawText(ft, new Point(field.X, y + (h - ft.Height) / 2));
-                g.DrawLine(new Pen(tc, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
-                if (idle) updateFields.Add((field, v.Tool, ToolAction.Update));
-                rightX -= ft.Width + 10;
-            }
-            else if (missing && !installable)
-            {
-                FormattedText ft = Format("sudo apt install " + v.Name, FSmall, Dimmed);
-                g!.DrawText(ft, new Point(rightX - ft.Width, y + (h - ft.Height) / 2));
-                rightX -= ft.Width + 10;
-            }
+            if (!two) Links(y);
             IBrush instColor = missing ? (Updater.Required(v.Tool) ? Red : Dimmed) : v.IsNew == null ? Green : TextBrush;
             FormattedText fi = Format(inst, FText, instColor);
-            g!.DrawText(fi, new Point(rightX - fi.Width, y + (h - fi.Height) / 2));
+            g!.DrawText(fi, new Point((two ? plan.Right : lineRight) - fi.Width, y + (h - fi.Height) / 2));
             FormattedText fn = Format(v.Name, FText, TextBrush, 110);
             g.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
             var nameField = new Rect(16, y, fn.Width, h);
@@ -566,6 +577,7 @@ internal sealed class StatusView : Control
             if (hover == (v.Tool, ToolAction.OpenRepo))                   // Unterstrich nur, solange die Maus darüber ist
                 g.DrawLine(new Pen(TextBrush, 1), new Point(nameField.Left, nameField.Bottom - 2), new Point(nameField.Right, nameField.Bottom - 2));
             if (v.Tool == Tool.LlamaSwap) SwapStatus(16 + fn.Width, y, h);
+            if (two) { y += h; Links(y); }
             y += h;
             // Fehler auch bei installierten Werkzeugen zeigen – sonst sieht ein fehlgeschlagener GitHub-Abgleich aus wie „aktuell“
             if (v.Error != null && !missing)
@@ -590,13 +602,16 @@ internal sealed class StatusView : Control
                 var field = new Rect(rightX - ft.Width, y, ft.Width, h);
                 g!.DrawText(ft, new Point(field.X, y + (h - ft.Height) / 2));
                 g.DrawLine(new Pen(Red, 1), new Point(field.Left, field.Bottom - 2), new Point(field.Right, field.Bottom - 2));
+                releaseFields.Add(field);
                 rightX -= ft.Width + 10;
             }
             FormattedText fi = Format(p.Installed ?? "?", FText, p.Newer == null && z.ProgramsError == null ? Green : TextBrush);
             g!.DrawText(fi, new Point(rightX - fi.Width, y + (h - fi.Height) / 2));
             FormattedText fn = Format(p.Name, FText, TextBrush, Math.Max(40, rightX - fi.Width - 26));
             g.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
-            releaseFields.Add(new Rect(16, y, width - 32, h));
+            // nur die Texte (Name, Version, „→ … (Release)“) öffnen GitHub, nicht der leere Raum dazwischen (Nutzer 12.12.2026)
+            releaseFields.Add(new Rect(16, y, fn.Width, h));
+            releaseFields.Add(new Rect(rightX - fi.Width, y, fi.Width, h));
             y += h;
         }
         if (z.ProgramsError != null) TextLine(z.ProgramsError, null, Dimmed, FSmall);

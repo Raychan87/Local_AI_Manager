@@ -471,6 +471,7 @@ internal static class FileOps
             p.WaitForExit();
             if (p.ExitCode != 0) throw new Exception($"{Path.GetFileName(path)} ließ sich nicht in den Papierkorb legen: {err.Trim()}");
         }
+        ManagerLog.Event($"Papierkorb: {path}");
     }
 
     /// <summary>

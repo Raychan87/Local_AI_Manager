@@ -1141,7 +1141,10 @@ internal sealed partial class LlamaManagerWindow : Window
         if (e.MmprojPath != null && e.MmprojFile is string mf2 && File.Exists(mf2) && Gguf.Read(mf2) is { HasImage: false } mmi)
             w.Add(mmi.HasAudio ? "Die gewählte mmproj-Datei kann nur Audio, keine Bilder." : "Die gewählte mmproj-Datei ist kein Bild-Encoder.");
         if (e.MmprojPath != null && e.MmprojFile is string mf3 && CurrentInfo is GgufInfo inf && Gguf.Read(mf3) is GgufInfo mmInf
-            && mmInf.Name is { Length: >= 4 } && inf.Name != null && !NamesSimilar(inf.Name, mmInf.Name))
+            && mmInf.Name is { Length: >= 4 } && inf.Name != null && !NamesSimilar(inf.Name, mmInf.Name)
+            // viele GGUF tragen als Namen nur „Src“ o. Ä. (vom Umwandeln): dann zählen Datei- und Ordnername des Modells
+            && !new[] { Path.GetFileName(e.ModelFile), Path.GetFileName(Path.GetDirectoryName(e.ModelFile) ?? "") }
+                    .Any(n => n.Length >= 4 && NamesSimilar(n, mmInf.Name)))
             w.Add($"Die mmproj-Datei („{mmInf.Name}“) gehört evtl. zu einem anderen Modell als „{inf.Name}“ – dann versteht es Bilder falsch oder lädt nicht.");
         Warn(w.Count > 0 ? string.Join("\n", w) : null, color);
     }
@@ -1299,6 +1302,7 @@ internal sealed partial class LlamaManagerWindow : Window
             ConfigFile.Remove(ids);
             foreach (string id in ids) ModelTests.Forget(id);
             if (withFiles == true) await Task.Run(() => { foreach (string f in files) FileOps.Trash(f); });
+            else if (files.Count > 0) ManagerLog.Event($"Dateien bleiben (nur Eintrag entfernt): {string.Join(", ", files)}");
             current = null;
             changed = false;
             Status("Entfernt – llama-swap startet neu …", K.Yellow);
