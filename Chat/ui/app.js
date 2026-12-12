@@ -702,7 +702,7 @@ function setupImage(img, original, extra) {
       [T("image.menu.input"), () => { showTab("imageView"); post({ type: "imageAsAttachment", url: img.src, target: "image" }); }, !!state.imagesOff],
       [T("image.menu.large"), () => img.click()],
       [T("image.menu.prompt"), () => post({ type: "imageInfo", original, url: img.src })],
-      ["ℹ Eigenschaften", () => post({ type: "imageProps", original, url: img.src })],
+      [T("image.menu.props"), () => post({ type: "imageProps", original, url: img.src })],
       ...(extra || []),
     ];
     showMenu(e.clientX, e.clientY, entries);
@@ -756,9 +756,16 @@ function fieldMenu(e, field) {
   ]);
 }
 
-/** Antwort auf „Einfügen“: Text aus der Zwischenablage an der gemerkten Stelle einsetzen. */
-function pasteText(text) {
+/** Antwort auf „Einfügen“: Text aus der Zwischenablage an der gemerkten Stelle einsetzen; ein Bild wie bei Strg+V übernehmen. */
+function pasteText(text, image) {
   const t = pasteTarget; pasteTarget = null;
+  if (text == null && image && t) {
+    const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+    const file = new File([bytes], "clipboard.png", { type: "image/png" });
+    if (!$("#imageView").hidden) setImageInput(activeDropField(), file);
+    else if (t.field === input) addAttachments([file]);
+    return;
+  }
   if (!t || text == null || !t.field.isConnected) return;
   t.field.focus();
   try { t.field.setSelectionRange(t.start, t.end); } catch { }
@@ -3046,6 +3053,12 @@ function showChangeList() {
 const pcImages = { loaded: false, list: [], pending: new Map(), cache: new Map(), observer: null, counter: 0, selected: new Set(), anchor: null,
   queue: [], active: 0, tries: new Map() };
 
+/** Neue Bilder auf dem PC: Liste beim nächsten Öffnen neu laden, offenen Reiter sofort. */
+function pcImagesChanged() {
+  pcImages.loaded = false;
+  if (!$("#filePanel").hidden && $("#fileImages").classList.contains("active")) loadPcImages();
+}
+
 function loadPcImages() {
   pcImages.loaded = true;
   if (!pcImages.list.length) { const z = $("#fileImages"); z.innerHTML = ""; z.append(el("div", "muted small", T("common.loading"))); }
@@ -3381,6 +3394,7 @@ bridge.listen((m) => {
       showToolResult(m.message); scrollDown();
       // erzeugte Datei: Karte kommt ans Ende der Runde, der Dateibereich zeigt sie sofort
       if (m.message.files?.length) { collectFiles(m.message.files); revealFiles(m.message.files.map((f) => f.path)); }
+      if (m.message.images?.length) pcImagesChanged();   // neues Bild liegt auch im Bilder-Ordner von ComfyUI
       break;
     case "done":
       // Gestoppt mitten in der Antwort: kein responseEnd → Cursor weg; leere Antwort ganz entfernen, sonst als abgebrochen kennzeichnen
@@ -3416,14 +3430,14 @@ bridge.listen((m) => {
     case "pcImages": showPcImages(m); break;
     case "pcThumb": pcThumb(m); break;
     case "fileImage": fileImage(m); break;
-    case "pasteText": pasteText(m.text); break;
+    case "pasteText": pasteText(m.text, m.image); break;
     case "imageProgress": fillProgress($("#imageStatus"), m); break;
     case "imageResult":
       state.imageBusy = false; $("#imageRun").textContent = T("ui.image.run");
       $("#imageStatus").textContent = m.error ? T("image.failed") : T("image.done", m.images.length) + (imageInfo(m.text) ? "  ·  " + imageInfo(m.text) : "");
       $("#imageDetails").hidden = false; $("#imageDetails pre").textContent = m.text; if (m.error) $("#imageDetails").open = true;
       break;
-    case "gallery": state.gallery = m.list; showGallery(m.list); break;
+    case "gallery": state.gallery = m.list; showGallery(m.list); pcImagesChanged(); break;   // auch nach Bildern aus dem Reiter „Bilder“
     case "imageInfo": showImageInfo(m); break;
     case "imageProps": showImageProps(m); break;
     case "cardArt": cardArt(m); break;

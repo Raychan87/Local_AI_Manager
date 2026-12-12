@@ -121,7 +121,7 @@ Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, 
 | Test | Erwartung |
 |---|---|
 | `local-ai-manager` | Statusfenster, LED grün |
-| Browser: `http://127.0.0.1:9292/ui` | llama-swap-Oberfläche |
+| Browser: `http://127.0.0.1:9292/ui` | llama-swap-Oberfläche (Anmeldung mit dem API-Key; den legt das Tray-Menü 60 s in die Zwischenablage) |
 | Chat: „Übersetze ins Deutsche: good morning“ | Antwort nach wenigen Sekunden |
 
 ## Probleme

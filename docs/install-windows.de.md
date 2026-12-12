@@ -129,6 +129,7 @@ netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow 
 | 9292 | llama-swap (Modelle) |
 | 9294 | Bild-MCP |
 | 9296 | SearXNG (Websuche des Chats; vom Notebook nur mit API-Key) |
+| 9297 | „ComfyUI (Browser)“ ohne Anmeldung, nur auf diesem PC (belegt: ein freier Port) |
 
 Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, SearXNG). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
 
@@ -140,7 +141,7 @@ Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselb
 | Test | Erwartung |
 |---|---|
 | `Local_AI_Manager.exe` starten | LED grün, Statusfenster zeigt „bereit“ |
-| Browser: `http://127.0.0.1:9292/ui` | llama-swap-Oberfläche |
+| Browser: `http://127.0.0.1:9292/ui` | llama-swap-Oberfläche (Anmeldung mit dem API-Key; den legt das Tray-Menü 60 s in die Zwischenablage) |
 | Browser: `http://127.0.0.1:9294/health` | `{"ok": true, …}` |
 | Chat: „Übersetze ins Deutsche: good morning“ | Antwort nach wenigen Sekunden |
 | Chat mit Schalter **Bilder**: „Erzeuge ein Anime-Bild: Katze mit Hut“ | Bild nach 1–5 Minuten |

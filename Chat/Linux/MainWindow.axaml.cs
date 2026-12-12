@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -143,6 +144,22 @@ public partial class MainWindow : Window, IChatHost
 
     public async Task<string?> ReadTextAsync() => Clipboard != null ? await Clipboard.TryGetTextAsync() : null;
 
+    private static readonly DataFormat<byte[]> PngFormat = DataFormat.CreateBytesPlatformFormat("image/png");
+
+    public async Task<byte[]?> ReadImageAsync()
+    {
+        if (Clipboard == null) return null;
+        // erst die PNG-Datei selbst (mit Text-Einträgen), sonst das Bild neu als PNG
+        if (await Clipboard.TryGetValueAsync(PngFormat) is { Length: > 0 } png) return png;
+        if (await Clipboard.TryGetBitmapAsync() is not Bitmap bitmap) return null;
+        using (bitmap)
+        {
+            using var stream = new MemoryStream();
+            bitmap.Save(stream, PngBitmapEncoderOptions.Default);
+            return stream.ToArray();
+        }
+    }
+
     /// <summary>WebKitGTK (über Avalonia) bietet kein Bild der Ansicht.</summary>
     public Task<byte[]?> CapturePngAsync(double x, double y, double width, double height, double viewWidth) => Task.FromResult<byte[]?>(null);
 
@@ -160,6 +177,12 @@ public partial class MainWindow : Window, IChatHost
     public async Task CopyImageAsync(string path)
     {
         if (Clipboard == null) return;
+        // PNG unverändert als image/png: so bleiben die Erzeugungsdaten (Text-Einträge) erhalten (unter Linux ungetestet)
+        if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            await Clipboard.SetValueAsync(PngFormat, await File.ReadAllBytesAsync(path));
+            return;
+        }
         // Bild behalten: unter X11 holt sich das Zielprogramm die Daten erst beim Einfügen
         Bitmap? previous = copiedImage;
         copiedImage = new Bitmap(path);

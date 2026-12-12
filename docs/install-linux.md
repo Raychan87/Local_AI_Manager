@@ -121,7 +121,7 @@ Port in use? Manager → **Settings** → **Ports** (llama-swap, image MCP, Sear
 | Test | Expected |
 |---|---|
 | `local-ai-manager` | status window, LED green |
-| Browser: `http://127.0.0.1:9292/ui` | llama-swap interface |
+| Browser: `http://127.0.0.1:9292/ui` | llama-swap interface (sign in with the API key; the tray menu puts it in the clipboard for 60 s) |
 | Chat: "Translate to German: good morning" | answer within seconds |
 
 ## Problems

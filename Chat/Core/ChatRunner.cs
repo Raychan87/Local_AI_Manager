@@ -426,6 +426,9 @@ internal sealed class ChatRunner
     public static string AttachmentsName => Lang.T("location.attachments");
     /// <summary>Ordner des Chats für erzeugte Dateien (wird mit dem Chat gelöscht).</summary>
     public static string OutputName => Lang.T("location.output");
+
+    /// <summary>Ort der Bilder, die das Bildwerkzeug in diesem Chat erzeugt hat (nur lesen).</summary>
+    public static string ImagesName => Lang.T("location.images");
     /// <summary>Alle Sprachfassungen beider Namen (eigene Freigaben dürfen nicht so heißen).</summary>
     public static readonly string[] ReservedNames = { "Anhänge", "Ausgabe", "Projekt", "Attachments", "Output", "Project" };
 
@@ -799,7 +802,10 @@ internal sealed class ChatRunner
             else if (n.Role == "tool")
             {
                 string text = n.Text.Length > 20000 ? n.Text[..20000] + "\n… " + Lang.T("common.truncated") : n.Text;
-                if (n.Images.Count > 0) text += "\n" + Lang.T("chat.imagesShown", n.Images.Count);
+                // mit Pfad im Ort „Bilder“, damit die KI ihr Bild mit files_view ansehen kann
+                if (n.Images.Count > 0)
+                    text += "\n" + Lang.T("chat.imagesShown", n.Images.Count,
+                                          string.Join(", ", n.Images.Select(i => ImagesName + "/" + Path.GetFileName(i.RelativePath))), FileTools.ViewTool);
                 list.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = n.ToolCallId, ["content"] = text });
                 views.AddRange(n.Views);
             }
@@ -871,9 +877,12 @@ internal sealed class ChatRunner
             if (a.Kind == "image")
             {
                 text.Append("\n\n" + (a.Upload != null ? Lang.T("attach.image.upload", a.Name, a.Upload) : Lang.T("attach.image", a.Name)));
-                if (model.Vision && File.Exists(path))
+                byte[]? data = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                // Erzeugungsdaten aus der PNG (Prompt, Modell, Seed …): nur für die KI, nicht im Eingabefeld
+                if (data != null && PngText.GenerationData(data) is string generation)
+                    text.Append("\n" + Lang.T("attach.image.generation", a.Name) + "\n```\n" + generation + "\n```");
+                if (model.Vision && data != null)
                 {
-                    byte[] data = File.ReadAllBytes(path);
                     // Ein einziges unlesbares Bild (z. B. WebP aus einem älteren Verlauf) lässt bei llama.cpp die ganze
                     // Anfrage scheitern ("Failed to load image") – solche Bilder nur als Hinweis mitschicken.
                     if (IsReadableImageFormat(data))

@@ -398,11 +398,54 @@ internal sealed class ManagerController : IDisposable
         if (z.Models.Any(m => m.Switching)) return Lang.T("manager.modelIsLoading");
         RunningModel? loaded = z.Models.FirstOrDefault(m => m.Id == "comfyui_auto" || !Persistent(m.Id));
         return loaded == null ? null : Lang.T("status.modelLoaded", loaded.Id == "comfyui_auto" ? "ComfyUI" : loaded.DisplayName);
+    }
 
-        static bool Persistent(string id)
+    /// <summary>Modell einer Gruppe mit persistent (cpu, npu): belegt die Grafikkarte nicht und bleibt geladen.</summary>
+    private static bool Persistent(string id)
+    {
+        try { return ConfigFile.GroupOf(id) is "cpu" or "npu"; }
+        catch (IOException) { return false; }
+    }
+
+    private bool comfyLoading;
+
+    /// <summary>
+    /// Vor „ComfyUI (Browser)“: ComfyUI laden, falls es nicht läuft, und erst dann den Browser öffnen (true).
+    /// Liegt ein anderes Modell auf der Grafikkarte, wird vorher gefragt (Entscheidung des Nutzers 12.12.2026);
+    /// llama-swap tauscht es beim Laden selbst aus (gemeinsame exklusive Gruppe gpu).
+    /// </summary>
+    public async Task<bool> PrepareComfyBrowserAsync()
+    {
+        if (comfyLoading) { host.Hint(Lang.T("manager.comfyLoading"), HintKind.Info); return false; }
+        if (!await Swap.RunningAsync()) { host.Hint(Lang.T("manager.comfyNeedsServices"), HintKind.Warning); return false; }
+        List<RunningModel> current = await Swap.CurrentAsync() ?? new();
+        if (current.FirstOrDefault(m => m.Id == "comfyui_auto") is { Ready: true }) return true;
+        RunningModel? other = current.FirstOrDefault(m => m.Id != "comfyui_auto" && !Persistent(m.Id));
+        if (other != null && !await host.AskAsync("Local AI Manager", Lang.T("manager.comfyReplace", other.DisplayName)))
+            return false;
+        comfyLoading = true;
+        try
         {
-            try { return ConfigFile.GroupOf(id) is "cpu" or "npu"; }
-            catch (IOException) { return false; }
+            host.Hint(Lang.T("manager.comfyLoading"), HintKind.Info);
+            _ = host.RefreshDisplayAsync();
+            if (await Swap.LoadAsync("comfyui_auto") is string error)
+            {
+                host.Hint(Lang.T("manager.comfyLoadFailed", error), HintKind.Error);
+                return false;
+            }
+            // /upstream/ antwortet, sobald ComfyUI erreichbar ist; zur Sicherheit noch auf „ready“ warten
+            for (int i = 0; i < 30; i++)
+            {
+                if ((await Swap.CurrentAsync())?.FirstOrDefault(m => m.Id == "comfyui_auto") is { Ready: true }) return true;
+                await Task.Delay(1000);
+            }
+            host.Hint(Lang.T("manager.comfyLoadFailed", Lang.T("manager.comfyNotReady")), HintKind.Error);
+            return false;
+        }
+        finally
+        {
+            comfyLoading = false;
+            _ = host.RefreshDisplayAsync();
         }
     }
 
@@ -939,18 +982,40 @@ internal sealed class ManagerController : IDisposable
     }
 
     /// <summary>
-    /// Adresse mit dem API-Key als Anmeldung (Basic: Benutzer egal, Passwort = Key), damit der Browser nicht fragt.
-    /// llama-swap nimmt den Key so an; der Browser merkt sich die Anmeldung für 127.0.0.1:9292 bis zum Schließen.
+    /// Adresse einer Seite von llama-swap (Oberfläche, ComfyUI), ohne Key. Seit llama-swap v281 meldet man sich im
+    /// Formular der Oberfläche an (Sitzung bis zum Neustart von llama-swap, gilt auch für /comfyui/); ein Key in der
+    /// Adresse lässt die Oberfläche mit „Could not connect“ scheitern (geprüft 12.12.2026).
     /// </summary>
-    public string WithKey(string path)
+    public string SwapUrl(string path) => SwapClient.Base + path;
+
+    private ComfyProxy? comfyProxy;
+
+    /// <summary>
+    /// Adresse für „ComfyUI (Browser)“: die eigene Weiterleitung (127.0.0.1:9297), die den Key anhängt – keine Anmeldung
+    /// im Browser nötig. null, wenn sie nicht startet (dann bleibt /comfyui/ mit Anmeldung).
+    /// </summary>
+    public string? ComfyBrowserUrl()
     {
-        if (Swap.Key.Length == 0) return SwapClient.Base + path;
-        return $"http://lokalki:{Uri.EscapeDataString(Swap.Key)}@127.0.0.1:{SwapClient.Port}{path}";
+        try
+        {
+            comfyProxy ??= new ComfyProxy(() => SwapClient.Port, () => Swap.Key);
+            comfyProxy.Start();
+            return comfyProxy.Url;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("ComfyUI-Weiterleitung startet nicht: " + ex.Message);
+            return null;
+        }
     }
+
+    /// <summary>So lange bleibt der Key für die Anmeldung im Browser in der Zwischenablage.</summary>
+    public static readonly TimeSpan SignInKeyTime = TimeSpan.FromSeconds(60);
 
     /// <summary>Beim Beenden des Programms: alle Modelle entladen, llama-swap, Strata und Bild-MCP stoppen.</summary>
     public async Task ShutdownAsync()
     {
+        comfyProxy?.Dispose();
         try
         {
             if (SwapClient.ProcessRunning())

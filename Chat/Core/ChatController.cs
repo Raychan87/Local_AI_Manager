@@ -19,6 +19,8 @@ internal interface IChatHost
 
     /// <summary>Text aus der Zwischenablage (eigenes Kontextmenü → Einfügen); null = keiner.</summary>
     Task<string?> ReadTextAsync();
+    /// <summary>Bild aus der Zwischenablage als PNG; null, wenn keins da ist.</summary>
+    Task<byte[]?> ReadImageAsync();
 
     /// <summary>
     /// Bild (PNG) eines Ausschnitts der Oberfläche; Rechteck in CSS-Pixeln, viewWidth = Breite der Oberfläche in CSS-Pixeln
@@ -605,7 +607,13 @@ internal sealed class ChatController : IDisposable
                 case "pcImageAction": await PcImageActionAsync(m!); break;
                 case "imageInfo": await PostImageInfoAsync(m!); break;
                 case "imageProps": await PostImagePropsAsync(m!); break;
-                case "pasteText": Post(new JsonObject { ["type"] = "pasteText", ["text"] = await host.ReadTextAsync() }); break;
+                case "pasteText":   // Rechtsklick → Einfügen: Text, sonst ein Bild (z. B. nach „Bild kopieren“) wie bei Strg+V
+                {
+                    string? text = await host.ReadTextAsync();
+                    byte[]? image = text == null ? await host.ReadImageAsync() : null;
+                    Post(new JsonObject { ["type"] = "pasteText", ["text"] = text, ["image"] = image != null ? Convert.ToBase64String(image) : null });
+                    break;
+                }
                 case "renameChat":
                 {
                     string id = m!["id"]!.GetValue<string>();
@@ -844,8 +852,9 @@ internal sealed class ChatController : IDisposable
     /// gleichen Namens (z. B. „Projekt“ aus der Zeit vor dem Umbau) entfällt, damit die Pfade eindeutig bleiben.
     /// </summary>
     /// <param name="run">Für eine Antwort der KI: „Ausgabe“ immer anbieten (entsteht beim ersten Schreiben); sonst nur, wenn es den Ordner gibt.</param>
+    /// <param name="images">Bildwerkzeuge an: Ort „Bilder“ schon vor dem ersten Bild anbieten (entsteht mit dem ersten Bild).</param>
     private List<GrantedLocation> ChatGrants(IEnumerable<FolderGrant> folders, Project? project, Conversation? forChat, bool newAttachments = false,
-                                             bool run = false)
+                                             bool run = false, bool images = false)
     {
         List<GrantedLocation> list = Central.Grants(settings, Central.HubOf(forChat, project), project);
         // Anhänge des Chats: nur lesen (personenbezogene Daten bleiben im Datenordner, die KI darf sie nur auswerten)
@@ -853,6 +862,13 @@ internal sealed class ChatController : IDisposable
         {
             string root = AttachmentsFolder(forChat.Id);
             list.Add(new GrantedLocation(new Location { Id = "attachments", Name = ChatRunner.AttachmentsName, Path = root }, false, root));
+        }
+        // Bilder des Chats (vom Bildwerkzeug erzeugt): nur lesen, damit die KI ihre eigenen Bilder ansehen kann
+        // (Entscheidung des Nutzers 12.12.2026); nur dieser Chat, nicht die Bilder anderer Chats oder der ComfyUI-Ausgabe
+        if (forChat != null && (images || Directory.Exists(ChatImagesFolder(forChat.Id))))
+        {
+            string root = ChatImagesFolder(forChat.Id);
+            list.Add(new GrantedLocation(new Location { Id = "images", Name = ChatRunner.ImagesName, Path = root }, false, root));
         }
         // Ausgabe des Chats: erzeugte Dateien, Vollzugriff ohne Rückfrage (gehört nur zu diesem Chat, wird mit ihm gelöscht)
         if (forChat != null && (run || Directory.Exists(OutputFolder(forChat.Id))))
@@ -867,6 +883,7 @@ internal sealed class ChatController : IDisposable
 
     private static string AttachmentsFolder(string chatId) => Path.Combine(History.ChatsFolder, chatId, "attachments");
     private static string OutputFolder(string chatId) => Path.Combine(History.ChatsFolder, chatId, "output");
+    private static string ChatImagesFolder(string chatId) => Path.Combine(History.ChatsFolder, chatId, "images");
 
     /// <summary>Anhänge eines Chats löschen (Werkzeug attachments_delete): Dateien weg, im Verlauf bleibt der Name mit „gelöscht“.</summary>
     private Task<string> DeleteAttachmentsAsync(Conversation c)
@@ -1586,7 +1603,7 @@ internal sealed class ChatController : IDisposable
         var options = new RunOptions
         {
             Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,
-            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true), chat.Commands, chat.Mode,
+            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
                                   ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
             Skills = Skills.For(settings, project, Central.HubOf(chat, project)),
             Helper = helper ? helperModel : null,

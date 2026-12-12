@@ -112,8 +112,8 @@ internal partial class App : Application, IManagerHost
             (Lang.T("tray.strataModels"), () => _ = c.ManageStrataAsync(), null),
             (Lang.T("tray.comfyuiRecipes2"), () => _ = OpenImagesAsync(), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
             (null, null, null),
-            (Lang.T("tray.llamaSwapInterfaceBrowser"), () => Open(c.WithKey("/ui/")), null),
-            ("ComfyUI (Browser)", () => Open(c.WithKey("/comfyui/")), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
+            (Lang.T("tray.llamaSwapInterfaceBrowser"), () => _ = OpenSignInAsync("/ui/"), null),
+            ("ComfyUI (Browser)", () => _ = OpenComfyAsync(), Setup.ComfyPresent),   // nur mit ComfyUI wählbar
             (null, null, null),
             (Lang.T("tray.unloadAllModelsGpu"), () => _ = c.UnloadAllAsync(), null),
             (Lang.T("tray.startAiServices"), () => _ = c.StartSwapAsync(), () => !swapActive),
@@ -386,6 +386,36 @@ internal partial class App : Application, IManagerHost
             if (window?.Clipboard == null) throw new Exception(Lang.T("tray.noClipboard"));
             await window.Clipboard.SetTextAsync(key);
             Hint(Lang.T("tray.apiKeyInThe"), HintKind.Info);
+        }
+        catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
+    }
+
+    /// <summary>
+    /// Seite von llama-swap öffnen und den Key für das Anmeldeformular kurz in die Zwischenablage legen; danach wieder
+    /// leeren, sofern dort noch der Key steht (unter Linux ungetestet).
+    /// </summary>
+    /// <summary>ComfyUI erst laden (ggf. mit Rückfrage), dann über die Weiterleitung des Managers öffnen (ohne Anmeldung).</summary>
+    private async Task OpenComfyAsync()
+    {
+        if (!await controller!.PrepareComfyBrowserAsync()) return;
+        if (controller.ComfyBrowserUrl() is string url) Open(url);
+        else await OpenSignInAsync("/comfyui/");
+    }
+
+    private async Task OpenSignInAsync(string path)
+    {
+        Open(controller!.SwapUrl(path));
+        string key = controller.Swap.Key;
+        if (key.Length == 0) return;
+        // Die Zwischenablage gehört unter Linux zu einem Fenster: das Statusfenster nehmen bzw. öffnen
+        ShowWindow();
+        try
+        {
+            if (window?.Clipboard is not { } clipboard) throw new Exception(Lang.T("tray.noClipboard"));
+            await clipboard.SetTextAsync(key);
+            Hint(Lang.T("tray.apiKeyForSignIn"), HintKind.Info);
+            await Task.Delay(ManagerController.SignInKeyTime);
+            if (await clipboard.TryGetTextAsync() == key) await clipboard.ClearAsync();
         }
         catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
     }

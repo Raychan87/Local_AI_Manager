@@ -148,6 +148,8 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 - **Sticker** mit Rand und **animierte Sticker** (WebP, WEBM, GIF) für WhatsApp und Telegram
 - **Bearbeiten, Kolorieren, Hochskalieren, Malen nach Zahlen** (A5–A3)
 - Rechtsklick auf ein Bild → **„Prompt anzeigen“** übernimmt Prompt, Seed und Karten wieder
+- Jedes PNG trägt seine Erzeugungsdaten (Prompt, Modell, Seed, LoRAs) im üblichen `parameters`-Eintrag – lesbar in anderen Programmen; ein angehängtes Bild gibt sie der KI im Chat mit. Ältere Bilder rüstet `ComfyUI-MCP\png-parameters.bat` nach
+- Alle Rezepte stehen auch in ComfyUI unter **Workflows → Local AI** – zum Öffnen und Weiterbauen
 - Auch per Chat: „Erzeuge ein Anime-Bild …“ – das Modell ruft die Bild-Werkzeuge selbst auf
 
 ## Local AI Translate

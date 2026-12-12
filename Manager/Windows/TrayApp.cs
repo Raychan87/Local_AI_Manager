@@ -52,8 +52,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         ToolStripMenuItem imagesItem = Item(Lang.T("tray.comfyuiRecipes"), async (_, _) => await ManageImagesAsync());
         menu.Items.Add(imagesItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item(Lang.T("tray.llamaSwapInterfaceBrowser"), (_, _) => Open(controller.WithKey("/ui/"))));
-        ToolStripMenuItem comfyItem = Item("ComfyUI (Browser)", (_, _) => Open(controller.WithKey("/comfyui/")));
+        menu.Items.Add(Item(Lang.T("tray.llamaSwapInterfaceBrowser"), (_, _) => OpenSignIn("/ui/")));
+        ToolStripMenuItem comfyItem = Item("ComfyUI (Browser)", async (_, _) => await OpenComfyAsync());
         menu.Items.Add(comfyItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(Lang.T("tray.unloadAllModelsGpu"), async (_, _) => await controller.UnloadAllAsync()));
@@ -365,6 +365,38 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             Hint(Lang.T("tray.apiKeyInThe"), HintKind.Info);
         }
         catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
+    }
+
+    /// <summary>
+    /// Seite von llama-swap öffnen und den Key für das Anmeldeformular kurz in die Zwischenablage legen (nicht in den
+    /// Verlauf Win+V, nicht in die Cloud); danach wieder leeren, sofern dort noch der Key steht.
+    /// </summary>
+    private async void OpenSignIn(string path)
+    {
+        Open(controller.SwapUrl(path));
+        string key = controller.Swap.Key;
+        if (key.Length == 0) return;
+        try
+        {
+            var data = new DataObject();
+            data.SetText(key);
+            data.SetData("ExcludeClipboardContentFromMonitorProcessing", false, new MemoryStream(new byte[4]));
+            data.SetData("CanIncludeInClipboardHistory", false, new MemoryStream(BitConverter.GetBytes(0)));
+            data.SetData("CanUploadToCloudClipboard", false, new MemoryStream(BitConverter.GetBytes(0)));
+            Clipboard.SetDataObject(data, true);
+            Hint(Lang.T("tray.apiKeyForSignIn"), HintKind.Info);
+            await Task.Delay(ManagerController.SignInKeyTime);
+            if (Clipboard.ContainsText() && Clipboard.GetText() == key) Clipboard.Clear();
+        }
+        catch (Exception ex) { Hint(Lang.T("tray.copyingFailed") + ex.Message, HintKind.Error); }
+    }
+
+    /// <summary>ComfyUI erst laden (ggf. mit Rückfrage), dann über die Weiterleitung des Managers öffnen (ohne Anmeldung).</summary>
+    private async Task OpenComfyAsync()
+    {
+        if (!await controller.PrepareComfyBrowserAsync()) return;
+        if (controller.ComfyBrowserUrl() is string url) Open(url);
+        else OpenSignIn("/comfyui/");
     }
 
     private void Open(string target)

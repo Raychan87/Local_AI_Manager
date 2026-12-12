@@ -27,6 +27,8 @@ Aufbau neben diesem Skript:
   areas.json           Bereiche = ein MCP-Werkzeug je Bereich (image_anime, image_photo, ...; "kind": "animation"
                        = animierte Sticker, Werkzeug animation_sticker)
   animation_export.py  Einzelbilder einer Animation -> WEBM (Telegram), WebP (WhatsApp), GIF
+  png_parameters.py    Text-Eintrag "parameters" (A1111-Format) in fertige PNGs; als Skript fuer alte Bilder
+  comfy_workflows.py   Rezepte als Workflows fuer die Oberflaeche von ComfyUI (Ordner "Local AI" der Workflow-Liste)
   recipes/<name>/      ein Ordner je Rezept: recipe.json + workflow.json (ComfyUI-API-Format)
   characters/<name>/   Figuren (Charakter-LoRAs): character.json, optional reference.png
   extras/<name>/       Zusatz-LoRAs (Stil, Kleidung, Pose ...): extra.json
@@ -2153,9 +2155,10 @@ def _chat_image(data, max_side=1200):
         from io import BytesIO
         from PIL import Image
         im = Image.open(BytesIO(data))
+        meta = _png_text(im)   # Erzeugungsdaten behalten: der Chat gibt sie der KI mit, wenn das Bild angehaengt wird
         im.thumbnail((max_side, max_side), Image.LANCZOS)
         buf = BytesIO()
-        im.save(buf, "PNG")
+        im.save(buf, "PNG", pnginfo=meta)
         return buf.getvalue()
     except Exception:
         return data
@@ -2364,6 +2367,20 @@ def _png_text(im):
     for k, v in (getattr(im, "text", None) or {}).items():
         info.add_text(k, v)
     return info
+
+
+def _add_parameters(paths):
+    """Text-Eintrag "parameters" (A1111-Format: Prompt, Modell, Seed ...) in fertige PNGs, damit auch andere Programme
+    sehen, wie das Bild erzeugt wurde. Fehler hier halten das Bild nicht auf."""
+    if HERE not in sys.path:   # Python laeuft mit -I, daher Pfad selbst eintragen
+        sys.path.insert(0, HERE)
+    import png_parameters
+    for p in paths:
+        try:
+            if os.path.isfile(p):
+                png_parameters.add_parameters(p)
+        except Exception as e:
+            warn("parameters nicht geschrieben:", os.path.basename(p), e)
 
 
 def _sticker_border(im, color):
@@ -2736,6 +2753,67 @@ def run_recipe(area, args):
         raise
 
 
+# ---------------------------------------------------------------- Rezepte als Workflows fuer die Oberflaeche von ComfyUI
+
+WORKFLOW_DIR = os.path.join(COMFY_DIR, "user", "default", "workflows", "Local AI")
+NODE_CACHE = os.path.join(HERE, "object_info.cache.json")   # Knoten-Beschreibungen (nicht im Repo)
+_workflow_lock = threading.Lock()
+_node_info_fresh = False
+
+
+def _comfy_loaded():
+    """Laeuft ComfyUI schon? Fragt llama-swap (/running) bzw. ComfyUI direkt - laedt ComfyUI dabei nie."""
+    try:
+        if ROUTE == "direct":
+            http("GET", "/system_stats", timeout=3)
+            return True
+        req = urllib.request.Request(SWAP_URL + "/running", headers={"Authorization": "Bearer " + KEY} if KEY else {})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            running = json.loads(resp.read().decode("utf-8")).get("running") or []
+        return any(str(m.get("model", "")).startswith("comfyui") and m.get("state") == "ready" for m in running)
+    except Exception:
+        return False
+
+
+def export_workflows(refresh=False):
+    """Rezepte als Workflows in die Workflow-Liste von ComfyUI (Ordner "Local AI", siehe comfy_workflows.py).
+    Beim Start des Bild-MCP und einmal nach dem ersten Bild (dann laeuft ComfyUI und liefert aktuelle Knoten-Beschreibungen).
+    Ohne gemerkte Beschreibungen und ohne laufendes ComfyUI: nichts tun (ComfyUI wird dafuer nicht geladen)."""
+    global _node_info_fresh
+    if not os.path.isdir(COMFY_DIR):   # z. B. Notebook ohne eigenes ComfyUI
+        return
+    with _workflow_lock:
+        try:
+            if HERE not in sys.path:   # Python laeuft mit -I, daher Pfad selbst eintragen
+                sys.path.insert(0, HERE)
+            import comfy_workflows as cw
+            items = []
+            for name, r in load_recipes().items():
+                if r.get("_disabled"):
+                    continue
+                for fn in sorted(f for f in os.listdir(r["_folder"]) if f.startswith("workflow") and f.endswith(".json")):
+                    items.append((name if fn == "workflow.json" else name + "-" + fn[len("workflow_"):-len(".json")], r, load_wf(r, fn)))
+            classes = {n.get("class_type") for _, _, wf in items for n in wf.values()}
+            info = _load_json(NODE_CACHE, {}) or {}
+            if (refresh or not classes <= set(info)) and _comfy_loaded():
+                info = cw.slim_info(http("GET", "/object_info", timeout=120), classes)
+                with open(NODE_CACHE + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(info, f, ensure_ascii=False)
+                os.replace(NODE_CACHE + ".tmp", NODE_CACHE)
+                _node_info_fresh = True
+            if not info:
+                return
+            written, same, removed = cw.write_all(WORKFLOW_DIR, items, info)
+            if written or removed:
+                log(f"ComfyUI-Workflows ('Local AI'): {written} geschrieben, {same} unveraendert, {removed} entfernt")
+        except Exception as e:   # die Workflows sind eine Zugabe: Fehler hier halten den Bild-MCP nicht auf
+            warn("ComfyUI-Workflows nicht geschrieben:", e)
+
+
+def _export_workflows_later(refresh=False):
+    threading.Thread(target=export_workflows, args=(refresh,), daemon=True).start()
+
+
 def _apply_detail_daemon(wf, amount):
     """Rezept-Feld "detail_daemon": jeden KSampler durch SamplerCustom + Detail Daemon ersetzen (mehr Details, gleiche Zeit).
     Erst kurz vor dem Senden: Seed, Prompt und Figuren-Bereiche sind dann schon gesetzt. Ohne die Node bleibt alles wie es ist."""
@@ -2827,6 +2905,8 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
     finally:
         if anim:
             shutil.rmtree(out_dir, ignore_errors=True)
+    if not anim:
+        _add_parameters([p for p in dict.fromkeys(saved + extra) if p.lower().endswith(".png")])
     content = []
     if anim:
         # in den Chat das animierte WebP (weiche Kanten), sonst das GIF
@@ -2845,6 +2925,8 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
             saved.remove(p)
     args["_saved"] = saved   # fuer Aufrufer im Bild-MCP (Startbild einer Animation)
     write_status(state="done", end=time.time(), files=saved, **stat)
+    if not _node_info_fresh:   # ComfyUI laeuft gerade: Knoten-Beschreibungen auffrischen, Workflows nachziehen
+        _export_workflows_later(refresh=True)
     lines = [f"Fertig nach {int(time.time() - started)}s.",
              f"Rezept: {r['name']}" + (f" (Variante {fname})" if fname != r.get("workflow", "workflow.json") else ""),
              "Modell: " + ", ".join(models),
@@ -4132,6 +4214,7 @@ def main():
     if "--catalog" in a:   # fuer den Local AI Manager (Fenster "Bilder & Rezepte")
         sys.stdout.buffer.write(json.dumps(catalog(), ensure_ascii=False).encode("utf-8"))
         return
+    _export_workflows_later()   # Rezepte als Workflows fuer die Oberflaeche von ComfyUI
     if "--http" in a:
         def value(name, default):
             return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else default

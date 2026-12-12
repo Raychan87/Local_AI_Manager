@@ -128,6 +128,19 @@ internal sealed class MainWindow : Form, IChatHost
 
     public Task<string?> ReadTextAsync() => Task.FromResult(Clipboard.ContainsText() ? Clipboard.GetText() : null);
 
+    public Task<byte[]?> ReadImageAsync()
+    {
+        // „PNG“ (Browser, Bildprogramme) behält die Transparenz; sonst das Windows-Bitmap
+        if (Clipboard.TryGetData("PNG", out MemoryStream? png) && png != null) return Task.FromResult<byte[]?>(png.ToArray());
+        if (Clipboard.GetImage() is not Image image) return Task.FromResult<byte[]?>(null);
+        using (image)
+        {
+            using var stream = new MemoryStream();
+            image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            return Task.FromResult<byte[]?>(stream.ToArray());
+        }
+    }
+
     public async Task<byte[]?> CapturePngAsync(double x, double y, double width, double height, double viewWidth)
     {
         if (web.CoreWebView2 == null) return null;
@@ -162,7 +175,12 @@ internal sealed class MainWindow : Form, IChatHost
     public Task CopyImageAsync(string path)
     {
         using Image image = Image.FromFile(path);
-        Clipboard.SetImage(new Bitmap(image));
+        var data = new DataObject();
+        data.SetImage(new Bitmap(image));
+        // PNG zusätzlich unverändert: so bleiben die Erzeugungsdaten (Text-Einträge) beim Einfügen erhalten (getestet 12.12.2026)
+        if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
+            data.SetData("PNG", false, new MemoryStream(File.ReadAllBytes(path)));
+        Clipboard.SetDataObject(data, true);
         return Task.CompletedTask;
     }
 

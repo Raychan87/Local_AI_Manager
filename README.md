@@ -148,6 +148,8 @@ The **Images** tab in the chat: build the prompt with a few clicks, no prompt wr
 - **Stickers** with an outline and **animated stickers** (WebP, WEBM, GIF) for WhatsApp and Telegram
 - **Edit, colorize, upscale, paint by numbers** (A5–A3)
 - Right click on an image → **Show prompt** restores prompt, seed and cards
+- Every PNG carries its generation data (prompt, model, seed, LoRAs) in the common `parameters` entry – readable in other programs; an attached image passes it to the AI in the chat. `ComfyUI-MCP\png-parameters.bat` adds it to older images
+- All recipes are also in ComfyUI under **Workflows → Local AI** – to open and build on
 - Also via chat: "Create an anime image …" – the model calls the image tools itself
 
 ## Local AI Translate
