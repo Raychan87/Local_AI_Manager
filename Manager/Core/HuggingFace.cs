@@ -12,6 +12,9 @@ internal sealed class HfModel
     public string? PipelineTask, Architecture, Template, License, Base;
     public int Context;
     public bool Locked;
+    /// <summary>Repo enthält eine mmproj-Datei (nur bei der gefilterten Suche abgefragt).</summary>
+    public bool HasMmproj;
+    public double Trending;
     public List<string> Tags = new();
 
     /// <summary>Versteht Bilder laut Aufgabe/Tags (die mmproj-Datei entscheidet am Ende).</summary>
@@ -44,10 +47,37 @@ internal static class HuggingFace
 
     /// <summary>Repos suchen (filter: gguf oder exl3); sortierung: downloads, likes, lastModified, trendingScore.
     /// Ohne Suchtext: alle Repos des Filters, nur nach der Sortierung (z. B. die meisten Trends).</summary>
-    public static async Task<List<HfModel>> SearchAsync(string text, string sorting, CancellationToken ct, string filter = "gguf")
+    public static async Task<List<HfModel>> SearchAsync(string text, string sorting, CancellationToken ct, string filter = "gguf",
+                                                        bool image = false, bool video = false)
     {
         string search = text.Trim().Length > 0 ? $"search={Uri.EscapeDataString(text.Trim())}&" : "";
-        string url = $"https://huggingface.co/api/models?{search}filter={filter}&sort={sorting}&direction=-1&limit=40{Fields}";
+        string url = $"https://huggingface.co/api/models?{search}filter={filter}&sort={sorting}&direction=-1{Fields}";
+        if (!image && !video) return await QueryAsync(url + "&limit=40", ct);
+
+        // Filter „Bild“ / „Video“ (eins davon genügt). Hugging Face kennt kein Oder: je Kennzeichen eine Abfrage.
+        // Bei GGUF zählt nur, wo die mmproj-Datei dabei ist – ohne sie sieht llama.cpp keine Bilder (Entscheidung des
+        // Nutzers 13.12.2026); deshalb mehr holen, als gezeigt wird.
+        bool gguf = filter == "gguf";
+        var tags = new List<string>();
+        if (image) tags.Add("image-text-to-text");
+        if (video) tags.AddRange(new[] { "video-text-to-text", "video" });
+        string more = "&limit=100&expand[]=trendingScore" + (gguf ? "&expand[]=siblings" : "");
+        List<HfModel>[] found = await Task.WhenAll(tags.Select(t => QueryAsync($"{url}&filter={t}{more}", ct)));
+        IEnumerable<HfModel> all = found.SelectMany(x => x).DistinctBy(m => m.Id)
+            .Where(m => ((image && m.Image) || (video && m.Video)) && (!gguf || m.HasMmproj));
+        if (tags.Count > 1)   // zusammengeführte Listen neu sortieren
+            all = sorting switch
+            {
+                "likes" => all.OrderByDescending(m => m.Likes),
+                "lastModified" => all.OrderByDescending(m => m.MarkChanged),
+                "trendingScore" => all.OrderByDescending(m => m.Trending),
+                _ => all.OrderByDescending(m => m.Downloads),
+            };
+        return all.Take(40).ToList();
+    }
+
+    private static async Task<List<HfModel>> QueryAsync(string url, CancellationToken ct)
+    {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await Http.GetAsync(url, cts.Token);
@@ -110,6 +140,11 @@ internal static class HuggingFace
         }
         string? gated = Json.Text(e, "gated");
         m.Locked = gated != null && gated != "false";
+        m.Trending = Json.Number(e, "trendingScore") ?? 0;
+        if (Json.Field(e, "siblings") is JsonElement files && files.ValueKind == JsonValueKind.Array)
+            m.HasMmproj = files.EnumerateArray().Any(f => Json.Text(f, "rfilename") is string name
+                && name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+                && Path.GetFileName(name).Contains("mmproj", StringComparison.OrdinalIgnoreCase));
         if (Json.Field(e, "cardData") is JsonElement card)
         {
             m.License = Json.Text(card, "license_name") ?? Json.Text(card, "license");

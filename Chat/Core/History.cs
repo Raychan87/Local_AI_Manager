@@ -18,6 +18,8 @@ internal sealed class Attachment
     public double? Duration { get; set; }
     /// <summary>Einzelbilder der Animation (für Modelle ohne Video), in zeitlicher Reihenfolge.</summary>
     public List<AttachmentFrame>? Frames { get; set; }
+    /// <summary>GIF/WebP als Video (MP4 von ffmpeg oder WebM der Oberfläche) für Modelle mit Video, relativ zum Datenordner.</summary>
+    public string? VideoPath { get; set; }
 }
 
 /// <summary>Ein Einzelbild einer Animation: PNG relativ zum Datenordner und Zeitpunkt in Sekunden.</summary>

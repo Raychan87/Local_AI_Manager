@@ -380,7 +380,7 @@ internal sealed partial class LlamaManagerWindow
         hfDescription.Text = Lang.T("models.modelsFromTheFastflowlm") +
                              Lang.T("models.theyComeFromHugging") + Flm.ModelFolder + ").";
         hfSearch.PlaceholderText = Lang.T("models.filterEGQwen");
-        hfSort.Visible = false;
+        hfSort.Visible = hfFilterLine.Visible = false;
         hfSettingsLine.Visible = false;
         hfVariantsTitle.Text = Lang.T("models.size");
         hfVariantsHint.Text = Lang.T("models.largerSmarterButSlower");

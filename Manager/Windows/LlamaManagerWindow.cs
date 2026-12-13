@@ -95,6 +95,8 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     // Hugging Face
     private readonly TextBox hfSearch;
     private readonly ComboBox hfSort, hfPlacement, hfContext, hfMmproj;
+    private CheckBox hfOnlyImage = null!, hfOnlyVideo = null!;
+    private Control hfFilterLine = null!;
     private readonly ListBox hfResults, hfVariants;
     private readonly Label hfTitle, hfInfo, hfStatus;
     private readonly FlowLayoutPanel hfChips;
@@ -239,6 +241,12 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         hfDescription = Dimmed(Lang.T("models.onlyReposWithGguf"));
         HfRow(hfDescription, SizeType.AutoSize);
         HfRow(TextLine(hfSearch, hfSort, hfSearchButton), SizeType.AutoSize);
+        hfOnlyImage = new CheckBox { Text = Lang.T("models.image"), AutoSize = true, ForeColor = ThemeColors.Text, Margin = new Padding(S(10), S(4), 0, 0) };
+        hfOnlyVideo = new CheckBox { Text = Lang.T("models.video"), AutoSize = true, ForeColor = ThemeColors.Text, Margin = new Padding(S(10), S(4), 0, 0) };
+        hfOnlyImage.CheckedChanged += async (_, _) => await HfSearchAsync();
+        hfOnlyVideo.CheckedChanged += async (_, _) => await HfSearchAsync();
+        hfFilterLine = TextLine(Small(Lang.T("models.onlyWith")), hfOnlyImage, hfOnlyVideo);
+        HfRow(hfFilterLine, SizeType.AutoSize);
         HfRow(hfResults, SizeType.Percent, 45);
         HfRow(hfRepo, SizeType.AutoSize);
         HfRow(variantsHeader, SizeType.AutoSize);
@@ -912,8 +920,12 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         capabilities.Controls.Clear();
         capabilities.Controls.Add(Chip("Text", ThemeColors.Text));
         GgufInfo? mm = e.MmprojFile is string f && File.Exists(f) ? Gguf.Read(f) : null;
-        if (mm?.HasImage == true) capabilities.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.mmprojFileWithImage")));
-        if (mm?.HasImage == true && e.VideoMeta) capabilities.Controls.Add(Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoTip")));
+        if (mm?.HasImage == true)
+        {
+            capabilities.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.mmprojFileWithImage")));
+            capabilities.Controls.Add(e.VideoMeta ? Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoTip"))
+                              : Chip(Lang.T("models.noVideo"), ThemeColors.Dimmed, Lang.T("models.noVideoTip")));
+        }
         else capabilities.Controls.Add(Chip(Lang.T("models.noImage"), ThemeColors.Dimmed, Lang.T("models.withoutAnMmprojFile")));
         if (mm?.HasAudio == true) capabilities.Controls.Add(Chip("Audio ✓", ThemeColors.Green));
         if (info != null)
@@ -1448,7 +1460,8 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             }
             HfReport(Lang.T("models.searching"), ThemeColors.Yellow);
             string sort = hfSort.SelectedIndex switch { 1 => "likes", 2 => "lastModified", 3 => "trendingScore", _ => "downloads" };
-            List<HfModel> list = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf");
+            List<HfModel> list = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf",
+                                                             hfOnlyImage.Checked, !hfExl && hfOnlyVideo.Checked);
             if (ct.IsCancellationRequested) return;
             foreach (HfModel m in list) hfResults.Items.Add(m);
             HfReport(list.Count == 0 ? Lang.T("images.nothingFound") : Lang.T("models.0ReposPickOne", list.Count), list.Count == 0 ? ThemeColors.Red : ThemeColors.Dimmed);
@@ -1561,8 +1574,12 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     {
         hfChips.Controls.Clear();
         hfChips.Controls.Add(Chip("Text", ThemeColors.Text));
-        if (m.Image && hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.understandsImagesWithThe")));
-        if (m.Video && hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoHfTip")));
+        if (m.Image && hasMmproj)
+        {
+            hfChips.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.understandsImagesWithThe")));
+            hfChips.Controls.Add(m.Video ? Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoHfTip"))
+                         : Chip(Lang.T("models.noVideo"), ThemeColors.Dimmed, Lang.T("models.noVideoTip")));
+        }
         else if (m.Image) hfChips.Controls.Add(Chip(Lang.T("models.imageMmprojMissingIn"), ThemeColors.Yellow));
         else if (hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.imageMmprojPresent"), ThemeColors.Green));
         else hfChips.Controls.Add(Chip(Lang.T("models.noImage"), ThemeColors.Dimmed));

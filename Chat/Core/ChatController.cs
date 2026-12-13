@@ -350,7 +350,7 @@ internal sealed class ChatController : IDisposable
                             ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
                             ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
-                            ["helperModel"] = settings.HelperModel, ["compactKeep"] = settings.CompactKeepPercent,
+                            ["helperModel"] = settings.HelperModel, ["compactKeep"] = settings.CompactKeepPercent, ["ffmpeg"] = AnimationVideo.Available,
                         },
                     });
                     // Hinweis auf eine veraltete Browser-Engine (nur Windows, einmal je Start)
@@ -866,7 +866,12 @@ internal sealed class ChatController : IDisposable
         if (forChat != null && (newAttachments || forChat.Messages.Any(n => n.Attachments.Any(a => !a.Deleted))))
         {
             string root = AttachmentsFolder(forChat.Id);
-            list.Add(new GrantedLocation(new Location { Id = "attachments", Name = ChatRunner.AttachmentsName, Path = root }, false, root));
+            // Einzelbilder und Videos älterer Chats lagen hier; ausblenden, damit die KI die Animation ansieht statt Dateinamen zu lesen
+            var hidden = new HashSet<string>(forChat.Messages.SelectMany(n => n.Attachments)
+                .SelectMany(a => (a.Frames ?? new()).Select(f => f.RelativePath).Append(a.VideoPath))
+                .OfType<string>().Select(p => Path.GetFullPath(Path.Combine(Settings.DataFolder, p))), StringComparer.OrdinalIgnoreCase);
+            list.Add(new GrantedLocation(new Location { Id = "attachments", Name = ChatRunner.AttachmentsName, Path = root }, false, root,
+                                         Hidden: hidden.Count > 0 ? hidden : null));
         }
         // Bilder des Chats (vom Bildwerkzeug erzeugt): nur lesen, damit die KI ihre eigenen Bilder ansehen kann
         // (Entscheidung des Nutzers 12.12.2026); nur dieser Chat, nicht die Bilder anderer Chats oder der ComfyUI-Ausgabe
@@ -901,12 +906,14 @@ internal sealed class ChatController : IDisposable
             {
                 if (a.RelativePath != null) File.Delete(Path.Combine(Settings.DataFolder, a.RelativePath));
                 foreach (AttachmentFrame f in a.Frames ?? new()) File.Delete(Path.Combine(Settings.DataFolder, f.RelativePath));
+                if (a.VideoPath != null) File.Delete(Path.Combine(Settings.DataFolder, a.VideoPath));
             }
             catch (Exception ex) { AppLog.Error(ex); return Task.FromResult($"Fehler: {a.Name} ließ sich nicht löschen ({ex.Message})."); }
             a.Deleted = true;
             names.Add(a.Name);
         }
-        try { if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder); } catch { }
+        foreach (string f in new[] { folder, Path.Combine(Settings.DataFolder, ChatRunner.MediaFolder(c.Id)) })
+            try { if (Directory.Exists(f) && !Directory.EnumerateFileSystemEntries(f).Any()) Directory.Delete(f); } catch { }
         Documents.Forget(folder);
         History.Save(c);
         Post(new JsonObject { ["type"] = "attachmentsDeleted", ["id"] = c.Id });
@@ -1557,7 +1564,7 @@ internal sealed class ChatController : IDisposable
             }).ToArray()),
             ["messages"] = new JsonArray(chat.Messages.Select((n, i) => (JsonNode)ChatRunner.ToJson(n, i)).ToArray()),
         });
-        _ = PostContextAsync(chat.Model);
+        // Füllstand fragt die Oberfläche danach selbst ab („contextFor“), für das dort gewählte Modell
     }
 
     /// <summary>
@@ -1585,7 +1592,7 @@ internal sealed class ChatController : IDisposable
                     }
                     else if (size == null && settings.ContextSizes.TryGetValue(model.Id, out int known)) size = known;
                 }
-                if (size != null) json["size"] = size;
+                json["size"] = size;   // unbekannt = leer, nie der Wert eines früher genutzten Modells
             }
             if (chat == shown) Post(json);
         }
@@ -1657,7 +1664,8 @@ internal sealed class ChatController : IDisposable
                                                           ? fr.Select(f => new NewFrame(Convert.FromBase64String(f!["data"]!.GetValue<string>()),
                                                                                          f["t"]?.GetValue<double>())).ToList()
                                                           : null,
-                                                      a["duration"]?.GetValue<double>()));
+                                                      a["duration"]?.GetValue<double>(),
+                                                      a["webm"]?.GetValue<string>() is { Length: > 0 } webm ? Convert.FromBase64String(webm) : null));
                 Message n = await runner.AddUserMessageAsync(chat, m["text"]?.GetValue<string>() ?? "", attachments, running.Token);
                 Post(new JsonObject { ["type"] = "user", ["message"] = ChatRunner.ToJson(n, chat.Messages.Count - 1), ["title"] = chat.Title, ["id"] = chat.Id });
                 History.Save(chat);
@@ -1803,7 +1811,9 @@ internal sealed class ChatController : IDisposable
         foreach (Message x in remove)
         {
             chat.Messages.Remove(x);
-            foreach (string? file in x.Images.Select(b => b.RelativePath).Concat(x.Attachments.Select(a => a.RelativePath)))
+            foreach (string? file in x.Images.Select(b => b.RelativePath).Concat(x.Attachments.Select(a => a.RelativePath))
+                         .Concat(x.Attachments.Select(a => a.VideoPath))
+                         .Concat(x.Attachments.SelectMany(a => (a.Frames ?? new()).Select(f => f.RelativePath))))
             {
                 if (file == null) continue;
                 try { File.Delete(Path.Combine(Settings.DataFolder, file)); } catch { }

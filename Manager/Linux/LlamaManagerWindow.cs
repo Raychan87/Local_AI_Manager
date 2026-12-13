@@ -104,6 +104,8 @@ internal sealed partial class LlamaManagerWindow : Window
     // Hugging Face
     private readonly TextBox hfSearch;
     private readonly ComboBox hfSort, hfPlacement, hfContext, hfMmproj;
+    private CheckBox hfOnlyImage = null!, hfOnlyVideo = null!;
+    private Control hfFilterLine = null!;
     private readonly ListBox hfResults, hfVariants;
     private readonly TextBlock hfTitle, hfInfo, hfStatus;
     private readonly WrapPanel hfChips;
@@ -238,12 +240,22 @@ internal sealed partial class LlamaManagerWindow : Window
         searchLine.Children.Add(hfSearch);
         searchLine.Children.Add(hfSort);
         searchLine.Children.Add(hfSearchButton);
+        hfOnlyImage = new CheckBox { Content = Lang.T("models.image"), VerticalAlignment = VerticalAlignment.Center };
+        hfOnlyVideo = new CheckBox { Content = Lang.T("models.video"), VerticalAlignment = VerticalAlignment.Center };
+        hfOnlyImage.IsCheckedChanged += async (_, _) => await HfSearchAsync();
+        hfOnlyVideo.IsCheckedChanged += async (_, _) => await HfSearchAsync();
+        var filterLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        foreach (Control c in new Control[] { Small(Lang.T("models.onlyWith")), hfOnlyImage, hfOnlyVideo }) filterLine.Children.Add(c);
+        hfFilterLine = filterLine;
+        var searchArea = new StackPanel();
+        searchArea.Children.Add(searchLine);
+        searchArea.Children.Add(filterLine);
 
         hfDescription = Label(Lang.T("models.onlyReposWithGguf"), K.Dimmed);
         hfDescription.Margin = new Thickness(0, 4, 0, 0);
         Control[] hfRows =
         {
-            hfHeading = Label(Lang.T("models.addFromHuggingFace"), K.Text, 20, bold: true), hfDescription, searchLine, hfResults, hfRepo,
+            hfHeading = Label(Lang.T("models.addFromHuggingFace"), K.Text, 20, bold: true), hfDescription, searchArea, hfResults, hfRepo,
             variantsHeader, hfVariants, hfSettings, hfProgress, hfStatus, hfButtons,
         };
         for (int i = 0; i < hfRows.Length; i++)
@@ -894,8 +906,12 @@ internal sealed partial class LlamaManagerWindow : Window
         ClearChips();
         AddChip(Chip("Text", K.Text));
         GgufInfo? mm = e.MmprojFile is string f && File.Exists(f) ? Gguf.Read(f) : null;
-        if (mm?.HasImage == true) AddChip(Chip(Lang.T("models.image2"), K.Green, Lang.T("models.mmprojFileWithImage")));
-        if (mm?.HasImage == true && e.VideoMeta) AddChip(Chip(Lang.T("models.video2"), K.Green, Lang.T("models.videoTip")));
+        if (mm?.HasImage == true)
+        {
+            AddChip(Chip(Lang.T("models.image2"), K.Green, Lang.T("models.mmprojFileWithImage")));
+            AddChip(e.VideoMeta ? Chip(Lang.T("models.video2"), K.Green, Lang.T("models.videoTip"))
+                              : Chip(Lang.T("models.noVideo"), K.Dimmed, Lang.T("models.noVideoTip")));
+        }
         else AddChip(Chip(Lang.T("models.noImage"), K.Dimmed, Lang.T("models.withoutAnMmprojFile")));
         if (mm?.HasAudio == true) AddChip(Chip("Audio ✓", K.Green));
         if (info != null)
@@ -1438,7 +1454,8 @@ internal sealed partial class LlamaManagerWindow : Window
             }
             HfReport(Lang.T("models.searching"), K.Yellow);
             string sort = hfSort.SelectedIndex switch { 1 => "likes", 2 => "lastModified", 3 => "trendingScore", _ => "downloads" };
-            List<HfModel> found = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf");
+            List<HfModel> found = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf",
+                                                             hfOnlyImage.IsChecked == true, !hfExl && hfOnlyVideo.IsChecked == true);
             if (ct.IsCancellationRequested) return;
             foreach (HfModel m in found) AddHfResult(m);
             HfReport(found.Count == 0 ? Lang.T("images.nothingFound") : Lang.T("models.0ReposPickOne", found.Count), found.Count == 0 ? K.Red : K.Dimmed);
@@ -1552,8 +1569,12 @@ internal sealed partial class LlamaManagerWindow : Window
     {
         ClearHfChips();
         AddHfChip(Chip("Text", K.Text));
-        if (m.Image && hasMmproj) AddHfChip(Chip(Lang.T("models.image2"), K.Green, Lang.T("models.understandsImagesWithThe")));
-        if (m.Video && hasMmproj) AddHfChip(Chip(Lang.T("models.video2"), K.Green, Lang.T("models.videoHfTip")));
+        if (m.Image && hasMmproj)
+        {
+            AddHfChip(Chip(Lang.T("models.image2"), K.Green, Lang.T("models.understandsImagesWithThe")));
+            AddHfChip(m.Video ? Chip(Lang.T("models.video2"), K.Green, Lang.T("models.videoHfTip"))
+                         : Chip(Lang.T("models.noVideo"), K.Dimmed, Lang.T("models.noVideoTip")));
+        }
         else if (m.Image) AddHfChip(Chip(Lang.T("models.imageMmprojMissingIn"), K.Yellow));
         else if (hasMmproj) AddHfChip(Chip(Lang.T("models.imageMmprojPresent"), K.Green));
         else AddHfChip(Chip(Lang.T("models.noImage"), K.Dimmed));

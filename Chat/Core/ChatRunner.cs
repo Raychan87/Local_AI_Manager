@@ -7,7 +7,8 @@ namespace Local_AI_Chat;
 /// <summary>Eingehender Anhang aus der Oberfläche (Datei-Auswahl, Ziehen, Strg+V).</summary>
 /// <param name="Frames">Einzelbilder einer Animation, wenn die Oberfläche sie schon zerlegt hat.</param>
 /// <param name="Duration">Länge der Animation in Sekunden, falls bekannt.</param>
-internal sealed record NewAttachment(string Name, string Mime, byte[] Data, List<NewFrame>? Frames = null, double? Duration = null);
+/// <param name="Webm">GIF/WebP als WebM, aufgenommen von der Oberfläche (nur wenn es hier kein ffmpeg gibt).</param>
+internal sealed record NewAttachment(string Name, string Mime, byte[] Data, List<NewFrame>? Frames = null, double? Duration = null, byte[]? Webm = null);
 
 /// <summary>Ein Einzelbild einer Animation (PNG) samt Zeitpunkt in Sekunden.</summary>
 internal sealed record NewFrame(byte[] Data, double? Seconds);
@@ -95,7 +96,8 @@ internal sealed partial class ChatRunner
                     try { attachment.Upload = await mcp.UploadAsync(a.Data, a.Name, ct); }
                     catch (Exception ex) { AppLog.Error(ex); post(Notice("Bild nicht zum PC hochgeladen: " + ex.Message)); }
                 }
-                if (attachment.Animated) await StoreFramesAsync(attachment, a, folder, ct);
+                if (attachment.Animated) await StoreFramesAsync(attachment, a, chat.Id, ct);
+                if (attachment.Animated && !video) await StoreVideoAsync(chat.Id, attachment, a.Webm, ct);
             }
             else if (Documents.Supports(a.Name))
                 attachment.Kind = "document";
@@ -109,6 +111,12 @@ internal sealed partial class ChatRunner
         if (chat.Title == "Neuer Chat") chat.Title = TitleFrom(n);
         return n;
     }
+
+    /// <summary>
+    /// Hilfsdateien der Anhänge (Einzelbilder, umgewandelte Videos), relativ zum Datenordner. Kein freigegebener Ort: die KI
+    /// sieht nur die Anhänge selbst, nicht deren Hilfsdateien.
+    /// </summary>
+    public static string MediaFolder(string chatId) => Path.Combine("chats", chatId, "media");
 
     /// <summary>So viele Einzelbilder bekommt ein Modell ohne Video je Animation.</summary>
     public const int FrameCount = 12;
@@ -131,10 +139,45 @@ internal sealed partial class ChatRunner
     }
 
     /// <summary>
+    /// GIF/WebP zusätzlich als Video speichern (für Modelle mit Video): erst ffmpeg, sonst das WebM der Oberfläche; klappt
+    /// beides nicht, bleibt es bei den Einzelbildern.
+    /// </summary>
+    private static async Task StoreVideoAsync(string chatId, Attachment a, byte[]? webm, CancellationToken ct)
+    {
+        if (a.RelativePath == null || a.Deleted) return;
+        string folder = MediaFolder(chatId);
+        Directory.CreateDirectory(Path.Combine(Settings.DataFolder, folder));
+        string stem = Path.Combine(folder, Path.GetFileNameWithoutExtension(a.RelativePath) + "_video");
+        string mp4 = stem + ".mp4";
+        if (await AnimationVideo.ConvertAsync(Path.Combine(Settings.DataFolder, a.RelativePath), Path.Combine(Settings.DataFolder, mp4), ct))
+            a.VideoPath = mp4;
+        else if (webm is { Length: > 0 })
+        {
+            string rel = stem + ".webm";
+            await File.WriteAllBytesAsync(Path.Combine(Settings.DataFolder, rel), webm, ct);
+            a.VideoPath = rel;
+        }
+    }
+
+    /// <summary>Ältere GIF/WebP im Verlauf (ohne Video) für ein Modell mit Video nachträglich umwandeln (einmal, dann gespeichert).</summary>
+    private static async Task PrepareVideosAsync(Conversation chat, ModelInfo model, CancellationToken ct)
+    {
+        if (!model.Video || !AnimationVideo.Available) return;
+        bool changed = false;
+        foreach (Attachment a in chat.Messages.Where(n => n.Role == "user").SelectMany(n => n.Attachments)
+                                     .Where(a => a.Kind == "image" && a.Animated && !a.Deleted && a.VideoPath == null).ToList())
+        {
+            await StoreVideoAsync(chat.Id, a, null, ct);
+            changed |= a.VideoPath != null;
+        }
+        if (changed) History.Save(chat);
+    }
+
+    /// <summary>
     /// Einzelbilder einer Animation speichern: von der Oberfläche (zerlegt im eingebauten Browser), sonst vom Bild-Server
     /// (ffmpeg auf dem PC mit dem Manager). Klappt beides nicht, bleibt die Animation ohne Einzelbilder.
     /// </summary>
-    private async Task StoreFramesAsync(Attachment attachment, NewAttachment a, string folder, CancellationToken ct)
+    private async Task StoreFramesAsync(Attachment attachment, NewAttachment a, string chatId, CancellationToken ct)
     {
         List<NewFrame>? frames = a.Frames is { Count: > 0 } ? a.Frames : null;
         double? duration = a.Duration;
@@ -149,6 +192,8 @@ internal sealed partial class ChatRunner
             post(Notice(Lang.T("attach.frames.failed", a.Name)));
             return;
         }
+        string folder = MediaFolder(chatId);
+        Directory.CreateDirectory(Path.Combine(Settings.DataFolder, folder));
         string id = Guid.NewGuid().ToString("N")[..8];
         attachment.Frames = new();
         for (int i = 0; i < frames.Count; i++)
@@ -194,12 +239,17 @@ internal sealed partial class ChatRunner
         // Web-Inhalte aus früheren Antworten stehen weiter im Verlauf: auch dann vor Befehlen und Änderungen nachfragen
         if (chat.Messages.Any(n => n.Role == "tool" && n.ToolName != null && (WebTools.Handles(n.ToolName) || BrowserTools.Handles(n.ToolName)))) o.Files.MarkWeb();
         JsonArray tools = Tools(o, sub: false);
+        await PrepareVideosAsync(chat, model, ct);
         int dropped = 0;
         for (int round = 0; round < MaxRounds + jobs.Count; round++)   // jeder Bericht eines Sub-Agenten darf eine Runde mehr kosten
         {
             // inzwischen fertige Sub-Agenten: Bericht vor der nächsten Anfrage in den Verlauf
             await DeliverReportsAsync(chat, wait: false, ct);
             model = model with { Context = await ContextSizeAsync(chat, model, ct) };
+            // Anzeige gleich auf das Modell dieser Anfrage stellen (nach einem Modellwechsel erst hier bekannt)
+            JsonObject shown = ContextJson(chat);
+            shown["size"] = model.Context;
+            post(shown);
             JsonArray messages = ApiMessages(chat, model, o);
             if (await CompactIfFullAsync(chat, model, o, messages, tools, ct)) messages = ApiMessages(chat, model, o);
             // Weglassen nur noch als Notnagel: wenn es laut Zählung wirklich nicht mehr hineinpasst
@@ -986,9 +1036,12 @@ internal sealed partial class ChatRunner
                     text.Append("\n" + Lang.T("attach.image.generation", a.Name) + "\n```\n" + generation + "\n```");
                 if (!(model.Vision || model.Video) || data == null) continue;
                 List<byte[]> frames = a.Animated ? FrameData(a) : new();
-                if (a.Animated && model.Video)
-                    // Modelle mit Video bekommen die Datei selbst (llama.cpp zerlegt sie mit ffmpeg)
-                    videos.Add($"data:{a.Mime ?? "video/mp4"};base64,{Convert.ToBase64String(data)}");
+                string? asVideo = a.Kind == "video" ? path : a.VideoPath != null ? Path.Combine(Settings.DataFolder, a.VideoPath) : null;
+                if (a.Animated && model.Video && asVideo != null && File.Exists(asVideo))
+                    // Modelle mit Video bekommen ein Video (llama.cpp zerlegt es mit ffmpeg): MP4/WebM selbst, GIF/WebP als
+                    // umgewandeltes Video – die Originale liest llama.cpp nur als Standbild (mtmd-helper.cpp, belegt 13.12.2026)
+                    videos.Add($"data:{(asVideo.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : a.Kind == "video" ? a.Mime ?? "video/mp4" : "video/mp4")};base64,"
+                               + Convert.ToBase64String(a.Kind == "video" ? data : File.ReadAllBytes(asVideo)));
                 else if (frames.Count > 0)
                 {
                     // Modelle ohne Video: Einzelbilder in zeitlicher Reihenfolge

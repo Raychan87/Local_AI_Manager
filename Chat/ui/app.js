@@ -443,7 +443,8 @@ function revealFiles(paths, open = false) {
 }
 
 function showChat(c) {
-  if (state.chatId !== c.id) closeViewerForChatSwitch();
+  const switched = state.chatId !== c.id;
+  if (switched) closeViewerForChatSwitch();
   state.chatId = c.id;
   const v = $("#messages"); v.innerHTML = "";
   if (!c.messages.length) {
@@ -462,7 +463,9 @@ function showChat(c) {
   }
   flushFiles();
   regenerateButton();
-  if (c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
+  // Modell des Chats nur beim Öffnen übernehmen; beim Neuzeichnen (Löschen, Bearbeiten, Komprimieren) bleibt die Auswahl des Nutzers
+  if (switched && c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
+  post({ type: "contextFor", model: $("#modelSelect").value || c.model || null });   // Füllstand und Maximum zum angezeigten Modell
   // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
   state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous", hubLocked: !!c.hubLocked,
                  folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, changes: c.changes || [] };
@@ -650,7 +653,7 @@ function submit() {
 
 function send(t) {
   setBusy(true);
-  post({ type: "send", text: t, attachments: state.attachments.map(({ name, mime, data, frames, duration }) => ({ name, mime, data, frames, duration })), ...options() });
+  post({ type: "send", text: t, attachments: state.attachments.map(({ name, mime, data, frames, duration, webm }) => ({ name, mime, data, frames, duration, webm })), ...options() });
   input.value = ""; resizeInput();
   state.attachments = []; showAttachments();
 }
@@ -769,6 +772,49 @@ async function videoFrames(file) {
   } catch { return null; }
   finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
 }
+/**
+ * GIF/WebP als WebM aufnehmen, für Modelle mit Video (llama.cpp liest GIF/WebP nur als Standbild). Nur wenn es auf diesem
+ * Rechner kein ffmpeg gibt (sonst wandelt der Chat selbst um). Läuft in Echtzeit; null = nicht möglich oder zu lang.
+ */
+const WEBM_MAX_SECONDS = 30;
+async function recordWebm(file) {
+  if (state.settings?.ffmpeg !== false || typeof ImageDecoder === "undefined" || typeof MediaRecorder === "undefined") return null;
+  const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type) return null;
+  const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+  try {
+    await dec.tracks.ready; await dec.completed;
+    const n = dec.tracks.selectedTrack?.frameCount || 0;
+    if (n < 2) return null;
+    const first = (await dec.decode({ frameIndex: 0 })).image;
+    const scale = Math.min(1, FRAME_SIZE / Math.max(first.displayWidth, first.displayHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(2, Math.round(first.displayWidth * scale / 2) * 2); c.height = Math.max(2, Math.round(first.displayHeight * scale / 2) * 2);
+    first.close();
+    const g = c.getContext("2d");
+    const chunks = [], rec = new MediaRecorder(c.captureStream(30), { mimeType: type });
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((ok) => { rec.onstop = ok; });
+    let total = 0;
+    rec.start();
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      const ms = Math.max(20, (image.duration || 100000) / 1000);
+      total += ms;
+      g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(image, 0, 0, c.width, c.height);
+      image.close();
+      if (total > WEBM_MAX_SECONDS * 1000) { rec.stop(); await stopped; return null; }
+      await new Promise((ok) => setTimeout(ok, ms));
+    }
+    rec.stop(); await stopped;
+    const blob = new Blob(chunks, { type: "video/webm" });
+    if (!blob.size) return null;
+    const url = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
+    return String(url).split(",")[1] || null;
+  } catch { return null; }
+  finally { dec.close(); }
+}
 /** Erstes Einzelbild als Vorschau (Data-URL). */
 const framePreview = (f) => f ? "data:image/png;base64," + f.data : null;
 /** WebP mit Animations-Bit (VP8X, Bit 1) – auch ohne ImageDecoder erkennbar. */
@@ -790,7 +836,8 @@ async function readFile(file, still) {
     try { split = await imageFrames(file); } catch { /* nicht zerlegbar: der Bild-Server versucht es */ }
     if (split || (file.type === "image/webp" && await animatedWebp(file))) {
       const r = await readFileRaw(file);
-      return { ...r, frames: split?.frames, duration: split?.duration };
+      const webm = split ? await recordWebm(file) : null;
+      return { ...r, frames: split?.frames, duration: split?.duration, webm };
     }
   }
   if (file.type.startsWith("image/") && !IMAGE_OK.includes(file.type)) {
@@ -3577,7 +3624,12 @@ bridge.listen((m) => {
           a.content.classList.remove("cursor");
           if (a.text) markdown(a.content, a.text, true);
           if (a.thoughts) { a.thoughts.classList.remove("thinking"); a.thoughts.querySelector("summary").textContent = T("chat.thoughts"); }
-          a.root.append(el("div", "muted small", T("chat.stopped")));
+          // nicht im Verlauf gespeichert: „Löschen“ entfernt sie nur aus der Anzeige (ohne Rückfrage, es geht nichts verloren)
+          const footer = el("div", "footer"), del = el("button", "deleteButton", T("chat.delete"));
+          del.title = T("chat.delete.title");
+          del.onclick = () => a.root.remove();
+          footer.append(el("span", null, T("chat.stopped")), del);
+          a.root.append(footer);
         }
       }
       current = null;

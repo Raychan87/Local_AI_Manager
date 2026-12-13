@@ -131,6 +131,17 @@ internal static class AppLog
     /// <summary>Data/Logs im Local_AI-Ordner, sonst der eigene Datenordner. Der Ordner wird angelegt.</summary>
     private static string FindFolder()
     {
+        string? root = FindRoot();
+        string logs = root != null
+            ? Path.Combine(root, "Data", "Logs")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", AppFolder, "Logs");
+        try { Directory.CreateDirectory(logs); } catch { }
+        return logs;
+    }
+
+    /// <summary>Local-AI-Ordner (mit Config, Tools, Data) auf diesem Rechner; null = keiner (z. B. Notebook nur mit der exe).</summary>
+    public static string? FindRoot()
+    {
         string? root = null;
         try
         {
@@ -151,10 +162,6 @@ internal static class AppLog
             }
         }
         catch { }
-        string logs = root != null
-            ? Path.Combine(root, "Data", "Logs")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Local_AI", AppFolder, "Logs");
-        try { Directory.CreateDirectory(logs); } catch { }
-        return logs;
+        return root;
     }
 }

@@ -23,8 +23,12 @@ internal static class PermissionModes
 /// <summary>
 /// Ein für den Chat freigegebener Ort mit vollem Pfad. Trusted: Zentrale bzw. Projektordner – Anlegen, Ändern und Verschieben
 /// ohne Rückfrage (Löschen und Befehle folgen weiter dem Modus des Chats).
+/// Hidden: volle Pfade von Dateien, die im Ort nicht aufgelistet werden (Hilfsdateien älterer Chats in „Anhänge“).
 /// </summary>
-internal sealed record GrantedLocation(Location Location, bool Write, string Root, bool Trusted = false);
+internal sealed record GrantedLocation(Location Location, bool Write, string Root, bool Trusted = false, IReadOnlySet<string>? Hidden = null)
+{
+    public bool IsHidden(string full) => Hidden?.Contains(Path.GetFullPath(full)) == true;
+}
 
 /// <summary>
 /// Eine Datei-Aktion der KI: für die Rückfrage (was sie vorhat) und für „Geändert“ im Dateibereich (was sie getan hat).
@@ -357,6 +361,7 @@ internal sealed class FileTools
             list.Add(new Entry(System.IO.Path.GetFileName(d), Show(g, d), true, 0, new DirectoryInfo(d).LinkTarget != null));
         foreach (string f in Directory.GetFiles(full).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase))
         {
+            if (g.IsHidden(f)) continue;
             var info = new FileInfo(f);
             list.Add(new Entry(info.Name, Show(g, f), false, info.Length, info.LinkTarget != null));
         }
@@ -482,6 +487,7 @@ internal sealed class FileTools
             foreach (string f in files)
             {
                 if (lines.Count >= MaxListEntries) return;
+                if (g.IsHidden(f)) continue;
                 var info = new FileInfo(f);
                 lines.Add($"{indent}{info.Name}  ({Size(info.Length)}, {info.LastWriteTime:yyyy-MM-dd HH:mm})");
             }
@@ -574,6 +580,7 @@ internal sealed class FileTools
                 foreach (string f in Directory.GetFiles(folder))
                 {
                     if (results.Count >= MaxSearchResults) break;
+                    if (g.IsHidden(f)) continue;
                     if (name != null && !name.IsMatch(Path.GetFileName(f))) continue;
                     if (text.Length > 0)
                     {

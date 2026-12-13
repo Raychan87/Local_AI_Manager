@@ -43,7 +43,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 | **exllamav3**  | EXL3                                                       | sehr kompakt, nur NVIDIA                                                                                                                                              |
 | **FastFlowLM** | Modelle auf der NPU, unter Windows auch auf der Radeon-GPU | AMD Ryzen AI 300/400; ein NPU-Modell läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
 
-- Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste)
+- Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste); Haken **Bild** / **Video** zeigen nur passende Modelle
 - Fähigkeiten auf einen Blick: **Bild**, **Video**, Werkzeuge, Denken – „Video“ laut Hugging Face oder geschätzt an der mmproj-Datei (Qwen-VL, GLM-4V, InternVL, MiniCPM-V); llama.cpp bekommt dafür ffmpeg
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung
 - **„Testen“** misst VRAM, RAM und Tempo (8k Prompt, schnelle Modelle zusätzlich 12k + 1k Antwort) für jede Betriebsart
@@ -116,7 +116,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, nach dem Lesen von Webseiten Rückfrage vor Befehlen und Änderungen (auch bei YOLO) |
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf |
-| Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen das Video, Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
+| Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen ein Video (GIF/WebP umgewandelt mit ffmpeg, sonst im Chat aufgenommen), Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |
 | Zentralen        | Work und Privat getrennt, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; Chats je Bereich Work, Privat oder Anonym                                    |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln; löschen nur aus der Liste oder samt Chats (der Ordner bleibt immer)                            |
