@@ -678,7 +678,7 @@ internal sealed partial class LlamaManagerWindow
         hfHeading.Text = Lang.T("models.addFromHuggingFace");
         hfVariantsTitle.Text = Lang.T("models.variantQuantization");
         hfSort.Visible = hfSettingsLine.Visible = hfFilterLine.Visible = true;
-        hfOnlyVideo.Visible = !exl;   // EXL3: keine Videos
+        hfOnlyVideo.Visible = hfOnlyAudio.Visible = !exl;   // EXL3: keine Videos, kein Ton
         hfDescription.Text = exl
             ? Lang.T("models.onlyReposWithExl3")
             : Lang.T("models.onlyReposWithGguf");

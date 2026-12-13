@@ -43,8 +43,8 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 | **exllamav3**  | EXL3                                                       | sehr kompakt, nur NVIDIA                                                                                                                                              |
 | **FastFlowLM** | Modelle auf der NPU, unter Windows auch auf der Radeon-GPU | AMD Ryzen AI 300/400; ein NPU-Modell läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
 
-- Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste); Haken **Bild** / **Video** zeigen nur passende Modelle
-- Fähigkeiten auf einen Blick: **Bild**, **Video**, Werkzeuge, Denken – „Video“ laut Hugging Face oder geschätzt an der mmproj-Datei (Qwen-VL, GLM-4V, InternVL, MiniCPM-V); llama.cpp bekommt dafür ffmpeg
+- Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste); Haken **Bild** / **Video** / **Ton** zeigen nur passende Modelle
+- Fähigkeiten auf einen Blick: **Bild**, **Video**, **Ton**, Werkzeuge, Denken – „Video“ laut Hugging Face (Tags, Chat-Vorlage) oder geschätzt an der mmproj-Datei (Qwen-VL, GLM-4V, InternVL, MiniCPM-V, Gemma 4), llama.cpp bekommt dafür ffmpeg; „Ton“ laut mmproj-Datei (der Chat sendet noch keinen Ton)
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung
 - **„Testen“** misst VRAM, RAM und Tempo (8k Prompt, schnelle Modelle zusätzlich 12k + 1k Antwort) für jede Betriebsart
 - **Anfrage-Parameter** (Temperatur, Denken …) und **Aliase** (dasselbe Modell mit anderen Einstellungen)

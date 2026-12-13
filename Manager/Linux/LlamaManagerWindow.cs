@@ -104,7 +104,7 @@ internal sealed partial class LlamaManagerWindow : Window
     // Hugging Face
     private readonly TextBox hfSearch;
     private readonly ComboBox hfSort, hfPlacement, hfContext, hfMmproj;
-    private CheckBox hfOnlyImage = null!, hfOnlyVideo = null!;
+    private CheckBox hfOnlyImage = null!, hfOnlyVideo = null!, hfOnlyAudio = null!;
     private Control hfFilterLine = null!;
     private readonly ListBox hfResults, hfVariants;
     private readonly TextBlock hfTitle, hfInfo, hfStatus;
@@ -242,10 +242,12 @@ internal sealed partial class LlamaManagerWindow : Window
         searchLine.Children.Add(hfSearchButton);
         hfOnlyImage = new CheckBox { Content = Lang.T("models.image"), VerticalAlignment = VerticalAlignment.Center };
         hfOnlyVideo = new CheckBox { Content = Lang.T("models.video"), VerticalAlignment = VerticalAlignment.Center };
+        hfOnlyAudio = new CheckBox { Content = Lang.T("models.audio"), VerticalAlignment = VerticalAlignment.Center };
         hfOnlyImage.IsCheckedChanged += async (_, _) => await HfSearchAsync();
         hfOnlyVideo.IsCheckedChanged += async (_, _) => await HfSearchAsync();
+        hfOnlyAudio.IsCheckedChanged += async (_, _) => await HfSearchAsync();
         var filterLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (Control c in new Control[] { Small(Lang.T("models.onlyWith")), hfOnlyImage, hfOnlyVideo }) filterLine.Children.Add(c);
+        foreach (Control c in new Control[] { Small(Lang.T("models.onlyWith")), hfOnlyImage, hfOnlyVideo, hfOnlyAudio }) filterLine.Children.Add(c);
         hfFilterLine = filterLine;
         var searchArea = new StackPanel();
         searchArea.Children.Add(searchLine);
@@ -576,6 +578,7 @@ internal sealed partial class LlamaManagerWindow : Window
                 if (p.Info != null) parts.Add(Gb(p.Info.Total));
                 if (p.E.MmprojPath != null && !p.MmprojMissing) parts.Add(Lang.T("models.image"));
                 if (p.E.VideoMeta && p.E.MmprojPath != null && !p.MmprojMissing) parts.Add(Lang.T("models.video"));
+                if (p.E.AudioMeta && p.E.MmprojPath != null && !p.MmprojMissing) parts.Add(Lang.T("models.audio"));
                 if (p.FileMissing) parts.Add(Lang.T("models.fileMissing"));
                 line2 = string.Join(" · ", parts);
                 if (p.E.Placement == Placement.Cpu)
@@ -913,7 +916,7 @@ internal sealed partial class LlamaManagerWindow : Window
                               : Chip(Lang.T("models.noVideo"), K.Dimmed, Lang.T("models.noVideoTip")));
         }
         else AddChip(Chip(Lang.T("models.noImage"), K.Dimmed, Lang.T("models.withoutAnMmprojFile")));
-        if (mm?.HasAudio == true) AddChip(Chip("Audio ✓", K.Green));
+        if (mm?.HasAudio == true) AddChip(Chip(Lang.T("models.audio2"), K.Green, Lang.T("models.audioTip")));
         if (info != null)
         {
             if (info.CanUseTools) AddChip(Chip(Lang.T("models.tools"), K.Blue, Lang.T("models.chatTemplateSupportsTool")));
@@ -1041,6 +1044,7 @@ internal sealed partial class LlamaManagerWindow : Window
         // Video: bei gleicher mmproj wie gespeichert bleibt es; neue mmproj → aus ihrem Projektor geschätzt
         e.VideoMeta = e.VisionMeta && (current is ModelItem { E: { } saved } && saved.MmprojPath == e.MmprojPath
                                        ? saved.VideoMeta : LlamaModels.GuessVideo(e.MmprojFile));
+        e.AudioMeta = e.MmprojPath != null && (mmInfo?.HasAudio ?? current is ModelItem { E.AudioMeta: true });
         AdjustVisibility();
         changed = true;
         save.IsEnabled = true;
@@ -1148,7 +1152,8 @@ internal sealed partial class LlamaManagerWindow : Window
             color = K.Red;
             save.IsEnabled = true;
         }
-        if (current is ModelItem mp3 && mp3.E != null && mp3.E.MmprojPath != null && !mp3.E.VisionMeta && !changed)
+        if (current is ModelItem mp3 && mp3.E != null && mp3.E.MmprojPath != null && !mp3.E.VisionMeta && !changed
+            && !LlamaModels.AudioOnly(mp3.E.MmprojFile))
         {
             w.Add(Lang.T("models.hasAnMmprojFile"));
             save.IsEnabled = true;
@@ -1455,7 +1460,8 @@ internal sealed partial class LlamaManagerWindow : Window
             HfReport(Lang.T("models.searching"), K.Yellow);
             string sort = hfSort.SelectedIndex switch { 1 => "likes", 2 => "lastModified", 3 => "trendingScore", _ => "downloads" };
             List<HfModel> found = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf",
-                                                             hfOnlyImage.IsChecked == true, !hfExl && hfOnlyVideo.IsChecked == true);
+                                                             hfOnlyImage.IsChecked == true, !hfExl && hfOnlyVideo.IsChecked == true,
+                                                             !hfExl && hfOnlyAudio.IsChecked == true);
             if (ct.IsCancellationRequested) return;
             foreach (HfModel m in found) AddHfResult(m);
             HfReport(found.Count == 0 ? Lang.T("images.nothingFound") : Lang.T("models.0ReposPickOne", found.Count), found.Count == 0 ? K.Red : K.Dimmed);
@@ -1468,10 +1474,12 @@ internal sealed partial class LlamaManagerWindow : Window
 
     private static void DrawHfResult(DrawingContext g, Rect r, HfModel m)
     {
-        string kind = m.PipelineTask == null ? "" : m.Video ? Lang.T("models.imageVideoText") : m.Image ? Lang.T("models.imageText") : m.TaskText;
-        Draw.Text(g, m.Id, new Rect(10, 4, r.Width - 150, 20), K.Text, bold: true);
+        string kind = m.HasAudio == true && m.MmprojImage == false ? Lang.T("models.audioText")
+                      : m.PipelineTask == null ? "" : !m.Image ? m.TaskText : m.Video ? Lang.T("models.imageVideoText") : Lang.T("models.imageText");
+        if (m.HasAudio == true && m.MmprojImage != false) kind = (kind.Length > 0 ? kind + " + " : "") + Lang.T("models.audio");
+        Draw.Text(g, m.Id, new Rect(10, 4, r.Width - 210, 20), K.Text, bold: true);
         if (kind.Length > 0)
-            Draw.Text(g, kind, new Rect(r.Width - 140, 5, 130, 20), m.Image ? K.Green : K.Dimmed, Draw.Small, right: true);
+            Draw.Text(g, kind, new Rect(r.Width - 195, 5, 185, 20), m.Image ? K.Green : K.Dimmed, Draw.Small, right: true);
         var parts = new List<string>();
         if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"));
         if (m.Architecture != null) parts.Add(m.Architecture);
@@ -1514,6 +1522,12 @@ internal sealed partial class LlamaManagerWindow : Window
             hfCache[m.Id] = m;
             hfMmprojList = proj;
 
+            if (proj.Count > 0)
+            {
+                int f16 = proj.FindIndex(p => p.Label.Contains("F16", StringComparison.OrdinalIgnoreCase));
+                await HuggingFace.CheckAudioAsync(m, proj[Math.Max(0, f16)].FilePaths[0], ct);
+                if (ct.IsCancellationRequested) return;
+            }
             ShowHfChips(m, null, proj.Count > 0);
             var info = new List<string>();
             if (m.Base != null) info.Add(Lang.T("models.baseModel") + m.Base);
@@ -1576,9 +1590,9 @@ internal sealed partial class LlamaManagerWindow : Window
                          : Chip(Lang.T("models.noVideo"), K.Dimmed, Lang.T("models.noVideoTip")));
         }
         else if (m.Image) AddHfChip(Chip(Lang.T("models.imageMmprojMissingIn"), K.Yellow));
-        else if (hasMmproj) AddHfChip(Chip(Lang.T("models.imageMmprojPresent"), K.Green));
+        else if (hasMmproj && m.MmprojImage != false) AddHfChip(Chip(Lang.T("models.imageMmprojPresent"), K.Green));
         else AddHfChip(Chip(Lang.T("models.noImage"), K.Dimmed));
-        if (m.Audio) AddHfChip(Chip("Audio", K.Green));
+        if (m.HasAudio == true) AddHfChip(Chip(Lang.T("models.audio2"), K.Green, Lang.T("models.audioTip")));
         if (m.Tools || header?.CanUseTools == true) AddHfChip(Chip(Lang.T("models.tools"), K.Blue));
         if (m.Thinking || header?.CanThink == true) AddHfChip(Chip(Lang.T("models.thinking"), K.Blue));
         if (header?.IsMoe == true) AddHfChip(Chip(Lang.T("models.moeExperts", header.ExpertsActive, header.Experts), K.Yellow));

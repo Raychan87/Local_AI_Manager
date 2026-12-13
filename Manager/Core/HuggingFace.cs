@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Local_AI_Manager;
 
@@ -12,19 +13,34 @@ internal sealed class HfModel
     public string? PipelineTask, Architecture, Template, License, Base;
     public int Context;
     public bool Locked;
-    /// <summary>Repo enthält eine mmproj-Datei (nur bei der gefilterten Suche abgefragt).</summary>
-    public bool HasMmproj;
     public double Trending;
     public List<string> Tags = new();
 
     /// <summary>Versteht Bilder laut Aufgabe/Tags (die mmproj-Datei entscheidet am Ende).</summary>
     public bool Image => PipelineTask is "image-text-to-text" or "visual-question-answering" or "any-to-any" or "video-text-to-text"
                         || Tags.Any(t => t is "vision" or "multimodal" or "image-text-to-text");
-    /// <summary>Versteht Videos laut Aufgabe/Tags; sonst bekommt das Modell im Chat 12 Einzelbilder.</summary>
-    public bool Video => PipelineTask is "video-text-to-text" || Tags.Any(t => t is "video" or "video-text-to-text");
-    public bool Audio => PipelineTask is "audio-text-to-text" or "any-to-any" || Tags.Contains("audio");
-    public bool Tools => Template != null && System.Text.RegularExpressions.Regex.IsMatch(Template, @"\btools\b");
-    public bool Thinking => Template != null && System.Text.RegularExpressions.Regex.IsMatch(Template, @"<think>|enable_thinking|reasoning_content", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <summary>Versteht Videos laut Aufgabe/Tags oder Video-Platzhalter der Chat-Vorlage (GGUF-Repos tragen den Tag meist
+    /// nicht); sonst bekommt das Modell im Chat 12 Einzelbilder.</summary>
+    public bool Video => PipelineTask is "video-text-to-text" || Tags.Any(t => t is "video" or "video-text-to-text")
+                         || Template != null && VideoToken.IsMatch(Template);
+    /// <summary>Kann das Modell Ton haben? Nur eine Vorauswahl – Vorlagen nennen Audio auch ohne Ton-Encoder (Gemma 4 26B).
+    /// Ohne Aufgabe und Vorlage weiß man nichts.</summary>
+    public bool AudioCandidate => PipelineTask is "audio-text-to-text" or "any-to-any" or "automatic-speech-recognition"
+                                  || Tags.Any(t => t is "audio" or "audio-text-to-text" or "multimodal")
+                                  || Template != null && AudioToken.IsMatch(Template)
+                                  || PipelineTask == null && Template == null;
+    /// <summary>Ton laut Kopf der mmproj-Datei (clip.has_audio_encoder); null = nicht geprüft.</summary>
+    public bool? HasAudio;
+    /// <summary>Kann die mmproj-Datei Bilder (nicht nur Ton)? null = nicht geprüft.</summary>
+    public bool? MmprojImage;
+
+    private static readonly Regex VideoToken = new(@"<\|video(_pad)?\|>|<video>|['""]video['""]", RegexOptions.IgnoreCase);
+    private static readonly Regex AudioToken = new(@"<\|audio(_bos|_pad)?\|>|<audio>|['""](input_)?audio['""]", RegexOptions.IgnoreCase);
+    /// <summary>Erste mmproj-Datei im Repo (nur bei der gefilterten Suche abgefragt).</summary>
+    public string? MmprojFile;
+    public bool HasMmproj => MmprojFile != null;
+    public bool Tools => Template != null && Regex.IsMatch(Template, @"\btools\b");
+    public bool Thinking => Template != null && Regex.IsMatch(Template, @"<think>|enable_thinking|reasoning_content", RegexOptions.IgnoreCase);
 
     public string TaskText => PipelineTask switch
     {
@@ -48,32 +64,68 @@ internal static class HuggingFace
     /// <summary>Repos suchen (filter: gguf oder exl3); sortierung: downloads, likes, lastModified, trendingScore.
     /// Ohne Suchtext: alle Repos des Filters, nur nach der Sortierung (z. B. die meisten Trends).</summary>
     public static async Task<List<HfModel>> SearchAsync(string text, string sorting, CancellationToken ct, string filter = "gguf",
-                                                        bool image = false, bool video = false)
+                                                        bool image = false, bool video = false, bool audio = false)
     {
         string search = text.Trim().Length > 0 ? $"search={Uri.EscapeDataString(text.Trim())}&" : "";
         string url = $"https://huggingface.co/api/models?{search}filter={filter}&sort={sorting}&direction=-1{Fields}";
-        if (!image && !video) return await QueryAsync(url + "&limit=40", ct);
+        if (!image && !video && !audio) return await QueryAsync(url + "&limit=40", ct);
 
-        // Filter „Bild“ / „Video“ (eins davon genügt). Hugging Face kennt kein Oder: je Kennzeichen eine Abfrage.
-        // Bei GGUF zählt nur, wo die mmproj-Datei dabei ist – ohne sie sieht llama.cpp keine Bilder (Entscheidung des
-        // Nutzers 13.12.2026); deshalb mehr holen, als gezeigt wird.
+        // Filter „Bild“ / „Video“ / „Ton“ (eins davon genügt). Hugging Face kennt kein Oder: je Kennzeichen eine Abfrage,
+        // dazu eine ohne Kennzeichen (viele GGUF-Repos haben keins). Bei GGUF zählt nur, wo die mmproj-Datei dabei ist –
+        // ohne sie sieht llama.cpp keine Bilder (Entscheidung des Nutzers 13.12.2026); deshalb mehr holen, als gezeigt wird.
         bool gguf = filter == "gguf";
         var tags = new List<string>();
         if (image) tags.Add("image-text-to-text");
-        if (video) tags.AddRange(new[] { "video-text-to-text", "video" });
+        if (video) tags.AddRange(new[] { "image-text-to-text", "any-to-any", "video-text-to-text", "video" });
+        if (audio) tags.AddRange(new[] { "image-text-to-text", "any-to-any", "audio-text-to-text", "audio" });
         string more = "&limit=100&expand[]=trendingScore" + (gguf ? "&expand[]=siblings" : "");
-        List<HfModel>[] found = await Task.WhenAll(tags.Select(t => QueryAsync($"{url}&filter={t}{more}", ct)));
+        var urls = tags.Distinct().Select(t => $"{url}&filter={t}{more}").Append(url + more);
+        List<HfModel>[] found = await Task.WhenAll(urls.Select(u => QueryAsync(u, ct)));
+        bool Matches(HfModel m) => (image && m.Image) || (video && m.Video);
         IEnumerable<HfModel> all = found.SelectMany(x => x).DistinctBy(m => m.Id)
-            .Where(m => ((image && m.Image) || (video && m.Video)) && (!gguf || m.HasMmproj));
-        if (tags.Count > 1)   // zusammengeführte Listen neu sortieren
-            all = sorting switch
+            .Where(m => (!gguf || m.HasMmproj) && (Matches(m) || (audio && m.AudioCandidate)));
+        all = sorting switch   // zusammengeführte Listen neu sortieren
+        {
+            "likes" => all.OrderByDescending(m => m.Likes),
+            "lastModified" => all.OrderByDescending(m => m.MarkChanged),
+            "trendingScore" => all.OrderByDescending(m => m.Trending),
+            _ => all.OrderByDescending(m => m.Downloads),
+        };
+        if (!audio) return all.Take(40).ToList();
+
+        // Ton: in der Reihenfolge der Liste die mmproj-Köpfe prüfen (8 gleichzeitig), bis 40 Treffer da sind
+        var result = new List<HfModel>();
+        foreach (HfModel[] batch in all.Chunk(8))
+        {
+            await Task.WhenAll(batch.Select(m => CheckAudioAsync(m, m.MmprojFile!, ct)));
+            ct.ThrowIfCancellationRequested();
+            result.AddRange(batch.Where(m => Matches(m) || m.HasAudio == true));
+            if (result.Count >= 40) break;
+        }
+        return result.Take(40).ToList();
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Audio, bool Image)> audioCache = new();
+
+    /// <summary>Liest den Kopf der mmproj-Datei im Repo und setzt <see cref="HfModel.HasAudio"/> und MmprojImage (nicht lesbar → bleibt null).</summary>
+    public static async Task CheckAudioAsync(HfModel m, string mmproj, CancellationToken ct)
+    {
+        string key = m.Id + "/" + mmproj;
+        if (!audioCache.TryGetValue(key, out (bool Audio, bool Image) found))
+        {
+            try
             {
-                "likes" => all.OrderByDescending(m => m.Likes),
-                "lastModified" => all.OrderByDescending(m => m.MarkChanged),
-                "trendingScore" => all.OrderByDescending(m => m.Trending),
-                _ => all.OrderByDescending(m => m.Downloads),
-            };
-        return all.Take(40).ToList();
+                GgufInfo header = await HeaderAsync(m.Id, mmproj, 64L << 20, 64L << 20, ct);
+                audioCache[key] = found = (header.HasAudio, header.HasImage);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                ManagerLog.Write($"mmproj-Kopf nicht gelesen ({key}): {ex.Message}");
+                return;
+            }
+        }
+        m.HasAudio = found.Audio;
+        m.MmprojImage = found.Image;
     }
 
     private static async Task<List<HfModel>> QueryAsync(string url, CancellationToken ct)
@@ -142,7 +194,7 @@ internal static class HuggingFace
         m.Locked = gated != null && gated != "false";
         m.Trending = Json.Number(e, "trendingScore") ?? 0;
         if (Json.Field(e, "siblings") is JsonElement files && files.ValueKind == JsonValueKind.Array)
-            m.HasMmproj = files.EnumerateArray().Any(f => Json.Text(f, "rfilename") is string name
+            m.MmprojFile = files.EnumerateArray().Select(f => Json.Text(f, "rfilename")).FirstOrDefault(name => name != null
                 && name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                 && Path.GetFileName(name).Contains("mmproj", StringComparison.OrdinalIgnoreCase));
         if (Json.Field(e, "cardData") is JsonElement card)

@@ -252,8 +252,9 @@ internal static class LlamaModels
     {
         ModelPath = "${modelle}/" + file,
         MmprojPath = mmproj == null ? null : "${modelle}/" + mmproj,
-        VisionMeta = mmproj != null,
-        VideoMeta = mmproj != null && (video ?? GuessVideo(Full(mmproj))),
+        VisionMeta = mmproj != null && !AudioOnly(Full(mmproj)),
+        VideoMeta = mmproj != null && !AudioOnly(Full(mmproj)) && (video ?? GuessVideo(Full(mmproj))),
+        AudioMeta = mmproj != null && HasAudio(Full(mmproj)),
         Placement = gpu ? Placement.Gpu : Placement.Cpu,
         Context = context,
         CacheK = gpu ? "q8_0" : "f16",
@@ -266,14 +267,22 @@ internal static class LlamaModels
     };
 
     /// <summary>
-    /// Bild-Projektoren von Modellreihen, die mit Videos trainiert sind (Qwen-VL, GLM-4V, InternVL, MiniCPM-V). Geschätzt nur,
+    /// Bild-Projektoren von Modellreihen, die mit Videos trainiert sind (Qwen-VL, GLM-4V, InternVL, MiniCPM-V, Gemma 4). Geschätzt nur,
     /// wenn Hugging Face nichts sagt; llama.cpp zerlegt Videos für jedes Bildmodell, verstanden werden sie aber nur von diesen gut.
     /// </summary>
-    private static readonly Regex VideoProjector = new(@"^(qwen[\d.]*_?vl|glm4v|internvl|minicpmv)", RegexOptions.IgnoreCase);
+    private static readonly Regex VideoProjector = new(@"^(qwen[\d.]*_?vl|glm4v|internvl|minicpmv|gemma4u?v)", RegexOptions.IgnoreCase);
 
     /// <summary>Versteht das Modell wohl Videos? Geschätzt am Projektor der mmproj-Datei (Datei fehlt → nein).</summary>
     public static bool GuessVideo(string? mmprojFile) =>
         mmprojFile != null && File.Exists(mmprojFile) && Gguf.Read(mmprojFile) is { HasImage: true, Projector: string p } && VideoProjector.IsMatch(p);
+
+    /// <summary>Versteht das Modell Ton? Laut mmproj-Datei (clip.has_audio_encoder; Datei fehlt → nein).</summary>
+    public static bool HasAudio(string? mmprojFile) =>
+        mmprojFile != null && File.Exists(mmprojFile) && Gguf.Read(mmprojFile) is { HasAudio: true };
+
+    /// <summary>mmproj nur für Ton, ohne Bilder (z. B. Voxtral).</summary>
+    public static bool AudioOnly(string? mmprojFile) =>
+        mmprojFile != null && File.Exists(mmprojFile) && Gguf.Read(mmprojFile) is { HasImage: false, HasAudio: true };
 
     /// <summary>Für Windows/Desktop auf der Grafikkarte freigehalten.</summary>
     public const long Reserve = 800L << 20;

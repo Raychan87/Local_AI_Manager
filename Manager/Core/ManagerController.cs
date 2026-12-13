@@ -334,34 +334,37 @@ internal sealed class ManagerController : IDisposable
     }
 
     /// <summary>
-    /// llama.cpp-Modelle mit Video: für schon eingetragene Modelle einmalig aus der mmproj schätzen (metadata.video, Einstellung
-    /// video_meta = done), und bei jedem Start --video-ffmpeg-dir passend zu ffmpeg setzen (z. B. ffmpeg erst später geladen).
-    /// true = config.yaml geändert.
+    /// llama.cpp-Modelle mit Video und Ton: Video für schon eingetragene Modelle einmalig aus der mmproj schätzen
+    /// (metadata.video, Einstellung video_meta = 2; 2 = mit Gemma 4), Ton bei jedem Start laut mmproj (metadata.audio),
+    /// und --video-ffmpeg-dir passend zu ffmpeg setzen (z. B. ffmpeg erst später geladen). true = config.yaml geändert.
     /// </summary>
     private bool VideoModels()
     {
         try
         {
             if (!File.Exists(Paths.SwapConfig)) return false;
-            bool first = Setup.Setting("video_meta") != "done";
+            bool first = Setup.Setting("video_meta") != "2";
             var changed = new List<(string Id, List<string> Lines, string? Group)>();
             var guessed = new List<string>();
             foreach (ConfigFile.Model m in ConfigFile.Models().Where(m => m.Kind == "llama.cpp"))
             {
                 if (ConfigFile.Block(m.Id) is not List<string> block) continue;
                 LlamaSettings e = LlamaSettings.FromBlock(block);
-                if (e.MmprojPath == null || !e.VisionMeta) continue;
-                bool guess = first && !e.VideoMeta && LlamaModels.GuessVideo(e.MmprojFile);
+                if (e.MmprojPath == null) continue;
+                bool audio = e.MmprojFile is string f && File.Exists(f) ? LlamaModels.HasAudio(f) : e.AudioMeta;
+                bool audioChanged = audio != e.AudioMeta;
+                e.AudioMeta = audio;
+                bool guess = first && e.VisionMeta && !e.VideoMeta && LlamaModels.GuessVideo(e.MmprojFile);
                 if (guess) e.VideoMeta = true;
-                if (!e.VideoMeta) continue;
+                if (!e.VideoMeta && !audioChanged) continue;
                 List<string> updated = e.ApplyBlock(block);
                 if (updated.SequenceEqual(block)) continue;
                 changed.Add((m.Id, updated, null));
                 if (guess) guessed.Add(ModelBlock.WithoutPrefix(e.Name));
             }
             ConfigFile.ReplaceBlocks(changed);
-            if (first) Setup.SetSetting("video_meta", "done");
-            if (changed.Count > 0) ManagerLog.Info($"Video-Modelle: {changed.Count} Einträge angepasst ({string.Join(", ", changed.Select(c => c.Id))})");
+            if (first) Setup.SetSetting("video_meta", "2");
+            if (changed.Count > 0) ManagerLog.Info($"Video-/Ton-Modelle: {changed.Count} Einträge angepasst ({string.Join(", ", changed.Select(c => c.Id))})");
             if (guessed.Count > 0) host.Hint(Lang.T("manager.videoModels", string.Join(", ", guessed)), HintKind.Info);
             return changed.Count > 0;
         }

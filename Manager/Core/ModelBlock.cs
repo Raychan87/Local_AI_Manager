@@ -43,10 +43,11 @@ internal static class ModelBlock
         return end;
     }
 
-    /// <summary>name, ttl, metadata.vision und (wenn angegeben) metadata.video im Block setzen; alles andere bleibt.</summary>
-    public static void SetCommon(List<string> b, string name, int ttl, bool vision, bool? video = null)
+    /// <summary>name, ttl, metadata.vision und (wenn angegeben) metadata.video/audio im Block setzen; alles andere bleibt.</summary>
+    public static void SetCommon(List<string> b, string name, int ttl, bool vision, bool? video = null, bool? audio = null)
     {
-        if (video != null || !vision) SetVideo(b, vision && video == true);
+        if (video != null || !vision) SetFlag(b, "video", vision && video == true);
+        if (audio != null) SetFlag(b, "audio", audio == true);
         int n = b.FindIndex(1, z => Regex.IsMatch(z, @"^    name:"));
         string nameLine = "    name: " + LlamaSettings.YamlText(name.Trim());
         if (n >= 0) b[n] = nameLine; else b.Insert(1, nameLine);
@@ -81,7 +82,7 @@ internal static class ModelBlock
         {
             // vor filters (falls vorhanden), sonst ans Ende
             int f = b.FindIndex(1, z => Regex.IsMatch(z, @"^    filters:"));
-            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: versteht Bilder", "      vision: true" });
+            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: was das Modell versteht", "      vision: true" });
         }
     }
 
@@ -98,21 +99,31 @@ internal static class ModelBlock
     public static bool ReadVideo(IReadOnlyList<string> block) =>
         Regex.IsMatch(string.Join("\n", block), @"(?m)^      video:\s*true");
 
-    /// <summary>Zeile „video: true“ unter metadata setzen oder entfernen (metadata legt SetCommon mit vision an).</summary>
-    private static void SetVideo(List<string> b, bool video)
+    /// <summary>metadata.audio: Modell versteht Ton.</summary>
+    public static bool ReadAudio(IReadOnlyList<string> block) =>
+        Regex.IsMatch(string.Join("\n", block), @"(?m)^      audio:\s*true");
+
+    /// <summary>Zeile „video: true“ bzw. „audio: true“ unter metadata setzen oder entfernen; leeres metadata fällt weg.</summary>
+    private static void SetFlag(List<string> b, string key, bool on)
     {
         int m = b.FindIndex(1, z => Regex.IsMatch(z, @"^    metadata:"));
         if (m < 0)
         {
-            if (!video) return;
+            if (!on) return;
             int f = b.FindIndex(1, z => Regex.IsMatch(z, @"^    filters:"));
-            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: versteht Bilder" });
+            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: was das Modell versteht" });
             m = b.FindIndex(1, z => Regex.IsMatch(z, @"^    metadata:"));
         }
         int end = SectionEnd(b, m, 4);
-        int v = b.FindIndex(m + 1, end - m - 1, z => Regex.IsMatch(z, @"^      video:"));
-        if (video) { if (v >= 0) b[v] = "      video: true"; else b.Insert(end, "      video: true"); }
-        else if (v >= 0) b.RemoveAt(v);
+        int v = b.FindIndex(m + 1, end - m - 1, z => z.StartsWith($"      {key}:", StringComparison.Ordinal));
+        if (on) { if (v >= 0) b[v] = $"      {key}: true"; else b.Insert(end, $"      {key}: true"); }
+        else if (v >= 0)
+        {
+            b.RemoveAt(v);
+            end--;
+            if (Enumerable.Range(m + 1, Math.Max(0, end - m - 1)).All(k => b[k].Trim().Length == 0 || b[k].TrimStart().StartsWith('#')))
+                b.RemoveRange(m, end - m);
+        }
     }
 
     private static string Unquote(string s)

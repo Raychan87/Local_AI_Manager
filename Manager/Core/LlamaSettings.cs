@@ -29,6 +29,8 @@ internal sealed class LlamaSettings
     public bool VisionMeta;
     /// <summary>Versteht Videos (metadata.video): Chat schickt Animationen als Video; dazu --video-ffmpeg-dir.</summary>
     public bool VideoMeta;
+    /// <summary>Versteht Ton (metadata.audio), laut mmproj-Datei. Der Chat sendet noch keinen Ton.</summary>
+    public bool AudioMeta;
     /// <summary>Anfrage-Parameter (filters.setParams), verschachtelte mit Punkt: chat_template_kwargs.enable_thinking.</summary>
     public List<KeyValuePair<string, string>> Params = new();
 
@@ -74,6 +76,7 @@ internal sealed class LlamaSettings
         else e.Ttl = 0;
         e.VisionMeta = Regex.IsMatch(b, @"(?m)^      vision:\s*true");
         e.VideoMeta = e.VisionMeta && ModelBlock.ReadVideo(block);
+        e.AudioMeta = ModelBlock.ReadAudio(block);
         e.Params = ModelBlock.ReadParams(block);
         e.ReadCmd(CmdText(block));
         return e;
@@ -234,7 +237,7 @@ internal sealed class LlamaSettings
         else { b.InsertRange(1, cmd); }
 
         // name, ttl, metadata.vision, filters.setParams
-        ModelBlock.SetCommon(b, Name, Ttl, VisionMeta, VisionMeta && VideoMeta);
+        ModelBlock.SetCommon(b, Name, Ttl, VisionMeta, VisionMeta && VideoMeta, AudioMeta);
         ModelBlock.SetParams(b, Params);
         return b;
     }
