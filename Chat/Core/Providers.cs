@@ -21,10 +21,12 @@ internal sealed class ModelSetting
     public bool? Show { get; set; }
     /// <summary>Versteht Bilder; null = wie erkannt.</summary>
     public bool? Vision { get; set; }
+    /// <summary>Versteht Videos; null = wie erkannt.</summary>
+    public bool? Video { get; set; }
     /// <summary>Kontextgröße in Token; null = wie erkannt.</summary>
     public int? Context { get; set; }
 
-    [JsonIgnore] public bool IsEmpty => Show == null && Vision == null && Context == null;
+    [JsonIgnore] public bool IsEmpty => Show == null && Vision == null && Video == null && Context == null;
 }
 
 /// <summary>Ein Modell aus dem letzten Abruf, samt Erkennung.</summary>
@@ -34,6 +36,8 @@ internal sealed class CachedModel
     public string Name { get; set; } = "";
     public bool? Vision { get; set; }
     public string VisionSource { get; set; } = "";
+    public bool? Video { get; set; }
+    public string VideoSource { get; set; } = "";
     public int? Context { get; set; }
     public string ContextSource { get; set; } = "";
     public string? Type { get; set; }
@@ -140,14 +144,18 @@ internal sealed class ProviderStore
 
 /// <summary>Ein Modell eines Anbieters, wie die Schnittstelle es meldet, samt erkannter Fähigkeiten.</summary>
 internal sealed record ProviderModel(Provider Provider, string Id, string Name, bool? DetectedVision, string VisionSource,
-                                     int? DetectedContext, string ContextSource, bool LikelyChat)
+                                     int? DetectedContext, string ContextSource, bool LikelyChat,
+                                     bool? DetectedVideo = null, string VideoSource = "")
 {
     public ModelSetting? Setting => Provider.SettingFor(Id);
     /// <summary>In der Auswahl nur, was der Nutzer angehakt hat.</summary>
     public bool Show => Setting?.Show ?? false;
     /// <summary>Neu beim Anbieter: noch nicht in der Liste des Nutzers.</summary>
     public bool IsNew => Setting == null;
-    public bool Vision => Setting?.Vision ?? DetectedVision ?? false;
+    /// <summary>Video setzt Bildverständnis voraus.</summary>
+    public bool Vision => Setting?.Vision ?? DetectedVision ?? Video;
+    /// <summary>Nur, wenn der Anbieter es meldet oder der Nutzer es einschaltet – sonst bekommt das Modell 12 Einzelbilder.</summary>
+    public bool Video => Setting?.Video ?? DetectedVideo ?? false;
     public int? Context => Setting?.Context ?? DetectedContext;
     public string QualifiedId => Providers.Qualify(Provider.Id, Id);
     public string DisplayName => $"{Provider.Name} · {Name}";
@@ -332,7 +340,7 @@ internal static class Providers
             Url = url, Server = server, Fetched = DateTime.Now,
             Models = found.Select(f => new CachedModel
             {
-                Id = f.Id, Name = f.Name, Vision = f.Vision, VisionSource = f.VisionSource, Context = f.Context, ContextSource = f.ContextSource, Type = f.Type,
+                Id = f.Id, Name = f.Name, Vision = f.Vision, VisionSource = f.VisionSource, Video = f.Video, VideoSource = f.VideoSource, Context = f.Context, ContextSource = f.ContextSource, Type = f.Type,
             }).ToList(),
         };
         return FromCache(p, p.Cache, null);
@@ -340,7 +348,8 @@ internal static class Providers
 
     /// <summary>Ergebnis aus dem gespeicherten Abruf; mit error = Anbieter gestört, letzter Stand.</summary>
     public static ProviderResult FromCache(Provider p, ProviderCache cache, string? error) => new(p,
-        cache.Models.Select(f => new ProviderModel(p, f.Id, f.Name, f.Vision, f.VisionSource, f.Context, f.ContextSource, LikelyChat(f.Id, f.Type)))
+        cache.Models.Select(f => new ProviderModel(p, f.Id, f.Name, f.Vision, f.VisionSource, f.Context, f.ContextSource, LikelyChat(f.Id, f.Type),
+                                         f.Video, f.VideoSource))
             .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
         error, error != null ? cache.Fetched : null);
 
@@ -351,6 +360,8 @@ internal static class Providers
         public string Name { get; set; } = id;
         public bool? Vision { get; set; }
         public string VisionSource { get; set; } = "";
+        public bool? Video { get; set; }
+        public string VideoSource { get; set; } = "";
         public int? Context { get; set; }
         public string ContextSource { get; set; } = "";
         /// <summary>Art laut Server („embedding“, „vlm“ …), falls gemeldet.</summary>
@@ -380,6 +391,16 @@ internal static class Providers
             if (vision == null && type == "vlm") vision = true;
         }
         if (vision != null && f.Vision == null) { f.Vision = vision; f.VisionSource = source; }
+
+        // Video: nur aus Angaben des Anbieters (z. B. OpenRouter input_modalities, capabilities, supports_video)
+        bool? video = null;
+        if (m["architecture"]?["input_modalities"] is JsonArray vm) video = vm.Any(x => Text(x) == "video");
+        else if (m["input_modalities"] is JsonArray vm2) video = vm2.Any(x => Text(x) == "video");
+        else if (Text(m["architecture"]?["modality"]) is string vmod) video = vmod.Split("->")[0].Contains("video");
+        if (video == null && m["capabilities"] is JsonObject vcaps && Bool(vcaps["video"]) is bool cvid) video = cvid;
+        if (video == null && m["capabilities"] is JsonArray vcapList) video = vcapList.Any(x => Text(x) == "video");
+        if (video == null && (Bool(m["supports_video"]) ?? Bool(m["model_info"]?["supports_video"])) is bool sv2) video = sv2;
+        if (video != null && f.Video == null) { f.Video = video; f.VideoSource = source; }
     }
 
     /// <summary>LiteLLM-Proxy: /model/info (bzw. /v1/model/info) mit max_input_tokens und supports_vision.</summary>

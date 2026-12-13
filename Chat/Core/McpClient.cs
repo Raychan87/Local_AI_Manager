@@ -118,6 +118,23 @@ internal sealed class McpClient : IDisposable
         return JsonNode.Parse(text)?["image"]?.GetValue<string>() ?? throw new Exception(Lang.T("mcp.noUploadName"));
     }
 
+    /// <summary>
+    /// Animation (GIF, WebP, MP4, WebM) vom Bild-Server in Einzelbilder zerlegen lassen (ffmpeg auf dem PC mit dem Manager) –
+    /// für den Fall, dass der eingebaute Browser des Chats sie nicht zerlegen kann. Ergebnis: PNGs samt Zeitpunkt und Länge.
+    /// </summary>
+    public async Task<(List<NewFrame> Frames, double? Duration)> FramesAsync(byte[] data, string name, int count, CancellationToken ct)
+    {
+        using var content = new ByteArrayContent(data);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using HttpResponseMessage r = await http.PostAsync($"{baseUrl}/frames?name={Uri.EscapeDataString(name)}&count={count}", content, ct);
+        string text = await r.Content.ReadAsStringAsync(ct);
+        if (!r.IsSuccessStatusCode) throw new Exception(Lang.T("mcp.framesFailed", text));
+        JsonNode? j = JsonNode.Parse(text);
+        var frames = (j?["frames"]?.AsArray() ?? new JsonArray())
+            .Select(f => new NewFrame(Convert.FromBase64String(f!["data"]!.GetValue<string>()), f["t"]?.GetValue<double>())).ToList();
+        return (frames, j?["duration"]?.GetValue<double>());
+    }
+
     /// <summary>Datei in voller Größe vom Bild-MCP laden (/images/…, mit Key).</summary>
     public async Task<byte[]> DownloadAsync(string url, CancellationToken ct)
     {

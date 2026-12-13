@@ -16,8 +16,8 @@
     "edit"
   ],
   "title": "Bild per Anweisung aendern (ca. 2 MP)",
-  "usage": "Inhalt eines Fotos oder einer Zeichnung per Anweisung aendern (Pose, Hintergrund, Objekte, Farben); Ergebnis ca. 2 MP.",
+  "usage": "Inhalt eines Fotos oder einer Zeichnung per Anweisung aendern: Farben, Licht, Hintergrund, Kleidung, kleine Objekte hinzufuegen oder entfernen; Ergebnis ca. 2 MP. Haelt sich stark an die Vorlage: eine neue Pose, Blick- oder Schwimmrichtung gelingt meist NICHT - dafuer das Motiv mit der gewuenschten Pose neu erzeugen und bei Bedarf per multi_reference in den Hintergrund setzen.",
   "title_en": "Change an image by instruction (approx. 2 MP)",
-  "usage_en": "change the content of a photo or drawing by instruction (pose, background, objects, colors); result approx. 2 MP.",
-  "prompt_hint": "Aufbau: eine englische Anweisung in ganzen Saetzen: WAS aendern (konkret, mit Ort im Bild) und WAS gleich bleiben soll (keep the character, pose and line art unchanged). Eine Aenderung pro Auftrag gelingt am besten.\nBeispiel: Change the background to a starry night sky, keep the character, pose and line art unchanged.\nNegativ: wirkt beim Bearbeiten nicht - Unerwuenschtes in der Anweisung ausschliessen ('do not change the face').\nVermeiden: Tag-Listen; vage Wuensche ('make it better'); viele Aenderungen auf einmal."
+  "usage_en": "change the content of a photo or drawing by instruction: colors, lighting, background, clothing, adding or removing small objects; result approx. 2 MP. Sticks closely to the input: a new pose or facing/swimming direction usually does NOT work - generate the subject anew with the wanted pose and, if needed, place it into the background with multi_reference.",
+  "prompt_hint": "Aufbau: eine englische Anweisung in ganzen Saetzen: WAS aendern (konkret, mit Ort im Bild) und WAS gleich bleiben soll (keep the character, pose and line art unchanged). Eine Aenderung pro Auftrag gelingt am besten.\nBeispiel: Change the background to a starry night sky, keep the character, pose and line art unchanged.\nNegativ: wirkt beim Bearbeiten nicht - Unerwuenschtes in der Anweisung ausschliessen ('do not change the face').\nVermeiden: Pose oder Richtung aendern (bleibt fast immer wie in der Vorlage, auch beim Wiederholen - stattdessen neu erzeugen); Tag-Listen; vage Wuensche ('make it better'); viele Aenderungen auf einmal."
 }

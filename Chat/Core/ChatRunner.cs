@@ -1,10 +1,16 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Local_AI_Chat;
 
 /// <summary>Eingehender Anhang aus der Oberfläche (Datei-Auswahl, Ziehen, Strg+V).</summary>
-internal sealed record NewAttachment(string Name, string Mime, byte[] Data);
+/// <param name="Frames">Einzelbilder einer Animation, wenn die Oberfläche sie schon zerlegt hat.</param>
+/// <param name="Duration">Länge der Animation in Sekunden, falls bekannt.</param>
+internal sealed record NewAttachment(string Name, string Mime, byte[] Data, List<NewFrame>? Frames = null, double? Duration = null);
+
+/// <summary>Ein Einzelbild einer Animation (PNG) samt Zeitpunkt in Sekunden.</summary>
+internal sealed record NewFrame(byte[] Data, double? Seconds);
 
 /// <summary>Was für eine Antwort gilt: Projekt, Bereich, eingeschaltete Werkzeuge, Ordner (samt Zentrale und Projekt), Skills, Helfer.</summary>
 internal sealed class RunOptions
@@ -77,14 +83,17 @@ internal sealed class ChatRunner
             string rel = Path.Combine(folder, Guid.NewGuid().ToString("N")[..8] + "_" + safe);
             await File.WriteAllBytesAsync(Path.Combine(Settings.DataFolder, rel), a.Data, ct);
             var attachment = new Attachment { Name = a.Name, RelativePath = rel, Mime = a.Mime };
-            if (a.Mime.StartsWith("image/"))
+            bool video = IsVideo(a.Name, a.Mime);
+            if (a.Mime.StartsWith("image/") || video)
             {
-                attachment.Kind = "image";
-                if (mcp.Connected)   // damit die Bild-Werkzeuge das Bild bearbeiten können (auch vom Notebook)
+                attachment.Kind = video ? "video" : "image";
+                attachment.Animated = video || a.Frames?.Count > 1 || IsAnimatedImage(a.Data);
+                if (!video && mcp.Connected)   // damit die Bild-Werkzeuge das Bild bearbeiten können (auch vom Notebook)
                 {
                     try { attachment.Upload = await mcp.UploadAsync(a.Data, a.Name, ct); }
                     catch (Exception ex) { AppLog.Error(ex); post(Notice("Bild nicht zum PC hochgeladen: " + ex.Message)); }
                 }
+                if (attachment.Animated) await StoreFramesAsync(attachment, a, folder, ct);
             }
             else if (Documents.Supports(a.Name))
                 attachment.Kind = "document";
@@ -97,6 +106,55 @@ internal sealed class ChatRunner
         chat.Messages.Add(n);
         if (chat.Title == "Neuer Chat") chat.Title = TitleFrom(n);
         return n;
+    }
+
+    /// <summary>So viele Einzelbilder bekommt ein Modell ohne Video je Animation.</summary>
+    public const int FrameCount = 12;
+
+    /// <summary>MP4 oder WebM (an MIME-Typ oder Endung).</summary>
+    private static bool IsVideo(string name, string mime) =>
+        mime is "video/mp4" or "video/webm" || Path.GetExtension(name).ToLowerInvariant() is ".mp4" or ".webm";
+
+    /// <summary>GIF oder WebP mit mehreren Bildern – erkannt an den Bytes (GIF: Schleifen-Block, WebP: Animations-Bit in VP8X).</summary>
+    private static bool IsAnimatedImage(byte[] d)
+    {
+        if (d.Length > 21 && Encoding.ASCII.GetString(d, 0, 4) == "RIFF" && Encoding.ASCII.GetString(d, 8, 4) == "WEBP")
+            return Encoding.ASCII.GetString(d, 12, 4) == "VP8X" && (d[20] & 0x02) != 0;
+        if (d.Length > 6 && Encoding.ASCII.GetString(d, 0, 3) == "GIF")
+        {
+            string head = Encoding.ASCII.GetString(d, 0, Math.Min(d.Length, 4096));
+            return head.Contains("NETSCAPE2.0") || head.Contains("ANIMEXTS1.0");
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Einzelbilder einer Animation speichern: von der Oberfläche (zerlegt im eingebauten Browser), sonst vom Bild-Server
+    /// (ffmpeg auf dem PC mit dem Manager). Klappt beides nicht, bleibt die Animation ohne Einzelbilder.
+    /// </summary>
+    private async Task StoreFramesAsync(Attachment attachment, NewAttachment a, string folder, CancellationToken ct)
+    {
+        List<NewFrame>? frames = a.Frames is { Count: > 0 } ? a.Frames : null;
+        double? duration = a.Duration;
+        if (frames == null && mcp.Connected)
+        {
+            try { (frames, duration) = await mcp.FramesAsync(a.Data, a.Name, FrameCount, ct); }
+            catch (Exception ex) { AppLog.Error(ex); }
+        }
+        attachment.Duration = duration;
+        if (frames is not { Count: > 0 })
+        {
+            post(Notice(Lang.T("attach.frames.failed", a.Name)));
+            return;
+        }
+        string id = Guid.NewGuid().ToString("N")[..8];
+        attachment.Frames = new();
+        for (int i = 0; i < frames.Count; i++)
+        {
+            string rel = Path.Combine(folder, $"{id}_frame{i + 1:00}.png");
+            await File.WriteAllBytesAsync(Path.Combine(Settings.DataFolder, rel), frames[i].Data, ct);
+            attachment.Frames.Add(new AttachmentFrame { RelativePath = rel, Seconds = frames[i].Seconds });
+        }
     }
 
     /// <summary>Chat-Titel aus einer Nachricht (Text, sonst Name des ersten Anhangs).</summary>
@@ -218,6 +276,10 @@ internal sealed class ChatRunner
                 });
         }
         catch (OperationCanceledException) { throw; }
+        catch (LlmException ex) when (ex.Message.Contains("video", StringComparison.OrdinalIgnoreCase) && ex.Status is 400 or 500)
+        {
+            throw new Exception(Lang.T("chat.noVideo", ex.Message));
+        }
         catch (LlmException ex) when (ex.Message.Contains("image", StringComparison.OrdinalIgnoreCase) && ex.Status is 400 or 500)
         {
             throw new Exception(Lang.T("chat.noVision", ex.Message));
@@ -827,6 +889,8 @@ internal sealed class ChatRunner
 
     /// <summary>Geschätzte Token je angehängtem Bild (je nach Modell etwa 250–1500).</summary>
     private const int ImageTokens = 1000;
+    /// <summary>Geschätzte Token je Video (llama.cpp nimmt 4 Bilder je Sekunde; grob wie 12 Einzelbilder).</summary>
+    private const int VideoTokens = FrameCount * ImageTokens;
 
     /// <summary>
     /// Ist die Kontextgröße des Modells bekannt (externe Anbieter), ältere Runden weglassen, bis der Verlauf hineinpasst:
@@ -866,7 +930,12 @@ internal sealed class ChatRunner
         if (message["content"] is not JsonArray parts) return Estimate(message.ToJsonString().Length);
         int tokens = 4;
         foreach (JsonNode? part in parts)
-            tokens += part?["type"]?.GetValue<string>() == "image_url" ? ImageTokens : Estimate(part?["text"]?.ToString().Length ?? 0);
+            tokens += part?["type"]?.GetValue<string>() switch
+            {
+                "image_url" => ImageTokens,
+                "input_video" => VideoTokens,
+                _ => Estimate(part?["text"]?.ToString().Length ?? 0),
+            };
         return tokens + (message["tool_calls"] is JsonNode calls ? Estimate(calls.ToJsonString().Length) : 0);
     }
 
@@ -882,25 +951,40 @@ internal sealed class ChatRunner
     {
         var text = new StringBuilder(n.Text);
         var images = new List<string>();
+        var videos = new List<string>();
         foreach (Attachment a in n.Attachments)
         {
             string path = Path.Combine(Settings.DataFolder, a.RelativePath ?? "");
-            if (a.Kind == "image")
+            if (a.Kind is "image" or "video")
             {
-                text.Append("\n\n" + (a.Upload != null ? Lang.T("attach.image.upload", a.Name, a.Upload) : Lang.T("attach.image", a.Name)));
+                text.Append("\n\n" + (a.Kind == "video" ? Lang.T("attach.video", a.Name)
+                                     : a.Upload != null ? Lang.T("attach.image.upload", a.Name, a.Upload) : Lang.T("attach.image", a.Name)));
                 byte[]? data = File.Exists(path) ? File.ReadAllBytes(path) : null;
                 // Erzeugungsdaten aus der PNG (Prompt, Modell, Seed …): nur für die KI, nicht im Eingabefeld
                 if (data != null && PngText.GenerationData(data) is string generation)
                     text.Append("\n" + Lang.T("attach.image.generation", a.Name) + "\n```\n" + generation + "\n```");
-                if (model.Vision && data != null)
+                if (!(model.Vision || model.Video) || data == null) continue;
+                List<byte[]> frames = a.Animated ? FrameData(a) : new();
+                if (a.Animated && model.Video)
+                    // Modelle mit Video bekommen die Datei selbst (llama.cpp zerlegt sie mit ffmpeg)
+                    videos.Add($"data:{a.Mime ?? "video/mp4"};base64,{Convert.ToBase64String(data)}");
+                else if (frames.Count > 0)
                 {
-                    // Ein einziges unlesbares Bild (z. B. WebP aus einem älteren Verlauf) lässt bei llama.cpp die ganze
-                    // Anfrage scheitern ("Failed to load image") – solche Bilder nur als Hinweis mitschicken.
-                    if (IsReadableImageFormat(data))
-                        images.Add($"data:{a.Mime ?? "image/png"};base64,{Convert.ToBase64String(data)}");
-                    else
-                        text.Append(" " + Lang.T("attach.image.unsupported"));
+                    // Modelle ohne Video: Einzelbilder in zeitlicher Reihenfolge
+                    images.AddRange(frames.Select(f => $"data:image/png;base64,{Convert.ToBase64String(f)}"));
+                    string times = string.Join(", ", a.Frames!.Select(f => f.Seconds is double s ? s.ToString("0.0", CultureInfo.CurrentCulture) + " s" : "?"));
+                    text.Append(" " + Lang.T("attach.frames", frames.Count, times,
+                                             a.Duration is double d ? d.ToString("0.0", CultureInfo.CurrentCulture) : "?"));
                 }
+                // Ein einziges unlesbares Bild (z. B. WebP aus einem älteren Verlauf) lässt bei llama.cpp die ganze
+                // Anfrage scheitern ("Failed to load image") – solche Bilder nur als Hinweis mitschicken.
+                else if (a.Kind == "image" && IsReadableImageFormat(data))
+                {
+                    images.Add($"data:{a.Mime ?? "image/png"};base64,{Convert.ToBase64String(data)}");
+                    if (a.Animated) text.Append(" " + Lang.T("attach.animation.still"));
+                }
+                else
+                    text.Append(" " + Lang.T(a.Kind == "video" ? "attach.video.unsupported" : "attach.image.unsupported"));
             }
             else if (a.Deleted)
                 text.Append("\n\n" + Lang.T("attach.deletedFile", a.Name));
@@ -914,10 +998,25 @@ internal sealed class ChatRunner
             }
             else text.Append("\n\n" + Lang.T("attach.unreadable", a.Name));
         }
-        if (images.Count == 0) return new JsonObject { ["role"] = "user", ["content"] = text.ToString() };
+        if (images.Count == 0 && videos.Count == 0) return new JsonObject { ["role"] = "user", ["content"] = text.ToString() };
         var parts = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.ToString() });
         foreach (string b in images) parts.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = b } });
+        // Form wie bei llama.cpp: {"type":"input_video","input_video":{"data":"data:…;base64,…"}}
+        foreach (string v in videos) parts.Add(new JsonObject { ["type"] = "input_video", ["input_video"] = new JsonObject { ["data"] = v } });
         return new JsonObject { ["role"] = "user", ["content"] = parts };
+    }
+
+    /// <summary>Gespeicherte Einzelbilder einer Animation; leer, wenn eines fehlt (z. B. Anhänge gelöscht).</summary>
+    private static List<byte[]> FrameData(Attachment a)
+    {
+        var list = new List<byte[]>();
+        foreach (AttachmentFrame f in a.Frames ?? new())
+        {
+            string p = Path.Combine(Settings.DataFolder, f.RelativePath);
+            if (!File.Exists(p)) return new();
+            list.Add(File.ReadAllBytes(p));
+        }
+        return list;
     }
 
     /// <summary>Höchstens so viele Seiten/Bilder aus angehängten Dokumenten je Nachricht (Rest mit files_view).</summary>

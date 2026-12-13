@@ -192,10 +192,15 @@ function showUser(n) {
   $("#welcome")?.remove();
   const w = el("div", "message user");
   const images = (n.attachments || []).filter((a) => a.kind === "image" && !a.deleted);
-  const files = (n.attachments || []).filter((a) => a.kind !== "image" || a.deleted);
-  if (images.length || files.length) {
+  const videos = (n.attachments || []).filter((a) => a.kind === "video" && !a.deleted);
+  const files = (n.attachments || []).filter((a) => (a.kind !== "image" && a.kind !== "video") || a.deleted);
+  if (images.length || videos.length || files.length) {
     const l = el("div", "attachmentList");
     for (const a of images) { const i = el("img"); i.src = a.url; i.alt = a.name; i.dataset.name = a.name; setupImage(i, null); l.append(i); }
+    for (const a of videos) {   // stumm in Endlosschleife, wie Sticker
+      const v = el("video"); v.muted = true; v.autoplay = true; v.loop = true; v.controls = true; v.src = a.url; v.title = a.name; v.dataset.name = a.name;
+      l.append(v);
+    }
     for (const a of files) {
       if (a.deleted) { l.append(deletedChip(a.name)); continue; }
       const chip = el("span", "fileChip" + (a.url ? " open" : ""), "📄 " + a.name);
@@ -570,7 +575,7 @@ function submit() {
   if (!t && !state.attachments.length) return;
   const model = state.models.find((m) => m.id === $("#modelSelect").value);
   if (!model) { toast(T("chat.noModel.settings")); return; }
-  const hasImage = state.attachments.some((a) => a.mime.startsWith("image/"));
+  const hasImage = state.attachments.some((a) => a.mime.startsWith("image/") || a.video);
   if (hasImage && !model.vision) {
     const others = state.models.filter((m) => m.vision);
     if (others.length) {
@@ -583,7 +588,7 @@ function submit() {
 
 function send(t) {
   setBusy(true);
-  post({ type: "send", text: t, attachments: state.attachments.map(({ name, mime, data }) => ({ name, mime, data })), ...options() });
+  post({ type: "send", text: t, attachments: state.attachments.map(({ name, mime, data, frames, duration }) => ({ name, mime, data, frames, duration })), ...options() });
   input.value = ""; resizeInput();
   state.attachments = []; showAttachments();
 }
@@ -634,17 +639,108 @@ async function toPng(file) {
   const name = (file.name || "bild").replace(/\.[^.]+$/, "") + ".png";
   return new File([blob], name, { type: "image/png" });
 }
-async function readFile(file) {
+// Animationen (GIF, WebP, MP4, WebM): Datei bleibt, wie sie ist (Modelle mit Video bekommen sie so); dazu 12 Einzelbilder
+// für Modelle ohne Video. Kann der eingebaute Browser nicht zerlegen (z. B. Linux), zerlegt der Bild-Server (ffmpeg).
+const FRAME_COUNT = 12, FRAME_SIZE = 768;
+const VIDEO_TYPES = ["video/mp4", "video/webm"];
+function videoType(file) {
+  if (VIDEO_TYPES.includes(file.type)) return file.type;
+  const ext = (file.name || "").toLowerCase().split(".").pop();
+  return ext === "mp4" ? "video/mp4" : ext === "webm" ? "video/webm" : null;
+}
+/** Bild (ImageBitmap, VideoFrame oder <video>) verkleinert als PNG (Base64 ohne Kopf). */
+async function framePng(source, w, h) {
+  const scale = Math.min(1, FRAME_SIZE / Math.max(w, h));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
+  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png").split(",")[1];
+}
+/** Bis zu FRAME_COUNT gleichmäßig verteilte Nummern aus n Bildern. */
+function spread(n) {
+  const k = Math.min(n, FRAME_COUNT), list = [];
+  for (let i = 0; i < k; i++) { const x = k === 1 ? 0 : Math.round(i * (n - 1) / (k - 1)); if (!list.includes(x)) list.push(x); }
+  return list;
+}
+/** GIF/WebP: Einzelbilder per ImageDecoder; null = nicht animiert oder nicht zerlegbar. */
+async function imageFrames(file) {
+  if (typeof ImageDecoder === "undefined") return null;
+  const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+  try {
+    await dec.tracks.ready;
+    const track = dec.tracks.selectedTrack;
+    if (!track || !track.animated) return null;
+    await dec.completed;
+    if (track.frameCount < 2) return null;
+    const frames = [];
+    let duration = 0;
+    for (const i of spread(track.frameCount)) {
+      const { image } = await dec.decode({ frameIndex: i });
+      frames.push({ data: await framePng(image, image.displayWidth, image.displayHeight), t: (image.timestamp || 0) / 1e6 });
+      duration = Math.max(duration, ((image.timestamp || 0) + (image.duration || 0)) / 1e6);
+      image.close();
+    }
+    return { frames, duration: duration || null };
+  } finally { dec.close(); }
+}
+/** MP4/WebM: Einzelbilder über <video> (Spulen und Abzeichnen); null = nicht abspielbar. */
+async function videoFrames(file) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true; v.preload = "auto"; v.playsInline = true;
+  const wait = (event) => new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error("timeout")), 10000);
+    v.addEventListener(event, () => { clearTimeout(timer); ok(); }, { once: true });
+    v.addEventListener("error", () => { clearTimeout(timer); fail(new Error("video")); }, { once: true });
+  });
+  try {
+    const loaded = wait("loadeddata"); v.src = url; await loaded;
+    const d = v.duration;
+    if (!isFinite(d) || d <= 0 || !v.videoWidth) return null;
+    const frames = [];
+    for (let i = 0; i < FRAME_COUNT; i++) {
+      const t = d * (i + 0.5) / FRAME_COUNT;
+      const seeked = wait("seeked"); v.currentTime = t; await seeked;
+      frames.push({ data: await framePng(v, v.videoWidth, v.videoHeight), t });
+    }
+    return { frames, duration: d };
+  } catch { return null; }
+  finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
+}
+/** Erstes Einzelbild als Vorschau (Data-URL). */
+const framePreview = (f) => f ? "data:image/png;base64," + f.data : null;
+/** WebP mit Animations-Bit (VP8X, Bit 1) – auch ohne ImageDecoder erkennbar. */
+async function animatedWebp(file) {
+  const b = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  const s = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+  return b.length > 21 && s(0, 4) === "RIFF" && s(8, 4) === "WEBP" && s(12, 4) === "VP8X" && (b[20] & 2) !== 0;
+}
+/** still = nur ein Bild gebraucht (Eingaben im Bild-Reiter): keine Animation, WebP wie bisher als PNG. */
+async function readFile(file, still) {
+  const vtype = still ? null : videoType(file);
+  if (vtype) {
+    const r = await readFileRaw(file, vtype);
+    const split = await videoFrames(file);
+    return { ...r, frames: split?.frames, duration: split?.duration, preview: framePreview(split?.frames?.[0]), video: true };
+  }
+  if (!still && (file.type === "image/gif" || file.type === "image/webp")) {
+    let split = null;
+    try { split = await imageFrames(file); } catch { /* nicht zerlegbar: der Bild-Server versucht es */ }
+    if (split || (file.type === "image/webp" && await animatedWebp(file))) {
+      const r = await readFileRaw(file);
+      return { ...r, frames: split?.frames, duration: split?.duration };
+    }
+  }
   if (file.type.startsWith("image/") && !IMAGE_OK.includes(file.type)) {
     try { file = await toPng(file); } catch { /* nicht lesbar: wie es ist anhängen */ }
   }
   return readFileRaw(file);
 }
-function readFileRaw(file) {
+function readFileRaw(file, mime) {
   return new Promise((ok, fail) => {
     if (file.size > MAX) { fail(new Error(T("attach.tooLarge", file.name))); return; }
     const r = new FileReader();
-    r.onload = () => ok({ name: file.name || "bild.png", mime: file.type || "application/octet-stream", data: String(r.result).split(",")[1] || "", preview: file.type.startsWith("image/") ? r.result : null });
+    r.onload = () => ok({ name: file.name || "bild.png", mime: mime || file.type || "application/octet-stream", data: String(r.result).split(",")[1] || "", preview: file.type.startsWith("image/") ? r.result : null });
     r.onerror = () => fail(r.error);
     r.readAsDataURL(file);
   });
@@ -657,7 +753,7 @@ function showAttachments() {
   const z = $("#attachments"); z.innerHTML = "";
   state.attachments.forEach((a, i) => {
     const v = el("div", "attachmentPreview");
-    if (a.preview) { const img = el("img"); img.src = a.preview; v.append(img); } else v.append(el("span", null, "📄"));
+    if (a.preview) { const img = el("img"); img.src = a.preview; v.append(img); } else v.append(el("span", null, a.video ? "🎞" : "📄"));
     v.append(el("span", null, a.name));
     const x = el("button", null, "✕"); x.title = T("common.remove"); x.onclick = () => { state.attachments.splice(i, 1); showAttachments(); };
     v.append(x); z.append(v);
@@ -1273,9 +1369,9 @@ function showModels(list, last) {
     let parent = s;
     if (grouped) { parent = el("optgroup"); parent.label = g || "Local AI Manager"; s.append(parent); }
     for (const m of models) {
-      const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : ""));
+      const o = el("option", null, modelIcon(m) + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : ""));
       o.value = m.id;
-      o.title = (m.provider ? m.provider + " · " : "") + (m.label || m.id) + (m.vision ? T("model.vision") : "") + (m.context ? T("model.context", m.context) : "");
+      o.title = (m.provider ? m.provider + " · " : "") + (m.label || m.id) + (m.video ? T("model.video") : m.vision ? T("model.vision") : "") + (m.context ? T("model.context", m.context) : "");
       parent.append(o);
     }
   }
@@ -1437,7 +1533,7 @@ function fillHelperModels(value) {
     let parent = s;
     if (grouped) { parent = el("optgroup"); parent.label = g || "Local AI Manager"; s.append(parent); }
     for (const m of models) {
-      const o = el("option", null, (m.vision ? "👁 " : "") + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : "")); o.value = m.id; parent.append(o);
+      const o = el("option", null, modelIcon(m) + (m.label || m.name) + (m.context ? "  · " + shortContext(m.context) : "")); o.value = m.id; parent.append(o);
     }
   }
   if (value && !(state.models || []).some((m) => m.id === value)) { const o = el("option", null, T("model.unavailable", value)); o.value = value; s.append(o); }
@@ -1584,9 +1680,13 @@ function providerModels(m) {
   if (m.cachedFrom) providerStatus(T("provider.cached", m.error, m.cachedFrom), "error");
 }
 
-/** Was die Erkennung gefunden hat, z. B. „Bild: ja (Modellliste) · Kontext: 128k (Ollama)“. */
+/** Zeichen vor dem Modellnamen: 🎞 versteht Videos, 👁 nur Bilder. */
+const modelIcon = (m) => m.video ? "🎞 " : m.vision ? "👁 " : "";
+
+/** Was die Erkennung gefunden hat, z. B. „Bild: ja (Modellliste) · Video: nein · Kontext: 128k (Ollama)“. */
 function detectedText(x) {
-  const vision = (x.detectedVision === true ? T("provider.vision.yes") : x.detectedVision === false ? T("provider.vision.no") : T("provider.vision.unknown")) + (x.visionSource ? ` (${x.visionSource})` : "");
+  const vision = (x.detectedVision === true ? T("provider.vision.yes") : x.detectedVision === false ? T("provider.vision.no") : T("provider.vision.unknown")) + (x.visionSource ? ` (${x.visionSource})` : "")
+    + " · " + (x.detectedVideo === true ? T("provider.video.yes") : x.detectedVideo === false ? T("provider.video.no") : T("provider.video.unknown")) + (x.videoSource ? ` (${x.videoSource})` : "");
   const context = x.detectedContext ? T("provider.context", shortContext(x.detectedContext)) + (x.contextSource ? ` (${x.contextSource})` : "") : T("provider.context.unknown");
   return (x.isNew ? T("provider.new") + " · " : "") + vision + " · " + context + (x.likelyChat ? "" : " · " + T("provider.notChat"));
 }
@@ -1595,20 +1695,25 @@ function detectedText(x) {
 function showProviderModels(previous) {
   const t = el("table", "modelTable");
   const head = el("tr");
-  for (const h of ["show", "model", "image", "context", "detected"]) head.append(el("th", null, T("provider.col." + h)));
+  for (const h of ["show", "model", "image", "video", "context", "detected"]) head.append(el("th", null, T("provider.col." + h)));
   t.append(head);
+  const choice = (value) => {
+    const c = el("select");
+    for (const [v, txt] of [["", T("common.auto")], ["true", T("common.yes.cap")], ["false", T("common.no.cap")]]) { const o = el("option", null, txt); o.value = v; c.append(o); }
+    c.value = value == null ? "" : String(value); c.onchange = providerCount;
+    return c;
+  };
   for (const x of providerEdit.models) {
-    const s = previous?.[x.id] ?? { show: x.show, vision: x.vision, context: x.context };
+    const s = previous?.[x.id] ?? { show: x.show, vision: x.vision, video: x.video, context: x.context };
     const r = el("tr"); r.dataset.id = x.id;
     if (x.isNew) r.classList.add("new");
     const show = el("input"); show.type = "checkbox"; show.checked = s.show ?? false; show.onchange = providerCount;
-    const vision = el("select");
-    for (const [v, txt] of [["", T("common.auto")], ["true", T("common.yes.cap")], ["false", T("common.no.cap")]]) { const o = el("option", null, txt); o.value = v; vision.append(o); }
-    vision.value = s.vision == null ? "" : String(s.vision); vision.onchange = providerCount;
+    const vision = choice(s.vision); vision.classList.add("vision");
+    const video = choice(s.video); video.classList.add("video");
     const context = el("input"); context.type = "text"; context.value = s.context ?? ""; context.placeholder = x.detectedContext ? shortContext(x.detectedContext) : "";
     const name = el("td", "name", x.name === x.id ? x.id : `${x.name}  (${x.id})`); name.title = name.textContent;
-    const cells = [el("td"), name, el("td"), el("td"), el("td", "detected", detectedText(x))];
-    cells[0].append(show); cells[2].append(vision); cells[3].append(context);
+    const cells = [el("td"), name, el("td"), el("td"), el("td"), el("td", "detected", detectedText(x))];
+    cells[0].append(show); cells[2].append(vision); cells[3].append(video); cells[4].append(context);
     r.append(...cells);
     t.append(r);
   }
@@ -1619,7 +1724,7 @@ function showProviderModels(previous) {
 function providerRows() {
   return [...document.querySelectorAll("#providerModels tr[data-id]")].map((r) => ({
     model: providerEdit.models.find((x) => x.id === r.dataset.id), show: r.querySelector("input[type=checkbox]"),
-    vision: r.querySelector("select"), context: r.querySelector("input[type=text]"),
+    vision: r.querySelector("select.vision"), video: r.querySelector("select.video"), context: r.querySelector("input[type=text]"),
   }));
 }
 
@@ -1641,7 +1746,7 @@ function providerTableSettings() {
       if (!/^\d+$/.test(c) || Number(c) < 256) { r.context.focus(); return { error: T("provider.contextInvalid", x.name) }; }
       context = Number(c);
     }
-    settings[x.id] = { show: r.show.checked, vision: r.vision.value ? r.vision.value === "true" : null, context };
+    settings[x.id] = { show: r.show.checked, vision: r.vision.value ? r.vision.value === "true" : null, video: r.video.value ? r.video.value === "true" : null, context };
   }
   return { settings };
 }
@@ -1778,7 +1883,7 @@ async function setImageInput(field, file) {
   const zone = document.querySelector(`.dropZone[data-field="${field}"]`);
   if (!zone) { toast(T("image.noInput")); return; }
   try {
-    const a = await readFile(file);
+    const a = await readFile(file, true);
     state.imageInputs[field] = a;
     zone.innerHTML = ""; const img = el("img"); img.src = a.preview;
     // kein <button>: das umgebende <label> würde jeden Klick auf das Feld an ihn weiterreichen

@@ -165,7 +165,8 @@ internal sealed class StatusWindow : Form
     public void SetModels(IReadOnlyList<ModelEntry> models2)
     {
         string? selected = (selection.SelectedItem as ModelEntry)?.Id;
-        if (selection.Items.Cast<ModelEntry>().Select(m => m.Id).SequenceEqual(models2.Select(m => m.Id))) return;
+        // Id und Name vergleichen (record): sonst bliebe nach dem Umbenennen der alte Name stehen
+        if (selection.Items.Cast<ModelEntry>().SequenceEqual(models2)) return;
         selection.BeginUpdate();
         selection.Items.Clear();
         foreach (ModelEntry m in models2) selection.Items.Add(m);

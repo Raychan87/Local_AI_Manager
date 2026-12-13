@@ -8,6 +8,7 @@ Zwei Betriebsarten:
   python -I comfy_mcp.py --http [--port 9294]  Dauerdienst ueber HTTP (startet der Local AI Manager mit llama-swap):
       POST /mcp        MCP "Streamable HTTP" (lange Bildauftraege mit Lebenszeichen als Event-Stream)
       POST /upload     Eingabebild hochladen (roh oder multipart) -> {"image": "upload:<name>"}
+      POST /frames?name=..&count=12  Animation (GIF, WebP, MP4, WebM) roh -> {"frames": [{"data", "t"}], "duration"}
       GET  /images/..  fertige Dateien aus dem Bilder-Ordner herunterladen
       GET  /images/    Liste der fertigen Bilder (neueste zuerst; Bilder-Reiter des Chats)
       GET  /thumbs/..  Vorschaubild (JPEG, zwischengespeichert in <Bilder-Ordner>/.thumbs)
@@ -1793,6 +1794,79 @@ def save_upload(data, name):
     with open(os.path.join(UPLOAD_DIR, filename), "wb") as f:
         f.write(data)
     return filename
+
+
+FRAME_SIZE = 768   # laengste Seite der Einzelbilder (wie im Chat)
+
+
+def _frame_png(im):
+    """Ein Einzelbild verkleinert als PNG-Bytes."""
+    from io import BytesIO
+    im = im.convert("RGBA") if im.mode in ("P", "LA", "RGBA") else im.convert("RGB")
+    im.thumbnail((FRAME_SIZE, FRAME_SIZE))
+    buf = BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def split_frames(data, name, count=12):
+    """Animation (GIF, WebP, MP4, WebM) in count gleichmaessig verteilte Einzelbilder zerlegen - fuer den Chat, wenn sein
+    eingebauter Browser das nicht kann (z. B. unter Linux). GIF/WebP mit Pillow, Videos mit ffmpeg.
+    Ergebnis: {"frames": [{"data": <PNG base64>, "t": <Sekunden>}], "duration": <Sekunden oder None>}."""
+    from io import BytesIO
+    from PIL import Image
+    count = max(1, min(int(count or 12), 48))
+    ext = os.path.splitext(name or "")[1].lower()
+    frames, duration = [], None
+    if ext in (".mp4", ".webm") or data[4:8] == b"ftyp" or data[:4] == b"\x1a\x45\xdf\xa3":
+        import subprocess
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import animation_export as ae
+        ff = ae.find_ffmpeg(_path(S.get("ffmpeg"), r"..\Tools\ffmpeg\bin\ffmpeg.exe"))
+        if not ff:
+            raise RuntimeError("ffmpeg fehlt")
+        probe = os.path.join(os.path.dirname(ff), "ffprobe" + (".exe" if ff.lower().endswith(".exe") else ""))
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in" + (ext if ext in (".mp4", ".webm") else ".mp4"))
+            with open(src, "wb") as f:
+                f.write(data)
+            if os.path.isfile(probe):
+                r = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", src],
+                                   capture_output=True, text=True, creationflags=no_window)
+                try:
+                    duration = float(r.stdout.strip())
+                except ValueError:
+                    duration = None
+            if not duration or duration <= 0:
+                raise RuntimeError("Laenge des Videos unbekannt")
+            # Bild k bei (k + 0,5) * Laenge/count - je Bild an die Stelle spulen (genau, auch beim letzten Bild)
+            step = duration / count
+            vf = f"scale=w=min({FRAME_SIZE}\\,iw):h=min({FRAME_SIZE}\\,ih):force_original_aspect_ratio=decrease"
+            for k in range(count):
+                t = (k + 0.5) * step
+                r = subprocess.run([ff, "-loglevel", "error", "-ss", f"{t:.3f}", "-i", src, "-frames:v", "1", "-vf", vf,
+                                    "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, creationflags=no_window)
+                if r.returncode == 0 and r.stdout:
+                    frames.append({"data": base64.b64encode(r.stdout).decode("ascii"), "t": round(t, 2)})
+    else:
+        with Image.open(BytesIO(data)) as im:
+            n = getattr(im, "n_frames", 1)
+            starts, t = [], 0.0
+            for i in range(n):   # Startzeit jedes Bildes aus den Bilddauern
+                im.seek(i)
+                starts.append(t)
+                t += (im.info.get("duration") or 100) / 1000
+            duration = round(t, 2)
+            k = min(n, count)
+            picks = sorted({0 if k == 1 else round(i * (n - 1) / (k - 1)) for i in range(k)})
+            for i in picks:
+                im.seek(i)
+                frames.append({"data": base64.b64encode(_frame_png(im.copy())).decode("ascii"), "t": round(starts[i], 2)})
+    if not frames:
+        raise RuntimeError("keine Einzelbilder")
+    return {"frames": frames, "duration": duration}
 
 
 def resolve_image(value):
@@ -4071,7 +4145,7 @@ def http_service(host, port):
 
         def do_POST(self):
             parts = urllib.parse.urlparse(self.path)
-            if parts.path not in ("/mcp", "/upload", "/images/delete"):
+            if parts.path not in ("/mcp", "/upload", "/frames", "/images/delete"):
                 return self._json(404, {"error": "Unbekannte Adresse"})
             if not self._origin_ok():
                 return self._json(403, {"error": "Fremde Herkunft (Origin) abgelehnt"})
@@ -4083,6 +4157,16 @@ def http_service(host, port):
             body = self.rfile.read(length) if length else b""
             if parts.path == "/upload":
                 return self._upload(body, parts.query)
+            if parts.path == "/frames":   # Chat: Animation in Einzelbilder zerlegen (fuer Modelle ohne Video)
+                q = urllib.parse.parse_qs(parts.query)
+                name = (q.get("name") or ["animation"])[0]
+                try:
+                    result = split_frames(body, name, int((q.get("count") or ["12"])[0]))
+                except Exception as e:
+                    warn("Einzelbilder:", name, e)
+                    return self._json(400, {"error": str(e)})
+                log("zerlegt:", name, f"{len(result['frames'])} Bilder")
+                return self._json(200, result)
             if parts.path == "/images/delete":   # Bilder-Reiter des Chats: in den Papierkorb
                 try:
                     req = json.loads(body.decode("utf-8"))

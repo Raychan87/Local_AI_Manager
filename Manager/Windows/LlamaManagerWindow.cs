@@ -570,6 +570,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                 var parts = new List<string> { p.E!.Short };
                 if (p.Info != null) parts.Add(Gb(p.Info.Total));
                 if (p.E.MmprojPath != null && !p.MmprojMissing) parts.Add(Lang.T("models.image"));
+                if (p.E.VideoMeta && p.E.MmprojPath != null && !p.MmprojMissing) parts.Add(Lang.T("models.video"));
                 if (p.FileMissing) parts.Add(Lang.T("models.fileMissing"));
                 line2 = string.Join(" · ", parts);
                 if (p.E.Placement == Placement.Cpu)
@@ -912,6 +913,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         capabilities.Controls.Add(Chip("Text", ThemeColors.Text));
         GgufInfo? mm = e.MmprojFile is string f && File.Exists(f) ? Gguf.Read(f) : null;
         if (mm?.HasImage == true) capabilities.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.mmprojFileWithImage")));
+        if (mm?.HasImage == true && e.VideoMeta) capabilities.Controls.Add(Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoTip")));
         else capabilities.Controls.Add(Chip(Lang.T("models.noImage"), ThemeColors.Dimmed, Lang.T("models.withoutAnMmprojFile")));
         if (mm?.HasAudio == true) capabilities.Controls.Add(Chip("Audio ✓", ThemeColors.Green));
         if (info != null)
@@ -1036,6 +1038,9 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             : "${modelle}/" + mmproj.SelectedItem;
         GgufInfo? mmInfo = e.MmprojFile is string mf && File.Exists(mf) ? Gguf.Read(mf) : null;
         e.VisionMeta = e.MmprojPath != null && (mmInfo == null || mmInfo.HasImage);
+        // Video: bei gleicher mmproj wie gespeichert bleibt es; neue mmproj → aus ihrem Projektor geschätzt
+        e.VideoMeta = e.VisionMeta && (current is ModelItem { E: { } saved } && saved.MmprojPath == e.MmprojPath
+                                       ? saved.VideoMeta : LlamaModels.GuessVideo(e.MmprojFile));
         AdjustVisibility();
         changed = true;
         save.Enabled = true;
@@ -1463,7 +1468,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         using var bold = new Font(Font, FontStyle.Bold);
         using var small = new Font(Font.FontFamily, Font.Size * 0.88f);
         var tf = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        string kind = m.PipelineTask == null ? "" : m.Image ? Lang.T("models.imageText") : m.TaskText;
+        string kind = m.PipelineTask == null ? "" : m.Video ? Lang.T("models.imageVideoText") : m.Image ? Lang.T("models.imageText") : m.TaskText;
         TextRenderer.DrawText(g, m.Id, bold, new Rectangle(r.X + S(10), r.Y + S(4), r.Width - S(150), S(20)), ThemeColors.Text, tf);
         if (kind.Length > 0)
             TextRenderer.DrawText(g, kind, small, new Rectangle(r.Right - S(140), r.Y + S(5), S(130), S(20)), m.Image ? ThemeColors.Green : ThemeColors.Dimmed, tf | TextFormatFlags.Right);
@@ -1557,6 +1562,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         hfChips.Controls.Clear();
         hfChips.Controls.Add(Chip("Text", ThemeColors.Text));
         if (m.Image && hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.image2"), ThemeColors.Green, Lang.T("models.understandsImagesWithThe")));
+        if (m.Video && hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.video2"), ThemeColors.Green, Lang.T("models.videoHfTip")));
         else if (m.Image) hfChips.Controls.Add(Chip(Lang.T("models.imageMmprojMissingIn"), ThemeColors.Yellow));
         else if (hasMmproj) hfChips.Controls.Add(Chip(Lang.T("models.imageMmprojPresent"), ThemeColors.Green));
         else hfChips.Controls.Add(Chip(Lang.T("models.noImage"), ThemeColors.Dimmed));
@@ -1704,7 +1710,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                 hfProgress.Value = 0;
                 await LlamaModels.LoadAsync(repo, proj.FilePaths, _ => target, progress, download.Token);
             }
-            LlamaSettings e = LlamaModels.Defaults(file, projName, mode != 2, ctx);
+            LlamaSettings e = LlamaModels.Defaults(file, projName, mode != 2, ctx, hfModel?.Video == true ? true : null);
             GgufInfo? info = Gguf.Read(LlamaModels.Full(file));
             bool hybrid = false;
             if (info != null && mode == 1

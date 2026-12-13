@@ -25,6 +25,8 @@ internal sealed class GgufInfo
     public int Passes(int l) => LoopCount > 1 && l >= LoopStart && l < LoopEnd ? LoopCount : 1;
     public long ParameterCount;
     public bool IsMmproj, HasImage, HasAudio;
+    /// <summary>Art des Bild-Projektors einer mmproj-Datei (clip.projector_type), z. B. „qwen3vl_merger“, „gemma3“.</summary>
+    public string? Projector;
     public int Parts = 1;
     /// <summary>Empfohlene Sampling-Werte des Herstellers (general.sampling.*), schon in API-Namen: temperature, top_p …</summary>
     public Dictionary<string, string> Sampling = new();
@@ -139,6 +141,7 @@ internal static class Gguf
         g.HasImage = values.GetValueOrDefault("clip.has_vision_encoder") is true;
         g.HasAudio = values.GetValueOrDefault("clip.has_audio_encoder") is true;
         if (g.IsMmproj && !g.HasAudio && !values.ContainsKey("clip.has_vision_encoder")) g.HasImage = true;
+        g.Projector = values.GetValueOrDefault("clip.projector_type") as string ?? values.GetValueOrDefault("clip.vision.projector_type") as string;
         foreach (var (key, value) in values)
             if (key.StartsWith("general.sampling.", StringComparison.Ordinal) && SamplingDefaults.ApiName(key[17..]) is string api
                 && SamplingDefaults.Text(value) is string text)

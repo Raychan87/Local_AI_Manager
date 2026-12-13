@@ -260,27 +260,87 @@ internal static class StrataPhase
             string text = new StreamReader(fs).ReadToEnd();
             int start = text.LastIndexOf("===== Start:", StringComparison.Ordinal);
             if (start >= 0) text = text[start..];
+            string preset = Regex.Match(text, @"===== Start:.*?Preset (.+?), Kontext") is { Success: true } pm ? pm.Groups[1].Value : "";
             string[] lines = text.Split('\n');
             // von hinten: die letzte aussagekräftige Zeile entscheidet
             for (int i = lines.Length - 1; i >= 0; i--)
             {
                 string l = lines[i].Trim();
                 if (l.Length == 0) continue;
-                if (l.Contains("laeuft auf Port") || Regex.IsMatch(l, @"\b(loading|starting|serving|listening|ready)\b", RegexOptions.IgnoreCase))
-                    return null;   // Tuning/Update vorbei: normales Laden
-                Match r = Regex.Match(l, @"^Trying:.*\(round (\d+) of (\d+)\)");
-                if (r.Success) return Lang.T("models.tuningRound0Of", r.Groups[1].Value, r.Groups[2].Value);
-                if (l.StartsWith("Tuning for the best speed") || l.StartsWith("Measuring your current settings") || l.StartsWith("Trying"))
-                    return Lang.T("status.tuning");
-                Match d = Regex.Match(l, @"^MTP draft layer:.*\((\d+)%\)");
-                if (d.Success) return Lang.T("models.loadingUpdate0", d.Groups[1].Value);
-                if (l.StartsWith("Updating the draft layer") || l.StartsWith("fetching") || l.StartsWith("Download source"))
-                    return Lang.T("models.loadingUpdate");
-                if (l.StartsWith("packing the draft layer") || l.StartsWith("making the draft layer") || l.StartsWith("wrote "))
-                    return Lang.T("models.settingUpUpdate");
+                if (Line(l, preset) is string phase) return phase;
+                if (l.Contains("laeuft auf Port") || l.Contains("läuft auf Port")
+                    || Regex.IsMatch(l, @"\b(loading|starting|serving|listening|ready)\b", RegexOptions.IgnoreCase))
+                    return null;   // Update/Tuning vorbei: normales Laden
             }
         }
         catch { }
         return null;
+    }
+
+    /// <summary>Text zu einer Zeile von „strata launch“; null = keine besondere Phase (Engine-Update, Tuning, Download).</summary>
+    private static string? Line(string l, string preset)
+    {
+        // Engine-Update: Download (mit %), Entpacken, Probestart
+        if (Regex.Match(l, @"^Downloading the engine\b.*?(\d+)\s*%") is { Success: true } dl) return Lang.T("status.strataEngineDownload", dl.Groups[1].Value);
+        if (l.StartsWith("Downloading the engine", StringComparison.Ordinal)) return Lang.T("status.strataEngineDownload", "0");
+        if (l.StartsWith("Unpacking ", StringComparison.Ordinal)) return Lang.T("status.strataEngineUnpack");
+        if (l.StartsWith("Test-starting the engine", StringComparison.Ordinal)) return Lang.T("status.strataEngineTest");
+        if (l.StartsWith("Checking the engine", StringComparison.Ordinal)) return Lang.T("status.strataEngineCheck");
+        // Modelldateien laden (erster Start oder fehlende Teile)
+        if (l.StartsWith("Getting ", StringComparison.Ordinal) && l.Contains(" ready", StringComparison.Ordinal)) return Lang.T("status.strataModelFiles");
+        // Tuning: Fortschritt aus <preset>.tune.json, sonst aus der Zeile
+        if (l.StartsWith("Tuning for the best speed", StringComparison.Ordinal) || l.StartsWith("Measuring your current settings", StringComparison.Ordinal)
+            || l.StartsWith("Trying", StringComparison.Ordinal))
+        {
+            if (TuneProgress(preset) is string runs) return runs;
+            Match r = Regex.Match(l, @"\(round (\d+) of (\d+)\)");
+            return r.Success ? Lang.T("models.tuningRound0Of", r.Groups[1].Value, r.Groups[2].Value) : Lang.T("status.tuning");
+        }
+        // Draft-Schicht nachladen bzw. einrichten
+        if (Regex.Match(l, @"^MTP draft layer:.*\((\d+)%\)") is { Success: true } d) return Lang.T("models.loadingUpdate0", d.Groups[1].Value);
+        if (l.StartsWith("Updating the draft layer", StringComparison.Ordinal) || l.StartsWith("fetching", StringComparison.Ordinal)
+            || l.StartsWith("Download source", StringComparison.Ordinal))
+            return Lang.T("models.loadingUpdate");
+        if (l.StartsWith("Preparing the draft layer", StringComparison.Ordinal) || l.StartsWith("packing the draft layer", StringComparison.Ordinal)
+            || l.StartsWith("making the draft layer", StringComparison.Ordinal) || l.StartsWith("wrote ", StringComparison.Ordinal))
+            return Lang.T("models.settingUpUpdate");
+        return null;
+    }
+
+    /// <summary>
+    /// Fortschritt des Tunings aus Strata/launch/&lt;preset&gt;.tune.json (runs_done, runs_planned, minutes_left) – nur, wenn die
+    /// Datei gerade geschrieben wird (jünger als 2 Minuten).
+    /// </summary>
+    private static string? TuneProgress(string preset)
+    {
+        if (preset.Length == 0) return null;
+        string f = Path.Combine(LaunchFolder, Slug(preset) + ".tune.json");
+        if (!File.Exists(f) || DateTime.Now - File.GetLastWriteTime(f) > TimeSpan.FromMinutes(2)) return null;
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(f));
+            JsonElement root = doc.RootElement;
+            if (Json.Number(root, "runs_done") is not double done || Json.Number(root, "runs_planned") is not double planned || planned <= 0) return null;
+            int run = (int)Math.Min(done + 1, planned);
+            return Json.Number(root, "minutes_left") is double left && left > 0
+                ? Lang.T("status.strataTuneRunsLeft", run, (int)planned, (int)Math.Ceiling(left))
+                : Lang.T("models.tuningRound0Of", run, (int)planned);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Strata-Ordner für Startdaten: Windows %LOCALAPPDATA%\Strata\launch, Linux $XDG_STATE_HOME/strata/launch.</summary>
+    private static string LaunchFolder => OperatingSystem.IsWindows()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Strata", "launch")
+        : Path.Combine(Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { Length: > 0 } x ? x
+                       : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state"), "strata", "launch");
+
+    /// <summary>Dateiname eines Presets wie bei Strata (settings.slug): klein, a-z0-9_-, beginnt mit Buchstabe, höchstens 48 Zeichen.</summary>
+    private static string Slug(string name)
+    {
+        string t = Regex.Replace(Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9_-]+", "-"), "-{2,}", "-").Trim('-', '_');
+        if (t.Length == 0) t = "launch";
+        if (!char.IsLetter(t[0])) t = "l" + t;
+        return t.Length > 48 ? t[..48] : t;
     }
 }

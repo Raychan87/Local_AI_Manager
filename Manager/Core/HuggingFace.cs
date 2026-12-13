@@ -17,6 +17,8 @@ internal sealed class HfModel
     /// <summary>Versteht Bilder laut Aufgabe/Tags (die mmproj-Datei entscheidet am Ende).</summary>
     public bool Image => PipelineTask is "image-text-to-text" or "visual-question-answering" or "any-to-any" or "video-text-to-text"
                         || Tags.Any(t => t is "vision" or "multimodal" or "image-text-to-text");
+    /// <summary>Versteht Videos laut Aufgabe/Tags; sonst bekommt das Modell im Chat 12 Einzelbilder.</summary>
+    public bool Video => PipelineTask is "video-text-to-text" || Tags.Any(t => t is "video" or "video-text-to-text");
     public bool Audio => PipelineTask is "audio-text-to-text" or "any-to-any" || Tags.Contains("audio");
     public bool Tools => Template != null && System.Text.RegularExpressions.Regex.IsMatch(Template, @"\btools\b");
     public bool Thinking => Template != null && System.Text.RegularExpressions.Regex.IsMatch(Template, @"<think>|enable_thinking|reasoning_content", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

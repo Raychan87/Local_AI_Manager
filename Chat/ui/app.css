@@ -135,6 +135,7 @@ body.busy .deleteButton { display: none; }
 .editBox textarea { width: 100%; resize: none; border: 0; outline: 0; background: transparent; padding: 4px; max-height: 320px; }
 .attachmentList { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; justify-content: flex-end; }
 .attachmentList img { max-height: 140px; max-width: 220px; border-radius: var(--r); cursor: zoom-in; border: 1px solid var(--line); }
+.attachmentList video { max-height: 140px; max-width: 220px; border-radius: var(--r); border: 1px solid var(--line); }
 .fileChip { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 10px; font-size: 13px; }
 .message.ai .content { word-wrap: break-word; }
 .message.ai.error .content { color: var(--errorText); }

@@ -19,7 +19,7 @@
 apiKeys:
   - "${env.LLAMA_SWAP_KEY}"   # oder eigenen Key eintragen; erzeugen z. B. mit: "sk-" + zufällige Zeichen
 
-healthCheckTimeout: 900   # Strata: Laden bis ~3 min, nach Updates (Download, neues Tuning) auch über 5 min
+healthCheckTimeout: 7200   # höchstens 2 Std. (Strata-Engine-Update, Tuning); das normale Limit (15 Min.) setzt strata-serve selbst
 # Protokoll (llama-swap.log): mit Uhrzeit. Zur Fehlersuche logLevel: debug und logToStdout: "both" setzen
 logTimeFormat: "stampmilli"
 

@@ -133,6 +133,8 @@ internal sealed class ManagerController : IDisposable
         bool ran = SwapClient.ProcessRunning();
         bool layoutChanged = await FlmModelFolderAsync();
         layoutChanged |= await LlamaLayoutAsync();   // llama-swap braucht danach das neue Makro „modelle“
+        layoutChanged |= VideoModels();
+        layoutChanged |= HealthTimeout();
         List<string> updated = await SyncStrataAsync();
         updated.AddRange(await SyncFlmAsync());
         ManagerLog.Info($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
@@ -302,6 +304,70 @@ internal sealed class ManagerController : IDisposable
         {
             ManagerLog.Write("FastFlowLM-Modelle nicht nach models verschoben: " + ex);
             host.Hint(Lang.T("manager.fastflowlmModelsNotMoved") + ex.Message, HintKind.Error);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Zeitlimit von llama-swap fürs Laden: alte Vorgabe 900 s auf 7200 s anheben. Strata braucht nach einem Engine-Update
+    /// oder beim Tuning länger; das normale Limit (15 Min.) setzen strata-serve.ps1/.sh jetzt selbst und lassen es nur bei
+    /// diesen langen Schritten weg. Ein von Hand gesetzter anderer Wert bleibt. true = config.yaml geändert.
+    /// </summary>
+    private static bool HealthTimeout()
+    {
+        try
+        {
+            if (!File.Exists(Paths.SwapConfig)) return false;
+            string text = File.ReadAllText(Paths.SwapConfig);
+            var old = new Regex(@"(?m)^healthCheckTimeout:\s*900\b[^\r\n]*");
+            if (!old.IsMatch(text)) return false;
+            ConfigFile.SaveText(old.Replace(text,
+                "healthCheckTimeout: 7200   # höchstens 2 Std. (Strata-Engine-Update, Tuning); das normale Limit (15 Min.) setzt strata-serve selbst", 1));
+            ManagerLog.Info("config.yaml: healthCheckTimeout 900 → 7200 (normales Limit jetzt in strata-serve)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("healthCheckTimeout nicht angepasst: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// llama.cpp-Modelle mit Video: für schon eingetragene Modelle einmalig aus der mmproj schätzen (metadata.video, Einstellung
+    /// video_meta = done), und bei jedem Start --video-ffmpeg-dir passend zu ffmpeg setzen (z. B. ffmpeg erst später geladen).
+    /// true = config.yaml geändert.
+    /// </summary>
+    private bool VideoModels()
+    {
+        try
+        {
+            if (!File.Exists(Paths.SwapConfig)) return false;
+            bool first = Setup.Setting("video_meta") != "done";
+            var changed = new List<(string Id, List<string> Lines, string? Group)>();
+            var guessed = new List<string>();
+            foreach (ConfigFile.Model m in ConfigFile.Models().Where(m => m.Kind == "llama.cpp"))
+            {
+                if (ConfigFile.Block(m.Id) is not List<string> block) continue;
+                LlamaSettings e = LlamaSettings.FromBlock(block);
+                if (e.MmprojPath == null || !e.VisionMeta) continue;
+                bool guess = first && !e.VideoMeta && LlamaModels.GuessVideo(e.MmprojFile);
+                if (guess) e.VideoMeta = true;
+                if (!e.VideoMeta) continue;
+                List<string> updated = e.ApplyBlock(block);
+                if (updated.SequenceEqual(block)) continue;
+                changed.Add((m.Id, updated, null));
+                if (guess) guessed.Add(ModelBlock.WithoutPrefix(e.Name));
+            }
+            ConfigFile.ReplaceBlocks(changed);
+            if (first) Setup.SetSetting("video_meta", "done");
+            if (changed.Count > 0) ManagerLog.Info($"Video-Modelle: {changed.Count} Einträge angepasst ({string.Join(", ", changed.Select(c => c.Id))})");
+            if (guessed.Count > 0) host.Hint(Lang.T("manager.videoModels", string.Join(", ", guessed)), HintKind.Info);
+            return changed.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("Video-Modelle nicht eingetragen: " + ex);
             return false;
         }
     }

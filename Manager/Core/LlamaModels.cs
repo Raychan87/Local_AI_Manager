@@ -245,12 +245,15 @@ internal static class LlamaModels
         return id;
     }
 
-    /// <summary>Vorgaben für ein neues Modell.</summary>
-    public static LlamaSettings Defaults(string file, string? mmproj, bool gpu, int context) => new()
+    /// <summary>
+    /// Vorgaben für ein neues Modell. video: laut Hugging Face; null = aus der mmproj-Datei geschätzt (<see cref="GuessVideo"/>).
+    /// </summary>
+    public static LlamaSettings Defaults(string file, string? mmproj, bool gpu, int context, bool? video = null) => new()
     {
         ModelPath = "${modelle}/" + file,
         MmprojPath = mmproj == null ? null : "${modelle}/" + mmproj,
         VisionMeta = mmproj != null,
+        VideoMeta = mmproj != null && (video ?? GuessVideo(Full(mmproj))),
         Placement = gpu ? Placement.Gpu : Placement.Cpu,
         Context = context,
         CacheK = gpu ? "q8_0" : "f16",
@@ -261,6 +264,16 @@ internal static class LlamaModels
         More = new List<string>(),
         Name = ModelBlock.WithPrefix("llama.cpp", SuggestId(file).Replace('-', ' ').Replace('_', ' ')),
     };
+
+    /// <summary>
+    /// Bild-Projektoren von Modellreihen, die mit Videos trainiert sind (Qwen-VL, GLM-4V, InternVL, MiniCPM-V). Geschätzt nur,
+    /// wenn Hugging Face nichts sagt; llama.cpp zerlegt Videos für jedes Bildmodell, verstanden werden sie aber nur von diesen gut.
+    /// </summary>
+    private static readonly Regex VideoProjector = new(@"^(qwen[\d.]*_?vl|glm4v|internvl|minicpmv)", RegexOptions.IgnoreCase);
+
+    /// <summary>Versteht das Modell wohl Videos? Geschätzt am Projektor der mmproj-Datei (Datei fehlt → nein).</summary>
+    public static bool GuessVideo(string? mmprojFile) =>
+        mmprojFile != null && File.Exists(mmprojFile) && Gguf.Read(mmprojFile) is { HasImage: true, Projector: string p } && VideoProjector.IsMatch(p);
 
     /// <summary>Für Windows/Desktop auf der Grafikkarte freigehalten.</summary>
     public const long Reserve = 800L << 20;

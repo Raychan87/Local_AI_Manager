@@ -12,7 +12,9 @@ param(
     [string]$Kv = "",
     # Drafting fest vorgeben (z. B. dflash2), dann misst Strata nicht bei jedem Start neu; leer = Strata entscheidet
     [string]$Drafting = "",
-    [int]$StartTimeoutSec = 300
+    # Normales Zeitlimit fuer den ganzen Start (strata launch + bis der Server antwortet). Bei Engine-Update, Tuning
+    # oder Download gilt es nicht (dann begrenzt nur healthCheckTimeout von llama-swap, 2 Stunden).
+    [int]$StartTimeoutSec = 900
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,32 +39,63 @@ if ($Kv) { $strataArgs += @('--kv', $Kv) }
 if ($Drafting) { $strataArgs += @('--drafting', $Drafting) }
 $strataArgs += @('--no-tui', '--restart')
 Write-Host ("strata " + ($strataArgs -join ' '))
-# Ausgabe von Strata mitschreiben (landet so im Protokoll). Fehlerausgabe darf das Skript nicht abbrechen.
-$ErrorActionPreference = 'Continue'
-& strata @strataArgs 2>&1 | ForEach-Object { Write-Host "$_" }
-$code = $LASTEXITCODE
-$ErrorActionPreference = 'Stop'
+$begin = Get-Date
+# Lange Schritte von strata launch: dann kein eigenes Zeitlimit (Engine-Update, Tuning, Modell- oder Draft-Download)
+$longPattern = '^(Downloading the engine|Unpacking |Test-starting the engine|Tuning for the best speed|Measuring your current settings|Trying|Getting .* ready|Updating the draft layer|MTP draft layer|fetching|Preparing the draft layer)'
+$long = $false
+function Stop-Start([string]$why) {
+    $ErrorActionPreference = 'Continue'   # Fehlerausgabe von strata darf das Beenden nicht abbrechen
+    Write-Host "$(Zeit) $why Wird beendet."
+    & strata launch --stop 2>&1 | ForEach-Object { Write-Host "$_" }
+    exit 1
+}
+
+# strata launch laufen lassen und die Ausgabe Zeile fuer Zeile mitlesen (landet so im Protokoll); dabei das Zeitlimit pruefen
+$quoted = ($strataArgs | ForEach-Object { $a = "$_"; if ($a -match '\s') { '"' + $a + '"' } else { $a } }) -join ' '
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = 'cmd.exe'
+$psi.Arguments = '/d /s /c "strata ' + $quoted + ' 2>&1"'
+$psi.UseShellExecute = $false
+$psi.CreateNoWindow = $true
+$psi.RedirectStandardOutput = $true
+$psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+$proc = [System.Diagnostics.Process]::Start($psi)
+$next = $proc.StandardOutput.ReadLineAsync()
+while ($true) {
+    if ($next.Wait(1000)) {
+        $line = $next.Result
+        if ($null -eq $line) { break }
+        Write-Host $line
+        if (-not $long -and $line.Trim() -match $longPattern) {
+            $long = $true
+            Write-Host "$(Zeit) Langer Schritt (Update/Tuning/Download): eigenes Zeitlimit aus."
+        }
+        $next = $proc.StandardOutput.ReadLineAsync()
+    }
+    elseif ($proc.HasExited) { break }   # beendet, nichts mehr in der Leitung (falls ein Hintergrundprozess sie offen haelt)
+    if (-not $long -and ((Get-Date) - $begin).TotalSeconds -gt $StartTimeoutSec) {
+        try { & taskkill /T /F /PID $proc.Id 2>&1 | Out-Null } catch { }
+        Stop-Start "Strata ist nach $StartTimeoutSec Sekunden nicht gestartet."
+    }
+}
+$proc.WaitForExit()
+$code = $proc.ExitCode
 if ($code -ne 0) {
     Write-Host "$(Zeit) Strata konnte nicht gestartet werden (Exitcode $code)."
     exit $code
 }
 
-# Warten, bis das Modell geladen ist (dauert 1-3 Minuten).
-$deadline = (Get-Date).AddSeconds($StartTimeoutSec)
-$ready = $false
-while ((Get-Date) -lt $deadline) {
+# Warten, bis das Modell geladen ist (dauert 1-3 Minuten); dasselbe Zeitlimit ab Beginn, ausser nach einem langen Schritt
+while ($true) {
     try {
         Invoke-RestMethod $url -TimeoutSec 5 | Out-Null
-        $ready = $true
         break
     } catch {
+        if (-not $long -and ((Get-Date) - $begin).TotalSeconds -gt $StartTimeoutSec) {
+            Stop-Start "Strata antwortet nach $StartTimeoutSec Sekunden nicht."
+        }
         Start-Sleep -Seconds 3
     }
-}
-if (-not $ready) {
-    Write-Host "Strata antwortet nach $StartTimeoutSec Sekunden nicht. Wird beendet."
-    & strata launch --stop
-    exit 1
 }
 Write-Host "$(Zeit) Strata laeuft auf Port $Port."
 

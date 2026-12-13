@@ -117,7 +117,8 @@ internal sealed class StatusWindow : Window
     public void SetModels(IReadOnlyList<ModelEntry> models)
     {
         var current = selection.Items.OfType<ComboBoxItem>().Select(i => (ModelEntry)i.Tag!).ToList();
-        if (current.Select(m => m.Id).SequenceEqual(models.Select(m => m.Id))) return;
+        // Id und Name vergleichen (record): sonst bliebe nach dem Umbenennen der alte Name stehen
+        if (current.SequenceEqual(models)) return;
         string? selected = Selected?.Id;
         selection.Items.Clear();
         foreach (ModelEntry m in models) selection.Items.Add(new ComboBoxItem { Tag = m, Content = m.ToString() });

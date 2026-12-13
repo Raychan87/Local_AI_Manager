@@ -128,15 +128,18 @@ internal static class ModelTest
             Current = new RunningModel(req.Id, "starting", baseUrl, cmd, shown);
             var load = Stopwatch.StartNew();
             string? lastAnswer = null;   // Antwort der Prüfadresse – ins Protokoll, sobald sie sich ändert
+            bool longPhase = false;      // Strata: Engine-Update, Tuning oder Download gesehen → Limit 2 Std. statt 15 Min.
             for (bool ready = false; !ready;)
             {
                 ct.ThrowIfCancellationRequested();
                 if (proc.HasExited && req.Kind != "Strata")   // Strata: das Skript bleibt offen; ein Ende heißt Fehler
                     throw new Exception(Lang.T("test.theServerStoppedCode", proc.ExitCode));
                 if (proc.HasExited) throw new Exception(Lang.T("test.strataCouldNotBe"));
-                if (load.Elapsed > TimeSpan.FromMinutes(15)) throw new Exception(Lang.T("test.theModelWasNot"));
+                string? phase = StrataPhase.Of(cmd);
+                if (phase != null && phase != Lang.T("status.strataEngineCheck")) longPhase = true;   // „prüft Engine“ kommt bei jedem Start
+                if (load.Elapsed > TimeSpan.FromMinutes(longPhase ? 120 : 15)) throw new Exception(Lang.T("test.theModelWasNot"));
                 // Strata nach Updates: Teile nachladen bzw. Tuning (dauert Minuten) statt nur „lade“
-                progress.Report(StrataPhase.Of(cmd) is string phase
+                progress.Report(phase != null
                     ? $"Strata {phase.TrimEnd(' ', '…')} … {load.Elapsed.TotalSeconds:0} s"
                     : Lang.T("test.loadingTheModel0", load.Elapsed.TotalSeconds));
                 try

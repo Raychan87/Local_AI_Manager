@@ -242,7 +242,7 @@ internal sealed class ChatController : IDisposable
         }
         // zuerst llama-swap, dann je Anbieter dessen angezeigte Modelle
         models = local.Concat(providerResults.SelectMany(r => r.Models).Where(m => m.Show)
-            .Select(m => new ModelInfo(m.QualifiedId, m.DisplayName, m.Vision, null, m.Name, m.Context, m.Provider.Name))).ToList();
+            .Select(m => new ModelInfo(m.QualifiedId, m.DisplayName, m.Vision, null, m.Name, m.Context, m.Provider.Name, m.Video))).ToList();
         llmOk = llmError == null;
         nextMcpAttempt = DateTime.Now.AddSeconds(10);
         bool mcpOk = llmOk && await mcp.ConnectAsync();
@@ -256,7 +256,7 @@ internal sealed class ChatController : IDisposable
             ["server"] = settings.Server, ["keySet"] = settings.Key.Length > 0,
             ["models"] = new JsonArray(models.Select(m => (JsonNode)new JsonObject
             {
-                ["id"] = m.Id, ["name"] = m.Name, ["vision"] = m.Vision,
+                ["id"] = m.Id, ["name"] = m.Name, ["vision"] = m.Vision, ["video"] = m.Video,
                 ["label"] = m.Label, ["context"] = m.Context, ["provider"] = m.Provider,
             }).ToArray()),
             ["lastModel"] = settings.LastModel,
@@ -710,8 +710,9 @@ internal sealed class ChatController : IDisposable
             {
                 ["id"] = x.Id, ["name"] = x.Name, ["likelyChat"] = x.LikelyChat, ["isNew"] = x.IsNew,
                 ["detectedVision"] = x.DetectedVision, ["visionSource"] = x.VisionSource,
+                ["detectedVideo"] = x.DetectedVideo, ["videoSource"] = x.VideoSource,
                 ["detectedContext"] = x.DetectedContext, ["contextSource"] = x.ContextSource,
-                ["show"] = x.Setting?.Show, ["vision"] = x.Setting?.Vision, ["context"] = x.Setting?.Context,
+                ["show"] = x.Setting?.Show, ["vision"] = x.Setting?.Vision, ["video"] = x.Setting?.Video, ["context"] = x.Setting?.Context,
             }).ToArray()),
         });
     }
@@ -729,6 +730,7 @@ internal sealed class ChatController : IDisposable
                 {
                     Show = v?["show"]?.GetValue<bool>(),
                     Vision = v?["vision"]?.GetValue<bool>(),
+                    Video = v?["video"]?.GetValue<bool>(),
                     Context = v?["context"]?.GetValue<int>() is int c && c >= 256 ? c : null,
                 };
                 if (!s.IsEmpty) p.Models[id] = s;
@@ -892,7 +894,11 @@ internal sealed class ChatController : IDisposable
         var names = new List<string>();
         foreach (Attachment a in c.Messages.SelectMany(n => n.Attachments).Where(a => !a.Deleted))
         {
-            try { if (a.RelativePath != null) File.Delete(Path.Combine(Settings.DataFolder, a.RelativePath)); }
+            try
+            {
+                if (a.RelativePath != null) File.Delete(Path.Combine(Settings.DataFolder, a.RelativePath));
+                foreach (AttachmentFrame f in a.Frames ?? new()) File.Delete(Path.Combine(Settings.DataFolder, f.RelativePath));
+            }
             catch (Exception ex) { AppLog.Error(ex); return Task.FromResult($"Fehler: {a.Name} ließ sich nicht löschen ({ex.Message})."); }
             a.Deleted = true;
             names.Add(a.Name);
@@ -1641,7 +1647,13 @@ internal sealed class ChatController : IDisposable
                 var attachments = new List<NewAttachment>();
                 foreach (JsonNode? a in m["attachments"]?.AsArray() ?? new JsonArray())
                     attachments.Add(new NewAttachment(a!["name"]!.GetValue<string>(), a["mime"]?.GetValue<string>() ?? "application/octet-stream",
-                                                      Convert.FromBase64String(a["data"]!.GetValue<string>())));
+                                                      Convert.FromBase64String(a["data"]!.GetValue<string>()),
+                                                      // Einzelbilder einer Animation, falls die Oberfläche sie zerlegen konnte
+                                                      a["frames"] is JsonArray fr && fr.Count > 0
+                                                          ? fr.Select(f => new NewFrame(Convert.FromBase64String(f!["data"]!.GetValue<string>()),
+                                                                                         f["t"]?.GetValue<double>())).ToList()
+                                                          : null,
+                                                      a["duration"]?.GetValue<double>()));
                 Message n = await runner.AddUserMessageAsync(chat, m["text"]?.GetValue<string>() ?? "", attachments, running.Token);
                 Post(new JsonObject { ["type"] = "user", ["message"] = ChatRunner.ToJson(n, chat.Messages.Count - 1), ["title"] = chat.Title, ["id"] = chat.Id });
                 History.Save(chat);

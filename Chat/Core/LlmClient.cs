@@ -9,7 +9,9 @@ namespace Local_AI_Chat;
 /// <param name="Label">Name des Modells ohne Anbieter (für die gruppierte Auswahl).</param>
 /// <param name="Context">Kontextgröße in Token, falls bekannt (nur externe Anbieter).</param>
 /// <param name="Provider">Name des externen Anbieters; null = llama-swap.</param>
-internal sealed record ModelInfo(string Id, string Name, bool Vision, string? Description, string? Label = null, int? Context = null, string? Provider = null)
+/// <param name="Video">Versteht Videos (bekommt Animationen als Video statt als 12 Einzelbilder).</param>
+internal sealed record ModelInfo(string Id, string Name, bool Vision, string? Description, string? Label = null, int? Context = null, string? Provider = null,
+                                 bool Video = false)
 {
     public bool External => Provider != null;
 }
@@ -69,11 +71,11 @@ internal sealed class LlmClient : IDisposable
             if (id == "comfyui_auto") ComfyListed = true;
             if (id == null || id == "comfyui_auto") continue;   // ComfyUI ist kein Chat-Modell
             // metadata aus config.yaml: llama-swap liefert sie unter meta.llamaswap (ältere Versionen direkt unter meta).
-            // Schlüssel "vision" = Modell versteht Bilder.
+            // Schlüssel "vision" = Modell versteht Bilder, "video" = auch Videos (trägt der Manager ein).
             JsonNode? meta = m!["meta"];
-            bool vision = (meta?["llamaswap"]?["vision"] ?? meta?["vision"]) is JsonValue v && v.TryGetValue(out bool b) && b;
+            bool Flag(string key) => (meta?["llamaswap"]?[key] ?? meta?[key]) is JsonValue v && v.TryGetValue(out bool b) && b;
             string name = m["name"]?.GetValue<string>() is string n && n.Length > 0 ? n : id;
-            list.Add(new ModelInfo(id, name, vision, m["description"]?.ToString()));
+            list.Add(new ModelInfo(id, name, Flag("vision"), m["description"]?.ToString(), Video: Flag("video")));
         }
         return list.OrderBy(m => m.Name).ToList();
     }

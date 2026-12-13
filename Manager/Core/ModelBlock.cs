@@ -43,9 +43,10 @@ internal static class ModelBlock
         return end;
     }
 
-    /// <summary>name, ttl und metadata.vision im Block setzen; alles andere bleibt.</summary>
-    public static void SetCommon(List<string> b, string name, int ttl, bool vision)
+    /// <summary>name, ttl, metadata.vision und (wenn angegeben) metadata.video im Block setzen; alles andere bleibt.</summary>
+    public static void SetCommon(List<string> b, string name, int ttl, bool vision, bool? video = null)
     {
+        if (video != null || !vision) SetVideo(b, vision && video == true);
         int n = b.FindIndex(1, z => Regex.IsMatch(z, @"^    name:"));
         string nameLine = "    name: " + LlamaSettings.YamlText(name.Trim());
         if (n >= 0) b[n] = nameLine; else b.Insert(1, nameLine);
@@ -92,6 +93,27 @@ internal static class ModelBlock
 
     public static bool ReadVision(IReadOnlyList<string> block) =>
         Regex.IsMatch(string.Join("\n", block), @"(?m)^      vision:\s*true");
+
+    /// <summary>metadata.video: Modell versteht Videos (der Chat schickt dann Animationen als Video statt 12 Einzelbildern).</summary>
+    public static bool ReadVideo(IReadOnlyList<string> block) =>
+        Regex.IsMatch(string.Join("\n", block), @"(?m)^      video:\s*true");
+
+    /// <summary>Zeile „video: true“ unter metadata setzen oder entfernen (metadata legt SetCommon mit vision an).</summary>
+    private static void SetVideo(List<string> b, bool video)
+    {
+        int m = b.FindIndex(1, z => Regex.IsMatch(z, @"^    metadata:"));
+        if (m < 0)
+        {
+            if (!video) return;
+            int f = b.FindIndex(1, z => Regex.IsMatch(z, @"^    filters:"));
+            b.InsertRange(f >= 0 ? f : b.Count, new[] { "    metadata:              # für den Local AI Chat: versteht Bilder" });
+            m = b.FindIndex(1, z => Regex.IsMatch(z, @"^    metadata:"));
+        }
+        int end = SectionEnd(b, m, 4);
+        int v = b.FindIndex(m + 1, end - m - 1, z => Regex.IsMatch(z, @"^      video:"));
+        if (video) { if (v >= 0) b[v] = "      video: true"; else b.Insert(end, "      video: true"); }
+        else if (v >= 0) b.RemoveAt(v);
+    }
 
     private static string Unquote(string s)
     {

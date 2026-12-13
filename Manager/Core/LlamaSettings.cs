@@ -27,6 +27,8 @@ internal sealed class LlamaSettings
     public string Name = "";
     public int Ttl = 1800;
     public bool VisionMeta;
+    /// <summary>Versteht Videos (metadata.video): Chat schickt Animationen als Video; dazu --video-ffmpeg-dir.</summary>
+    public bool VideoMeta;
     /// <summary>Anfrage-Parameter (filters.setParams), verschachtelte mit Punkt: chat_template_kwargs.enable_thinking.</summary>
     public List<KeyValuePair<string, string>> Params = new();
 
@@ -71,6 +73,7 @@ internal sealed class LlamaSettings
         if (Regex.Match(b, @"(?m)^    ttl:\s*(-?\d+)") is { Success: true } t) e.Ttl = int.Parse(t.Groups[1].Value);
         else e.Ttl = 0;
         e.VisionMeta = Regex.IsMatch(b, @"(?m)^      vision:\s*true");
+        e.VideoMeta = e.VisionMeta && ModelBlock.ReadVideo(block);
         e.Params = ModelBlock.ReadParams(block);
         e.ReadCmd(CmdText(block));
         return e;
@@ -133,6 +136,7 @@ internal sealed class LlamaSettings
                 case "-t": case "--threads": Threads = Number() ?? 0; break;
                 case "-ncmoe": case "--n-cpu-moe": CpuMoe = Number() ?? 0; break;
                 case "-cmoe": case "--cpu-moe": CpuMoe = 999; break;
+                case "--video-ffmpeg-dir": ValueOf(); break;   // schreibt CmdLines je nach VideoMeta neu
                 default: More.Add(w); break;
             }
         }
@@ -201,7 +205,20 @@ internal sealed class LlamaSettings
             textLine.Append(w);
         }
         if (textLine.Length > 0) z.Add(textLine.ToString());
+        // Videos: llama.cpp zerlegt sie mit ffmpeg/ffprobe (nur mit mmproj; fehlt ffmpeg, bleibt der Schalter weg)
+        if (VideoMeta && MmprojPath != null && FfmpegDir() is string dir) z.Add("--video-ffmpeg-dir " + (dir.Contains(' ') ? $"\"{dir}\"" : dir));
         return z;
+    }
+
+    /// <summary>
+    /// Ordner mit ffmpeg und ffprobe für llama.cpp: Windows Tools/ffmpeg/bin (relativ wie ${llama}), Linux aus dem PATH.
+    /// null = ffmpeg fehlt.
+    /// </summary>
+    public static string? FfmpegDir()
+    {
+        if (OperatingSystem.IsWindows())
+            return File.Exists(Path.Combine(Paths.Root, "Tools", "ffmpeg", "bin", "ffmpeg.exe")) ? "Tools/ffmpeg/bin" : null;
+        return Setup.FindInPath("ffmpeg") is string f ? Path.GetDirectoryName(f) : null;
     }
 
     /// <summary>Block mit diesen Einstellungen: name, cmd, ttl, metadata.vision und filters.setParams ersetzen, alles andere bleibt.</summary>
@@ -217,7 +234,7 @@ internal sealed class LlamaSettings
         else { b.InsertRange(1, cmd); }
 
         // name, ttl, metadata.vision, filters.setParams
-        ModelBlock.SetCommon(b, Name, Ttl, VisionMeta);
+        ModelBlock.SetCommon(b, Name, Ttl, VisionMeta, VisionMeta && VideoMeta);
         ModelBlock.SetParams(b, Params);
         return b;
     }

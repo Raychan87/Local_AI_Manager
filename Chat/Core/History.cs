@@ -6,12 +6,25 @@ namespace Local_AI_Chat;
 internal sealed class Attachment
 {
     public string Name { get; set; } = "";
-    public string Kind { get; set; } = "file";          // image | text | file
+    public string Kind { get; set; } = "file";          // image | video | text | file
     public string? RelativePath { get; set; }           // relativ zum Datenordner
     public string? Upload { get; set; }                 // upload:… beim Bild-MCP (für Bild-Werkzeuge)
     public string? Mime { get; set; }
     /// <summary>Datei auf Wunsch des Nutzers gelöscht (personenbezogene Daten); im Verlauf bleibt nur der Name.</summary>
     public bool Deleted { get; set; }
+    /// <summary>Bewegtes Bild oder Video: GIF/WebP mit mehreren Bildern, MP4, WebM.</summary>
+    public bool Animated { get; set; }
+    /// <summary>Länge der Animation in Sekunden, falls bekannt.</summary>
+    public double? Duration { get; set; }
+    /// <summary>Einzelbilder der Animation (für Modelle ohne Video), in zeitlicher Reihenfolge.</summary>
+    public List<AttachmentFrame>? Frames { get; set; }
+}
+
+/// <summary>Ein Einzelbild einer Animation: PNG relativ zum Datenordner und Zeitpunkt in Sekunden.</summary>
+internal sealed class AttachmentFrame
+{
+    public string RelativePath { get; set; } = "";
+    public double? Seconds { get; set; }
 }
 
 /// <summary>Bild, das das Modell per files_view ansehen wollte: Datei (voller Pfad) und Nummer der Seite bzw. des Bildes.</summary>

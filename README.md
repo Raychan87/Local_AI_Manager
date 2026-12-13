@@ -44,6 +44,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 | **FastFlowLM** | models on the NPU, on Windows also on the Radeon GPU | AMD Ryzen AI 300/400; an NPU model runs next to a model on the graphics, models in the "FastFlowLM" tab of the models window, through llama-swap like all models |
 
 - Search **Hugging Face** – with "fits into the graphics card?" before the download; an empty search shows the top list (trending, downloads, likes, newest)
+- Capabilities at a glance: **Image**, **Video**, tools, thinking – "Video" according to Hugging Face or guessed from the mmproj file (Qwen-VL, GLM-4V, InternVL, MiniCPM-V); llama.cpp gets ffmpeg for it
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
 - **Test** measures VRAM, RAM and speed (8k prompt; fast models also 12k + 1k answer) for every mode
 - **Request parameters** (temperature, thinking …) and **aliases** (the same model with other settings)
@@ -114,6 +115,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
+| Animations         | GIF, animated WebP, MP4, WebM: video models (🎞) get the video, vision models (👁) get 12 frames in time order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |
 | Hubs               | Work and Private kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Private or Anonymous |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
