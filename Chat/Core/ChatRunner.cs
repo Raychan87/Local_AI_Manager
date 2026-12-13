@@ -35,13 +35,15 @@ internal sealed class RunOptions
     public BrowserTools? Browser { get; init; }
     /// <summary>Bestätigungskarte (Browser: Tippen und Knöpfe) – true = erlaubt.</summary>
     public Func<string, FileChange, CancellationToken, Task<bool>>? Confirm { get; init; }
+    /// <summary>Verlauf in der Oberfläche neu zeichnen (nach dem Komprimieren).</summary>
+    public Action? Redraw { get; init; }
 }
 
 /// <summary>
 /// Eine Runde im Chat: Nachricht speichern, Modell streamen lassen, Werkzeugaufrufe (Web, Bild-MCP) ausführen und
 /// ihre Ergebnisse zurückgeben, bis das Modell ohne Aufruf antwortet. Meldungen an die Oberfläche über post().
 /// </summary>
-internal sealed class ChatRunner
+internal sealed partial class ChatRunner
 {
     /// <summary>Werkzeug-Runden je Nachricht; danach antwortet die KI ohne Werkzeuge mit dem bisher Gefundenen (Entscheidung des Nutzers 11.12.2026).</summary>
     private const int MaxRounds = 50;
@@ -197,8 +199,12 @@ internal sealed class ChatRunner
         {
             // inzwischen fertige Sub-Agenten: Bericht vor der nächsten Anfrage in den Verlauf
             await DeliverReportsAsync(chat, wait: false, ct);
+            model = model with { Context = await ContextSizeAsync(chat, model, ct) };
             JsonArray messages = ApiMessages(chat, model, o);
-            int left = FitToContext(messages, model, tools);
+            if (await CompactIfFullAsync(chat, model, o, messages, tools, ct)) messages = ApiMessages(chat, model, o);
+            // Weglassen nur noch als Notnagel: wenn es laut Zählung wirklich nicht mehr hineinpasst
+            bool full = model.Context is int size && Used(chat, model, messages, tools) > size - Math.Clamp(size / 4, 1024, 8192);
+            int left = full ? FitToContext(messages, model, tools) : 0;
             if (left > dropped)
             {
                 dropped = left;
@@ -231,7 +237,8 @@ internal sealed class ChatRunner
             ["role"] = "user",
             ["content"] = Lang.T("chat.limit.instruction", MaxRounds),
         });
-        FitToContext(final, model, new JsonArray());
+        if (model.Context is int room && Used(chat, model, final, new JsonArray()) > room - Math.Clamp(room / 4, 1024, 8192))
+            FitToContext(final, model, new JsonArray());
         await StreamAnswerAsync(chat, model, final, null, ct, limit: true);   // Werkzeug-Aufrufe darin werden verworfen
     }
 
@@ -290,9 +297,12 @@ internal sealed class ChatRunner
         answer.ToolCalls = limit ? new() : result.ToolCalls;
         answer.Stats = result.Stats;
         result.Stats.Model = model.Name;
+        // nach der Antwort ist das Modell sicher geladen: Kontextgröße für die Anzeige merken
+        result.Stats.Context = model.Context ?? await ContextSizeAsync(chat, model, ct);
         chat.Messages.Add(answer);
         post(new JsonObject { ["type"] = "responseEnd", ["message"] = ToJson(answer, chat.Messages.Count - 1) });
         History.Save(chat);
+        post(ContextJson(chat));
         return answer;
     }
 
@@ -843,8 +853,10 @@ internal sealed class ChatRunner
 
     // ------------------------------------------------------------------ Verlauf → API
 
-    private JsonArray ApiMessages(Conversation chat, ModelInfo model, RunOptions o)
+    /// <param name="end">Nur der Verlauf vor dieser Stelle (zum Zusammenfassen); Vorgabe: alles.</param>
+    private JsonArray ApiMessages(Conversation chat, ModelInfo model, RunOptions o, int end = int.MaxValue)
     {
+        end = Math.Min(end, chat.Messages.Count);
         var list = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = SystemPrompt(o, sub: false) } };
         // Werkzeugaufrufe ohne Antwort (z. B. nach Abbruch) würden die API verwirren: nur vollständige Paare senden
         var answered = chat.Messages.Where(n => n.Role == "tool").Select(n => n.ToolCallId).ToHashSet();
@@ -855,10 +867,19 @@ internal sealed class ChatRunner
             if (ViewMessage(views, model) is JsonObject seen) list.Add(seen);
             views.Clear();
         }
-        foreach (Message n in chat.Messages)
+        // nach dem Komprimieren: ab der letzten Zusammenfassung
+        int summary = end > 0 ? chat.Messages.FindLastIndex(end - 1, n => n.Role == SummaryRole) : -1;
+        if (summary >= 0) AddSummary(list, chat, model, summary, end);
+        for (int i = summary + 1; i < end; i++)
         {
+            Message n = chat.Messages[i];
             if (n.Role != "tool") Flush();
-            if (n.Role == "user") list.Add(UserApiMessage(n, model));
+            if (n.Role == "user")
+            {
+                JsonObject user = UserApiMessage(n, model);
+                if (summary >= 0 && i == summary + 1) Append(user, Lang.T("compact.context", chat.Messages[summary].Text) + "\n\n", front: true);
+                list.Add(user);
+            }
             else if (n.Role == "assistant")
             {
                 var calls = n.ToolCalls.Where(a => answered.Contains(a.Id)).ToList();
@@ -1091,6 +1112,7 @@ internal sealed class ChatRunner
             ["index"] = index,
             ["role"] = n.Role, ["text"] = n.Text, ["thinking"] = n.Thinking, ["thinkingSeconds"] = n.ThinkingSeconds,
             ["error"] = n.Error, ["toolCallId"] = n.ToolCallId, ["tool"] = n.ToolName, ["limit"] = n.Limit,
+            ["compacted"] = n.Compacted is [int before, int after] ? new JsonArray(before, after) : null,
             ["attachments"] = new JsonArray(n.Attachments.Select(a => (JsonNode)new JsonObject
             {
                 ["name"] = a.Name, ["kind"] = a.Kind, ["url"] = a.RelativePath != null && !a.Deleted ? Url(a.RelativePath) : null,

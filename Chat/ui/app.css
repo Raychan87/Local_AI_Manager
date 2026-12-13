@@ -187,6 +187,29 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .footer button:hover { color: var(--text); }
 .notice { text-align: center; color: var(--muted); font-size: 12.5px; margin: -8px auto 14px; }
 
+/* Komprimierung: Trennlinie mit kurzem Satz; Füllstand neben dem Senden-Knopf */
+.compactLine { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; margin: 6px 0 16px; }
+.compactLine::before, .compactLine::after { content: ""; flex: 1; min-width: 24px; border-top: 2px solid var(--accent); }
+.rangeRow { display: flex; align-items: center; gap: 12px; }
+.rangeRow input[type=range] { flex: 1; accent-color: var(--accent); margin: 0; padding: 0; border: 0; background: transparent; }
+.rangeRow output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.rangeEnds { display: flex; justify-content: space-between; margin-right: 60px; }
+#contextInfo .max { color: var(--muted); font-weight: 400; font-size: 11px; }
+#contextInfo { text-align: right; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#contextInfo.warn { color: #d08a1e; }
+#contextInfo.full { color: #d9534f; font-weight: 600; }
+#composer .bar.actions .spacer { margin-left: -6px; }
+#composer #compactButton { padding-left: 5px; padding-right: 5px; }
+#compactButton .ring { display: block; width: 18px; height: 18px; border-radius: 50%; --c: #3fb76f;
+  background: conic-gradient(var(--c) calc(var(--p, 0) * 1%), var(--line) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent 55%, #000 58%); mask: radial-gradient(farthest-side, transparent 55%, #000 58%); }
+#compactButton .ring.warn { --c: #d08a1e; }
+#compactButton .ring.full { --c: #d9534f; }
+.compactProgress { max-width: 420px; margin: -8px auto 16px; text-align: center; }
+.compactProgress .progressBar { width: 100%; }
+.compactProgress .progressBar.endless > div { width: 30%; animation: endless 1.4s ease-in-out infinite alternate; }
+@keyframes endless { from { margin-left: 0; } to { margin-left: 70%; } }
+
 /* ---------------- Eingabe */
 #composer { max-width: 860px; width: calc(100% - 44px); margin: 0 auto 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 8px 10px 6px; }
 #composer.dragOver { border-color: var(--accent); background: var(--dragOver); }

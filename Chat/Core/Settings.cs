@@ -60,6 +60,10 @@ internal sealed class Settings
     public bool HelperEnabled { get; set; } = true;
     /// <summary>Modell des Helfers (Sub-Agent), auch eines externen Anbieters; leer = wie der Chat.</summary>
     public string HelperModel { get; set; } = "";
+    /// <summary>Beim Komprimieren wörtlich behalten: Anteil des Kontexts in Prozent (10–50).</summary>
+    public int CompactKeepPercent { get; set; } = 20;
+    /// <summary>Zuletzt gemeldete Kontextgröße je lokalem Modell (für die Anzeige, solange es nicht geladen ist).</summary>
+    public Dictionary<string, int> ContextSizes { get; set; } = new();
     /// <summary>Knopf „Browser“: echter Browser für die KI (sichtbares Fenster); Standard aus.</summary>
     public bool BrowserToolsEnabled { get; set; }
     /// <summary>Werbeblocker (uBlock Origin Lite) im Browser der KI; Standard an. Gilt beim nächsten Öffnen des Fensters.</summary>

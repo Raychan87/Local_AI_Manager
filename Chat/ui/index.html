@@ -63,6 +63,8 @@
             <option data-t="ui.hub.anonymous" value="anonymous">🔒 Anonym</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option>
           </select>
           <span class="spacer"></span>
+          <span id="contextInfo" class="muted small" hidden></span>
+          <button id="compactButton" class="ctl" title="Älteren Verlauf zusammenfassen, damit wieder Platz im Kontext ist" data-t-title="ui.compact.title" hidden><span class="ring"></span></button>
           <button data-t="ui.send" id="sendButton" class="ctl accent" title="Senden (Enter)" data-t-title="ui.send.title">Senden</button>
         </div>
       </div>
@@ -214,6 +216,12 @@
         </div>
         <label data-t="settings.accent">Akzentfarbe</label>
         <div id="settingsAccent" class="swatches" role="radiogroup" aria-label="Akzentfarbe" data-t-aria-label="settings.accent"></div>
+        <label data-t="settings.compactKeep" for="settingsCompactKeep">Komprimieren: so viel vom Verlauf bleibt wörtlich</label>
+        <p data-t="settings.compactKeep.hint" class="muted small">Wird der Kontext zu 80 % voll, fasst die KI den älteren Verlauf zusammen. Die neuesten Nachrichten bleiben unverändert – hier stellst du ein, wie viel davon (Anteil am Kontext des Modells).</p>
+        <div class="rangeRow"><input id="settingsCompactKeep" type="range" min="10" max="50" step="5" list="compactSteps"><output id="settingsCompactValue"></output></div>
+        <datalist id="compactSteps"><option value="10"></option><option value="15"></option><option value="20"></option><option value="25"></option><option value="30"></option><option value="35"></option><option value="40"></option><option value="45"></option><option value="50"></option></datalist>
+        <div class="rangeEnds muted small"><span data-t="settings.compactKeep.less">← mehr Platz</span><span data-t="settings.compactKeep.more">mehr Details →</span></div>
+        <p id="settingsCompactExample" class="muted small"></p>
       </section>
       <section id="settingsHelper" class="settingsPage">
         <p data-t="settings.helper.hint" class="muted small">Der Helfer (Knopf „Helfer“) übernimmt als Sub-Agent Teilaufgaben im Hintergrund: Web und Dateien lesen, dann ein kurzer Bericht an den Chat. Ein eigenes Modell entlastet das Modell des Chats – z. B. ein kleines schnelles Modell oder das eines externen Anbieters.</p>

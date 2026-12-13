@@ -454,6 +454,11 @@ function showChat(c) {
     if (n.role === "user") { flushFiles(); showUser(n); }
     else if (n.role === "assistant") showAi(n);
     else if (n.role === "tool") { showToolResult(n); collectFiles(n.files); }
+    else if (n.role === "summary") v.append(el("div", "compactLine", T("chat.compacted")));
+    if (n.compacted) {
+      const k = (x) => x >= 1024 ? Math.round(x / 1024) + "k" : String(x);
+      v.append(el("div", "compactLine", T("chat.compactedHere", k(n.compacted[0]), k(n.compacted[1]))));
+    }
   }
   flushFiles();
   regenerateButton();
@@ -554,6 +559,63 @@ function promptProgress(m) {
   if (u) scrollDown(true);
 }
 
+// ------------------------------------------------------------------ Kontext und Komprimieren
+
+/** Füllstand „45k / 128k“ neben dem Senden-Knopf; ab 70 % bzw. 80 % farbig. */
+function showContext(m) {
+  const info = $("#contextInfo");
+  const k = (x) => x >= 1024 ? Math.round(x / 1024) + "k" : String(x);
+  info.hidden = !m.used;
+  if (m.size) state.contextSize = m.size;
+  const button = $("#compactButton"), ring = button.querySelector(".ring");
+  // Kreis im Knopf: Füllstand, grün, ab 70 % orange, ab 80 % rot; ohne bekanntes Maximum leer
+  const filled = m.used && m.size ? Math.min(1, m.used / m.size) : 0;
+  ring.style.setProperty("--p", Math.round(100 * filled));
+  ring.className = "ring" + (filled >= 0.8 ? " full" : filled >= 0.7 ? " warn" : "");
+  if (m.used) {
+    // oben der Stand, darunter das Maximum
+    info.replaceChildren(el("div", null, k(m.used)));
+    if (m.size) info.append(el("div", "max", T("ui.context.max", k(m.size))));
+    info.title = T("ui.context.title", m.used.toLocaleString(locale), m.size ? m.size.toLocaleString(locale) : "?");
+    const share = m.size ? m.used / m.size : 0;
+    info.classList.toggle("warn", share >= 0.7 && share < 0.8);
+    info.classList.toggle("full", share >= 0.8);
+  }
+  button.hidden = !m.used;
+  button.disabled = !m.canCompact;
+}
+/** Regler „wörtlich behalten“: Wert und ein Beispiel mit der Kontextgröße des aktuellen Modells (sonst 128k). */
+function showCompactKeep() {
+  const percent = Number($("#settingsCompactKeep").value), size = state.contextSize || 131072;
+  const k = (x) => Math.round(x / 1024) + "k";
+  $("#settingsCompactValue").textContent = percent + " %";
+  $("#settingsCompactExample").textContent = T("settings.compactKeep.example", k(size), k(size * percent / 100));
+}
+$("#settingsCompactKeep").oninput = showCompactKeep;
+/** Zeile im Verlauf, solange die Zusammenfassung entsteht. */
+function compacting(on) {
+  document.querySelectorAll(".compactLine.running, .compactProgress").forEach((x) => x.remove());
+  if (on) { $("#messages").append(el("div", "compactLine running", T("chat.compacting")), el("div", "compactProgress")); compactProgress({}); scrollDown(true); }
+  // der Verlauf wurde evtl. neu gezeichnet: Knöpfe wieder ausblenden, solange gearbeitet wird
+  else if (state.busy) setBusy(true);
+}
+/** Balken unter der Trennlinie: Anteil beim Lesen des Verlaufs; beim Schreiben (Ende offen) läuft er durch. */
+function compactProgress(m) {
+  const box = document.querySelector(".compactProgress");
+  if (!box) return;
+  const known = m.total > 0 && m.processed < m.total;
+  const bar = el("div", "progressBar" + (known ? "" : " endless")), fill = el("div");
+  if (known) fill.style.width = (100 * m.processed / m.total) + "%";
+  bar.append(fill);
+  const text = known ? T("chat.compact.reading", Math.round(100 * m.processed / m.total))
+    : m.written ? T("chat.compact.writing", m.written.toLocaleString(locale)) : "";
+  // den laufenden Balken nicht bei jeder Meldung neu aufbauen, sonst beginnt die Bewegung immer von vorn
+  const old = box.querySelector(".progressBar.endless");
+  if (old && !known) box.querySelector(".small").textContent = text;
+  else box.replaceChildren(bar, el("div", "muted small", text));
+}
+$("#compactButton").onclick = () => { if (!state.busy) { setBusy(true); post({ type: "compact", ...options() }); } };
+
 // ------------------------------------------------------------------ Eingabe
 
 const input = $("#messageInput");
@@ -622,7 +684,7 @@ function setBusy(on) {
 $("#sendButton").onclick = () => state.busy ? post({ type: "stop" }) : submit();
 for (const s of ["#toggleWeb", "#toggleBrowser", "#toggleImages", "#toggleHelper"])
   $(s).onclick = (e) => { e.currentTarget.classList.toggle("on"); const o = options(); post({ type: "toolToggles", web: o.web, browser: o.browser, images: o.images, helper: o.helper }); };
-$("#modelSelect").onchange = () => showStatus();
+$("#modelSelect").onchange = () => { showStatus(); post({ type: "contextFor", model: $("#modelSelect").value }); };
 
 // ------------------------------------------------------------------ Anhänge (Datei-Auswahl, Ziehen, Strg+V)
 
@@ -1510,6 +1572,8 @@ function openSettings() {
   $("#settingsDeleteKey").checked = false;
   $("#settingsAdBlock").checked = e.adBlock !== false;
   fillHelperModels(e.helperModel || "");
+  $("#settingsCompactKeep").value = e.compactKeep || 20;
+  showCompactKeep();
   $("#settingsWorkFolder").value = state.central?.work.folder || "";
   $("#settingsPrivateFolder").value = state.central?.private.folder || "";
   $("#settingsSharedSkillsFolder").value = state.central?.sharedSkillsFolder || "";
@@ -1607,8 +1671,8 @@ $("#settingsSave").onclick = () => {
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
     workFolder: $("#settingsWorkFolder").value.trim(), privateFolder: $("#settingsPrivateFolder").value.trim(),
     sharedSkillsFolder: $("#settingsSharedSkillsFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
-    helperModel: $("#settingsHelperModel").value, language: $("#settingsLanguage").value };
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel });
+    helperModel: $("#settingsHelperModel").value, compactKeep: Number($("#settingsCompactKeep").value), language: $("#settingsLanguage").value };
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel, compactKeep: e.compactKeep });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
@@ -3482,6 +3546,9 @@ bridge.listen((m) => {
     case "responseStart": responseStart(); liveStart(); break;
     case "stream": stream(m.kind, m.t); liveToken(); break;
     case "promptProgress": promptProgress(m); break;
+    case "context": showContext(m); break;
+    case "compacting": compacting(m.on); break;
+    case "compactProgress": compactProgress(m); break;
     case "responseEnd": responseEnd(m.message); liveDone(); break;
     case "toolStart": liveTool(m.name); break;   // Karte entsteht mit responseEnd (enthält die Aufrufe)
     case "toolProgress": {

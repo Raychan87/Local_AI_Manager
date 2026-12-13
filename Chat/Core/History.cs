@@ -58,6 +58,10 @@ internal sealed class Stats
     public int? TokensIn { get; set; }
     public double Seconds { get; set; }
     public string? Model { get; set; }
+    /// <summary>Kontextgröße des Modells bei dieser Antwort, falls bekannt (Anzeige „45k / 128k“).</summary>
+    public int? Context { get; set; }
+    /// <summary>Stammt von vor einer Komprimierung: TokensIn gilt nicht mehr für den heutigen Verlauf.</summary>
+    public bool Outdated { get; set; }
 }
 
 internal sealed class ChatImage
@@ -68,7 +72,7 @@ internal sealed class ChatImage
 
 internal sealed class Message
 {
-    public string Role { get; set; } = "user";          // user | assistant | tool
+    public string Role { get; set; } = "user";          // user | assistant | tool | summary (Komprimierung)
     public string Text { get; set; } = "";
     public string? Thinking { get; set; }
     public double? ThinkingSeconds { get; set; }
@@ -83,6 +87,8 @@ internal sealed class Message
     public Stats? Stats { get; set; }
     public bool Limit { get; set; }                     // assistant: Antwort nach erreichter Rundengrenze (Knopf „Weiterarbeiten“)
     public bool Error { get; set; }
+    /// <summary>Nach dieser Nachricht wurde komprimiert: belegte Token vorher und nachher (Hinweis im Verlauf).</summary>
+    public int[]? Compacted { get; set; }
 }
 
 internal sealed class Conversation

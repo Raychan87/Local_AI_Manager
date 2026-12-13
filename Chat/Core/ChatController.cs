@@ -350,7 +350,7 @@ internal sealed class ChatController : IDisposable
                             ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
                             ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
-                            ["helperModel"] = settings.HelperModel,
+                            ["helperModel"] = settings.HelperModel, ["compactKeep"] = settings.CompactKeepPercent,
                         },
                     });
                     // Hinweis auf eine veraltete Browser-Engine (nur Windows, einmal je Start)
@@ -379,6 +379,7 @@ internal sealed class ChatController : IDisposable
                     if (m["privateFolder"] is JsonValue pf && pf.TryGetValue(out string? priv)) settings.PrivateFolder = (priv ?? "").Trim();
                     if (m["sharedSkillsFolder"] is JsonValue sf && sf.TryGetValue(out string? shared)) settings.SharedSkillsFolder = (shared ?? "").Trim();
                     if (m["helperModel"] is JsonValue hm && hm.TryGetValue(out string? helperModel)) settings.HelperModel = helperModel ?? "";
+                    if (m["compactKeep"] is JsonValue ck && ck.TryGetValue(out int keep)) settings.CompactKeepPercent = Math.Clamp(keep, 10, 50);
                     if (m["adBlock"]?.GetValue<bool>() is bool adBlock && adBlock != settings.AdBlockEnabled)
                     {
                         settings.AdBlockEnabled = adBlock;
@@ -628,6 +629,8 @@ internal sealed class ChatController : IDisposable
                     break;
                 }
                 case "send": await SendAsync(m!, SendMode.Send); break;
+                case "compact": await CompactAsync(m!); break;
+                case "contextFor": await PostContextAsync(m!["model"]?.GetValue<string>()); break;
                 case "regenerate": await SendAsync(m!, SendMode.Regenerate); break;
                 case "edit": await SendAsync(m!, SendMode.Edit); break;
                 case "stop": running?.Cancel(); break;
@@ -1554,6 +1557,39 @@ internal sealed class ChatController : IDisposable
             }).ToArray()),
             ["messages"] = new JsonArray(chat.Messages.Select((n, i) => (JsonNode)ChatRunner.ToJson(n, i)).ToArray()),
         });
+        _ = PostContextAsync(chat.Model);
+    }
+
+    /// <summary>
+    /// Füllstand samt Maximum für das gewählte Modell: sofort beim Öffnen eines Chats und beim Modellwechsel, nicht erst
+    /// nach der nächsten Antwort. Ein nicht geladenes Modell wird dafür nicht geladen (gemerkter Wert).
+    /// </summary>
+    private async Task PostContextAsync(string? modelId)
+    {
+        Conversation? shown = chat;
+        if (shown == null) return;
+        try
+        {
+            JsonObject json = ChatRunner.ContextJson(shown);
+            modelId ??= settings.LastModel;
+            if (models.FirstOrDefault(x => x.Id == modelId) is ModelInfo model)
+            {
+                int? size = model.Context;
+                if (!model.External)
+                {
+                    size = await llm.GetContextAsync(model.Id, CancellationToken.None);
+                    if (size is int n && settings.ContextSizes.GetValueOrDefault(model.Id) != n)
+                    {
+                        settings.ContextSizes[model.Id] = n;
+                        settings.Save();
+                    }
+                    else if (size == null && settings.ContextSizes.TryGetValue(model.Id, out int known)) size = known;
+                }
+                if (size != null) json["size"] = size;
+            }
+            if (chat == shown) Post(json);
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
     }
 
     private void PostChatList()
@@ -1585,40 +1621,8 @@ internal sealed class ChatController : IDisposable
         ModelInfo? model = models.FirstOrDefault(x => x.Id == modelId);
         if (model == null) { Post(ChatRunner.Notice(Lang.T("chat.chooseModel"))); return; }
         settings.LastModel = model.Id;
-        bool imageTools = m["images"]?.GetValue<bool>() ?? settings.ImageToolsEnabled;
-        bool webTools = m["web"]?.GetValue<bool>() ?? settings.WebToolsEnabled;
-        bool helper = m["helper"]?.GetValue<bool>() ?? settings.HelperEnabled;
-        bool browserTools = m["browser"]?.GetValue<bool>() ?? settings.BrowserToolsEnabled;
-        // Einstellungen des Chats aus der Eingabeleiste übernehmen (werden mit dem Chat gespeichert)
-        if (m["folders"] is JsonArray folders)
-            chat.Folders = folders.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
-                                  .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
-        if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
-        if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
-        // Bereich aus der Eingabeleiste (Regel siehe Central.CanChange)
-        if (chat.ProjectId == null && m["hub"]?.GetValue<string>() is string hub && Central.CanChange(chat, Central.Normalize(hub))) chat.Hub = Central.Normalize(hub);
-        // Modell des Helfers: eigenes aus den Einstellungen, sonst (leer oder nicht erreichbar) das des Chats
-        ModelInfo helperModel = model;
-        if (helper && settings.HelperModel.Length > 0)
-        {
-            if (models.FirstOrDefault(x => x.Id == settings.HelperModel) is ModelInfo own) helperModel = own;
-            else Post(ChatRunner.Notice(Lang.T("helper.modelMissing", settings.HelperModel)));
-        }
+        RunOptions options = BuildOptions(m, model);
         Conversation runChat = chat;
-        Project? project = Projects.Load(chat.ProjectId);
-        var options = new RunOptions
-        {
-            Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,
-            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
-                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
-            Skills = Skills.For(settings, project, Central.HubOf(chat, project)),
-            Helper = helper ? helperModel : null,
-            Ask = AskAsync,
-            Browser = browserTools ? browser : null,
-            Confirm = ConfirmAsync,
-            DeleteAttachments = runChat.Messages.Any(n => n.Attachments.Count > 0) || (m["attachments"] as JsonArray)?.Count > 0
-                ? _ => DeleteAttachmentsAsync(runChat) : null,
-        };
 
         running = new CancellationTokenSource();
         var runner = new ChatRunner(llm, mcp, settings, Post);
@@ -1679,6 +1683,67 @@ internal sealed class ChatController : IDisposable
             Post(new JsonObject { ["type"] = "done" });
             PostChatList();
             if (answered) _ = TitleAsync(runChat, model);   // im Hintergrund, der Chat ist schon wieder frei
+        }
+    }
+
+    /// <summary>Werkzeuge und Freigaben für eine Anfrage aus der Eingabeleiste (Senden und „Komprimieren“).</summary>
+    private RunOptions BuildOptions(JsonNode m, ModelInfo model)
+    {
+        if (chat == null) throw new InvalidOperationException();
+        bool imageTools = m["images"]?.GetValue<bool>() ?? settings.ImageToolsEnabled;
+        bool webTools = m["web"]?.GetValue<bool>() ?? settings.WebToolsEnabled;
+        bool helper = m["helper"]?.GetValue<bool>() ?? settings.HelperEnabled;
+        bool browserTools = m["browser"]?.GetValue<bool>() ?? settings.BrowserToolsEnabled;
+        // Einstellungen des Chats aus der Eingabeleiste übernehmen (werden mit dem Chat gespeichert)
+        if (m["folders"] is JsonArray folders)
+            chat.Folders = folders.Select(f => new FolderGrant { LocationId = f?["locationId"]?.GetValue<string>() ?? "", Write = f?["write"]?.GetValue<bool>() == true })
+                                  .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
+        if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
+        if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
+        // Bereich aus der Eingabeleiste (Regel siehe Central.CanChange)
+        if (chat.ProjectId == null && m["hub"]?.GetValue<string>() is string hub && Central.CanChange(chat, Central.Normalize(hub))) chat.Hub = Central.Normalize(hub);
+        // Modell des Helfers: eigenes aus den Einstellungen, sonst (leer oder nicht erreichbar) das des Chats
+        ModelInfo helperModel = model;
+        if (helper && settings.HelperModel.Length > 0)
+        {
+            if (models.FirstOrDefault(x => x.Id == settings.HelperModel) is ModelInfo own) helperModel = own;
+            else Post(ChatRunner.Notice(Lang.T("helper.modelMissing", settings.HelperModel)));
+        }
+        Conversation runChat = chat;
+        Project? project = Projects.Load(chat.ProjectId);
+        return new RunOptions
+        {
+            Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,
+            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
+                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
+            Skills = Skills.For(settings, project, Central.HubOf(chat, project)),
+            Helper = helper ? helperModel : null,
+            Ask = AskAsync,
+            Browser = browserTools ? browser : null,
+            Confirm = ConfirmAsync,
+            Redraw = PostChat,
+            DeleteAttachments = runChat.Messages.Any(n => n.Attachments.Count > 0) || (m["attachments"] as JsonArray)?.Count > 0
+                ? _ => DeleteAttachmentsAsync(runChat) : null,
+        };
+    }
+
+    /// <summary>Knopf „Komprimieren“: ältere Teile des Verlaufs vom Modell des Chats zusammenfassen lassen.</summary>
+    private async Task CompactAsync(JsonNode m)
+    {
+        if (running != null || chat == null) return;
+        ModelInfo? model = models.FirstOrDefault(x => x.Id == m["model"]?.GetValue<string>());
+        if (model == null) { Post(ChatRunner.Notice(Lang.T("chat.chooseModel"))); Post(new JsonObject { ["type"] = "done" }); return; }
+        Conversation runChat = chat;
+        running = new CancellationTokenSource();
+        try { await new ChatRunner(llm, mcp, settings, Post).CompactNowAsync(runChat, model, BuildOptions(m, model), running.Token); }
+        catch (OperationCanceledException) { Post(ChatRunner.Notice(Lang.T("common.cancelled"))); }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(Lang.T("compact.failed", ErrorText(ex)))); }
+        finally
+        {
+            running.Dispose();
+            running = null;
+            Post(new JsonObject { ["type"] = "done" });
+            PostChatList();
         }
     }
 

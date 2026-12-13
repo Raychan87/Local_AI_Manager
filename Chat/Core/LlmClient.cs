@@ -7,7 +7,7 @@ namespace Local_AI_Chat;
 
 /// <param name="Name">Anzeigename; bei externen Modellen „Anbieter · Modell“.</param>
 /// <param name="Label">Name des Modells ohne Anbieter (für die gruppierte Auswahl).</param>
-/// <param name="Context">Kontextgröße in Token, falls bekannt (nur externe Anbieter).</param>
+/// <param name="Context">Kontextgröße in Token, falls bekannt (externe Anbieter; lokale trägt der Chat beim Antworten ein).</param>
 /// <param name="Provider">Name des externen Anbieters; null = llama-swap.</param>
 /// <param name="Video">Versteht Videos (bekommt Animationen als Video statt als 12 Einzelbilder).</param>
 internal sealed record ModelInfo(string Id, string Name, bool Vision, string? Description, string? Label = null, int? Context = null, string? Provider = null,
@@ -88,6 +88,27 @@ internal sealed class LlmClient : IDisposable
         return (j?["running"]?.AsArray() ?? new JsonArray())
             .Select(m => new RunningModel(m?["model"]?.GetValue<string>() ?? "?", m?["state"]?.GetValue<string>() ?? "?",
                                           m?["name"]?.GetValue<string>() is string n && n.Length > 0 ? n : null)).ToList();
+    }
+
+    /// <summary>
+    /// Kontextgröße eines Modells (llama.cpp und Strata melden sie unter /props). Nicht geladen oder unbekannt: null.
+    /// Nur mit <paramref name="load"/> (beim Senden, dann wird es ohnehin gebraucht) wird dafür geladen.
+    /// </summary>
+    public async Task<int?> GetContextAsync(string modelId, CancellationToken ct, bool load = false)
+    {
+        try
+        {
+            if (!load && !(await GetRunningAsync(ct)).Any(m => m.Id == modelId && m.State == "ready")) return null;
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (!load) cts.CancelAfter(4000);   // Laden kann Minuten dauern (Stopp bricht über ct ab)
+            JsonNode? j = JsonNode.Parse(await http.GetStringAsync(baseUrl + "/upstream/" + Uri.EscapeDataString(modelId) + "/props", cts.Token));
+            return j?["default_generation_settings"]?["n_ctx"] is JsonValue v && v.TryGetValue(out int n) && n > 0 ? n : null;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            AppLog.Info($"Kontextgröße von {modelId} nicht abfragbar: {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>
