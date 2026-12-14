@@ -63,6 +63,7 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [llama-swap](https://github.com/mostlygeek/llama-swap) | Modell-Umschalter | MIT |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | GGUF-Modelle | MIT |
 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) + PyTorch | Bilderzeugung | GPL-3.0; PyTorch BSD-3-Clause |
+| [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | NAG für animierte Sticker (Mund geschlossen) | GPL-3.0 |
 | ComfyUI-MooshieTiledDiffusion, ComfyUI_UltimateSDUpscale | Zusatzknoten fürs Hochskalieren | GPL-3.0 |
 | [ComfyUI-Detail-Daemon](https://github.com/Jonseed/ComfyUI-Detail-Daemon) + matplotlib | mehr Details (Illustrious) | MIT; matplotlib PSF-basiert |
 | [Anima Turbo-LoRA v0.2](https://huggingface.co/circlestone-labs/Anima-Official-LoRAs) | Rezept anima-anime-mobile | CircleStone Labs Non-Commercial (Bilder dürfen kommerziell genutzt werden) |

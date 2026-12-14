@@ -35,6 +35,13 @@ internal sealed class ViewImage
     public string Path { get; set; } = "";
     public int Index { get; set; }
     public string Label { get; set; } = "";
+    /// <summary>
+    /// Ursprungsdatei, wenn <see cref="Path"/> ein Einzelbild ist, das files_view aus einer Animation, einem Video oder einem
+    /// WebP gemacht hat (liegt im Ordner media des Chats und wird mit der Nachricht gelöscht).
+    /// </summary>
+    public string? Source { get; set; }
+    /// <summary>Video für Modelle mit Video statt der Einzelbilder (voller Pfad: das Video selbst oder ein MP4 im Ordner media).</summary>
+    public string? Video { get; set; }
 }
 
 /// <summary>Datei, die die KI für den Nutzer erzeugt hat (Dateikarte im Chat: öffnen, speichern, im Ordner zeigen).</summary>

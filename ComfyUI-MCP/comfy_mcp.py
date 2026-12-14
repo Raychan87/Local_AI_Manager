@@ -1878,7 +1878,12 @@ def resolve_image(value):
     if v.lower().startswith("upload:"):
         p = os.path.join(UPLOAD_DIR, os.path.basename(v[7:].strip()))
         if not os.path.isfile(p):
-            raise RuntimeError(f"Hochgeladenes Bild nicht gefunden: {v}")
+            # die KI schreibt oft upload:<Dateiname> fuer ein fertiges Bild - dann aus dem Bilder-Ordner nehmen
+            q = os.path.join(OUTPUT_DIR, os.path.basename(v[7:].strip()))
+            if not os.path.isfile(q):
+                raise RuntimeError(f"Hochgeladenes Bild nicht gefunden: {v}. Fertige Bilder: absoluter Pfad aus "
+                                   "'Gespeichert:' oder nur der Dateiname.")
+            p = q
         return p
     if re.match(r"(?i)https?://", v):
         req = urllib.request.Request(v, headers={"User-Agent": "comfy-mcp"})
@@ -1902,6 +1907,9 @@ def resolve_image(value):
         except ValueError:
             raise RuntimeError("Bild als Base64 nicht lesbar.")
         return os.path.join(UPLOAD_DIR, save_upload(data, "image." + ext.replace("jpeg", "jpg")))
+    # nur ein Dateiname (oder ein Pfad, den es hier nicht gibt): fertiges Bild im Bilder-Ordner
+    if not os.path.isfile(v) and os.path.isfile(os.path.join(OUTPUT_DIR, os.path.basename(v.replace("\\", "/")))):
+        return os.path.join(OUTPUT_DIR, os.path.basename(v.replace("\\", "/")))
     return v
 
 
@@ -2023,7 +2031,7 @@ MODEL_DIRS = {"UNETLoader": ("unet_name", ("diffusion_models", "unet")),
 CUSTOM_NODES = {"ApplyTiledDiffusion": "ComfyUI-MooshieTiledDiffusion",
                 "UltimateSDUpscaleNoUpscale": "ComfyUI_UltimateSDUpscale",
                 "PaintByNumbers": "comfyui-paint-by-numbers", "MalenNachZahlen": "comfyui-paint-by-numbers",
-                "LoadToonOutModel": "comfyui-toonout"}
+                "LoadToonOutModel": "comfyui-toonout", "WanVideoNAG": "ComfyUI-KJNodes"}
 
 
 def load_model_list():
@@ -2632,7 +2640,7 @@ def _run_variants(area, r, args):
 # Eingaben, die im PNG (Text-Block "lokalki") landen - zum Nachlesen und Uebernehmen im Chat
 META_KEYS = ("prompt", "negative", "style", "format", "width", "height", "target_size", "cm", "crop", "border",
              "strength", "character", "outfit", "character_details", "extras", "output", "variants",
-             "motion", "image_recipe", "duration", "smooth", "anime_style", "face_fix")
+             "motion", "image_recipe", "duration", "smooth", "anime_style", "mouth_closed", "face_fix")
 
 # Bildausschnitt-Tags im Prompt -> Parameter crop (Sticker-Rezepte setzen den Ausschnitt selbst)
 FRAMING_TAGS = {"full body": "full_body", "upper body": "upper_body", "cowboy shot": "upper_body",
@@ -3150,6 +3158,21 @@ def _add_interpolation(wf):
                      "inputs": {"interp_model": ["interp1", 0], "images": [dec, 0], "multiplier": 2}}
 
 
+def _add_nag(wf, text, nag):
+    """NAG (WanVideoNAG aus KJNodes) vor jeden Sampler: nur so wirkt ein Negativ-Prompt bei cfg 1.0 (Lightning-LoRA).
+    NAGuidance von ComfyUI selbst wirkt bei Wan nicht (im Code geprueft 14.12.2026)."""
+    clip = next((n["inputs"]["clip"] for n in wf.values() if n.get("class_type") == "CLIPTextEncode"), None)
+    samplers = [n for n in wf.values() if n.get("class_type") == "KSamplerAdvanced"]
+    if not clip or not samplers:
+        raise RuntimeError("Im Workflow fehlt CLIPTextEncode oder KSamplerAdvanced fuer NAG.")
+    wf["nag_text"] = {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": clip}}
+    for i, n in enumerate(samplers):
+        wf[f"nag{i}"] = {"class_type": "WanVideoNAG", "inputs": {
+            "model": n["inputs"]["model"], "conditioning": ["nag_text", 0], "nag_scale": float(nag.get("scale", 6.0)),
+            "nag_alpha": float(nag.get("alpha", 0.35)), "nag_tau": float(nag.get("tau", 3.0))}}
+        n["inputs"]["model"] = [f"nag{i}", 0]
+
+
 def _frame_count(duration, smooth):
     """(Bilder ohne das doppelte Endbild, Bildrate). Wan braucht 4n+1 Bilder; mit Interpolation werden es doppelt so
     viele bei 30 Bilder/s (Telegram: hoechstens 30 Bilder/s und 3 s)."""
@@ -3161,6 +3184,10 @@ def _frame_count(duration, smooth):
     if smooth:
         return int(min(44, max(16, round(d * SMOOTH_FPS / 2 / 4) * 4))), SMOOTH_FPS
     return int(min(48, max(16, round(d * ANIM_FPS / 4) * 4))), ANIM_FPS
+
+
+MOUTH_NEGATIVE = ("talking, speaking, mouth movement, lip movement, jaw movement, chewing, open mouth, "
+                  "smiling with open mouth, laughing")
 
 
 def run_animation(area, args):
@@ -3186,11 +3213,45 @@ def run_animation(area, args):
             prompt = f"{cfg['trigger']}. {motion}" if cfg.get("trigger") else motion
         else:
             hints.append(f"anime_style gibt es bei {r['name']} nicht (das Modell ist schon auf Anime trainiert) - ignoriert")
+    # Mund zu (Strategie des Nutzers 14.12.2026): Negativ-Begriffe und cfg > 1 in der High-Noise-Stufe, sonst wirkt der
+    # Negativ-Prompt nicht (cfg 1.0 rechnet ihn nicht). Werte im Rezept unter "mouth_closed".
+    negative = ""
+    if _on(args.get("mouth_closed")):
+        mc = r.get("mouth_closed") or {}
+        negative = mc.get("negative", MOUTH_NEGATIVE)
+        prompt = f"{prompt}. {mc.get('prompt', 'Her mouth stays closed')}"
+        high = [n for n in wf.values() if n.get("class_type") == "KSamplerAdvanced" and n["inputs"].get("start_at_step") == 0]
+        nag = mc.get("nag")
+        if nag:
+            _add_nag(wf, negative, nag)
+        # cfg > 1 verfaerbt mit der Lightning-LoRA die Bilder (belegt 14.12.2026: magenta bei 3.5) - Standard 1.0
+        high_cfg = float(mc.get("high_cfg", 1.0))
+        for n in high:
+            n["inputs"]["cfg"] = high_cfg
+        hints.append(f"Mund zu: Negativ-Prompt '{negative}'"
+                     + (f", NAG (Staerke {nag.get('scale', 6.0)})" if nag else "")
+                     + (f", cfg {high_cfg} in der ersten Stufe" if high_cfg != 1.0 else ""))
     if smooth:
         _add_interpolation(wf)
     missing = missing_files(wf)   # vor dem Startbild pruefen: sonst waere das umsonst erzeugt
     if missing:
         raise RuntimeError(f"Rezept {r['name']}: es fehlt noch: " + "; ".join(missing))
+    if args.get("image"):
+        # Fehler statt Erzeugung (Entscheidung des Nutzers 14.12.2026): sonst wird z. B. eine Vorlage-Animation animiert
+        ignored = [k for k in START_KEYS + ("image_recipe",) if k != "seed" and args.get(k) not in (None, "")]
+        if ignored:
+            raise RuntimeError("image ist das Startbild, das so animiert wird, wie es ist - " + ", ".join(ignored)
+                               + " gelten nur ohne image. Entweder image weglassen (dann erzeugt das Werkzeug das "
+                               "Startbild aus prompt, character, style ...) oder diese Parameter weglassen.")
+        try:
+            from PIL import Image
+            with Image.open(resolve_image(args["image"])) as im:
+                frames = getattr(im, "n_frames", 1)
+        except (OSError, RuntimeError):
+            frames = 1
+        if frames > 1:
+            raise RuntimeError("image ist eine Animation. Das Startbild muss ein Standbild sein (z. B. ein Sticker der "
+                               "Figur). Eine Vorlage-Animation nur ansehen und ihre Bewegung in motion beschreiben.")
     unique, fps = _frame_count(args.get("duration"), smooth)
 
     started = time.time()
@@ -3217,7 +3278,7 @@ def run_animation(area, args):
         hints.append(hint)
     seed = int(args["seed"]) if args.get("seed") not in (None, "") else random.randint(0, 2**48)
     args["_background_value"] = CHROMA_COLORS[color][1] if color else "single-colored"
-    fill_workflow(wf, prompt, "", seed, args, {"IMAGE": name, "LENGTH": unique + 1})
+    fill_workflow(wf, prompt, negative, seed, args, {"IMAGE": name, "LENGTH": unique + 1})
     args["_anim"] = {"fps": fps, "chroma": bool(color)}
     args["_start_info"] = start_info
     args["_hints"] = args.get("_hints", []) + hints
@@ -3316,7 +3377,7 @@ BASE_PROPS = {
 }
 OPT_PROPS = {
     "target_size": {"type": "integer", "description": "Nur Stufe high: lange Bildseite in Pixeln (2048-8192, Standard 4096)"},
-    "image": {"type": "string", "description": "Eingabebild: absoluter Pfad auf dem PC mit ComfyUI, ODER 'upload:<name>' "
+    "image": {"type": "string", "description": "Eingabebild: absoluter Pfad auf dem PC mit ComfyUI (z. B. aus 'Gespeichert:'), ODER nur der Dateiname eines fertigen Bildes, ODER 'upload:<name>' "
                                               "(vorher per POST /upload geschickt, z. B. vom Notebook), ODER "
                                               "http(s)-Link, ODER Data-URL/Base64. Liegt das Bild auf einem anderen "
                                               "Rechner, erst hochladen: curl -H \"Authorization: Bearer $env:LLAMA_SWAP_KEY\" "
@@ -3394,6 +3455,9 @@ def animation_tool(key, b, recipes, tools):
                                   "on = Zwischenbilder per RIFE, ca. 30 Bilder/s (fluessiger, groessere Dateien)"},
         "output": {"type": "string", "enum": list(ANIMATION_FORMATS),
                    "description": "Genau ein Format: webp (animiert, WhatsApp; Standard), webm (Telegram-Videosticker), gif"},
+        "mouth_closed": {"type": "string", "enum": ["off", "on"],
+                         "description": "on = der Mund soll die ganze Schleife geschlossen bleiben (Negativ-Prompt gegen Sprechen/Lachen, Negativ-Prompt). "
+                                        "Setzen, wenn der Nutzer das will; den Mund dann in motion nicht erwaehnen."},
         "seed": BASE_PROPS["seed"],
         "save_to": BASE_PROPS["save_to"],
     }

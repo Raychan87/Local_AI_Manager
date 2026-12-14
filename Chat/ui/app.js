@@ -1900,10 +1900,10 @@ function choicesFrom(description) {
 }
 
 // Beschriftung der Eingabefelder (Parameternamen des Bild-MCP): Schlüssel field.<name>
-const FIELD_NAMES = new Set(["prompt", "image", "image2", "recipe", "format", "character", "outfit", "style", "crop", "variants", "output", "motion", "duration", "smooth", "anime_style", "image_recipe", "negative", "width", "height", "seed", "target_size", "strength", "description", "extras", "cm", "refine", "type", "colors", "face_fix", "detail", "palette", "title", "area", "paper", "orientation", "lines"]);
+const FIELD_NAMES = new Set(["prompt", "image", "image2", "recipe", "format", "character", "outfit", "style", "crop", "variants", "output", "motion", "duration", "smooth", "anime_style", "mouth_closed", "image_recipe", "negative", "width", "height", "seed", "target_size", "strength", "description", "extras", "cm", "refine", "type", "colors", "face_fix", "detail", "palette", "title", "area", "paper", "orientation", "lines"]);
 const fieldLabel = (k) => FIELD_NAMES.has(k) ? T("field." + k) : k;
 // Anzeige für feste Auswahlwerte (gesendet wird der Wert selbst): Schlüssel field.<name>.<wert>
-const ENUM_FIELDS = new Set(["detail", "orientation", "lines", "smooth", "anime_style", "output"]);
+const ENUM_FIELDS = new Set(["detail", "orientation", "lines", "smooth", "anime_style", "mouth_closed", "output"]);
 const enumLabel = (k, v) => ENUM_FIELDS.has(k) && ("field." + k + "." + v) in texts ? T("field." + k + "." + v) : v;
 
 function showImageFields() {
@@ -1917,7 +1917,7 @@ function showImageFields() {
   const required = new Set(w.schema.required || []);
   // Parameternamen des Bild-MCP (englisch, siehe oben)
   const order = ["recipe", "format", "target_size", "seed", "image", "image2", "prompt", "character", "outfit", "style", "crop",
-    "motion", "duration", "smooth", "anime_style", "image_recipe", "variants", "output", "face_fix"];
+    "motion", "duration", "smooth", "anime_style", "mouth_closed", "image_recipe", "variants", "output", "face_fix"];
   // Mit Prompt-Karten (cards.js) laufen Figur, Outfit, Rezept-Stil, Extras und der Bildausschnitt (Karten „Bildausschnitt“,
   // der Bild-MCP macht daraus crop) über die Szene; Stärke und Beschreibung (Nachschliff) stellt nur der Assistent ein
   const viaCards = new Set(w.schema.properties.prompt ? ["character", "character_details", "outfit", "style", "extras", "crop"] : []);

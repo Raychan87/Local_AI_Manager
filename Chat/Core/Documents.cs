@@ -125,6 +125,19 @@ internal static class Documents
             (d[0] == (byte)'G' && d[1] == (byte)'I' && d[2] == (byte)'F' && d[3] == (byte)'8') ||
             (d[0] == (byte)'B' && d[1] == (byte)'M'));
 
+    /// <summary>GIF oder WebP mit mehreren Bildern – erkannt an den Bytes (GIF: Schleifen-Block, WebP: Animations-Bit in VP8X).</summary>
+    public static bool IsAnimatedImage(byte[] d)
+    {
+        if (d.Length > 21 && Encoding.ASCII.GetString(d, 0, 4) == "RIFF" && Encoding.ASCII.GetString(d, 8, 4) == "WEBP")
+            return Encoding.ASCII.GetString(d, 12, 4) == "VP8X" && (d[20] & 0x02) != 0;
+        if (d.Length > 6 && Encoding.ASCII.GetString(d, 0, 3) == "GIF")
+        {
+            string head = Encoding.ASCII.GetString(d, 0, Math.Min(d.Length, 4096));
+            return head.Contains("NETSCAPE2.0") || head.Contains("ANIMEXTS1.0");
+        }
+        return false;
+    }
+
     public static string Mime(byte[] d) =>
         d[0] == 0xFF ? "image/jpeg" : d[0] == (byte)'G' ? "image/gif" : d[0] == (byte)'B' ? "image/bmp" : "image/png";
 

@@ -93,7 +93,7 @@
   "10": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "%PROMPT%. The character moves lively and expressively like a hand-drawn 2D anime sticker animation and ends exactly in the starting pose. Static camera, the flat plain %BACKGROUND% background stays unchanged, the whole character stays inside the frame.",
+      "text": "%PROMPT%. The character moves lively like a hand-drawn 2D anime sticker animation and ends exactly in the starting pose. Static camera, the flat plain %BACKGROUND% background stays unchanged, the whole character stays inside the frame.",
       "clip": [
         "7",
         0

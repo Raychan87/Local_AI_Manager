@@ -656,6 +656,8 @@ internal sealed partial class Updater : IDisposable
                                                "repositories", "ultimate_sd_upscale"));
         // Mehr Details beim Malen (Rezept-Feld detail_daemon, Illustrious); braucht matplotlib
         await NodesFromGitHubAsync("Jonseed/ComfyUI-Detail-Daemon", "ComfyUI-Detail-Daemon");
+        // WanVideoNAG: Negativ-Prompt bei animierten Stickern (Mund geschlossen)
+        await NodesFromGitHubAsync("kijai/ComfyUI-KJNodes", "ComfyUI-KJNodes");
         await RecipePackagesAsync();
     }
 

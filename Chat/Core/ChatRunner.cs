@@ -90,7 +90,7 @@ internal sealed partial class ChatRunner
             if (a.Mime.StartsWith("image/") || video)
             {
                 attachment.Kind = video ? "video" : "image";
-                attachment.Animated = video || a.Frames?.Count > 1 || IsAnimatedImage(a.Data);
+                attachment.Animated = video || a.Frames?.Count > 1 || Documents.IsAnimatedImage(a.Data);
                 if (!video && mcp.Connected)   // damit die Bild-Werkzeuge das Bild bearbeiten können (auch vom Notebook)
                 {
                     try { attachment.Upload = await mcp.UploadAsync(a.Data, a.Name, ct); }
@@ -124,19 +124,6 @@ internal sealed partial class ChatRunner
     /// <summary>MP4 oder WebM (an MIME-Typ oder Endung).</summary>
     private static bool IsVideo(string name, string mime) =>
         mime is "video/mp4" or "video/webm" || Path.GetExtension(name).ToLowerInvariant() is ".mp4" or ".webm";
-
-    /// <summary>GIF oder WebP mit mehreren Bildern – erkannt an den Bytes (GIF: Schleifen-Block, WebP: Animations-Bit in VP8X).</summary>
-    private static bool IsAnimatedImage(byte[] d)
-    {
-        if (d.Length > 21 && Encoding.ASCII.GetString(d, 0, 4) == "RIFF" && Encoding.ASCII.GetString(d, 8, 4) == "WEBP")
-            return Encoding.ASCII.GetString(d, 12, 4) == "VP8X" && (d[20] & 0x02) != 0;
-        if (d.Length > 6 && Encoding.ASCII.GetString(d, 0, 3) == "GIF")
-        {
-            string head = Encoding.ASCII.GetString(d, 0, Math.Min(d.Length, 4096));
-            return head.Contains("NETSCAPE2.0") || head.Contains("ANIMEXTS1.0");
-        }
-        return false;
-    }
 
     /// <summary>
     /// GIF/WebP zusätzlich als Video speichern (für Modelle mit Video): erst ffmpeg, sonst das WebM der Oberfläche; klappt
@@ -437,7 +424,21 @@ internal sealed partial class ChatRunner
             }
             else if (a.Name == FileTools.ViewTool && o.Files.Active && o.Files.Vision)
             {
-                try { (n.Text, n.Views) = o.Files.View(args["path"]?.ToString() ?? "", args["pages"]?.ToString()); }
+                try
+                {
+                    string path = args["path"]?.ToString() ?? "";
+                    (string, string) located;
+                    try { located = o.Files.LocateForView(path); }
+                    catch (FileTools.ToolException) when (ChatImageFor(path, imageFolder) is string mapped)
+                    {
+                        path = mapped;
+                        located = o.Files.LocateForView(path);
+                    }
+                    var (shown, full) = located;
+                    (n.Text, n.Views) = NeedsFrames(full) is bool animated
+                        ? await ViewMediaAsync(shown, full, animated, imageFolder, ct)
+                        : o.Files.View(path, args["pages"]?.ToString());
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException) { n.Text = ToolError(ex.Message); n.Error = true; }
             }
             else if (a.Name == DeleteAttachmentsTool && !sub && o.DeleteAttachments != null)
@@ -489,26 +490,107 @@ internal sealed partial class ChatRunner
         return n;
     }
 
+    /// <summary>
+    /// files_view: Muss die Datei erst in Einzelbilder zerlegt werden? true = Animation oder Video, false = Standbild, das
+    /// llama.cpp nicht liest (z. B. WebP), null = nein, files_view liest sie selbst.
+    /// </summary>
+    private static bool? NeedsFrames(string full)
+    {
+        if (IsVideo(full, "")) return true;
+        if (!Documents.IsImageFile(full)) return null;
+        var head = new byte[4096];
+        int read;
+        using (FileStream s = File.OpenRead(full)) read = s.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        head = head[..read];
+        if (Documents.IsAnimatedImage(head)) return true;
+        return Documents.IsReadableImage(head) ? null : false;
+    }
+
+    /// <summary>
+    /// files_view für Animationen (GIF, WebP), Videos (MP4, WebM) und WebP: der Bild-Server zerlegt sie in Einzelbilder (PNG),
+    /// wie bei angehängten Animationen. Die Bilder liegen im Ordner media des Chats; Modelle mit Video bekommen das Video.
+    /// </summary>
+    private async Task<(string Text, List<ViewImage> Views)> ViewMediaAsync(string shown, string full, bool animated, string imageFolder, CancellationToken ct)
+    {
+        if (!mcp.Connected) throw new FileTools.ToolException(Lang.T("files.view.needsServer", shown));
+        byte[] data = await File.ReadAllBytesAsync(full, ct);
+        List<NewFrame> frames;
+        double? duration;
+        try { (frames, duration) = await mcp.FramesAsync(data, Path.GetFileName(full), animated ? FrameCount : 1, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex);
+            throw new FileTools.ToolException(Lang.T("files.view.framesFailed", shown, ex.Message));
+        }
+        if (frames.Count == 0) throw new FileTools.ToolException(Lang.T("files.view.framesFailed", shown, "-"));
+        string folder = Path.Combine(Settings.DataFolder, Path.GetDirectoryName(imageFolder) ?? "", "media");
+        Directory.CreateDirectory(folder);
+        string id = Guid.NewGuid().ToString("N")[..8];
+        // Video für Modelle mit Video: MP4/WebM selbst, GIF/WebP umgewandelt (ffmpeg); sonst bleiben die Einzelbilder
+        string? video = null;
+        if (animated)
+        {
+            if (IsVideo(full, "")) video = full;
+            else if (Path.Combine(folder, id + "_view.mp4") is string mp4 && await AnimationVideo.ConvertAsync(full, mp4, ct)) video = mp4;
+        }
+        var views = new List<ViewImage>();
+        for (int i = 0; i < frames.Count; i++)
+        {
+            string png = Path.Combine(folder, $"{id}_view{i + 1:00}.png");
+            await File.WriteAllBytesAsync(png, frames[i].Data, ct);
+            string label = !animated ? Lang.T("doc.imageLabel")
+                : Lang.T("files.view.frame", i + 1, frames[i].Seconds is double s ? s.ToString("0.0", CultureInfo.CurrentCulture) : "?");
+            views.Add(new ViewImage { Path = png, Label = $"{shown}, {label}", Source = full, Video = video });
+        }
+        string text = !animated ? Lang.T("files.view.converted", shown)
+            : Lang.T("files.view.animation", shown, frames.Count, duration is double d ? d.ToString("0.0", CultureInfo.CurrentCulture) : "?");
+        return (text, views);
+    }
+
     /// <summary>Vorschaubilder aus einem MCP-Ergebnis speichern (Original-Adressen für "Speichern unter" merken).</summary>
     public static List<ChatImage> SaveImages(string relativeFolder, McpResult e)
     {
         var list = new List<ChatImage>();
         if (e.Images.Count == 0) return list;
         Directory.CreateDirectory(Path.Combine(Settings.DataFolder, relativeFolder));
+        // Startbild einer Animation ist kein Ergebnis: sonst zeigte „Speichern unter“ auf das Startbild statt auf die Animation
+        string startLine = e.Text.Split('\n').FirstOrDefault(l => l.StartsWith("Startbild:", StringComparison.Ordinal)) ?? "";
+        var downloads = e.Downloads.Where(u => startLine.Length == 0 || !startLine.Contains(DownloadName(u), StringComparison.OrdinalIgnoreCase)).ToList();
         // Downloads in derselben Reihenfolge wie die Bilder, ohne Zusatzformate (webp/ico/emoji) bevorzugt
-        var originals = e.Downloads.Where(u => u.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || u.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
+        var originals = downloads.Where(u => u.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || u.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)
                                                || u.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).ToList();
         // Sticker nur als WebP/WEBM: dann ist diese Datei das Original
         if (originals.Count == 0)
-            originals = e.Downloads.Where(u => u.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || u.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)).ToList();
+            originals = downloads.Where(u => u.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || u.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)).ToList();
         for (int i = 0; i < e.Images.Count; i++)
         {
             string extension = e.Images[i].Mime switch { "image/gif" => ".gif", "image/jpeg" => ".jpg", "image/webp" => ".webp", _ => ".png" };
-            string rel = Path.Combine(relativeFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "_" + i + extension);
+            // Name des Originals mit im Dateinamen: so findet files_view das Bild auch über den Pfad aus „Gespeichert:“
+            string stem = i < originals.Count ? "_" + Path.GetFileNameWithoutExtension(DownloadName(originals[i])) : "";
+            string rel = Path.Combine(relativeFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "_" + i + stem + extension);
             File.WriteAllBytes(Path.Combine(Settings.DataFolder, rel), e.Images[i].Data);
             list.Add(new ChatImage { RelativePath = rel, Original = i < originals.Count ? originals[i] : null });
         }
         return list;
+    }
+
+    /// <summary>Dateiname einer Download-Adresse (ohne Pfad und Query).</summary>
+    private static string DownloadName(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out Uri? u) ? Path.GetFileName(Uri.UnescapeDataString(u.AbsolutePath)) : Path.GetFileName(url);
+
+    /// <summary>
+    /// files_view mit einem Pfad, den es im Chat so nicht gibt (z. B. „C:\…\Data\Images\x.gif“ aus „Gespeichert:“ oder nur
+    /// der Dateiname): passendes Bild dieses Chats im Ort „Bilder“ (gleicher Name oder Name des Originals); null = keines.
+    /// </summary>
+    private static string? ChatImageFor(string path, string imageFolder)
+    {
+        string name = Path.GetFileName(path.Replace('\\', '/'));
+        string folder = Path.Combine(Settings.DataFolder, imageFolder);
+        if (name.Length == 0 || !Directory.Exists(folder)) return null;
+        string stem = "_" + Path.GetFileNameWithoutExtension(name) + ".";
+        string? hit = Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>()
+            .FirstOrDefault(f => f.Equals(name, StringComparison.OrdinalIgnoreCase) || f.Contains(stem, StringComparison.OrdinalIgnoreCase));
+        return hit == null ? null : ImagesName + "/" + hit;
     }
 
     // ------------------------------------------------------------------ Systemanweisung
@@ -1143,8 +1225,18 @@ internal sealed partial class ChatRunner
         if (views.Count == 0 || !model.Vision) return null;
         var parts = new JsonArray();
         var labels = new List<string>();
+        var videos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (ViewImage v in views)
         {
+            // Modelle mit Video: einmal das Video statt der Einzelbilder (Form wie bei den Anhängen)
+            if (model.Video && v.Video != null && File.Exists(v.Video))
+            {
+                if (!videos.Add(v.Video)) continue;
+                string mime = v.Video.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/mp4";
+                parts.Add(new JsonObject { ["type"] = "input_video", ["input_video"] = new JsonObject { ["data"] = $"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(v.Video))}" } });
+                labels.Add(Lang.T("files.view.videoLabel", v.Label.Split(", ")[0]));
+                continue;
+            }
             byte[]? data = null;
             try { if (File.Exists(v.Path)) data = Documents.Image(v.Path, v.Index); } catch (Exception ex) { AppLog.Error(ex); }
             if (data == null || !Documents.IsReadableImage(data)) { labels.Add(v.Label + " " + Lang.T("common.unavailable")); continue; }

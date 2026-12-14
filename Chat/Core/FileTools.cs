@@ -534,6 +534,14 @@ internal sealed class FileTools
         return result.ToString();
     }
 
+    /// <summary>files_view: vorhandene Datei finden (Anzeigename wie in den Werkzeugen, voller Pfad).</summary>
+    public (string Shown, string Full) LocateForView(string path)
+    {
+        var (g, full) = Resolve(path, false);
+        if (!File.Exists(full)) throw new ToolException(Lang.T("files.notFound", path));
+        return (Show(g, full), full);
+    }
+
     /// <summary>files_view: Seiten bzw. Bilder einer Datei für das Modell (die Bilder hängt der ChatRunner an die Anfrage).</summary>
     public (string Text, List<ViewImage> Images) View(string path, string? pages)
     {

@@ -912,6 +912,10 @@ internal sealed class ChatController : IDisposable
             a.Deleted = true;
             names.Add(a.Name);
         }
+        // was files_view aus Anhängen gemacht hat, gehört auch dazu
+        string attachmentsRoot = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
+        DeleteViewFiles(c.Messages.SelectMany(n => n.Views)
+                         .Where(v => v.Source != null && Path.GetFullPath(v.Source).StartsWith(attachmentsRoot, StringComparison.OrdinalIgnoreCase)));
         foreach (string f in new[] { folder, Path.Combine(Settings.DataFolder, ChatRunner.MediaFolder(c.Id)) })
             try { if (Directory.Exists(f) && !Directory.EnumerateFileSystemEntries(f).Any()) Directory.Delete(f); } catch { }
         Documents.Forget(folder);
@@ -1818,10 +1822,21 @@ internal sealed class ChatController : IDisposable
                 if (file == null) continue;
                 try { File.Delete(Path.Combine(Settings.DataFolder, file)); } catch { }
             }
+            DeleteViewFiles(x.Views.Where(v => v.Source != null));
         }
         History.Save(chat);
         PostChat();
         PostChatList();
+    }
+
+    /// <summary>Einzelbilder und MP4, die files_view im Ordner media angelegt hat (nicht die angesehenen Dateien selbst).</summary>
+    private static void DeleteViewFiles(IEnumerable<ViewImage> views)
+    {
+        foreach (ViewImage v in views.Where(v => v.Source != null))
+        {
+            try { File.Delete(v.Path); } catch { }
+            if (v.Video != null && !v.Video.Equals(v.Source, StringComparison.OrdinalIgnoreCase)) try { File.Delete(v.Video); } catch { }
+        }
     }
 
     // ------------------------------------------------------------------ Bilder: speichern, kopieren, anhängen

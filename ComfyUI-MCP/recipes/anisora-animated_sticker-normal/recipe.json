@@ -18,7 +18,13 @@
   "usage": "wie wan-animated_sticker, aber mit dem auf Anime trainierten Wan-2.2-Ableger AniSora V3.2: Anime-typischere Bewegung; zum Vergleichen",
   "title_en": "Animated sticker (AniSora V3.2, anime model by Bilibili, 8 steps)",
   "usage_en": "like wan-animated_sticker, but with the anime-trained Wan 2.2 offshoot AniSora V3.2: more anime-like motion; for comparison",
-  "motion_hint": "Englische Saetze, NUR die Bewegung, kraeftig und konkret, mit Ablauf: 'She raises her right arm high and waves energetically, her cat ears twitch and her long hair swings, she winks and smiles, then lowers her arm back to the starting pose.' Keine Kamerafahrt, keinen Hintergrund, nicht die Figur selbst beschreiben (die zeigt das Startbild). Gut: winken, lachen, huepfen, nicken, Kopf neigen, Ohren/Schwanz bewegen, Herz formen, Daumen hoch.",
+  "motion_hint": "Englische Saetze, NUR die Bewegung, kraeftig und konkret, mit Ablauf: 'She raises her right arm high and waves energetically, her cat ears twitch and her long hair swings, she winks, then lowers her arm back to the starting pose.' Keine Kamerafahrt, keinen Hintergrund, nicht die Figur selbst beschreiben (die zeigt das Startbild). Keine Verneinungen (nicht 'no mouth movement'): das Videomodell macht die genannte Bewegung dann eher. Soll der Mund zu bleiben: mouth_closed=on setzen und den Mund in motion nicht erwaehnen. Gut: winken, lachen, huepfen, nicken, Kopf neigen, Ohren/Schwanz bewegen, Herz formen, Daumen hoch.",
+  "mouth_closed": {
+    "prompt": "Her mouth stays closed",
+    "negative": "talking, speaking, mouth movement, lip movement, jaw movement, chewing, open mouth, smiling with open mouth, laughing",
+    "high_cfg": 1.0,
+    "nag": {"scale": 9.0, "alpha": 0.35, "tau": 3.0}
+  },
   "optional_files": [
     "rife_v4.26.safetensors"
   ]
