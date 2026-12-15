@@ -235,7 +235,7 @@ internal sealed class FileTools
             {
                 "files_list" => List(Str(args, "path"), Math.Clamp(Int(args, "depth") ?? 1, 1, 3)),
                 "files_read" => Read(Str(args, "path"), Int(args, "start_line") ?? 1, Int(args, "max_lines") ?? 600),
-                "files_search" => Search(Str(args, "path"), Str(args, "name"), Str(args, "text"), ct),
+                "files_search" => await Task.Run(() => Search(Str(args, "path"), Str(args, "name"), Str(args, "text"), ct), ct),
                 "files_write" => await WriteAsync(Str(args, "path"), args["content"]?.ToString() ?? "", ct),
                 "files_replace" => await ReplaceAsync(Str(args, "path"), args["old_text"]?.ToString() ?? "", args["new_text"]?.ToString() ?? "",
                                                       args["replace_all"] is JsonValue v && v.TryGetValue(out bool all) && all, ct),
