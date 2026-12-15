@@ -379,7 +379,12 @@ internal sealed partial class ChatRunner
     {
         var n = new Message { Role = "tool", ToolCallId = a.Id, ToolName = a.Name };
         JsonObject args;
-        try { args = JsonNode.Parse(string.IsNullOrWhiteSpace(a.Arguments) ? "{}" : a.Arguments) as JsonObject ?? new JsonObject(); }
+        try
+        {
+            JsonNode? parsed = JsonNode.Parse(string.IsNullOrWhiteSpace(a.Arguments) ? "{}" : a.Arguments);
+            args = parsed as JsonObject
+                ?? (a.Name == AskTool && parsed is JsonArray questions ? new JsonObject { ["questions"] = questions.DeepClone() } : new JsonObject());
+        }
         catch { n.Text = Lang.T("tool.badJson", Guard.Redact(a.Arguments, secrets)); n.Error = true; return n; }
         // Ausgang sperren: nichts mit einem Geheimnis darin ins Web, an MCP-Server oder in einen Befehl
         bool sendsOut = WebTools.Handles(a.Name) || BrowserTools.Handles(a.Name) || a.Name == "run_command" || mcp.Tools.Any(w => w.Name == a.Name);
@@ -724,6 +729,7 @@ internal sealed partial class ChatRunner
     private static async Task<string> AskUserAsync(JsonObject args, Func<JsonArray, CancellationToken, Task<JsonArray?>> ask, CancellationToken ct)
     {
         JsonNode? raw = args["questions"];
+        if (raw == null && args["question"] != null) raw = new JsonArray(args.DeepClone());
         if (raw is JsonValue v && v.TryGetValue(out string? json))   // manche Modelle schicken das Array als Zeichenkette
             try { raw = JsonNode.Parse(json); } catch { raw = null; }
         if (raw is JsonObject single) raw = new JsonArray(single.DeepClone());
