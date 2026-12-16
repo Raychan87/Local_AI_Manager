@@ -52,7 +52,7 @@ The setup dialog offers:
 | **llama-swap** | ✅ | one address for all models |
 | **llama.cpp** | | GGUF models |
 | **ComfyUI** | | images and stickers (about 2 GB) |
-| **ffmpeg** | | animated stickers |
+| **ffmpeg** | | animated stickers; video for Basalt models (the manager copies its DLLs to `Tools\basalt\bin`) |
 | **Strata** | | code and agent models |
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |

@@ -16,7 +16,7 @@
 | NVIDIA-Treiber (empfohlen) | der Manager wählt llama.cpp mit CUDA 13 oder 12.8, ohne NVIDIA mit Vulkan (AMD, Intel), ohne Grafik die CPU-Version |
 | AMD Ryzen AI 300/400 (optional) | NPU für kleine Modelle über **FastFlowLM**; Installation per apt mit sudo (NPU-Treiber, XRT), Ubuntu 24.04 oder neuer |
 | `git`, `python3`, `python3-venv` | für ComfyUI und den Bild-MCP (`sudo apt install git python3 python3-venv`) |
-| `ffmpeg` | für animierte Sticker (`sudo apt install ffmpeg`) |
+| `ffmpeg` | für animierte Sticker und Video bei Basalt-Modellen (`sudo apt install ffmpeg`) |
 | Speicherplatz | ca. 300 GB bei allen Modellen |
 
 Die Pakete bringen die .NET-Laufzeit mit. Es muss nichts weiter installiert werden.

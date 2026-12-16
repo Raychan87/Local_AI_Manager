@@ -52,7 +52,7 @@ Der Einrichtungsdialog bietet an:
 | **llama-swap** | ✅ | eine Adresse für alle Modelle |
 | **llama.cpp** | | GGUF-Modelle |
 | **ComfyUI** | | Bilder und Sticker (ca. 2 GB) |
-| **ffmpeg** | | animierte Sticker |
+| **ffmpeg** | | animierte Sticker; Video für Basalt-Modelle (der Manager kopiert dessen DLLs nach `Tools\basalt\bin`) |
 | **Strata** | | Code- und Agenten-Modelle |
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA (ca. 6 GB) |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |

@@ -16,7 +16,7 @@
 | NVIDIA driver (recommended) | the manager picks llama.cpp with CUDA 13 or 12.8, without NVIDIA with Vulkan (AMD, Intel), without graphics the CPU build |
 | AMD Ryzen AI 300/400 (optional) | NPU for small models via **FastFlowLM**; installed with apt and sudo (NPU driver, XRT), Ubuntu 24.04 or newer |
 | `git`, `python3`, `python3-venv` | for ComfyUI and the image MCP (`sudo apt install git python3 python3-venv`) |
-| `ffmpeg` | for animated stickers (`sudo apt install ffmpeg`) |
+| `ffmpeg` | for animated stickers and video with Basalt models (`sudo apt install ffmpeg`) |
 | Disk space | about 300 GB with all models |
 
 The packages include the .NET runtime. Nothing else has to be installed.
