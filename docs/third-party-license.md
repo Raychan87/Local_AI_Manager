@@ -71,11 +71,12 @@ Der Manager lädt diese Programme direkt von ihren Anbietern; sie laufen unverä
 | [Bingsu/adetailer](https://huggingface.co/Bingsu/adetailer) `face_yolov8s.pt`, `hand_yolov8s.pt` | Erkennungsmodelle für Gesichter und Hände | Apache-2.0 (laut Modellkarte) |
 | [ffmpeg](https://ffmpeg.org) | Sticker-Formate | LGPL/GPL je Build (Windows: Gyan „essentials“) |
 | [Strata](https://github.com/Niko1221/Strata) | Code-/Agenten-Modelle | siehe Projekt |
-| [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI und SearXNG | Apache-2.0 **oder** MIT, © Astral |
+| [uv](https://github.com/astral-sh/uv) | Python für TabbyAPI, SearXNG und Basalt | Apache-2.0 **oder** MIT, © Astral |
 | [SearXNG](https://github.com/searxng/searxng) + Pakete aus dessen `requirements.txt` (u. a. Flask, lxml, curl_cffi) | Websuche für den Chat, vom Manager heruntergeladen, unverändert | SearXNG **AGPL-3.0**; Pakete je eigene Lizenz (BSD, MIT u. a.) |
 | [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) mit seinen Filterlisten (u. a. EasyList, EasyPrivacy, URLhaus) | Werbeblocker im Browser der KI, vom Chat heruntergeladen (höchstens einmal am Tag), unverändert | **GPL-3.0**, © Raymond Hill; Filterlisten je eigene Lizenz (u. a. CC BY-SA 3.0, GPL-3.0, CC0) |
 | [TabbyAPI](https://github.com/theroyallab/tabbyAPI) | Server für exllamav3 | AGPL-3.0, © theroyallab |
 | [exllamav3](https://github.com/turboderp-org/exllamav3) | EXL3-Modelle | MIT, © turboderp |
+| [Basalt](https://github.com/jesdga95/basalt) + Pakete aus dessen `uv.lock` (u. a. numpy, Jinja2, Pillow, pypdf), cuBLAS 13 aus dem CUDA-Paket von llama.cpp | Modelle auf NVIDIA Blackwell, vom Manager heruntergeladen, unverändert | Basalt MIT, © Jesús Gulfo; Pakete je eigene Lizenz (BSD, MIT u. a.); cuBLAS NVIDIA CUDA EULA (weitergebbare Laufzeit) |
 | [FastFlowLM](https://github.com/ROCm/FastFlowLM) | Modelle auf der NPU (AMD Ryzen AI) – Powered by FastFlowLM | Programm und Werkzeuge MIT; NPU-Kernel nur als Binärdatei unter der FastFlowLM NPU Binary License (frei, auch kommerziell) |
 | [Kartenbilder (danbooru_tag_mochi)](https://github.com/bosen12/danbooru_tag_mochi) | Vorschaubilder der Prompt-Karten, Release `card-art-v14` | **CC BY 4.0** – Nennung: „card art from danbooru_tag_mochi by bosen12“; nur die Bilder, kein Code |
 | Attention Couple (Knoten, mitgeliefert unter `ComfyUI-MCP/custom_nodes/attention-couple-ComfyUI`) | zwei Figuren bei Kuss/Umarmung (Bild-MCP) | **GPL-3.0**, von [laksjdjf](https://github.com/laksjdjf/attention-couple-ComfyUI); geändert am 10.12.2026 (verschieden lange Prompts); Lizenztext im selben Ordner |

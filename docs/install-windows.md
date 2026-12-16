@@ -56,6 +56,7 @@ The setup dialog offers:
 | **Strata** | | code and agent models |
 | **exllamav3** | | EXL3 models, NVIDIA only (about 6 GB) |
 | **FastFlowLM** | | small models on the NPU, AMD Ryzen AI 300/400 only |
+| **Basalt** | | .basalt models, NVIDIA Blackwell (RTX 50) only; also downloads cuBLAS 13 and Python (uv) – *not tested yet* |
 | **SearXNG** | | web search for the chat without an account (about 150 MB), runs with the Manager |
 
 The manager offers ComfyUI and exllamav3 only with an NVIDIA card, FastFlowLM only with a suitable NPU. GGUF models are stored in one folder per model under `Data\Models\llama.cpp` (the manager moves older loose files from `Data\Models` there at startup), FastFlowLM models in `Data\Models\flm\models` (user variable `FLM_MODEL_PATH` = `Data\Models\flm`); the manager offers to move existing models from `%USERPROFILE%\.flm\models`.
@@ -73,6 +74,7 @@ Add them later: status window → **Versions** → "missing → install".
 | EXL3 models | tab *exllamav3* | same, one variant per bit level |
 | Code models | tab *Strata* or tray → *Strata models …* | load a model in the Strata launcher and save it as a preset; the manager adds it automatically |
 | NPU models | **Models …** → tab **FastFlowLM** (or tray → **NPU models (FastFlowLM) …**) | "+ Load model …" shows the FastFlowLM catalog; pick a size, "Download & add". The manager adds the model to llama-swap as "[FLM-NPU] …" or – families ending in "-oga-hipep", which run on the Radeon GPU – as "[FLM-GPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Test" measures the speed. An NPU model stays loaded next to a GPU model; FLM GPU models share the graphics with llama.cpp and ComfyUI. |
+| Basalt models | **Models …** → tab **Basalt** (NVIDIA Blackwell only) | "+ Load model …" shows the Basalt catalog; pick a family and a .basalt file, download. The file is then stored in `Data/Models/basalt`, the manager adds it to llama-swap as "[Basalt] …". Name, image, context and unload time can be set there – *not tested yet* |
 | Image models | tray → **ComfyUI - Recipes …** | **Load all missing** or per recipe |
 
 <img src="images/manager-models-en.png" alt="Models window" width="800">

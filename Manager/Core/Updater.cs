@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Local_AI_Manager;
 
-internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm, SearXng }
+internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm, SearXng, Basalt }
 
 /// <summary>Previous = Version der alten Version (…_alt), die sich zurückspielen lässt; null = keine bzw. unbekannt.</summary>
 internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error, string? Previous = null);
@@ -37,6 +37,7 @@ internal sealed partial class Updater : IDisposable
         (Tool.Strata, "Strata", "Niko1221/Strata"),
         (Tool.ExLlama, "exllamav3", "theroyallab/tabbyAPI"),   // über TabbyAPI; Version = die von TabbyAPI vorgegebene exllamav3
         (Tool.Flm, "FastFlowLM", Flm.Repo),                      // NPU von AMD Ryzen AI (XDNA2)
+        (Tool.Basalt, "Basalt", Basalt.Repo),                    // nur NVIDIA Blackwell (Compute Capability 12.x)
         (Tool.SearXng, "SearXNG", "searxng/searxng"),            // Websuche für den Chat; keine Releases, Stand = Commit
     };
 
@@ -60,6 +61,7 @@ internal sealed partial class Updater : IDisposable
         Tool.ExLlama => Hardware.HasNvidia,
         Tool.ComfyUI => !OperatingSystem.IsWindows() || Hardware.HasNvidia,
         Tool.Flm => Hardware.NpuForFlm,
+        Tool.Basalt => Hardware.HasBlackwell,
         _ => true,
     };
 
@@ -77,6 +79,7 @@ internal sealed partial class Updater : IDisposable
         Tool.ExLlama => Setup.TabbyPresent(),
         Tool.Flm => Flm.Present(),
         Tool.SearXng => SearXng.Present(),
+        Tool.Basalt => Basalt.Present(),
         _ => false,
     };
 
@@ -93,6 +96,7 @@ internal sealed partial class Updater : IDisposable
             Tool.Flm => Lang.T("update.smallLanguageModelsOn") +
                         Lang.T("update.loadModelsAfterwardsVia"),
             Tool.SearXng => SearXngText,
+            Tool.Basalt => Lang.T("basalt.description"),
             _ => "",
         }
         : w switch
@@ -106,6 +110,7 @@ internal sealed partial class Updater : IDisposable
             Tool.Flm => Lang.T("update.smallLanguageModelsOn2") +
                         Lang.T("update.loadModelsAfterwardsVia"),
             Tool.SearXng => SearXngText,
+            Tool.Basalt => Lang.T("basalt.description"),
             _ => "",
         };
 
@@ -241,6 +246,9 @@ internal sealed partial class Updater : IDisposable
 
             case Tool.SearXng:
                 return SearXng.Present() ? SearXng.InstalledVersion() ?? "?" : null;
+
+            case Tool.Basalt:
+                return File.Exists(Basalt.Exe) ? await Basalt.VersionAsync() ?? "?" : null;
         }
         return null;
     }
@@ -343,10 +351,11 @@ internal sealed partial class Updater : IDisposable
                 case Tool.ExLlama: await TabbyAsync(swap, updated); break;
                 case Tool.Flm: await FlmAsync(swap, updated); break;
                 case Tool.SearXng: await SearXngAsync(updated); break;
+                case Tool.Basalt: await BasaltAsync(swap, updated); break;
             }
             // Neu installiertes ComfyUI/Strata/exllamav3 (und llama.cpp ohne Neustart): llama-swap neu starten,
             // damit deren Modelle nicht mehr ausgeblendet sind
-            if (updated && startSwap && (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm) && File.Exists(SwapClient.Exe))
+            if (updated && startSwap && (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm or Tool.Basalt) && File.Exists(SwapClient.Exe))
             {
                 ProgressInfo = Lang.T("update.restartingLlamaSwap");
                 await StopAllAsync(swap);

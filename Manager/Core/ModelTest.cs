@@ -112,6 +112,8 @@ internal static class ModelTest
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (string w in words.Skip(1)) psi.ArgumentList.Add(w);
+        // Basalt unter Linux: cuBLAS liegt neben dem Programm (in config.yaml über env gesetzt)
+        if (req.Kind == Basalt.Kind && !OperatingSystem.IsWindows()) psi.Environment["LD_LIBRARY_PATH"] = Basalt.Bin;
         using var proc = new Process { StartInfo = psi };
         proc.OutputDataReceived += (_, e) => Log(e.Data);
         proc.ErrorDataReceived += (_, e) => Log(e.Data);

@@ -45,6 +45,7 @@ internal sealed partial class Updater
                 case Tool.Ffmpeg: Folder(Path.Combine(ToolsFolder, "ffmpeg_alt")); break;
                 case Tool.ExLlama: Folder(Paths.TabbyApi + "_alt"); break;
                 case Tool.SearXng: Folder(SearXng.Folder + "_alt"); break;
+                case Tool.Basalt: Folder(Basalt.Folder + "_alt"); break;
                 case Tool.ComfyUI:
                     if (Directory.Exists(ToolsFolder))
                         list.AddRange(Directory.GetDirectories(ToolsFolder, "ComfyUI_alt*").OrderBy(d => d));
@@ -133,7 +134,7 @@ internal sealed partial class Updater
             case Tool.ExLlama:
                 kind = "exllamav3";
                 Add(program, Paths.TabbyApi);
-                if (!SearXng.Present()) Add(program, Paths.Uv);   // uv samt Python braucht auch SearXNG
+                if (!SearXng.Present() && !Basalt.Present()) Add(program, Paths.Uv);   // uv samt Python brauchen auch SearXNG und Basalt
                 if (Directory.Exists(Paths.Exl3Models))
                     models.AddRange(Directory.GetDirectories(Paths.Exl3Models));
                 modelCount = models.Count;
@@ -142,7 +143,17 @@ internal sealed partial class Updater
 
             case Tool.SearXng:
                 Add(program, SearXng.Folder);
-                if (!Setup.TabbyPresent()) Add(program, Paths.Uv);   // uv samt Python braucht auch exllamav3
+                if (!Setup.TabbyPresent() && !Basalt.Present()) Add(program, Paths.Uv);   // uv samt Python brauchen auch exllamav3 und Basalt
+                break;
+
+            case Tool.Basalt:
+                kind = Basalt.Kind;
+                Add(program, Basalt.Folder);
+                if (!Setup.TabbyPresent() && !SearXng.Present()) Add(program, Paths.Uv);
+                if (Directory.Exists(Basalt.ModelFolder))
+                    models.AddRange(Directory.EnumerateFileSystemEntries(Basalt.ModelFolder));
+                modelCount = Basalt.AllFiles().Count;
+                modelLabel = Lang.T("update.01Models", Rel(Basalt.ModelFolder), modelCount);
                 break;
         }
 

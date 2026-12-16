@@ -23,7 +23,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private readonly Func<Tool, Task> install;
 
     /// <summary>Reiter: welche Engine links in der Liste steht.</summary>
-    private enum Engine { Llama, Strata, Exl, Flm }
+    private enum Engine { Llama, Strata, Exl, Flm, Basalt }
     private Engine engine = Engine.Llama;
     /// <summary>Reiter-Knöpfe; Tag = Engine. FastFlowLM nur, wenn eine passende NPU da ist (oder FastFlowLM installiert).</summary>
     private readonly List<Button> tabs = new();
@@ -57,6 +57,10 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         public string? FlmTag;
         public FlmModel? F;
         public bool IsFlm => Model.Kind == "FastFlowLM";
+        // Basalt: Datei (relativ zu Data\Models\basalt) und Familie aus dem Katalog
+        public string? BasaltFile;
+        public BasaltFamily? B;
+        public bool IsBasalt => Model.Kind == Basalt.Kind;
         public string Name => Model.Name ?? Model.Id;
     }
     private sealed class FileItem : Item { public string FileName = ""; public GgufInfo? Info; public long Size; }
@@ -144,6 +148,8 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         // exllamav3 nur mit NVIDIA (oder wenn schon installiert), FastFlowLM nur mit passender NPU – wie im Statusfenster
         if (Updater.Shown(Tool.ExLlama)) shown.Add((Engine.Exl, "exllamav3"));
         if (Updater.Shown(Tool.Flm)) shown.Add((Engine.Flm, "FastFlowLM"));
+        // Basalt nur mit NVIDIA Blackwell (oder wenn schon installiert)
+        if (Updater.Shown(Tool.Basalt)) shown.Add((Engine.Basalt, "Basalt"));
         if (startEngine is Engine want && shown.Any(t => t.E == want)) engine = want;
         var tabBar = new TableLayoutPanel { Dock = DockStyle.Top, Height = S(46), ColumnCount = shown.Count, RowCount = 1, Padding = new Padding(0, 0, 0, S(8)) };
         for (int i = 0; i < shown.Count; i++)
@@ -306,7 +312,11 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             if (hfResults.SelectedItem is not HfModel m) return;
             if (hfExl) await ShowHfExlRepoAsync(m); else await ShowHfRepoAsync(m);
         };
-        hfResults.SelectedIndexChanged += (_, _) => { if (hfResults.SelectedItem is FlmFamily f) ShowFlmFamily(f); };
+        hfResults.SelectedIndexChanged += async (_, _) =>
+        {
+            if (hfResults.SelectedItem is FlmFamily f) ShowFlmFamily(f);
+            else if (hfResults.SelectedItem is BasaltFamily bfam) await ShowBasaltFamilyAsync(bfam);
+        };
         hfVariants.DrawItem += DrawHfVariant;
         hfVariants.SelectedIndexChanged += (_, _) => CheckHfButton();
         foreach (ComboBox c in new[] { hfPlacement, hfContext, hfMmproj }) c.SelectedIndexChanged += (_, _) => hfVariants.Invalidate();
@@ -413,6 +423,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             else if (current is FileItem d) selectedFile = d.FileName;
             else if (current is ExlFolderItem x) selectedFile = x.Folder;
             else if (current is FlmTagItem t) selectedFile = t.Tag;
+            else if (current is BasaltFileItem bf) selectedFile = bf.File;
         }
         List<Item> entries;
         tests = ModelTests.All();
@@ -421,6 +432,10 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         {
             detailStatus.Text = Lang.T("models.readingTheFastflowlmModels");
             try { await Flm.ReadCatalogAsync(); } catch (Exception ex) { detailStatus.Text = "FastFlowLM: " + ex.Message; }
+        }
+        if (tab == Engine.Basalt && Basalt.Catalog == null)
+        {
+            try { await Basalt.ReadCatalogAsync(); } catch (Exception ex) { detailStatus.Text = "Basalt: " + ex.Message; }
         }
         try { entries = await Task.Run(() => Collect(tab)); }
         catch (Exception ex) { detailStatus.Text = Lang.T("models.configYamlNotReadable") + ex.Message; return; }
@@ -432,7 +447,8 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         foreach (Item p in entries) list.Items.Add(p);
         list.EndUpdate();
         int index = entries.FindIndex(p => p is ModelItem m && m.Model.Id == selectedId || p is FileItem d && d.FileName == selectedFile
-                                           || p is ExlFolderItem x && x.Folder == selectedFile || p is FlmTagItem t && t.Tag == selectedFile);
+                                           || p is ExlFolderItem x && x.Folder == selectedFile || p is FlmTagItem t && t.Tag == selectedFile
+                                           || p is BasaltFileItem bf && bf.File == selectedFile);
         bool missing = EngineMissing(tab);
         if (index < 0 && !missing) index = entries.FindIndex(p => p is not Header);
         switchingSelection = false;
@@ -460,6 +476,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                 Engine.Llama => m.Kind == "llama.cpp" || m.Kind == Lang.T("models.kindOther"),
                 Engine.Strata => m.Kind == "Strata",
                 Engine.Flm => m.Kind == "FastFlowLM",
+                Engine.Basalt => m.Kind == Basalt.Kind,
                 _ => m.Kind == "exllamav3",
             };
             if (!mine) continue;
@@ -497,6 +514,13 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                 p.FileMissing = Flm.Installed != null && p.FlmTag != null && !Flm.Installed.Contains(p.FlmTag, StringComparer.OrdinalIgnoreCase);
                 others.Add(p);
             }
+            else if (m.Kind == Basalt.Kind && p.Block != null)
+            {
+                p.BasaltFile = Basalt.FileOf(string.Join("\n", p.Block));
+                p.B = Basalt.FamilyOf(p.BasaltFile);
+                p.FileMissing = p.BasaltFile == null || !File.Exists(Basalt.Full(p.BasaltFile));
+                gpuList.Add(p);
+            }
             else others.Add(p);
         }
 
@@ -531,6 +555,14 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                     .Select(t => new FlmTagItem { Tag = t, Info = Flm.Find(t) }).ToList();
                 Group("NPU (FASTFLOWLM)", WithAliases(others));
                 Group(Lang.T("models.loadedNotAdded"), tags);
+                break;
+            case Engine.Basalt:
+                var packs = Basalt.Unused().Select(f => new BasaltFileItem
+                {
+                    File = f, Size = new FileInfo(Basalt.Full(f)).Length, Family = Basalt.FamilyOf(f),
+                }).ToList();
+                Group(Lang.T("models.groupGpu"), WithAliases(gpuList));
+                Group(Lang.T("basalt.groupNotAdded"), packs);
                 break;
             default:
                 var folders = ExLlama.Unused().Select(f =>
@@ -623,6 +655,15 @@ internal sealed partial class LlamaManagerWindow : WindowBase
                 { rightText = $"{tf2.GenTps:0.0} t/s"; rightColor = ThemeColors.Text; }
                 else rightText = Flm.Device(p.FlmTag);
             }
+            else if (p.IsBasalt)
+            {
+                var parts = new List<string> { p.BasaltFile is string bfile ? Path.GetFileNameWithoutExtension(bfile) : "?" };
+                if (p.B?.Vision == true && p.Block != null && ModelBlock.ReadVision(p.Block)) parts.Add(Lang.T("models.image"));
+                if (p.FileMissing) parts.Add(Lang.T("models.fileMissing"));
+                line2 = string.Join(" · ", parts);
+                if (p.Block != null && TestFor(p.Model.Id, "Basalt", LlamaSettings.CmdText(p.Block)) is { } tb)
+                { rightText = $"{tb.VramGb:0.0} GB · {tb.GenTps:0} t/s"; rightColor = ThemeColors.Text; }
+            }
             else
             {
                 line2 = p.Model.Kind + (p.Model.StrataPreset != null ? $" · Preset {p.Model.StrataPreset}" : "");
@@ -632,6 +673,11 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             if (p.AliasOf != null) line2 = "Alias · " + line2;
             if (loaded.Contains(p.Model.Id)) entry = ThemeColors.Green;
             if (p.FileMissing || p.MmprojMissing || (p.E != null && p.E.VisionMeta && p.E.MmprojPath == null)) entry = ThemeColors.Red;
+        }
+        else if (item is BasaltFileItem bi)
+        {
+            line1 = Path.GetFileNameWithoutExtension(bi.File);
+            line2 = Gb(bi.Size) + Lang.T("models.notAddedYet");
         }
         else if (item is FlmTagItem ft)
         {
@@ -714,9 +760,15 @@ internal sealed partial class LlamaManagerWindow : WindowBase
             otherText.Visible = false;
             sEdited = null;
             paramsAvailable = false;
-            alias.Visible = p is ModelItem { Model.Kind: "llama.cpp" or "Strata" or "exllamav3" or "FastFlowLM" };
+            alias.Visible = p is ModelItem { Model.Kind: "llama.cpp" or "Strata" or "exllamav3" or "FastFlowLM" or "Basalt" };
             alias.Enabled = true;
             ResetFlmRows();
+
+            if (p is BasaltFileItem || p is ModelItem { IsBasalt: true })
+            {
+                DisplayBasalt(p);
+                return;
+            }
 
             if (p is FlmTagItem || p is ModelItem { IsFlm: true })
             {
@@ -1107,6 +1159,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     {
         if (IsExlCurrent) { ShowExlEstimate(); return; }
         if (IsFlmCurrent) { ShowFlmEstimate(); return; }
+        if (IsBasaltCurrent) { ShowBasaltEstimate(); return; }
         if (edited == null) return;
         GgufInfo? info = CurrentInfo;
         LlamaSettings e = edited;
@@ -1223,6 +1276,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     {
         if (IsExlCurrent) { await SaveExlAsync(); return; }
         if (IsFlmCurrent) { await SaveFlmAsync(); return; }
+        if (IsBasaltCurrent) { await SaveBasaltAsync(); return; }
         if (sEdited != null && current is ModelItem { Model.Kind: "Strata" }) { await SaveStrataAsync(); return; }
         if (edited == null || current == null) return;
         LlamaSettings e = edited;
@@ -1293,6 +1347,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     {
         if (IsExlCurrent) { await RemoveExlAsync(); return; }
         if (IsFlmCurrent) { await RemoveFlmAsync(); return; }
+        if (IsBasaltCurrent) { await RemoveBasaltAsync(); return; }
         if (current is FileItem d)
         {
             List<string> parts = FileParts(d.FileName).ToList();
@@ -1435,6 +1490,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         changed = false;
         detail.Visible = missingPanel.Visible = false;
         if (engine == Engine.Flm) PrepareFlm();
+        else if (engine == Engine.Basalt) PrepareBasalt();
         else PrepareHf(engine == Engine.Exl);
         hf.Visible = true;
         switchingSelection = true;
@@ -1443,12 +1499,14 @@ internal sealed partial class LlamaManagerWindow : WindowBase
         switchingSelection = false;
         hfSearch.Focus();
         if (hfFlm && Flm.Catalog == null) _ = LoadFlmCatalogAsync();
+        if (hfBasalt && Basalt.Catalog == null) _ = LoadBasaltCatalogAsync();
     }
 
     private async Task HfSearchAsync()
     {
         string t = hfSearch.Text.Trim();
         if (hfFlm) { FillFlmFamilies(t); return; }
+        if (hfBasalt) { FillBasaltFamilies(t); return; }
         // leer: alle Repos, sortiert wie in der Auswahl (Downloads, Likes, Neueste, Trends)
         hfCts?.Cancel();
         hfCts = new CancellationTokenSource();
@@ -1479,6 +1537,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private void DrawHfResult(object? sender, DrawItemEventArgs e)
     {
         if (e.Index >= 0 && hfResults.Items[e.Index] is FlmFamily ff) { DrawFlmFamily(e, ff); return; }
+        if (e.Index >= 0 && hfResults.Items[e.Index] is BasaltFamily bfam) { DrawBasaltFamily(e, bfam); return; }
         if (e.Index < 0 || hfResults.Items[e.Index] is not HfModel m) return;
         Graphics g = e.Graphics;
         Rectangle r = e.Bounds;
@@ -1633,6 +1692,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     {
         if (e.Index >= 0 && hfVariants.Items[e.Index] is Exl3Variant xv) { DrawHfExlVariant(e, xv); return; }
         if (e.Index >= 0 && hfVariants.Items[e.Index] is FlmModel fv) { DrawFlmVariant(e, fv); return; }
+        if (e.Index >= 0 && hfVariants.Items[e.Index] is BasaltPack bp) { DrawBasaltVariant(e, bp); return; }
         if (e.Index < 0 || hfVariants.Items[e.Index] is not GgufVariant v) return;
         Graphics g = e.Graphics;
         Rectangle r = e.Bounds;
@@ -1678,6 +1738,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private void HfVariantChanged()
     {
         if (hfFlm) { FlmVariantChanged(); return; }
+        if (hfBasalt) { BasaltVariantChanged(); return; }
         if (hfExl) { HfExlVariantChanged(); return; }
         if (download != null || hfVariants.SelectedItem is not GgufVariant v || HfChecks(v) is not ModeCheck[] c) return;
         int mode = Math.Clamp(hfPlacement.SelectedIndex, 0, 2);
@@ -1695,7 +1756,9 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     }
 
     private void CheckHfButton() =>
-        hfLoad.Enabled = download == null && (hfFlm ? hfVariants.SelectedItem is FlmModel : hfModel != null && hfVariants.SelectedItem is GgufVariant or Exl3Variant);
+        hfLoad.Enabled = download == null && (hfFlm ? hfVariants.SelectedItem is FlmModel
+                                              : hfBasalt ? hfVariants.SelectedItem is BasaltPack
+                                              : hfModel != null && hfVariants.SelectedItem is GgufVariant or Exl3Variant);
 
     private void HfReport(string text, Color color)
     {
@@ -1706,6 +1769,7 @@ internal sealed partial class LlamaManagerWindow : WindowBase
     private async Task HfDownloadAsync()
     {
         if (hfFlm) { await FlmDownloadAsync(); return; }
+        if (hfBasalt) { await BasaltDownloadAsync(); return; }
         if (hfExl) { await HfExlDownloadAsync(); return; }
         if (hfModel == null || hfVariants.SelectedItem is not GgufVariant v) return;
         string repo = hfModel.Id;

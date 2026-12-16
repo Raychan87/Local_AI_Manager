@@ -20,12 +20,13 @@ internal static class ModelBlock
         "exllamav3" => "[exllamav3] ",
         "FastFlowLM" => "[FLM-NPU] ",
         "FastFlowLM-GPU" => "[FLM-GPU] ",   // nur für den Vorsatz; die Art bleibt sonst „FastFlowLM“ (Flm.PrefixKind)
+        "Basalt" => "[Basalt] ",
         _ => null,
     };
 
-    /// <summary>Name ohne Präfix: entfernt „[Strata] “, „[llama.cpp] “, „[exllamav3] “, „[FLM-NPU] “, „[FLM-GPU] “ bzw. das alte „[NPU] “.</summary>
+    /// <summary>Name ohne Präfix: entfernt „[Strata] “, „[llama.cpp] “, „[exllamav3] “, „[FLM-NPU] “, „[FLM-GPU] “, „[Basalt] “ bzw. das alte „[NPU] “.</summary>
     public static string WithoutPrefix(string name) =>
-        Regex.Replace(name.Trim(), @"^\[(?:Strata|llama\.cpp|exllamav3|FLM-NPU|FLM-GPU|NPU)\]\s*", "", RegexOptions.IgnoreCase).Trim();
+        Regex.Replace(name.Trim(), @"^\[(?:Strata|llama\.cpp|exllamav3|FLM-NPU|FLM-GPU|Basalt|NPU)\]\s*", "", RegexOptions.IgnoreCase).Trim();
 
     /// <summary>Name mit dem Präfix der Engine (aus einem Namen mit oder ohne Präfix).</summary>
     public static string WithPrefix(string kind, string name) => Prefix(kind) is string p ? p + WithoutPrefix(name) : name.Trim();

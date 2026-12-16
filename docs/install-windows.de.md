@@ -56,6 +56,7 @@ Der Einrichtungsdialog bietet an:
 | **Strata** | | Code- und Agenten-Modelle |
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA (ca. 6 GB) |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |
+| **Basalt** | | .basalt-Modelle, nur NVIDIA Blackwell (RTX 50); lädt cuBLAS 13 und Python (uv) mit – *noch ungetestet* |
 | **SearXNG** | | Websuche für den Chat ohne Konto (ca. 150 MB), läuft mit dem Manager |
 
 ComfyUI und exllamav3 bietet der Manager nur mit NVIDIA-Karte an, FastFlowLM nur mit passender NPU. GGUF-Modelle liegen je Modell in einem Ordner unter `Data\Models\llama.cpp` (ältere lose Dateien in `Data\Models` verschiebt der Manager beim Start dorthin), FastFlowLM-Modelle unter `Data\Models\flm\models` (Benutzervariable `FLM_MODEL_PATH` = `Data\Models\flm`); vorhandene Modelle aus `%USERPROFILE%\.flm\models` verschiebt der Manager nach Rückfrage.
@@ -73,6 +74,7 @@ Später nachholen: Statusfenster → **Versionen** → „fehlt → installieren
 | EXL3-Modelle | Reiter *exllamav3* | wie oben, je Bit-Stufe eine Variante |
 | Code-Modelle | Reiter *Strata* oder Tray → *Strata-Modelle …* | im Strata-Launcher ein Modell laden und als Preset speichern; der Manager trägt es automatisch ein |
 | NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Tray → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[FLM-NPU] …“ bzw. – Familien auf „-oga-hipep“, laufen auf der Radeon-GPU – als „[FLM-GPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. Ein NPU-Modell bleibt neben einem GPU-Modell geladen; FLM-GPU-Modelle teilen sich die Grafik mit llama.cpp und ComfyUI. |
+| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ zeigt den Katalog von Basalt; Familie und .basalt-Datei wählen, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
 | Bildmodelle | Tray → **ComfyUI - Rezepte …** | **Alle fehlenden laden** oder je Rezept |
 
 <img src="images/manager-models.png" alt="Fenster Modelle" width="800">

@@ -42,6 +42,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 | **Strata**     | Code und Agenten                                           | schnell bei langem Kontext, per Knopf optimierbar                                                                                                                     |
 | **exllamav3**  | EXL3                                                       | sehr kompakt, nur NVIDIA                                                                                                                                              |
 | **FastFlowLM** | Modelle auf der NPU, unter Windows auch auf der Radeon-GPU | AMD Ryzen AI 300/400; ein NPU-Modell läuft neben einem Modell auf der Grafik, Modelle im Reiter „FastFlowLM“ des Modellfensters, über llama-swap wie alle Modelle |
+| **Basalt**     | eigene .basalt-Modelle (MoE, langer Kontext)               | nur NVIDIA Blackwell (RTX 50); Experten großer MoE-Modelle im RAM, Modelle im Reiter „Basalt“ des Modellfensters, über llama-swap wie alle Modelle – *neu, noch ungetestet* |
 
 - Modelle von **Hugging Face** suchen – mit „passt in die Grafikkarte?“ schon vor dem Download; leeres Suchfeld zeigt die Bestenliste (Trends, Downloads, Likes, Neueste); Haken **Bild** / **Video** / **Ton** zeigen nur passende Modelle
 - Fähigkeiten auf einen Blick: **Bild**, **Video**, **Ton**, Werkzeuge, Denken – „Video“ laut Hugging Face (Tags, Chat-Vorlage) oder geschätzt an der mmproj-Datei (Qwen-VL, GLM-4V, InternVL, MiniCPM-V, Gemma 4), llama.cpp bekommt dafür ffmpeg; „Ton“ laut mmproj-Datei (der Chat sendet noch keinen Ton)
@@ -185,6 +186,7 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 | Hardware                                                      | Was läuft                                           |
 | ------------------------------------------------------------- | ---------------------------------------------------- |
 | NVIDIA-Grafikkarte                                            | alles: llama.cpp (CUDA), Strata, exllamav3, ComfyUI  |
+| NVIDIA Blackwell (RTX 50)                                     | zusätzlich Basalt                                    |
 | AMD- oder Intel-Grafik, auch im Prozessor (z. B. Radeon 860M) | llama.cpp mit Vulkan; Strata mit Radeon RX 7000/9000 |
 | AMD Ryzen AI 300/400                                          | zusätzlich kleine Modelle auf der NPU (FastFlowLM)  |
 | keine passende Grafik                                         | llama.cpp auf der CPU                                |

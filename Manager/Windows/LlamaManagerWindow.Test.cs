@@ -81,6 +81,7 @@ internal sealed partial class LlamaManagerWindow
         if (IsExlCurrent && xEdited != null) return (xEdited.Hybrid ? ModeLabels[1] : ModeLabels[0], ExlKey(xEdited));
         if (mp.IsLlama && edited != null) return (ModeLabels[ModeOf(edited)], CmdKey(edited));
         if (mp.IsFlm && FlmBlockNow() is List<string> fb) return (Flm.Device(mp.FlmTag), LlamaSettings.CmdText(fb));
+        if (mp.IsBasalt && BasaltBlockNow() is List<string> bb) return ("Basalt", LlamaSettings.CmdText(bb));
         if (mp.Model.Kind == "Strata" && mp.Block != null) return ("Strata", LlamaSettings.CmdText(mp.Block));
         return null;
     }
@@ -198,6 +199,15 @@ internal sealed partial class LlamaManagerWindow
             // der Port ist ohnehin erst nach dem Laden offen
             return new TestRequest("FastFlowLM", cmd, "/v1/models", mode, null, mp.Model.Id, ModelBlock.WithPrefix(Flm.PrefixKind(mp.FlmTag), ShownName(mp)), mp.FlmTag,
                                    LongAllowed: flmContext is not int fl || fl >= LongTestContext);
+        }
+        if (mp.IsBasalt)
+        {
+            if (!Basalt.Present()) { problem = Lang.T("basalt.notInstalled"); return null; }
+            int bk = Basalt.ReadContext(BasaltBlockNow()!) ?? Basalt.DefaultContext;
+            if (bk < TestContext) { problem = Lang.T("models.forTheTestThe", TestContext / 1024, bk / 1024); return null; }
+            // /health antwortet wegen --health-loading 503 erst nach dem Laden mit 200; Modellname = Alias (ID)
+            return new TestRequest("Basalt", cmd, "/health", mode, null, mp.Model.Id, ModelBlock.WithPrefix(Basalt.Kind, ShownName(mp)), mp.Model.Id,
+                                   LongAllowed: bk >= LongTestContext);
         }
         if (!Setup.StrataPresent()) { problem = Lang.T("models.strataIsNotInstalled2"); return null; }
         string? stop = mp.Block is { } b && Regex.Match(string.Join("\n", b), @"(?m)^    cmdStop:\s*(.+?)\s*$") is { Success: true } s ? s.Groups[1].Value : null;

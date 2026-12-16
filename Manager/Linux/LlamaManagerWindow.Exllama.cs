@@ -55,10 +55,11 @@ internal sealed partial class LlamaManagerWindow
         Engine.Llama => !Setup.LlamaCppPresent(),
         Engine.Strata => !Setup.StrataPresent(),
         Engine.Flm => !Flm.Present(),
+        Engine.Basalt => !Basalt.Present(),
         _ => !Setup.TabbyPresent(),
     };
 
-    private static Tool ToolOf(Engine e) => e switch { Engine.Llama => Tool.LlamaCpp, Engine.Strata => Tool.Strata, Engine.Flm => Tool.Flm, _ => Tool.ExLlama };
+    private static Tool ToolOf(Engine e) => e switch { Engine.Llama => Tool.LlamaCpp, Engine.Strata => Tool.Strata, Engine.Flm => Tool.Flm, Engine.Basalt => Tool.Basalt, _ => Tool.ExLlama };
 
     /// <summary>Aktiven Reiter hervorheben und die beiden Knöpfe unter der Liste passend beschriften.</summary>
     private void SwitchTabLook()
@@ -69,6 +70,7 @@ internal sealed partial class LlamaManagerWindow
             Engine.Llama => ("+ Hugging Face …", Lang.T("models.ggufFile")),
             Engine.Strata => ("+ Strata-Launcher …", Lang.T("models.readAgain")),
             Engine.Flm => (Lang.T("models.loadModel"), Lang.T("models.readAgain")),
+            Engine.Basalt => (Lang.T("models.loadModel"), Lang.T("models.readAgain")),
             _ => ("+ Hugging Face …", Lang.T("models.exl3Folder")),
         };
         Tip(leftA, engine switch
@@ -76,6 +78,7 @@ internal sealed partial class LlamaManagerWindow
             Engine.Llama => Lang.T("models.searchViewAndDownload"),
             Engine.Strata => Lang.T("models.openTheStrataLauncher"),
             Engine.Flm => Lang.T("models.viewAndLoadFastflowlm"),
+            Engine.Basalt => Lang.T("basalt.leftATip"),
             _ => Lang.T("models.searchViewAndDownload2"),
         });
         Tip(leftB, engine switch
@@ -83,6 +86,7 @@ internal sealed partial class LlamaManagerWindow
             Engine.Llama => Lang.T("models.chooseAGgufFile2"),
             Engine.Strata => Lang.T("models.readTheStrataPresets"),
             Engine.Flm => Lang.T("models.readTheFastflowlmModels2"),
+            Engine.Basalt => Lang.T("basalt.leftBTip"),
             _ => Lang.T("models.chooseAFolderWith3"),
         });
     }
@@ -122,6 +126,7 @@ internal sealed partial class LlamaManagerWindow
                 await LoadListAsync();
                 break;
             case Engine.Flm: await ReloadFlmAsync(); break;
+            case Engine.Basalt: await ReloadBasaltAsync(); break;
             default: await ChooseExlFolderAsync(); break;
         }
     }
@@ -167,6 +172,7 @@ internal sealed partial class LlamaManagerWindow
                           Lang.T("models.fastflowlmRunsSmallLanguage") +
                           Lang.T("models.graphicsCardForThis") +
                           Lang.T("models.modelsAreThenLoaded"),
+            Engine.Basalt => (Updater.Available(Tool.Basalt) ? "" : Lang.T("basalt.noBlackwell", Hardware.Summary())) + Lang.T("basalt.missingText"),
             _ => Lang.T("models.exllamav3RunsExl3Models") +
                  Lang.T("models.noOffloadingToThe") +
                  Lang.T("models.pythonEnvironmentPytorchWith2"),
@@ -651,10 +657,10 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Suche umstellen: GGUF (llama.cpp) oder EXL3 (exllamav3). Beim Wechsel wird die alte Suche geleert.</summary>
     private void PrepareHf(bool exl)
     {
-        if (hfExl != exl || hfFlm)
+        if (hfExl != exl || hfFlm || hfBasalt)
         {
             hfExl = exl;
-            hfFlm = false;
+            hfFlm = hfBasalt = false;
             hfCts?.Cancel();
             hfResults.Items.Clear();
             ResetScroll(hfResults);

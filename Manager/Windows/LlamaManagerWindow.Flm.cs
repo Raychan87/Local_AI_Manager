@@ -18,6 +18,8 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Tag des gewählten FastFlowLM-Modells (Eintrag oder geladenes Modell), sonst null.</summary>
     private string? CurrentFlmTag => current switch { ModelItem m => m.FlmTag, FlmTagItem t => t.Tag, _ => null };
     private static readonly int[] FlmContextSteps = { 2, 4, 8, 16, 32, 64, 128, 256 };
+    /// <summary>Stufen der Kontext-Auswahl (in k), je nach Engine: FastFlowLM bzw. Basalt.</summary>
+    private int[] contextSteps = FlmContextSteps;
 
     private bool hfFlm;
     private Label hfHeading = null!, hfVariantsTitle = null!;
@@ -40,9 +42,7 @@ internal sealed partial class LlamaManagerWindow
         string ctxTip = Lang.T("models.howMuchTextThe2") +
                               Lang.T("models.moreContextNeedsMore");
         flmRows.Add(Caption(f, Lang.T("models.context"), 14, 14 + GRowH, ctxTip));
-        var items = new List<string> { Lang.T("models.default") };
-        items.AddRange(FlmContextSteps.Select(k => k + "k"));
-        fContext = At(f, Dropdown(0, items.ToArray()), GField, 14 + GRowH);
+        fContext = At(f, Dropdown(0, ContextItems(FlmContextSteps)), GField, 14 + GRowH);
         FitWidth(fContext, 140);
         tips.SetToolTip(fContext, ctxTip);
         flmRows.Add(fContext);
@@ -52,10 +52,23 @@ internal sealed partial class LlamaManagerWindow
         fContext.SelectedIndexChanged += (_, _) =>
         {
             if (filling || sEdited == null) return;
-            flmContext = fContext.SelectedIndex <= 0 ? null : FlmContextSteps[fContext.SelectedIndex - 1] * 1024;
+            int? value = fContext.SelectedIndex <= 0 ? null : contextSteps[fContext.SelectedIndex - 1] * 1024;
+            if (IsBasaltCurrent) basaltContext = value; else flmContext = value;
             StrataFormChanged();
             ShowTests();
         };
+    }
+
+    private static string[] ContextItems(int[] steps) =>
+        new[] { Lang.T("models.default") }.Concat(steps.Select(k => k >= 1024 ? k / 1024 + "M" : k + "k")).ToArray();
+
+    /// <summary>Kontext-Auswahl neu füllen (Stufen in k; max &gt; 0 = nur Stufen bis zu diesem Kontext in Token).</summary>
+    private void FillContextChoices(int[] steps, int max)
+    {
+        contextSteps = max > 0 ? steps.Where(k => k * 1024 <= max).ToArray() : steps;
+        fContext.Items.Clear();
+        fContext.Items.AddRange(ContextItems(contextSteps));
+        fContext.SelectedIndex = 0;
     }
 
     /// <summary>Vor jeder Anzeige: FastFlowLM-Zeilen aus, Strata-Angaben an ihren Platz.</summary>
@@ -67,6 +80,7 @@ internal sealed partial class LlamaManagerWindow
         infoSection.Text = Lang.T("models.strataPreset");
         vramText.Height = S(60);
         flmContext = null;
+        basaltContext = null;
     }
 
     private void DisplayFlm(Item p)
@@ -145,6 +159,7 @@ internal sealed partial class LlamaManagerWindow
         sTtl.Value = Math.Clamp(sEdited.Ttl / 60, 0, 10000);
         sVision.SelectedIndex = sEdited.Vision ? 1 : 0;
         flmContext = block != null ? Flm.ReadContext(block) : null;
+        FillContextChoices(FlmContextSteps, 0);
         int ci = flmContext is int k ? Array.IndexOf(FlmContextSteps, k / 1024) + 1 : 0;
         fContext.SelectedIndex = ci > 0 ? ci : 0;
         if (flmContext != null && ci <= 0) { fContext.SelectedIndex = 0; flmContext = null; }
@@ -363,7 +378,7 @@ internal sealed partial class LlamaManagerWindow
         if (!hfFlm)
         {
             hfFlm = true;
-            hfExl = false;
+            hfExl = hfBasalt = false;
             hfCts?.Cancel();
             hfResults.Items.Clear();
             hfVariants.Items.Clear();

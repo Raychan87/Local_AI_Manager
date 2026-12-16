@@ -60,6 +60,7 @@ Der Einrichtungsdialog bietet an:
 | **Strata** | | Code- und Agenten-Modelle (über dessen `install.sh`) |
 | **exllamav3** | | EXL3-Modelle, nur NVIDIA |
 | **FastFlowLM** | | kleine Modelle auf der NPU, nur AMD Ryzen AI 300/400 |
+| **Basalt** | | .basalt-Modelle, nur NVIDIA Blackwell (RTX 50); lädt cuBLAS 13 und Python (uv) mit – *noch ungetestet* |
 | **SearXNG** | | Websuche für den Chat ohne Konto (eigene Python-Umgebung per uv; unter Linux ungetestet) |
 
 Nachholen und aktualisieren: Statusfenster → **Versionen**.
@@ -82,6 +83,7 @@ anlegen. **+ LoRA-Datei …** richtet eine Figur aus einer eigenen LoRA ein; das
 | EXL3-Modelle | `~/Local_AI/Data/Models/exl3/` | Fenster **Modelle** → exllamav3 |
 | Strata-Modelle | Strata-Launcher | Preset speichern, der Manager trägt es ein |
 | NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Menü → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[FLM-NPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. |
+| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ zeigt den Katalog von Basalt; Familie und .basalt-Datei wählen, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
 | Bildmodelle | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | Fenster **ComfyUI** → Modelle (Quellen in `ComfyUI-MCP/models.json`) |
 
 Gelöschte Dateien landen über `gio trash` im Papierkorb.

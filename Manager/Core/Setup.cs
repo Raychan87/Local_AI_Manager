@@ -159,7 +159,7 @@ internal static class Setup
         try { lines = File.ReadAllLines(Paths.SwapConfig); }
         catch { return Paths.SwapConfig; }
 
-        bool strata = StrataPresent(), comfy = ComfyPresent(), llama = LlamaCppPresent(), tabby = TabbyPresent(), flm = Flm.Present();
+        bool strata = StrataPresent(), comfy = ComfyPresent(), llama = LlamaCppPresent(), tabby = TabbyPresent(), flm = Flm.Present(), basalt = Basalt.Present();
         string? models2 = lines.Select(z => Regex.Match(z, "^\\s+\"?modelle\"?\\s*:\\s*(.+?)\\s*$"))
                                 .FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim('"');
         var insert = new SortedDictionary<int, string>();   // Zeilenindex -> eingerückte Zeile "unlisted: true"
@@ -196,6 +196,10 @@ internal static class Setup
             else if (Flm.IsBlock(b) && Flm.TagOf(b) is string tag && Flm.Installed is List<string> have
                      && !have.Contains(tag, StringComparer.OrdinalIgnoreCase))
                 reason = Lang.T("setup.fastflowlmModelMissing") + tag;
+            else if (Basalt.IsBlock(b) && !basalt)
+                reason = Lang.T("setup.basaltMissing");
+            else if (Basalt.IsBlock(b) && Basalt.FileOf(b) is string pack && !File.Exists(Basalt.Full(pack)))
+                reason = Lang.T("setup.modelFileMissing") + Path.GetFileName(pack);
             else if (ExLlama.IsBlock(b) && !tabby)
                 reason = Lang.T("setup.exllamav3Missing");
             else if (ExLlama.IsBlock(b) && ExLlama.Folder(b) is string folder && !File.Exists(Path.Combine(Paths.Exl3Models, folder, "config.json")))

@@ -897,7 +897,7 @@ internal sealed class ManagerController : IDisposable
         string swapExe = Path.GetFileName(SwapClient.Exe);
         string text = updated
             ? Lang.T("manager.askInstall", name, v?.IsNew ?? "", Updater.Description(w))
-              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm ? Lang.T("manager.nNllamaSwapIs") : "")
+              + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm or Tool.Basalt ? Lang.T("manager.nNllamaSwapIs") : "")
             : Lang.T("manager.askUpdate", name, v?.Installed ?? "?", v?.IsNew ?? Lang.T("manager.newestVersion"))
               + (w == Tool.ComfyUI ? Lang.T("manager.comfyuiIsUnloadedFor")
                  : w == Tool.Strata ? Lang.T("manager.strataIsStoppedFor")
@@ -921,13 +921,14 @@ internal sealed class ManagerController : IDisposable
         host.ShowStatus();
         if (w == Tool.SearXng) SearXng.Stop();   // Dateien freigeben; startet danach von selbst wieder
         string? error = await Updater.RefreshAsync(w, Swap);
-        if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm))
+        if (w is Tool.LlamaSwap or Tool.LlamaCpp || (updated && w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm or Tool.Basalt))
             startingUntil = DateTime.Now.AddSeconds(30);
         if (error == null)
             host.Hint(Lang.T(updated ? "manager.installed" : "manager.updated", name)
                       + (updated && w == Tool.Strata ? Lang.T("manager.setUpAModel") : "")
                       + (updated && w == Tool.ExLlama && OperatingSystem.IsWindows() ? Lang.T("manager.modelsRightClickModels") : "")
                       + (updated && w == Tool.Flm ? Lang.T("manager.loadModelsMenuNpu") : "")
+                      + (updated && w == Tool.Basalt ? Lang.T("basalt.installedHint") : "")
                       + (updated && w == Tool.SearXng ? Lang.T("manager.fromNowOnThe", SearXng.Port) : ""), HintKind.Info);
         else
             await host.MessageAsync("Local AI Manager", Lang.T(updated ? "manager.installFailed" : "manager.updateFailed", name, error),

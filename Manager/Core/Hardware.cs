@@ -44,6 +44,36 @@ internal static class Hardware
     /// <summary>FastFlowLM möglich: NPU der Generation XDNA2.</summary>
     public static bool NpuForFlm => Npu is { Xdna2: true };
 
+    private static readonly Lazy<bool> blackwell = new(ReadBlackwell);
+
+    /// <summary>
+    /// NVIDIA Blackwell (Compute Capability 12.x, z. B. RTX 50, RTX PRO Blackwell, DGX Spark) – nur dafür gibt es Basalt.
+    /// Einmal pro Programmstart über „nvidia-smi --query-gpu=compute_cap“ ermittelt.
+    /// </summary>
+    public static bool HasBlackwell => blackwell.Value;
+
+    private static bool ReadBlackwell()
+    {
+        if (!HasNvidia) return false;
+        try
+        {
+            string exe = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "nvidia-smi.exe") : "nvidia-smi";
+            if (OperatingSystem.IsWindows() && !File.Exists(exe)) exe = "nvidia-smi";
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--query-gpu=compute_cap --format=csv,noheader")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            });
+            if (p == null) return false;
+            Task<string> output = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } return false; }
+            foreach (string line in output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (double.TryParse(line, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double cc) && cc >= 12.0)
+                    return true;
+        }
+        catch { }
+        return false;
+    }
+
     /// <summary>Kurzbeschreibung für Statusfenster und Meldungen, z. B. „AMD Radeon(TM) 860M Graphics, NPU XDNA2“.</summary>
     public static string Summary()
     {

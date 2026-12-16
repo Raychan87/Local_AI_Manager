@@ -179,6 +179,7 @@ internal static class ConfigFile
             string kind = preset.Success || b.Contains("strata-serve", StringComparison.OrdinalIgnoreCase) ? "Strata"
                        : ExLlama.IsBlock(b) ? "exllamav3"
                        : Flm.IsBlock(b) ? "FastFlowLM"
+                       : Basalt.IsBlock(b) ? Basalt.Kind
                        : b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase) ? "llama.cpp"
                        : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : Lang.T("models.kindOther");
             string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;
