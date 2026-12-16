@@ -13,6 +13,8 @@ internal sealed record BasaltFamily(string Id, string Name, string Type, int Max
     /// <summary>Repo der Packs („jesdga/Qwen4-35B-A3B-Basalt“) aus der Pack-Adresse; null = keins (z. B. selbst umwandeln).</summary>
     public string? Repo => Pack != null && Regex.Match(Pack, @"huggingface\.co/([^/]+/[^/?#]+)") is { Success: true } m ? m.Groups[1].Value : null;
     public bool Vision => Input.Contains("image", StringComparer.OrdinalIgnoreCase);
+    /// <summary>Liest Video (laut Katalog); braucht bei Basalt „Bild: ja“ und FFmpeg.</summary>
+    public bool Video => Input.Contains("video", StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Eine .basalt-Datei in einem Repo auf Hugging Face (Variante einer Familie, z. B. NVFP4 oder MXFP8).</summary>
@@ -21,6 +23,15 @@ internal sealed record BasaltPack(BasaltFamily Family, string Repo, string Path,
     public string FileName => System.IO.Path.GetFileName(Path);
     /// <summary>Ablage unter Data\Models\basalt: „&lt;Repo-Name&gt;/&lt;Datei&gt;“.</summary>
     public string Target => Repo.Split('/')[^1] + "/" + FileName;
+}
+
+/// <summary>
+/// Angaben aus einer .basalt-Datei: Architektur und Chat-Protokoll (bestimmen Basalts „Dialekt“), Chat-Vorlage (falls im Pack)
+/// und die Herstellerwerte (general.sampling.*, schon in API-Namen wie bei GGUF).
+/// </summary>
+internal sealed record BasaltPackInfo(string? Arch, string? Protocol, string? Template, Dictionary<string, string> Sampling)
+{
+    public static readonly BasaltPackInfo Empty = new(null, null, null, new());
 }
 
 /// <summary>
@@ -66,6 +77,35 @@ internal static class Basalt
     public static bool CublasPresent() => OperatingSystem.IsWindows()
         ? CublasWindows.All(f => File.Exists(Path.Combine(Bin, f)))
         : Directory.Exists(Bin) && Directory.GetFiles(Bin).Any(f => Path.GetFileName(f).StartsWith("libcublasLt.so.13", StringComparison.Ordinal));
+
+    // ------------------------------------------------------------------ FFmpeg (Video)
+
+    /// <summary>
+    /// Bibliotheken eines „shared“-Builds von FFmpeg (Windows: avformat-62.dll …, Linux: libavformat.so.62 …). Basalt lädt sie
+    /// für Video zur Laufzeit (docs/platforms.md: FFmpeg 6 bis 9, neben basalt, im PATH bzw. vom System-Lader).
+    /// </summary>
+    public static bool IsFfmpegFile(string name) => OperatingSystem.IsWindows()
+        ? Regex.IsMatch(name, @"^(avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)-\d+\.dll$", RegexOptions.IgnoreCase)
+        : Regex.IsMatch(name, @"^lib(avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)\.so\.\d+$");
+
+    /// <summary>
+    /// Ordner, in dem Basalt FFmpeg findet (avformat von FFmpeg 6–9 = Version 60–63): neben basalt, sonst Windows im PATH,
+    /// Linux in den Systembibliotheken. null = nicht gefunden – Video ist dann bei Basalt aus.
+    /// </summary>
+    public static string? FfmpegFolder()
+    {
+        static bool Has(string dir) => Enumerable.Range(60, 4).Any(v => File.Exists(Path.Combine(dir,
+            OperatingSystem.IsWindows() ? $"avformat-{v}.dll" : $"libavformat.so.{v}")));
+        try
+        {
+            if (Has(Bin)) return Bin;
+            IEnumerable<string> dirs = OperatingSystem.IsWindows()
+                ? (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : new[] { "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib" };
+            return dirs.FirstOrDefault(d => Path.IsPathRooted(d) && Has(d));
+        }
+        catch { return null; }
+    }
 
     /// <summary>Befehl in config.yaml: relativ zum Local_AI-Ordner (dort startet llama-swap), mit /.</summary>
     private static string CommandName => "Tools/basalt/bin/" + Platform.Exe("basalt");
@@ -245,7 +285,7 @@ internal static class Basalt
         };
         // Linux: cuBLAS liegt neben basalt (wie beim Installieren kopiert)
         if (!OperatingSystem.IsWindows()) b.AddRange(new[] { "    env:", $"      - \"LD_LIBRARY_PATH={Bin}\"" });
-        ModelBlock.SetCommon(b, ModelBlock.WithPrefix(Kind, name), ttl, vision);
+        ModelBlock.SetCommon(b, ModelBlock.WithPrefix(Kind, name), ttl, vision, VideoFlag(file, vision));
         SetContext(b, context);
         SetVision(b, vision);
         return b;
@@ -276,6 +316,32 @@ internal static class Basalt
         b[c] = line;
     }
 
+    /// <summary>
+    /// metadata.video für den Chat (schickt dann Videos): Familie liest Video laut Katalog, Bildverständnis an (--vision dynamic)
+    /// und FFmpeg gefunden – ohne FFmpeg lehnt Basalt Videos ab.
+    /// </summary>
+    public static bool VideoFlag(string? file, bool vision) => vision && FamilyOf(file)?.Video == true && FfmpegFolder() != null;
+
+    /// <summary>
+    /// metadata.video aller Basalt-Einträge an den Stand anpassen (z. B. nach dem Laden von FFmpeg). Gibt die Zahl der geänderten
+    /// Einträge zurück; nur bei > 0 muss llama-swap neu starten.
+    /// </summary>
+    public static int SyncVideo()
+    {
+        if (Catalog == null || !File.Exists(Paths.SwapConfig)) return 0;
+        var changed = new List<(string Id, List<string> Lines, string? Group)>();
+        foreach (ConfigFile.Model m in ConfigFile.Models().Where(m => m.Kind == Kind))
+        {
+            if (ConfigFile.Block(m.Id) is not List<string> b || FileOf(string.Join("\n", b)) is not string file) continue;
+            bool vision = ModelBlock.ReadVision(b), want = VideoFlag(file, vision);
+            if (ModelBlock.ReadVideo(b) == want) continue;
+            ModelBlock.SetCommon(b, ModelBlock.ReadName(b), ModelBlock.ReadTtl(b), vision, want);
+            changed.Add((m.Id, b, null));
+        }
+        if (changed.Count > 0) ConfigFile.ReplaceBlocks(changed);
+        return changed.Count;
+    }
+
     /// <summary>Datei als neues Modell eintragen (Gruppe gpu). Gibt die ID zurück.</summary>
     public static string AddEntry(string file, string name, int ttl, bool vision, int? context)
     {
@@ -289,6 +355,127 @@ internal static class Basalt
     /// <summary>Vorschlag für die ID: Dateiname ohne .basalt, klein.</summary>
     public static string SuggestId(string file) =>
         "basalt-" + Regex.Replace(Path.GetFileNameWithoutExtension(file), @"[^A-Za-z0-9._-]+", "-").ToLowerInvariant();
+
+    // ------------------------------------------------------------------ Inhalt einer .basalt-Datei
+
+    // Kopf laut Basalt (tools/model_file.py): 64 KiB; 64 Byte Kopf (Magic „BASALTMF“, Version, Anzahl Abschnitte …),
+    // dann je Abschnitt 128 Byte (Name 64, Offset 8, Größe 8, SHA-256 32, Teil 1, Rest 15)
+    private const int HeadBytes = 64 << 10, HeadSize = 64, EntrySize = 128;
+
+    private static readonly Dictionary<string, (DateTime Time, long Size, BasaltPackInfo Info)> packCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Angaben aus der Datei (Pfad relativ zum Modellordner): Abschnitt „meta“ (gguf_kv) und „tokenizer/chat_template.jinja“.
+    /// Gemerkt je Datei, solange Größe und Zeitstempel gleich bleiben (meta ist über 10 MB groß). Unlesbar → Empty.
+    /// </summary>
+    public static BasaltPackInfo ReadPack(string? rel)
+    {
+        if (rel == null) return BasaltPackInfo.Empty;
+        string full = Full(rel);
+        try
+        {
+            var fi = new FileInfo(full);
+            if (!fi.Exists) return BasaltPackInfo.Empty;
+            lock (packCache)
+                if (packCache.TryGetValue(full, out var c) && c.Time == fi.LastWriteTimeUtc && c.Size == fi.Length) return c.Info;
+            BasaltPackInfo info = ReadPackFile(full);
+            lock (packCache) packCache[full] = (fi.LastWriteTimeUtc, fi.Length, info);
+            return info;
+        }
+        catch { return BasaltPackInfo.Empty; }
+    }
+
+    private static BasaltPackInfo ReadPackFile(string full)
+    {
+        var head = new byte[HeadBytes];
+        using (FileStream f = File.OpenRead(full))
+            if (f.ReadAtLeast(head, HeadBytes, false) < HeadBytes) return BasaltPackInfo.Empty;
+        if (Encoding.ASCII.GetString(head, 0, 8) != "BASALTMF") return BasaltPackInfo.Empty;
+        int n = (int)BitConverter.ToUInt32(head, 12);
+        if (n <= 0 || HeadSize + n * EntrySize > HeadBytes) return BasaltPackInfo.Empty;
+        var sections = new Dictionary<string, (long Offset, long Size, int Part)>();
+        for (int i = 0; i < n; i++)
+        {
+            int at = HeadSize + i * EntrySize;
+            string name = Encoding.UTF8.GetString(head, at, 64).TrimEnd('\0');
+            sections[name] = ((long)BitConverter.ToUInt64(head, at + 64), (long)BitConverter.ToUInt64(head, at + 72), head[at + 112]);
+        }
+
+        // Teil 2, 3 … liegen neben Teil 1: NAME-01.basalt → NAME-02.basalt
+        byte[]? Read(string name, long max)
+        {
+            if (!sections.TryGetValue(name, out var s) || s.Size <= 0 || s.Size > max) return null;
+            string file = s.Part == 0 ? full : Regex.Replace(full, @"-01\.basalt$", $"-{s.Part + 1:00}.basalt", RegexOptions.IgnoreCase);
+            using FileStream f = File.OpenRead(file);
+            f.Seek(s.Offset, SeekOrigin.Begin);
+            var b = new byte[s.Size];
+            return f.ReadAtLeast(b, b.Length, false) == b.Length ? b : null;
+        }
+
+        string? arch = null, protocol = null, template = null;
+        var sampling = new Dictionary<string, string>();
+        if (Read("meta", 256L << 20) is byte[] meta)
+        {
+            using JsonDocument doc = JsonDocument.Parse(meta);
+            if (Json.Field(doc.RootElement, "gguf_kv") is JsonElement kv && kv.ValueKind == JsonValueKind.Object)
+                foreach (JsonProperty p in kv.EnumerateObject())
+                {
+                    if (p.Name == "general.architecture") arch = Json.Text(kv, p.Name);
+                    else if (p.Name == "tokenizer.chat_protocol") protocol = Json.Text(kv, p.Name);
+                    else if (p.Name == "tokenizer.chat_template") template = Json.Text(kv, p.Name);
+                    else if (p.Name == "tokenizer.ggml.pre" && Json.Text(kv, p.Name) == "qwen4") protocol ??= "qwen4";   // wie Basalt: Qwen4-Tokenizer = Qwen4-Protokoll
+                    else if (p.Name.StartsWith("general.sampling.", StringComparison.Ordinal) && SamplingDefaults.ApiName(p.Name[17..]) is string api)
+                    {
+                        object? v = p.Value.ValueKind switch
+                        {
+                            JsonValueKind.Number when p.Value.TryGetInt64(out long l) => l,
+                            JsonValueKind.Number => p.Value.GetDouble(),
+                            JsonValueKind.String => p.Value.GetString(),
+                            _ => null,
+                        };
+                        if (SamplingDefaults.Text(v) is string text) sampling[api] = text;
+                    }
+                }
+        }
+        if (Read("tokenizer/chat_template.jinja", 4 << 20) is byte[] t) template = Encoding.UTF8.GetString(t);
+        return new BasaltPackInfo(arch, protocol, template, sampling);
+    }
+
+    // ------------------------------------------------------------------ Denken
+
+    /// <summary>
+    /// Denkstufen je Modellfamilie, wie Basalt sie unterscheidet (serve/models/*.py, effort_level; Stand Basalt 0.8). Werte sind
+    /// Basalts Anfrage-Namen (frontend.py, EFFORT); Basalt übersetzt sie in die Stufe der Vorlage. „Aus“ (enable_thinking = false)
+    /// verstehen alle Familien. Default = Stufe ohne Angabe; null = nicht bekannt.
+    /// </summary>
+    private static (string[] Levels, string? Default)? FamilyLevels(string? arch, string? protocol) => arch switch
+    {
+        "qwen4exp" or "qwen35" or "qwen35moe" when protocol == "qwen4" => (new[] { "low", "high", "max" }, "high"),
+        "qwen4exp" or "qwen35" or "qwen35moe" => (new[] { "low", "medium", "high" }, null),
+        "deepseek41" => (new[] { "low", "high", "max" }, "high"),
+        "ernie55" => (new[] { "low", "medium", "high" }, "high"),
+        "glm5next" or "glm5-next" => (new[] { "low", "high", "max" }, "max"),
+        "hy4flash" or "hy_v4_flash" => (new[] { "high", "max" }, null),
+        "gemma4" => (Array.Empty<string>(), null),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Auswahl „Denken“ für ein Basalt-Pack. Inkling 2 nimmt die Stufen seiner Vorlage (nur Namen, die Basalt annimmt);
+    /// unbekannte Familie: nur Aus/An. FromBasalt = Stufen stammen aus Basalts Code statt aus einer Vorlage.
+    /// </summary>
+    public static (ThinkingInfo Info, bool FromBasalt) Thinking(BasaltPackInfo p)
+    {
+        if (p.Arch == "inkling2" && ChatTemplate.Analyze(p.Template) is { Known: true } t)
+        {
+            string[] accepted = { "minimal", "low", "medium", "high", "max" };
+            var levels = t.Levels.Where(accepted.Contains).ToList();
+            return (new ThinkingInfo(levels, levels.Contains(t.Default ?? "") ? t.Default : null, true, true, true), false);
+        }
+        if (FamilyLevels(p.Arch, p.Protocol) is (string[] lv, var def)) return (new ThinkingInfo(lv, def, true, true, true), true);
+        if (p.Arch == null) return (ThinkingInfo.Unknown, false);
+        return (new ThinkingInfo(Array.Empty<string>(), null, true, true, true), true);
+    }
 
     // ------------------------------------------------------------------ Hilfen
 

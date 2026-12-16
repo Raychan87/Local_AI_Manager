@@ -133,7 +133,7 @@ internal sealed partial class LlamaManagerWindow
 
     /// <summary>Engine des angezeigten Modells – bestimmt die Parameter-Namen (z. B. repeat_penalty ↔ repetition_penalty).</summary>
     private string ParamKind() =>
-        IsExlCurrent ? "exllamav3" : current is ModelItem { Model.Kind: "Strata" } ? "Strata" : "llama.cpp";
+        IsExlCurrent ? "exllamav3" : current is ModelItem { Model.Kind: "Strata" } ? "Strata" : IsBasaltCurrent ? "Basalt" : "llama.cpp";
 
     private TextBox ParamBox(string value)
     {
@@ -228,7 +228,12 @@ internal sealed partial class LlamaManagerWindow
     /// <summary>Chat-Vorlage des angezeigten Modells auswerten (GGUF-Kopf, EXL3-Ordner, Strata-Pack, FastFlowLM-Modellordner).</summary>
     private ThinkingInfo ThinkingNow()
     {
-        thinkingFromCatalog = false;
+        thinkingFromCatalog = thinkingFromBasalt = false;
+        if (IsBasaltCurrent)
+        {
+            (ThinkingInfo info, thinkingFromBasalt) = Basalt.Thinking(CurrentBasaltPack);
+            return info;
+        }
         if (IsFlmCurrent)
         {
             (ThinkingInfo info, thinkingFromCatalog) = Flm.Thinking(CurrentFlmTag);
@@ -297,6 +302,7 @@ internal sealed partial class LlamaManagerWindow
         pThinkHint.Left = pThinking.Right + S(8);
         pThinkHint.Width = S(GInner + 14) - pThinkHint.Left;
         pThinkHint.Text = !thinking.Known ? Lang.T("models.chatTemplateNotFound")
+            : thinkingFromBasalt ? (thinking.Levels.Count > 0 ? Lang.T("basalt.levelsFromBasalt") : Lang.T("basalt.switchFromBasalt"))
             : !thinking.Thinks ? (thinkingFromCatalog ? Lang.T("models.noThinkingModeAccording") : Lang.T("models.noThinkingMode"))
             : thinkingFromCatalog ? Lang.T("models.switchAccordingToThe")
             : thinking.Levels.Count > 0 ? Lang.T("models.levelsFromTheChat") : Lang.T("models.switchFromTheChat");
@@ -373,6 +379,7 @@ internal sealed partial class LlamaManagerWindow
         else if (target is ModelItem { Model.Kind: "Strata" } sm
                  && ChatTemplate.StrataFolders(Strata.Find(sm.Model.StrataPreset)).Select(SamplingDefaults.FromFolder).FirstOrDefault(v => v.Count > 0) is { } sv)
         { values = sv; source = Lang.T("models.generationConfigJsonIn2"); }
+        else if (IsBasaltCurrent && CurrentBasaltPack.Sampling is { Count: > 0 } bv) { values = bv; source = Lang.T("basalt.packMeta"); }
         else if (IsFlmCurrent && Flm.FolderOf(CurrentFlmTag) is string ff && SamplingDefaults.FromFolder(ff) is { Count: > 0 } fv)
         { values = fv; source = Lang.T("models.generationConfigJsonIn"); }
         else if ((IsFlmCurrent ? Flm.RepoOf(CurrentFlmTag) : (target as ModelItem)?.Origin) is string repo)

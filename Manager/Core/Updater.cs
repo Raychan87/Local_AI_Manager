@@ -701,11 +701,14 @@ internal sealed partial class Updater : IDisposable
         if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
     }
 
-    /// <summary>ffmpeg (essentials, gyan.dev) nach Tools\ffmpeg – neu oder als Update (alte Version: ffmpeg_alt).</summary>
+    /// <summary>
+    /// ffmpeg (gyan.dev, „full_build-shared“: ffmpeg.exe und die DLLs) nach Tools\ffmpeg – neu oder als Update (alte Version:
+    /// ffmpeg_alt). Die DLLs nutzt auch Basalt für Video (kopiert nach Tools\basalt\bin).
+    /// </summary>
     private async Task FfmpegAsync()
     {
         Release rel = await ReleaseAsync("GyanD/codexffmpeg") ?? throw new Exception(Lang.T("update.noReleaseFound"));
-        var file = rel.Files.FirstOrDefault(d => Regex.IsMatch(d.Name, @"^ffmpeg-.*-essentials_build\.zip$"));
+        var file = rel.Files.FirstOrDefault(d => Regex.IsMatch(d.Name, @"^ffmpeg-.*-full_build-shared\.zip$"));
         if (file.Url == null) throw new Exception(Lang.T("update.noEssentialsZipIn") + rel.Tag);
         string zip = await LoadAsync(file.Url, file.Name, file.Size);
         ProgressInfo = Lang.T("update.unpackingFfmpeg");
@@ -721,6 +724,10 @@ internal sealed partial class Updater : IDisposable
         }
         Directory.Move(source, target);
         Directory.Delete(tmp, true);
+        // Basalt installiert: neue DLLs auch dorthin (nur wenn Basalt sie schon nutzt oder noch keine hat)
+        if (Basalt.Present())
+            try { CopyFfmpegToBasalt(); Basalt.SyncVideo(); }
+            catch (Exception ex) { ManagerLog.Info("Basalt: FFmpeg nicht kopiert: " + ex.Message); }
     }
 
     /// <summary>Strata mit dem offiziellen Installationsskript (sichtbares Fenster). Modelle richtet der Nutzer danach ein.</summary>

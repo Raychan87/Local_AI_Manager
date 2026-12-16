@@ -135,6 +135,7 @@ internal sealed class ManagerController : IDisposable
         layoutChanged |= await LlamaLayoutAsync();   // llama-swap braucht danach das neue Makro „modelle“
         layoutChanged |= VideoModels();
         layoutChanged |= HealthTimeout();
+        layoutChanged |= ActivityStore();
         List<string> updated = await SyncStrataAsync();
         updated.AddRange(await SyncFlmAsync());
         ManagerLog.Info($"Strata/NPU-Modelle übernommen: {updated.Count}, llama-swap-Prozess läuft: {SwapClient.ProcessRunning()}");
@@ -329,6 +330,39 @@ internal sealed class ManagerController : IDisposable
         catch (Exception ex)
         {
             ManagerLog.Write("healthCheckTimeout nicht angepasst: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Datei, in der llama-swap die Aktivität speichert (store.path, relativ zum Local_AI-Ordner).</summary>
+    public const string ActivityStorePath = "Data/llama-swap/activity.sqlite";
+
+    /// <summary>
+    /// Aktivität von llama-swap (Anfragen, Token/s) dauerhaft speichern: fehlt „store:“ in config.yaml, wird es einmalig
+    /// eingetragen (store.path, SQLite, seit llama-swap v236). Ohne bleibt die Aktivität nur im Speicher und ist nach jedem
+    /// Neustart weg. Mitschnitte (Anfrage- und Antworttexte) werden bewusst nicht gespeichert. Ein eigener store-Block bleibt.
+    /// true = config.yaml geändert.
+    /// </summary>
+    private static bool ActivityStore()
+    {
+        try
+        {
+            if (!File.Exists(Paths.SwapConfig)) return false;
+            string text = File.ReadAllText(Paths.SwapConfig);
+            if (Regex.IsMatch(text, @"(?m)^store:")) return false;
+            string nl = text.Contains("\r\n") ? "\r\n" : "\n";
+            string block = "# Aktivität (Anfragen, Token/s) dauerhaft in SQLite – bleibt über Neustarts erhalten. Mitschnitte (Inhalte) nur im Speicher." + nl
+                           + "store:" + nl + "  path: " + ActivityStorePath + nl + nl;
+            // vor „macros:“ bzw. „models:“ einfügen (oben bei den allgemeinen Einstellungen)
+            Match at = Regex.Match(text, @"(?m)^(macros|models):");
+            if (!at.Success) return false;
+            ConfigFile.SaveText(text.Insert(at.Index, block));
+            ManagerLog.Info("config.yaml: store.path " + ActivityStorePath + " eingetragen (Aktivität bleibt über Neustarts)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ManagerLog.Write("store.path nicht eingetragen: " + ex.Message);
             return false;
         }
     }

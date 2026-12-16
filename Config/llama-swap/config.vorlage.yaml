@@ -18,6 +18,10 @@ apiKeys:
   - "${env.LLAMA_SWAP_KEY}"   # oder eigenen Key eintragen; erzeugen z. B. mit: "sk-" + zufällige Zeichen
 
 healthCheckTimeout: 7200   # höchstens 2 Std. (Strata-Engine-Update, Tuning); das normale Limit (15 Min.) setzt strata-serve selbst
+
+# Aktivität (Anfragen, Token/s) dauerhaft in SQLite – bleibt über Neustarts erhalten. Mitschnitte (Inhalte) nur im Speicher.
+store:
+  path: Data/llama-swap/activity.sqlite
 # Protokoll (llama-swap.log): mit Uhrzeit. Zur Fehlersuche logLevel: debug und logToStdout: "both" setzen
 logTimeFormat: "stampmilli"
 

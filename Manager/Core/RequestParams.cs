@@ -6,7 +6,18 @@ namespace Local_AI_Manager;
 /// </summary>
 internal sealed record ParamDef(string Key, string Label, string Tip, string Example, string? Llama, string? Exl, string? Strata)
 {
-    public string? Api(string kind) => kind switch { "exllamav3" => Exl, "Strata" => Strata, _ => Llama };
+    public string? Api(string kind) => kind switch { "exllamav3" => Exl, "Strata" => Strata, "Basalt" => Basalt, _ => Llama };
+
+    /// <summary>
+    /// Name bei Basalt (serve/config.py, SAMPLING_KEYS). typical, XTC u. a. lehnt Basalt ohne „--more-samplers on“ ab – nicht angeboten.
+    /// </summary>
+    private string? Basalt => Key switch
+    {
+        "top_p" or "top_k" or "min_p" or "presence_penalty" or "frequency_penalty" or "max_tokens" or "seed" => Key,
+        "repeat_penalty" => "repetition_penalty",
+        "repeat_last_n" => "penalty_last_n",
+        _ => null,
+    };
 }
 
 /// <summary>

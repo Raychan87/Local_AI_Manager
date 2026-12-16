@@ -253,6 +253,8 @@ internal sealed class SwapClient : IDisposable
             LastLine = null;
             ExitCode = null;
         }
+        // Ordner für store.path (Aktivität in SQLite) sicherheitshalber anlegen
+        try { Directory.CreateDirectory(Path.Combine(Paths.Root, "Data", "llama-swap")); } catch { }
         var p = new Process
         {
             StartInfo = new ProcessStartInfo(exe, $"--config \"{config}\" --listen 0.0.0.0:{Port}")

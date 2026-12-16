@@ -24,6 +24,12 @@ internal sealed partial class LlamaManagerWindow
 
     private BasaltFamily? CurrentBasaltFamily => current switch { ModelItem m => m.B, BasaltFileItem f => f.Family, _ => null };
 
+    /// <summary>Angaben aus der .basalt-Datei des angezeigten Modells (Herstellerwerte, Familie für „Denken“); gemerkt je Datei.</summary>
+    private BasaltPackInfo CurrentBasaltPack => Basalt.ReadPack(current switch { ModelItem m => m.BasaltFile, BasaltFileItem f => f.File, _ => null });
+
+    /// <summary>Denkstufen stammen aus Basalts Code (Modellfamilie), nicht aus einer Chat-Vorlage.</summary>
+    private bool thinkingFromBasalt;
+
     // ================================================================== Formular
 
     private void DisplayBasalt(Item p)
@@ -63,6 +69,7 @@ internal sealed partial class LlamaManagerWindow
         AddChip(Chip("Blackwell", K.Blue, Lang.T("basalt.chipTip")));
         AddChip(Chip("Text", K.Text));
         AddChip(fam?.Vision == true ? Chip(Lang.T("models.image2"), K.Green, Lang.T("basalt.imageTip")) : Chip(Lang.T("models.noImage"), K.Dimmed));
+        if (fam?.Video == true) AddBasaltVideoChip();
         if (fam?.Type is { Length: > 0 } type) AddChip(Chip(type.ToUpperInvariant(), K.Text));
         if (fam?.ExpertsInRam == true) AddChip(Chip(Lang.T("basalt.expertsInRam"), K.Blue, Lang.T("basalt.expertsInRamTip")));
         if (fam?.MaxContext > 0) AddChip(Chip(Lang.T("models.contextK", fam.MaxContext / 1024), K.Dimmed, Lang.T("basalt.maxContextTip")));
@@ -97,7 +104,7 @@ internal sealed partial class LlamaManagerWindow
         fContext.SelectedIndex = ci > 0 ? ci : 0;
         if (basaltContext != null && ci <= 0) basaltContext = null;
         fContextHint.Text = Lang.T("basalt.defaultContext", Basalt.DefaultContext / 1024) + (fam?.MaxContext > 0 ? Lang.T("basalt.maxContext", fam.MaxContext / 1024) : "");
-        FillParams(sEdited.Params, false);
+        FillParams(sEdited.Params, CurrentBasaltPack.Sampling.Count > 0);
         ShowBasaltInfo(file, fam);
 
         save.IsVisible = discard.IsVisible = true;
@@ -109,6 +116,54 @@ internal sealed partial class LlamaManagerWindow
         ShowBasaltEstimate();
         ShowTests();
         LayoutSourceLine();
+    }
+
+    /// <summary>
+    /// Chip „Video“: grün, wenn Basalt FFmpeg findet; sonst gelb mit Link „FFmpeg laden“ (lädt nach Tools/basalt/bin).
+    /// </summary>
+    private void AddBasaltVideoChip()
+    {
+        if (Basalt.FfmpegFolder() is string folder)
+        {
+            AddChip(Chip(Lang.T("basalt.video"), K.Green, Lang.T("basalt.videoTip", folder)));
+            return;
+        }
+        Border chip = Chip(Lang.T("basalt.videoNoFfmpeg"), K.Yellow, Lang.T("basalt.videoNoFfmpegTip"));
+        AddChip(chip);
+        if (!Basalt.Present()) return;
+        var link = new HyperlinkButton { Content = NoKeys(Lang.T("basalt.loadFfmpeg")), Padding = new Thickness(0, 3, 0, 0), Margin = new Thickness(0, 0, 6, 6) };
+        link.Click += async (_, _) => await LoadBasaltFfmpegAsync(chip, link);
+        AddChip(link);
+    }
+
+    /// <summary>FFmpeg laden; läuft das Modell schon, wird es entladen (Basalt prüft FFmpeg nur beim Start).</summary>
+    private async Task LoadBasaltFfmpegAsync(Border chip, HyperlinkButton link)
+    {
+        link.IsEnabled = false;
+        Item? target = current;
+        using var updater = new Updater();
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        timer.Tick += (_, _) => { if (updater.ProgressInfo is string p) Status(p, K.Yellow); };
+        timer.Start();
+        try
+        {
+            await updater.BasaltFfmpegAsync();
+            timer.Stop();
+            // Chat erfährt Video über metadata.video; geänderte Einträge → llama-swap neu (lädt die Modelle dabei neu)
+            if (Basalt.SyncVideo() > 0) await RestartAsync();
+            else if (target is ModelItem m && loaded.Contains(m.Model.Id)) await swap.UnloadAsync(m.Model.Id);
+            Status(Lang.T("basalt.ffmpegLoaded"), K.Green);
+            if (current != target) return;
+            int i = capabilities.Children.IndexOf(chip);
+            if (i >= 0) capabilities.Children[i] = Chip(Lang.T("basalt.video"), K.Green, Lang.T("basalt.videoTip", Basalt.FfmpegFolder() ?? Basalt.Bin));
+            capabilities.Children.Remove(link);
+        }
+        catch (Exception ex)
+        {
+            timer.Stop();
+            Status(Lang.T("basalt.ffmpegFailed") + ex.Message, K.Red);
+            link.IsEnabled = true;
+        }
     }
 
     private void ShowBasaltInfo(string file, BasaltFamily? f)
@@ -174,7 +229,7 @@ internal sealed partial class LlamaManagerWindow
             {
                 id = mp.Model.Id;
                 List<string> b = ConfigFile.Block(id) ?? throw new Exception(Lang.T("core.model0IsNot", id));
-                ModelBlock.SetCommon(b, sEdited.Name, sEdited.Ttl, sEdited.Vision);
+                ModelBlock.SetCommon(b, sEdited.Name, sEdited.Ttl, sEdited.Vision, Basalt.VideoFlag(mp.BasaltFile, sEdited.Vision));
                 ModelBlock.SetParams(b, sEdited.Params);
                 Basalt.SetContext(b, basaltContext);
                 Basalt.SetVision(b, sEdited.Vision);
@@ -351,6 +406,7 @@ internal sealed partial class LlamaManagerWindow
         Draw.Text(g, f.Name, new Rect(10, 4, r.Width - 20, 20), K.Text, bold: true);
         var parts = new List<string> { f.Type.ToUpperInvariant(), Lang.T("models.contextK", f.MaxContext / 1024) };
         if (f.Vision) parts.Add(Lang.T("models.image"));
+        if (f.Video) parts.Add(Lang.T("basalt.video"));
         if (f.ExpertsInRam) parts.Add(Lang.T("basalt.expertsInRam"));
         if (f.Repo == null) parts.Add(Lang.T("basalt.noPack"));
         Draw.Text(g, string.Join("   ·   ", parts.Where(x => x.Length > 0)), new Rect(10, 23, r.Width - 20, 18), K.Dimmed, Draw.Small);
@@ -363,6 +419,7 @@ internal sealed partial class LlamaManagerWindow
         ClearHfChips();
         AddHfChip(Chip("Blackwell", K.Blue));
         if (f.Vision) AddHfChip(Chip(Lang.T("models.image2"), K.Green));
+        if (f.Video) AddHfChip(Chip(Lang.T("basalt.video"), K.Green, Lang.T("basalt.videoCatalogTip")));
         if (f.ExpertsInRam) AddHfChip(Chip(Lang.T("basalt.expertsInRam"), K.Text));
         hfInfo.Text = Lang.T("basalt.familyInfo", f.MaxContext / 1024);
         if (f.Pack != null)

@@ -48,6 +48,9 @@ internal sealed partial class Updater
             Directory.Move(Path.Combine(old, ".venv"), Path.Combine(folder, ".venv"));   // Umgebung behalten, uv sync gleicht sie an
 
         await BasaltCublasAsync(Path.Combine(old, "bin"));
+        // FFmpeg nur für Video: ein Fehler hier bricht die Installation nicht ab (Modelle-Fenster bietet „FFmpeg laden“)
+        try { await BasaltFfmpegAsync(Path.Combine(old, "bin")); }
+        catch (Exception ex) { ManagerLog.Info("Basalt: FFmpeg nicht geladen: " + ex.Message); }
 
         if (!File.Exists(Path.Combine(Paths.Uv, Platform.Exe("uv")))) await UvAsync();
         ProgressInfo = Lang.T("basalt.installingPython") + (OperatingSystem.IsWindows() ? Lang.T("update.consoleWindowAFew") : Lang.T("update.terminalWindowAFew"));
@@ -59,6 +62,7 @@ internal sealed partial class Updater
         ManagerLog.Info("basalt doctor: " + Regex.Replace(text, @"\s*\n\s*", " | "));
         if (doctor != 0) throw new Exception(Lang.T("basalt.doctorFailed", Basalt.DoctorErrors(text) is { Length: > 0 } e ? e : text));
         Directory.CreateDirectory(Basalt.ModelFolder);
+        try { Basalt.SyncVideo(); } catch (Exception ex) { ManagerLog.Info("Basalt: metadata.video: " + ex.Message); }   // FFmpeg neu → Chat darf Videos schicken
     }
 
     /// <summary>cuBLAS 13 nach Tools\basalt\bin: aus oldBin, sonst aus Tools\llama.cpp, sonst aus dem llama.cpp-Release laden.</summary>
@@ -90,6 +94,81 @@ internal sealed partial class Updater
             File.Copy(f, Path.Combine(bin, Path.GetFileName(f)), true);
         Directory.Delete(tmp, true);
         if (!Basalt.CublasPresent()) throw new Exception(Lang.T("basalt.cublasMissing"));
+    }
+
+    /// <summary>Repo der FFmpeg-Builds (Linux ohne FFmpeg im System: „lgpl-shared“ mit Bibliotheken).</summary>
+    private const string FfmpegBuildsRepo = "FFmpeg-Builds/FFmpeg-Builds";
+
+    /// <summary>Ordner mit den DLLs des ffmpeg-Werkzeugs (Tools\ffmpeg\bin, „full_build-shared“).</summary>
+    private static string FfmpegToolBin => Path.Combine(Paths.Root, "Tools", "ffmpeg", "bin");
+
+    private static bool HasAvformat(string dir) => Enumerable.Range(60, 4).Any(v => File.Exists(Path.Combine(dir,
+        OperatingSystem.IsWindows() ? $"avformat-{v}.dll" : $"libavformat.so.{v}")));
+
+    /// <summary>DLLs des ffmpeg-Werkzeugs nach Tools\basalt\bin (Basalt sucht neben basalt.exe, nicht in Tools\ffmpeg).</summary>
+    private static void CopyFfmpegToBasalt()
+    {
+        if (!HasAvformat(FfmpegToolBin)) return;
+        foreach (string f in Directory.GetFiles(FfmpegToolBin).Where(f => Basalt.IsFfmpegFile(Path.GetFileName(f))))
+            File.Copy(f, Path.Combine(Basalt.Bin, Path.GetFileName(f)), true);
+    }
+
+    /// <summary>
+    /// FFmpeg für Video neben basalt:
+    /// <list type="bullet">
+    /// <item>aus oldBin (alte Basalt-Version), sonst</item>
+    /// <item>Windows: DLLs aus dem ffmpeg-Werkzeug; hat das keine (alte „essentials“-Fassung) oder fehlt es, wird das Werkzeug
+    /// als „full_build-shared“ (neu) geladen – ein FFmpeg für Sticker und Basalt.</item>
+    /// <item>Linux: FFmpeg aus dem System genügt (Basalt findet es selbst); sonst „lgpl-shared“ von FFmpeg-Builds nach Tools/basalt/bin.</item>
+    /// </list>
+    /// </summary>
+    public async Task BasaltFfmpegAsync(string? oldBin = null)
+    {
+        string bin = Basalt.Bin;
+        if (oldBin != null && Directory.Exists(oldBin))
+            foreach (string f in Directory.GetFiles(oldBin).Where(f => Basalt.IsFfmpegFile(Path.GetFileName(f))))
+                File.Copy(f, Path.Combine(bin, Path.GetFileName(f)), true);
+        if (HasAvformat(bin)) return;
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (!HasAvformat(FfmpegToolBin))
+            {
+                ProgressInfo = Lang.T("basalt.loadingFfmpeg");
+                await FfmpegAsync();   // kopiert selbst nach Tools\basalt\bin
+            }
+            ProgressInfo = Lang.T("basalt.installingFfmpeg");
+            CopyFfmpegToBasalt();
+            if (!HasAvformat(bin)) throw new Exception(Lang.T("basalt.ffmpegMissing"));
+            return;
+        }
+
+        if (Basalt.FfmpegFolder() != null) return;   // Systempaket
+        ProgressInfo = Lang.T("basalt.loadingFfmpeg");
+        Release rel = await ReleaseAsync(FfmpegBuildsRepo) ?? throw new Exception(Lang.T("update.noReleaseFound"));
+        const string pattern = @"^ffmpeg-n(\d+)\.(\d+)-latest-linux64-lgpl-shared-[\d.]+\.tar\.xz$";
+        var file = rel.Files.Select(d => (d, m: Regex.Match(d.Name, pattern)))
+                       .Where(x => x.m.Success && int.Parse(x.m.Groups[1].Value) is >= 6 and <= 9)
+                       .OrderByDescending(x => int.Parse(x.m.Groups[1].Value)).ThenByDescending(x => int.Parse(x.m.Groups[2].Value))
+                       .Select(x => x.d).FirstOrDefault();
+        if (file.Url == null) throw new Exception(Lang.T("updater.noFileInRelease", "Linux", rel.Tag));
+        string archive = await LoadAsync(file.Url, file.Name, file.Size);
+        // .tar.xz kann .NET nicht selbst entpacken: tar des Systems
+        string tmp = Path.Combine(WorkFolder, "ffmpeg-shared");
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            int code = await ProcessAsync("tar", $"-xJf {Platform.Quote(archive)} -C {Platform.Quote(tmp)}");
+            File.Delete(archive);
+            if (code != 0) throw new Exception("tar: " + code);
+            ProgressInfo = Lang.T("basalt.installingFfmpeg");
+            // File.Copy folgt symbolischen Links: libavformat.so.62 → Inhalt von libavformat.so.62.x.y
+            foreach (string f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories).Where(f => Basalt.IsFfmpegFile(Path.GetFileName(f))))
+                File.Copy(f, Path.Combine(bin, Path.GetFileName(f)), true);
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+        if (!HasAvformat(bin)) throw new Exception(Lang.T("basalt.ffmpegMissing"));
     }
 
     /// <summary>„uv sync“ in Tools\basalt (Pakete laut uv.lock in .venv), bis zu drei Versuche, sichtbares Fenster.</summary>
