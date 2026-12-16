@@ -260,7 +260,7 @@ internal sealed partial class ChatRunner
             {
                 post(new JsonObject { ["type"] = "toolStart", ["id"] = a.Id, ["name"] = a.Name, ["arguments"] = a.Arguments });
                 Message toolResult = IsRepeatedCall(chat, a) is Message repeated ? repeated
-                    : await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct);
+                    : await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct, model.Video);
                 chat.Messages.Add(toolResult);
                 post(new JsonObject { ["type"] = "toolEnd", ["message"] = ToJson(toolResult, chat.Messages.Count - 1) });
                 History.Save(chat);
@@ -413,7 +413,7 @@ internal sealed partial class ChatRunner
         return a.Name + "\n" + args;
     }
 
-    private async Task<Message> RunToolAsync(string imageFolder, ToolCall a, RunOptions o, bool sub, CancellationToken ct)
+    private async Task<Message> RunToolAsync(string imageFolder, ToolCall a, RunOptions o, bool sub, CancellationToken ct, bool videoModel = false)
     {
         var n = new Message { Role = "tool", ToolCallId = a.Id, ToolName = a.Name };
         JsonObject args;
@@ -481,7 +481,7 @@ internal sealed partial class ChatRunner
                     }
                     var (shown, full) = located;
                     (n.Text, n.Views) = NeedsFrames(full) is bool animated
-                        ? await ViewMediaAsync(shown, full, animated, imageFolder, ct)
+                        ? await ViewMediaAsync(shown, full, animated, imageFolder, ct, videoModel)
                         : o.Files.View(path, args["pages"]?.ToString());
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { n.Text = ToolError(ex.Message); n.Error = true; }
@@ -566,7 +566,8 @@ internal sealed partial class ChatRunner
     /// files_view für Animationen (GIF, WebP), Videos (MP4, WebM) und WebP: der Bild-Server zerlegt sie in Einzelbilder (PNG),
     /// wie bei angehängten Animationen. Die Bilder liegen im Ordner media des Chats; Modelle mit Video bekommen das Video.
     /// </summary>
-    private async Task<(string Text, List<ViewImage> Views)> ViewMediaAsync(string shown, string full, bool animated, string imageFolder, CancellationToken ct)
+    private async Task<(string Text, List<ViewImage> Views)> ViewMediaAsync(string shown, string full, bool animated, string imageFolder, CancellationToken ct,
+                                                                          bool videoModel = false)
     {
         if (!mcp.Connected) throw new FileTools.ToolException(Lang.T("files.view.needsServer", shown));
         byte[] data = await File.ReadAllBytesAsync(full, ct);
@@ -598,8 +599,11 @@ internal sealed partial class ChatRunner
                 : Lang.T("files.view.frame", i + 1, frames[i].Seconds is double s ? s.ToString("0.0", CultureInfo.CurrentCulture) : "?");
             views.Add(new ViewImage { Path = png, Label = $"{shown}, {label}", Source = full, Video = video });
         }
+        // Text passend zu dem, was das Modell bekommt (ViewMessage): Video oder Einzelbilder – sonst beschreibt es das Falsche
+        string seconds = duration is double d ? d.ToString("0.0", CultureInfo.CurrentCulture) : "?";
         string text = !animated ? Lang.T("files.view.converted", shown)
-            : Lang.T("files.view.animation", shown, frames.Count, duration is double d ? d.ToString("0.0", CultureInfo.CurrentCulture) : "?");
+            : videoModel && video != null ? Lang.T("files.view.animationVideo", shown, seconds)
+            : Lang.T("files.view.animation", shown, frames.Count, seconds);
         return (text, views);
     }
 
@@ -997,7 +1001,7 @@ internal sealed partial class ChatRunner
             foreach (ToolCall a in result.ToolCalls)
             {
                 Progress(ToolLabel(a.Name) + " …");
-                Message r = await RunToolAsync(imageFolder, a, o, sub: true, ct);
+                Message r = await RunToolAsync(imageFolder, a, o, sub: true, ct, model.Video);
                 images.AddRange(r.Images);
                 string content = r.Text.Length > 20000 ? r.Text[..20000] + "\n… " + Lang.T("common.truncated") : r.Text;
                 messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = a.Id, ["content"] = content });
@@ -1141,11 +1145,19 @@ internal sealed partial class ChatRunner
             tokens += part?["type"]?.GetValue<string>() switch
             {
                 "image_url" => ImageTokens,
-                "input_video" => VideoTokens,
+                "video_url" or "input_video" => VideoTokens,
                 _ => Estimate(part?["text"]?.ToString().Length ?? 0),
             };
         return tokens + (message["tool_calls"] is JsonNode calls ? Estimate(calls.ToJsonString().Length) : 0);
     }
+
+    /// <summary>
+    /// Video als Teil einer Nachricht in der OpenAI-Form {"type":"video_url","video_url":{"url":"data:…;base64,…"}}. Verstehen
+    /// llama.cpp (video_url als Alias von input_video, url als data:-URL), Basalt und OpenRouter. Nicht {"input_video":{"data":…}}:
+    /// Basalt nimmt data dort als reines Base64 und setzt selbst „data:video/…;base64,“ davor.
+    /// </summary>
+    private static JsonObject VideoPart(string dataUrl) =>
+        new() { ["type"] = "video_url", ["video_url"] = new JsonObject { ["url"] = dataUrl } };
 
     /// <summary>PNG, JPEG, GIF oder BMP (das, was llama.cpp/stb_image sicher liest) – erkannt an den ersten Bytes.</summary>
     private static bool IsReadableImageFormat(byte[] d) =>
@@ -1177,8 +1189,11 @@ internal sealed partial class ChatRunner
                 if (a.Animated && model.Video && asVideo != null && File.Exists(asVideo))
                     // Modelle mit Video bekommen ein Video (llama.cpp zerlegt es mit ffmpeg): MP4/WebM selbst, GIF/WebP als
                     // umgewandeltes Video – die Originale liest llama.cpp nur als Standbild (mtmd-helper.cpp, belegt 13.12.2026)
+                {
                     videos.Add($"data:{(asVideo.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : a.Kind == "video" ? a.Mime ?? "video/mp4" : "video/mp4")};base64,"
                                + Convert.ToBase64String(a.Kind == "video" ? data : File.ReadAllBytes(asVideo)));
+                    if (a.Kind != "video") text.Append(" " + Lang.T("attach.animationAsVideo"));
+                }
                 else if (frames.Count > 0)
                 {
                     // Modelle ohne Video: Einzelbilder in zeitlicher Reihenfolge
@@ -1212,8 +1227,7 @@ internal sealed partial class ChatRunner
         if (images.Count == 0 && videos.Count == 0) return new JsonObject { ["role"] = "user", ["content"] = text.ToString() };
         var parts = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.ToString() });
         foreach (string b in images) parts.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = b } });
-        // Form wie bei llama.cpp: {"type":"input_video","input_video":{"data":"data:…;base64,…"}}
-        foreach (string v in videos) parts.Add(new JsonObject { ["type"] = "input_video", ["input_video"] = new JsonObject { ["data"] = v } });
+        foreach (string v in videos) parts.Add(VideoPart(v));
         return new JsonObject { ["role"] = "user", ["content"] = parts };
     }
 
@@ -1288,7 +1302,7 @@ internal sealed partial class ChatRunner
             {
                 if (!videos.Add(v.Video)) continue;
                 string mime = v.Video.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/mp4";
-                parts.Add(new JsonObject { ["type"] = "input_video", ["input_video"] = new JsonObject { ["data"] = $"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(v.Video))}" } });
+                parts.Add(VideoPart($"data:{mime};base64,{Convert.ToBase64String(File.ReadAllBytes(v.Video))}"));
                 labels.Add(Lang.T("files.view.videoLabel", v.Label.Split(", ")[0]));
                 continue;
             }
