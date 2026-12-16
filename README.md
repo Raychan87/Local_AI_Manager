@@ -150,6 +150,8 @@ The **Images** tab in the chat: build the prompt with a few clicks, no prompt wr
 
 - **58 recipes** for anime, scenes, backgrounds, manga, photo and text in images – with a traffic light whether they fit into the graphics card
 - **Stickers** with an outline and **animated stickers** (WebP, WEBM, GIF) for WhatsApp and Telegram
+- **Telegram stickers as TGS** (vector animation with OmniLottie, from text or an image; not tested yet)
+- **Own recipes** entirely in one folder: `recipe.json`, `workflow.json`, optionally `recipe.py` with its own tool (guide: `ComfyUI-MCP/recipes/README.md`, German)
 - **Edit, colorize, upscale, paint by numbers** (A5–A3)
 - Right click on an image → **Show prompt** restores prompt, seed and cards
 - Every PNG carries its generation data (prompt, model, seed, LoRAs) in the common `parameters` entry – readable in other programs; an attached image passes it to the AI in the chat. `ComfyUI-MCP\png-parameters.bat` adds it to older images

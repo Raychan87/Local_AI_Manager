@@ -24,6 +24,19 @@ FOLDER = "Local AI"
 WIDGET_TYPES = ("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO")
 NUM_PH = re.compile(r"^%(TARGET_W|TARGET_H|EDIT_W|EDIT_H|STRENGTH|LENGTH)(?::([0-9.]+))?%$")
 NUM_DEFAULTS = {"TARGET_W": 1024, "TARGET_H": 1024, "EDIT_W": 1024, "EDIT_H": 1024, "LENGTH": 17}
+OWN_PH = re.compile(r"^%([A-Z][A-Z0-9_]*):([^%]*)%$")
+
+
+def _own_default(text):
+    t = text.strip()
+    if t.lower() in ("true", "false"):
+        return t.lower() == "true"
+    for cast in (int, float):
+        try:
+            return cast(t)
+        except ValueError:
+            pass
+    return t
 TAG_FAMILIES = ("anima", "illustrious", "pony")
 
 
@@ -89,6 +102,10 @@ def fill_examples(api, prompt):
                 continue
             if val in ("%IMAGE%", "%IMAGE2%"):
                 inputs[key] = "example.png"   # liegt bei ComfyUI im Ordner input
+                continue
+            m = OWN_PH.match(val)
+            if m:   # eigener Platzhalter eines Rezepts mit Standard (%SEED:0%, siehe recipe_api.fill)
+                inputs[key] = _own_default(m.group(2))
                 continue
             val = val.replace("%PROMPT%", prompt)
             for ph in ("NEGATIVE", "DESCRIPTION", "CROP", "BACKGROUND"):

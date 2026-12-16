@@ -76,6 +76,11 @@
 /ComfyUI-MCP/characters/Quellen.txt
 # Extras (Stil-, Kleidungs-, Pose-LoRAs …) sind privat wie die Figuren
 /ComfyUI-MCP/extras/
+# eigenständige Rezepte (öffentlich, damit andere Rezepte bauen können): Anleitung, Schnittstelle, Vorlage, Beispiel
+!/ComfyUI-MCP/recipe_api.py
+!/ComfyUI-MCP/recipes/README.md
+!/ComfyUI-MCP/recipes/_template/
+!/ComfyUI-MCP/recipes/omnilottie-tgs_sticker-normal/
 
 # ---- Konfiguration: config.yaml enthält den API-Key -> nur die Vorlage
 # config.aktiv.yaml erzeugt der Manager (Modelle fehlender Teile ausgeblendet)

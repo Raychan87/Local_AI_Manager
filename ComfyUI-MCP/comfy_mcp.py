@@ -30,7 +30,8 @@ Aufbau neben diesem Skript:
   animation_export.py  Einzelbilder einer Animation -> WEBM (Telegram), WebP (WhatsApp), GIF
   png_parameters.py    Text-Eintrag "parameters" (A1111-Format) in fertige PNGs; als Skript fuer alte Bilder
   comfy_workflows.py   Rezepte als Workflows fuer die Oberflaeche von ComfyUI (Ordner "Local AI" der Workflow-Liste)
-  recipes/<name>/      ein Ordner je Rezept: recipe.json + workflow.json (ComfyUI-API-Format)
+  recipes/<name>/      ein Ordner je Rezept: recipe.json + workflow.json (ComfyUI-API-Format), optional recipe.py
+                       (eigenes Werkzeug/Ablauf; nutzt nur recipe_api.py - Anleitung in recipes/README.md)
   characters/<name>/   Figuren (Charakter-LoRAs): character.json, optional reference.png
   extras/<name>/       Zusatz-LoRAs (Stil, Kleidung, Pose ...): extra.json
   ../Data/Images/      fertige Bilder (Ordner in settings.json, relativ zu diesem Skript)
@@ -289,6 +290,8 @@ def load_recipes():
         return recipes
     local = load_recipes_local()
     for d in sorted(os.listdir(RECIPE_DIR)):
+        if d.startswith("_"):   # _template = Kopiervorlage, kein Rezept
+            continue
         rec_path = os.path.join(RECIPE_DIR, d, "recipe.json")
         if not os.path.isfile(rec_path):
             continue
@@ -316,8 +319,44 @@ def load_recipes():
         if override.get("disabled"):   # ausgeschaltet = wie "geplant": nicht anbieten, nicht auswaehlen
             rec["_disabled"] = True
             rec["status"] = "planned"
+        # eigenstaendige Rezepte: eigene Lade-Knoten und Zusatz-Nodes (fuer die Pruefung "was fehlt")
+        for ct, (key, folder) in (rec.get("model_loaders") or {}).items():
+            MODEL_DIRS.setdefault(ct, (key, (folder,)))
+        for ct, folder in (rec.get("custom_nodes") or {}).items():
+            CUSTOM_NODES.setdefault(ct, folder)
+        rec["_module"] = recipe_module(rec)
         recipes[rec["name"]] = rec
     return recipes
+
+
+_recipe_modules = {}   # Pfad -> (Aenderungszeit, Modul)
+
+
+def recipe_module(rec):
+    """recipes/<name>/recipe.py (Hooks eines eigenstaendigen Rezepts, siehe recipes/README.md) oder None."""
+    path = os.path.join(rec["_folder"], "recipe.py")
+    if not os.path.isfile(path):
+        return None
+    mtime = os.path.getmtime(path)
+    cached = _recipe_modules.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("recipe_" + re.sub(r"\W", "_", rec["name"]), path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception as e:   # ein kaputtes Rezept darf die anderen nicht aufhalten
+        warn(f"{rec['name']}/recipe.py nicht geladen:", e)
+        rec["_module_error"] = str(e)
+        return None
+    _recipe_modules[path] = (mtime, mod)
+    return mod
+
+
+def recipe_hook(r, name):
+    """Hook-Funktion aus recipe.py (tool, run, post_process) oder None."""
+    return getattr(r.get("_module"), name, None)
 
 
 def _words(r):
@@ -2037,6 +2076,14 @@ CUSTOM_NODES = {"ApplyTiledDiffusion": "ComfyUI-MooshieTiledDiffusion",
 def load_model_list():
     """Download-Quellen der Modelldateien: models.json (Repo) + models.local.json (privat, z. B. eigene Rezepte)."""
     entries = dict((_load_json(os.path.join(HERE, "models.json"), {}) or {}).get("files", {}))
+    if os.path.isdir(RECIPE_DIR):   # eigenstaendige Rezepte bringen ihre Download-Quellen in recipe.json mit
+        for d in os.listdir(RECIPE_DIR):
+            try:
+                rec = _load_json(os.path.join(RECIPE_DIR, d, "recipe.json"), {}) or {}
+            except RuntimeError:
+                continue
+            for k, v in (rec.get("downloads") or {}).items():
+                entries.setdefault(k, v)
     entries.update((_load_json(os.path.join(HERE, "models.local.json"), {}) or {}).get("files", {}))
     return entries
 
@@ -2688,6 +2735,8 @@ def run_recipe(area, args):
     recipes = load_recipes()
     hint = {}
     r = resolve(recipes, area, args.get("recipe"), hint)
+    if recipe_hook(r, "run"):   # eigenstaendiges Rezept mit eigenem Ablauf
+        return recipe_hook(r, "run")(recipe_api, r, args)
     if r.get("variants") and args.get("variants"):
         return _run_variants(area, r, args)
     if r.get("post_processing") == "animation":
@@ -2999,6 +3048,8 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
             for p in [x for x in images if x.lower().endswith(".png")]:
                 fix_faces(p, args)
         extra = post_process(r, args, [p for p in saved if p.lower().endswith(".png")])
+        if recipe_hook(r, "post_process"):   # Zusatzausgaben eines eigenstaendigen Rezepts
+            extra += list(recipe_hook(r, "post_process")(recipe_api, r, args, saved + extra) or [])
     finally:
         if anim:
             shutil.rmtree(out_dir, ignore_errors=True)
@@ -3499,7 +3550,8 @@ def build_tools():
     for key, b in areas.items():
         if b.get("kind") == "animation":   # baut animation_tool, sobald die Bild-Werkzeuge stehen
             continue
-        ready = [r for r in recipes.values() if r.get("area") == key and r.get("status") != "planned" and recipe_ready(r)]
+        ready = [r for r in recipes.values() if r.get("area") == key and r.get("status") != "planned"
+                 and not recipe_hook(r, "tool") and recipe_ready(r)]
         if not ready:
             continue
         ready.sort(key=lambda r: (not r.get("default"), r["name"]))
@@ -3611,6 +3663,15 @@ def build_tools():
             t = animation_tool(key, b, recipes, tools)
             if t:
                 tools.append(t)
+    for r in sorted(recipes.values(), key=lambda x: x["name"]):   # eigenstaendige Rezepte mit eigenem Werkzeug
+        if recipe_hook(r, "tool") and r.get("status") != "planned" and recipe_ready(r):
+            try:
+                t = recipe_hook(r, "tool")(recipe_api, r)
+            except Exception as e:
+                warn(f"{r['name']}: Werkzeug nicht gebaut:", e)
+                continue
+            if t and not any(x["name"] == t["name"] for x in tools):
+                tools.append(dict(t, _area=None, _recipe=r["name"]))
     tools.append({"name": "list_characters", "_area": None,
                   "description": "Listet die Figuren (Charakter-LoRAs) mit passenden Modellfamilien, Outfits und Status.",
                   "inputSchema": {"type": "object", "properties": {}}})
@@ -3619,6 +3680,21 @@ def build_tools():
                   "inputSchema": {"type": "object", "properties": {
                       "area": {"type": "string", "description": "Optional nur dieser Bereich"}}}})
     return tools
+
+
+def recipe_tool(name):
+    """Rezept, dessen recipe.py das Werkzeug name baut (tool() liefert {"name": ...}), oder None."""
+    for r in load_recipes().values():
+        if recipe_hook(r, "tool") and r.get("status") != "planned" and _tool_name(r) == name:
+            return r
+    return None
+
+
+def _tool_name(r):
+    try:
+        return (recipe_hook(r, "tool")(recipe_api, r) or {}).get("name")
+    except Exception:
+        return None
 
 
 def handle(msg):
@@ -3643,6 +3719,9 @@ def handle(msg):
                 return {"content": list_recipes(args), "isError": False}
             if name == "list_characters":
                 return {"content": list_characters(args), "isError": False}
+            own = recipe_tool(name)
+            if own:   # Werkzeug eines eigenstaendigen Rezepts (recipe.py)
+                return {"content": recipe_hook(own, "run")(recipe_api, own, args), "isError": False}
             areas = load_areas()
             key = next((k for k, b in areas.items() if b.get("tool", "image_" + k) == name), None)
             if key is None:
@@ -4384,6 +4463,11 @@ def main():
         return http_service(value("--host", "0.0.0.0"), int(value("--port", HTTP_PORT)))
     stdio_service()
 
+
+if HERE not in sys.path:   # Python laeuft mit -I, daher Pfad selbst eintragen
+    sys.path.insert(0, HERE)
+import recipe_api   # noqa: E402  Schnittstelle fuer eigenstaendige Rezepte (recipes/<name>/recipe.py)
+recipe_api.bind(sys.modules[__name__])
 
 if __name__ == "__main__":
     main()

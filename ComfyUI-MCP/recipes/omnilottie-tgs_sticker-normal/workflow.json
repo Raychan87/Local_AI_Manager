@@ -1,0 +1,59 @@
+{
+  "1": {
+    "class_type": "OmniLottie_SM_Model",
+    "inputs": {
+      "ckpt": "Lottie_weight.safetensors",
+      "pix_len": 1500,
+      "text_len": 4096
+    },
+    "_meta": {
+      "title": "OmniLottie-Modell"
+    }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "%IMAGE%"
+    },
+    "_meta": {
+      "title": "Vorlage"
+    }
+  },
+  "3": {
+    "class_type": "OmniLottie_SM_KSampler",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "prompt": "%PROMPT%",
+      "seed": "%SEED:0%",
+      "num_candidates": "%CANDIDATES:4%",
+      "max_retries": 4,
+      "stop_on_eos": "%STOP_ON_EOS:true%",
+      "temperature": 0.9,
+      "top_p": 0.25,
+      "top_k": 5,
+      "repetition_penalty": 1.01,
+      "images": [
+        "2",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Lottie erzeugen"
+    }
+  },
+  "4": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Pfad der Lottie-Datei"
+    }
+  }
+}

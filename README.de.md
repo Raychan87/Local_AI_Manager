@@ -150,6 +150,8 @@ Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch n
 
 - **58 Rezepte** für Anime, Szenen, Hintergründe, Manga, Foto und Text im Bild – mit Ampel, ob sie in die Grafikkarte passen
 - **Sticker** mit Rand und **animierte Sticker** (WebP, WEBM, GIF) für WhatsApp und Telegram
+- **Telegram-Sticker als TGS** (Vektor-Animation mit OmniLottie, aus Text oder Bild; noch ungetestet)
+- **Eigene Rezepte** komplett in einem Ordner: `recipe.json`, `workflow.json`, optional `recipe.py` mit eigenem Werkzeug (Anleitung: `ComfyUI-MCP/recipes/README.md`)
 - **Bearbeiten, Kolorieren, Hochskalieren, Malen nach Zahlen** (A5–A3)
 - Rechtsklick auf ein Bild → **„Prompt anzeigen“** übernimmt Prompt, Seed und Karten wieder
 - Jedes PNG trägt seine Erzeugungsdaten (Prompt, Modell, Seed, LoRAs) im üblichen `parameters`-Eintrag – lesbar in anderen Programmen; ein angehängtes Bild gibt sie der KI im Chat mit. Ältere Bilder rüstet `ComfyUI-MCP\png-parameters.bat` nach

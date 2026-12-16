@@ -1,0 +1,21 @@
+{
+  "name": "modell-zweck-normal",
+  "area": "eigener_bereich",
+  "model": "modell",
+  "purpose": "zweck",
+  "tier": "normal",
+  "status": "untested",
+  "title": "Kurzer Titel",
+  "usage": "wofuer das Rezept gut ist (die KI im Chat liest das)",
+  "title_en": "Short title",
+  "usage_en": "what the recipe is good for",
+  "prompt_hint": "Englisch: was in den Prompt gehoert, mit Beispiel",
+  "aliases": [],
+  "model_loaders": {
+    "EigenerLadeKnoten": ["ckpt", "checkpoints"]
+  },
+  "custom_nodes": {
+    "EigenerLadeKnoten": "Ordner-unter-custom_nodes"
+  },
+  "downloads": {}
+}

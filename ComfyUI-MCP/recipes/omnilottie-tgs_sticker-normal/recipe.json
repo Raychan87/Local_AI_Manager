@@ -1,0 +1,34 @@
+{
+  "name": "omnilottie-tgs_sticker-normal",
+  "area": "tgs_sticker",
+  "model": "omnilottie",
+  "purpose": "tgs_sticker",
+  "tier": "normal",
+  "status": "untested",
+  "title": "Telegram-Sticker TGS (OmniLottie, Vektor-Animation)",
+  "usage": "animierter Telegram-Sticker als TGS (Lottie-Vektor, 512 px, 60 Bilder/s, hoechstens 3 s und 64 KB) aus einer Beschreibung oder einem Bild; stilisiert, gut fuer einfache Motive, Maskottchen, Symbole",
+  "title_en": "Telegram sticker TGS (OmniLottie, vector animation)",
+  "usage_en": "animated Telegram sticker as TGS (Lottie vector, 512 px, 60 fps, at most 3 s and 64 KB) from a description or an image; stylised, good for simple motifs, mascots, symbols",
+  "aliases": ["omnilottie", "lottie", "tgs", "telegram", "vektor", "vector"],
+  "prompt_hint": "Englisch, ein bis zwei Saetze: Motiv mit klaren Farben und Umriss, dann die Bewegung mit Ablauf. Beispiel: 'a light blue piggy bank with a darker blue outline, a single coin appears above it, then descends into the opening'. Einfache, flaechige Motive gelingen am besten; feine Zeichnungen und Gesichter werden vereinfacht.",
+  "prompt_required": true,
+  "workflow": "workflow.json",
+  "workflow_text": "workflow_text.json",
+  "model_loaders": {
+    "OmniLottie_SM_Model": ["ckpt", "text_encoders"]
+  },
+  "custom_nodes": {
+    "OmniLottie_SM_Model": "ComfyUI_OmniLottie",
+    "OmniLottie_SM_KSampler": "ComfyUI_OmniLottie"
+  },
+  "downloads": {
+    "Lottie_weight.safetensors": {
+      "folder": "text_encoders",
+      "size": 8463159040,
+      "sha256": "c8f1d0b489e570d7a612d777fa0d0b97eb66e5084d1f96625410e7d9c80957bf",
+      "url": "https://huggingface.co/smthem/OmniLottie-merge/resolve/main/Lottie_weight.safetensors",
+      "page": "https://huggingface.co/smthem/OmniLottie-merge",
+      "license": "apache-2.0"
+    }
+  }
+}
