@@ -259,7 +259,8 @@ internal sealed partial class ChatRunner
             foreach (ToolCall a in answer.ToolCalls)
             {
                 post(new JsonObject { ["type"] = "toolStart", ["id"] = a.Id, ["name"] = a.Name, ["arguments"] = a.Arguments });
-                Message toolResult = await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct);
+                Message toolResult = IsRepeatedCall(chat, a) is Message repeated ? repeated
+                    : await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct);
                 chat.Messages.Add(toolResult);
                 post(new JsonObject { ["type"] = "toolEnd", ["message"] = ToJson(toolResult, chat.Messages.Count - 1) });
                 History.Save(chat);
@@ -373,6 +374,43 @@ internal sealed partial class ChatRunner
         if (copy["required"] is JsonArray required)
             foreach (JsonNode? r in required.Where(r => r?.GetValue<string>() == "save_to").ToList()) required.Remove(r);
         return copy;
+    }
+
+    /// <summary>Ab dem wievielten gleichen Aufruf (Name und Argumente) seit der letzten Nachricht des Nutzers nicht mehr ausgeführt wird.</summary>
+    private const int MaxSameCalls = 3;
+
+    /// <summary>
+    /// Schleifenschutz: Hat das Modell denselben Aufruf seit der letzten Nachricht des Nutzers schon <see cref="MaxSameCalls"/> − 1 Mal
+    /// gemacht, wird er nicht erneut ausgeführt; das Ergebnis ist ein Hinweis darauf. Ausgenommen sind Werkzeuge, bei denen derselbe
+    /// Aufruf zu Recht wiederholt wird (Browser, Befehle, Bilderzeugung, Warten, Rückfragen). Sonst: null.
+    /// </summary>
+    private Message? IsRepeatedCall(Conversation chat, ToolCall a)
+    {
+        if (BrowserTools.Handles(a.Name) || a.Name is "run_command" or WaitTool or AskTool || mcp.Tools.Any(w => w.Name == a.Name)) return null;
+        string key = CallKey(a);
+        int start = chat.Messages.FindLastIndex(n => n.Role == "user") + 1;
+        var keys = new Dictionary<string, string>();
+        int count = 0;
+        for (int i = start; i < chat.Messages.Count; i++)
+        {
+            Message n = chat.Messages[i];
+            if (n.Role == "assistant")
+                foreach (ToolCall c in n.ToolCalls) keys[c.Id] = CallKey(c);
+            // nur Aufrufe mit Ergebnis zählen (der aktuelle hat noch keins)
+            else if (n.Role == "tool" && n.ToolCallId != null && keys.TryGetValue(n.ToolCallId, out string? k) && k == key) count++;
+        }
+        if (count < MaxSameCalls - 1) return null;
+        AppLog.Info($"Werkzeug {a.Name}: gleicher Aufruf zum {count + 1}. Mal, nicht ausgeführt.");
+        return new Message { Role = "tool", ToolCallId = a.Id, ToolName = a.Name, Text = Lang.T("tool.repeated", count), Error = true };
+    }
+
+    /// <summary>Name und Argumente eines Aufrufs; JSON vereinheitlicht, damit Leerzeichen keinen Unterschied machen.</summary>
+    private static string CallKey(ToolCall a)
+    {
+        string args;
+        try { args = JsonNode.Parse(string.IsNullOrWhiteSpace(a.Arguments) ? "{}" : a.Arguments)?.ToJsonString() ?? ""; }
+        catch { args = a.Arguments; }
+        return a.Name + "\n" + args;
     }
 
     private async Task<Message> RunToolAsync(string imageFolder, ToolCall a, RunOptions o, bool sub, CancellationToken ct)
