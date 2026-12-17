@@ -54,6 +54,8 @@ internal sealed class Settings
     public List<Location> Locations { get; set; } = new();
     /// <summary>Git-Konten (Host, Name, E-Mail, SSH-Schlüssel); Tokens liegen im Anmeldespeicher von Git, nicht hier.</summary>
     public List<GitAccount> GitAccounts { get; set; } = new();
+    /// <summary>Git-Repos mit fremdem Besitzer (z. B. Netzlaufwerk), die der Nutzer im Reiter „Git“ freigegeben hat (voller Pfad).</summary>
+    public List<string> TrustedRepos { get; set; } = new();
     /// <summary>Ausgeschaltete Skills (Ordnernamen).</summary>
     public List<string> DisabledSkills { get; set; } = new();
     public bool ImageToolsEnabled { get; set; } = true;

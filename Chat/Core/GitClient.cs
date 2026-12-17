@@ -30,9 +30,14 @@ internal sealed class GitAccount
 internal sealed record GitResult(int Code, string Out, string Err)
 {
     public bool Ok => Code == 0;
+    /// <summary>git verweigert das Repo, weil es einem anderen Benutzer gehört (z. B. Netzlaufwerk) und nicht freigegeben ist.</summary>
+    public bool Untrusted => !Ok && Err.Contains("detected dubious ownership", StringComparison.Ordinal);
     /// <summary>Meldung für Nutzer bzw. KI: Fehlertext, sonst Ausgabe.</summary>
-    public string Message => (Ok ? Out : Err.Trim().Length > 0 ? Err : Out).Trim();
+    public string Message => Untrusted ? Lang.T("git.untrusted") : (Ok ? Out : Err.Trim().Length > 0 ? Err : Out).Trim();
 }
+
+/// <summary>Repo gehört einem anderen Benutzer und ist nicht freigegeben (<see cref="GitResult.Untrusted"/>).</summary>
+internal sealed class GitUntrustedException(string message) : Exception(message);
 
 internal sealed record GitFile(string Path, string? OldPath, char Index, char Work)
 {
@@ -55,6 +60,14 @@ internal static class GitClient
     public const int MaxOutput = 400_000;
 
     private static bool? available;
+
+    /// <summary>
+    /// Vom Nutzer freigegebene Repos mit fremdem Besitzer (Settings.TrustedRepos). Sie bekommen safe.directory nur für den
+    /// einzelnen Aufruf; die globale Git-Konfiguration bleibt unverändert (Entscheidung des Nutzers 17.12.2026).
+    /// </summary>
+    public static IReadOnlyCollection<string> TrustedRepos { get; set; } = [];
+
+    private static bool IsTrusted(string repo) => TrustedRepos.Contains(repo, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     /// <summary>Ist git installiert? (einmal geprüft)</summary>
     public static bool Available
@@ -94,6 +107,7 @@ internal static class GitClient
         };
         // Umlaute in Pfaden nicht als \303\244 ausgeben; keine Farben, kein Pager
         foreach (string c in new[] { "core.quotepath=false", "color.ui=false", "core.pager=cat" }) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add(c); }
+        if (TopLevel(folder) is string top && IsTrusted(top)) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("safe.directory=" + top.Replace('\\', '/')); }
         if (account != null)
         {
             if (account.AuthorName.Trim().Length > 0) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("user.name=" + account.AuthorName.Trim()); }
@@ -240,6 +254,7 @@ internal static class GitClient
     public static async Task<GitStatus> StatusAsync(string repo, CancellationToken ct)
     {
         GitResult r = await RunAsync(repo, ["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"], null, false, ct, 60);
+        if (r.Untrusted) throw new GitUntrustedException(r.Message);
         if (!r.Ok) throw new Exception(r.Message);
         string[] parts = r.Out.Split('\0');
         string branch = "", upstreamName = "";
@@ -287,6 +302,7 @@ internal static class GitClient
         var args = new List<string> { "log", "-n", count.ToString(), "--date=iso-strict", "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1e" };
         if (path is { Length: > 0 }) { args.Add("--"); args.Add(path); }
         GitResult r = await RunAsync(repo, args, null, false, ct, 60);
+        if (r.Untrusted) throw new GitUntrustedException(r.Message);
         if (!r.Ok) return new();   // z. B. noch kein Commit
         return r.Out.Split('\x1e', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.Trim('\n', '\r').Split('\x1f'))

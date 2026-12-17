@@ -2891,6 +2891,12 @@ function renderGit() {
   z.append(head);
   const s = git.state;
   if (!s) { z.append(el("div", "muted small", T("git.ui.loading"))); return; }
+  if (s.untrusted) {   // fremder Besitzer (z. B. Netzlaufwerk): einmal je Repo freigeben
+    const b = el("button", "btn small", T("git.ui.trust")); b.title = T("git.ui.trust.title");
+    b.onclick = () => { b.disabled = true; post(fileMessage("gitTrust", { repo: git.repo })); };
+    z.append(el("div", "muted small", T("git.ui.untrusted")), b);
+    return;
+  }
   if (s.error) { z.append(el("div", "muted small", s.error)); return; }
   // Branch, Upstream, Konto
   const info = el("div", "gitInfo small");

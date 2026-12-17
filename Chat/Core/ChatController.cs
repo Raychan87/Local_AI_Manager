@@ -86,6 +86,7 @@ internal sealed class ChatController : IDisposable
     {
         this.host = host;
         this.settings = settings;
+        GitClient.TrustedRepos = settings.TrustedRepos;
         Central.Migrate(settings);   // bisherige eine Zentrale wird „Privat“
         browser =new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
@@ -611,6 +612,7 @@ internal sealed class ChatController : IDisposable
                 case "gitFileDiff": await PostGitFileDiffAsync(m!); break;
                 case "gitShow": await PostGitShowAsync(m!); break;
                 case "gitStage": case "gitDiscard": case "gitCommit": case "gitRemote": await GitActionAsync(m!, type); break;
+                case "gitTrust": await TrustRepoAsync(m!); break;
                 case "gitAccountSave": await SaveGitAccountAsync(m!); break;
                 case "gitAccountDelete":
                     settings.GitAccounts.RemoveAll(a => a.Id == m!["id"]?.GetValue<string>());
@@ -1557,6 +1559,18 @@ internal sealed class ChatController : IDisposable
         return top;
     }
 
+    /// <summary>Knopf „Repo vertrauen“: nur der Nutzer, nie die KI. Gilt nur in diesem Programm.</summary>
+    private async Task TrustRepoAsync(JsonNode m)
+    {
+        try
+        {
+            string repo = GitRepo(m);
+            if (!settings.TrustedRepos.Contains(repo, StringComparer.OrdinalIgnoreCase)) { settings.TrustedRepos.Add(repo); settings.Save(); }
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = ex.Message }); }
+        await PostGitStateAsync(m);
+    }
+
     private async Task PostGitStateAsync(JsonNode m)
     {
         string repoPath = m["repo"]?.GetValue<string>() ?? "";
@@ -1581,6 +1595,7 @@ internal sealed class ChatController : IDisposable
                 ["hash"] = c.Hash, ["short"] = c.Short, ["author"] = c.Author, ["date"] = c.Date, ["subject"] = c.Subject, ["unpushed"] = unpushed.Contains(c.Hash),
             }).ToArray());
         }
+        catch (GitUntrustedException ex) { o["error"] = ex.Message; o["untrusted"] = true; }   // Oberfläche zeigt „Repo vertrauen“
         catch (Exception ex) { AppLog.Error(ex); o["error"] = ex.Message; }
         Post(o);
     }
