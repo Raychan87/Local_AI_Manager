@@ -1028,6 +1028,56 @@ class Job:
         self.used = 0       # Teile, die schon an ComfyUI geschickt wurden
         self.later = 0      # vorgemerkt fuer spaeter (Animation nach dem Startbild, weitere Varianten)
         self.prompts = {}   # prompt_id -> {offset, nodes, subs}
+        self.inputs = []    # eigene Eingabebilder in ComfyUI\input (store_input), nach dem Auftrag geloescht
+
+
+def _cleanup_comfy(prompts, inputs):
+    """Nach einem Auftrag die eigenen Dateien bei ComfyUI loeschen: die Ergebnisse in output (der MCP hat sie schon in
+    den Bilder-Ordner kopiert) und die Eingabebilder mcp_* in input. Was jemand selbst in ComfyUI erzeugt, bleibt.
+    Nur wenn ComfyUI auf diesem PC liegt; Fehler stoeren den Auftrag nicht."""
+    if not os.path.isdir(COMFY_INPUT_DIR):
+        return
+    out_root = os.path.realpath(os.path.join(COMFY_DIR, "output"))
+    for pid in prompts:
+        try:
+            entry = http("GET", "/history/" + urllib.parse.quote(pid), timeout=30).get(pid) or {}
+        except Exception as e:
+            warn("Aufraeumen: Verlauf nicht gelesen:", e)
+            continue
+        for out in (entry.get("outputs") or {}).values():
+            for f in out.get("images", []) + out.get("gifs", []) + out.get("pbn_files", []):
+                if not isinstance(f, dict) or f.get("type") not in (None, "output") or not f.get("filename"):
+                    continue
+                p = os.path.realpath(os.path.join(out_root, f.get("subfolder") or "", f["filename"]))
+                if p.startswith(out_root + os.sep) and os.path.isfile(p):
+                    try:
+                        os.remove(p)
+                    except OSError as e:
+                        warn("Aufraeumen: nicht geloescht:", p, e)
+    for name in inputs:
+        p = os.path.join(COMFY_INPUT_DIR, os.path.basename(name))
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except OSError as e:
+            warn("Aufraeumen: nicht geloescht:", p, e)
+
+
+def cleanup_stale_inputs(max_age=24 * 3600):
+    """Beim Start: Reste frueherer Auftraege (abgebrochen, aeltere Version) - mcp_* in ComfyUI\\input, aelter als ein Tag."""
+    if not os.path.isdir(COMFY_INPUT_DIR):
+        return
+    now, n = time.time(), 0
+    for f in os.listdir(COMFY_INPUT_DIR):
+        p = os.path.join(COMFY_INPUT_DIR, f)
+        try:
+            if f.startswith("mcp_") and os.path.isfile(p) and now - os.path.getmtime(p) > max_age:
+                os.remove(p)
+                n += 1
+        except OSError:
+            pass
+    if n:
+        log(f"aufgeraeumt: {n} alte Eingabebilder in ComfyUI\\input")
 
 
 class job_scope:
@@ -1045,6 +1095,9 @@ class job_scope:
         with _jobs_lock:
             _jobs.pop(self.job.id, None)
             _write_jobs()
+        if self.job.prompts or self.job.inputs:   # im Hintergrund: die Antwort an den Chat wartet nicht darauf
+            threading.Thread(target=_cleanup_comfy, args=(list(self.job.prompts), list(self.job.inputs)),
+                             daemon=True).start()
 
 
 def _write_jobs():
@@ -1815,12 +1868,30 @@ def _parse_size(v):
         raise RuntimeError(f"target_size '{v}' nicht verstanden (z. B. 4096 oder 4k).")
 
 
-UPLOAD_DIR = os.path.join(OUTPUT_DIR, "_uploads")
+# Geschickte Eingabebilder (POST /upload, Links, Base64): nur Zwischenablage fuer Werkzeuge, nicht im Bilder-Ordner
+# (der zeigt nur Erzeugtes). Nach einem Tag weg; der Chat laedt einen Anhang erst hoch, wenn ein Werkzeug ihn braucht.
+UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "local_ai_mcp_uploads")
+OLD_UPLOAD_DIR = "_uploads"   # frueher im Bilder-Ordner; wird nicht mehr aufgelistet
+UPLOAD_MAX_AGE = 24 * 3600
 MAX_UPLOAD = 50 * 1024 * 1024
 
 
+def cleanup_stale_uploads():
+    """Geschickte Eingabebilder, aelter als UPLOAD_MAX_AGE, loeschen."""
+    if not os.path.isdir(UPLOAD_DIR):
+        return
+    now = time.time()
+    for f in os.listdir(UPLOAD_DIR):
+        p = os.path.join(UPLOAD_DIR, f)
+        try:
+            if os.path.isfile(p) and now - os.path.getmtime(p) > UPLOAD_MAX_AGE:
+                os.remove(p)
+        except OSError:
+            pass
+
+
 def save_upload(data, name):
-    """Hochgeladenes/geschicktes Bild in Data\\Images\\_uploads ablegen; gibt den Dateinamen zurueck."""
+    """Hochgeladenes/geschicktes Bild in UPLOAD_DIR ablegen; gibt den Dateinamen zurueck."""
     if not data:
         raise RuntimeError("Leeres Bild.")
     if len(data) > MAX_UPLOAD:
@@ -1830,6 +1901,7 @@ def save_upload(data, name):
         base += ".png"
     filename = f"{uuid.uuid4().hex[:8]}_{base}"
     os.makedirs(UPLOAD_DIR, exist_ok=True)
+    cleanup_stale_uploads()
     with open(os.path.join(UPLOAD_DIR, filename), "wb") as f:
         f.write(data)
     return filename
@@ -1916,6 +1988,8 @@ def resolve_image(value):
         return v
     if v.lower().startswith("upload:"):
         p = os.path.join(UPLOAD_DIR, os.path.basename(v[7:].strip()))
+        if not os.path.isfile(p):   # aeltere Chats: Upload noch im frueheren Ordner
+            p = os.path.join(OUTPUT_DIR, OLD_UPLOAD_DIR, os.path.basename(v[7:].strip()))
         if not os.path.isfile(p):
             # die KI schreibt oft upload:<Dateiname> fuer ein fertiges Bild - dann aus dem Bilder-Ordner nehmen
             q = os.path.join(OUTPUT_DIR, os.path.basename(v[7:].strip()))
@@ -1977,6 +2051,9 @@ def store_input(im, path):
     name = f"mcp_{uuid.uuid4().hex[:8]}_{base}.png"
     if os.path.isdir(COMFY_INPUT_DIR):
         im.save(os.path.join(COMFY_INPUT_DIR, name), "PNG", compress_level=1)
+        job = getattr(_job_local, "job", None)
+        if job is not None:   # nach dem Auftrag wieder weg (_cleanup_comfy)
+            job.inputs.append(name)
     else:  # MCP laeuft nicht neben ComfyUI: hochladen
         buf = BytesIO()
         im.save(buf, "PNG", compress_level=1)
@@ -4042,11 +4119,11 @@ def _recipe_fixed_tokens(r):
 
 
 def list_images(limit=3000):
-    """Fertige Bilder im Bilder-Ordner, neueste zuerst (ohne versteckte Ordner wie .thumbs)."""
+    """Fertige Bilder im Bilder-Ordner, neueste zuerst (ohne versteckte Ordner wie .thumbs und ohne alte Uploads)."""
     root = os.path.abspath(OUTPUT_DIR)
     found = []
     for folder, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (folder == root and d == OLD_UPLOAD_DIR)]
         for f in files:
             if f.lower().endswith(IMAGE_TYPES):
                 p = os.path.join(folder, f)
@@ -4457,6 +4534,11 @@ def main():
         sys.stdout.buffer.write(json.dumps(catalog(), ensure_ascii=False).encode("utf-8"))
         return
     _export_workflows_later()   # Rezepte als Workflows fuer die Oberflaeche von ComfyUI
+    for clean in (cleanup_stale_inputs, cleanup_stale_uploads):   # Reste frueherer Laeufe
+        try:
+            clean()
+        except Exception as e:
+            warn("Aufraeumen beim Start:", e)
     if "--http" in a:
         def value(name, default):
             return a[a.index(name) + 1] if name in a and a.index(name) + 1 < len(a) else default

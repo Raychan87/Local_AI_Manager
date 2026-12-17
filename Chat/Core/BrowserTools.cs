@@ -22,6 +22,14 @@ internal sealed class BrowserTools : IDisposable
 
     private readonly Func<bool> adBlockEnabled;
 
+    /// <summary>Ziel für Downloads: Ordner „Ausgabe“ des Chats (null = Downloads abbrechen). Setzt der ChatRunner je Lauf.</summary>
+    public string? DownloadFolder { get; set; }
+    // Rückfrage des laufenden Werkzeugs (Downloads kommen von der Seite, z. B. nach einem Klick)
+    private Func<string, FileChange, CancellationToken, Task<bool>>? confirmNow;
+    private CancellationToken ctNow;
+    /// <summary>Meldungen zu Downloads für das nächste Werkzeug-Ergebnis.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> notes = new();
+
     /// <param name="open">Öffnet ein neues Browserfenster (Windows: WebView2, Linux: Chromium) mit dem Werbeblocker aus dem Ordner (null = ohne).</param>
     /// <param name="adBlockEnabled">Einstellung „Werbeblocker“ (gilt beim nächsten Öffnen des Fensters).</param>
     public BrowserTools(Func<string?, CancellationToken, Task<IBrowserPage>> open, Func<bool> adBlockEnabled)
@@ -89,6 +97,8 @@ internal sealed class BrowserTools : IDisposable
                                               string shotFolder, CancellationToken ct)
     {
         await busy.WaitAsync(ct);
+        confirmNow = confirm; ctNow = ct;
+        if (page != null) page.Download = AskDownloadAsync;
         try
         {
             // Seiten des Browsers selbst (z. B. Einstellungen von uBlock, vom Nutzer geöffnet) bedient nur der Nutzer:
@@ -96,7 +106,7 @@ internal sealed class BrowserTools : IDisposable
             if (name is not ("browser_open" or "browser_back") && page is { Alive: true } open
                 && (await EvaluateAsync(open, "location.protocol", ct))?.ToString() is string protocol && protocol is not ("http:" or "https:" or "about:"))
                 return new BrowserResult(Lang.T("browser.ownPage"));
-            return name switch
+            BrowserResult result = name switch
             {
                 "browser_open" => await OpenAsync(args["url"]?.ToString() ?? "", ct),
                 "browser_read" => new BrowserResult(await ReadAsync(Int(args, "start") ?? 0, ct)),
@@ -108,6 +118,10 @@ internal sealed class BrowserTools : IDisposable
                 "browser_screenshot" => await ScreenshotAsync(shotFolder, ct),
                 _ => new BrowserResult(Lang.T("tool.unknownShort")),
             };
+            // Downloads, die inzwischen angefragt wurden: der KI melden
+            var said = new List<string>();
+            while (notes.TryDequeue(out string? note)) said.Add(note);
+            return said.Count == 0 ? result : result with { Text = result.Text + "\n\n" + string.Join("\n", said) };
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -137,7 +151,32 @@ internal sealed class BrowserTools : IDisposable
             if (adBlock == null) AppLog.Error("Browser der KI ohne Werbeblocker (uBlock Origin Lite nicht verfügbar).");
         }
         page = await open(adBlock, ct);
+        page.Download = AskDownloadAsync;
         return page;
+    }
+
+    /// <summary>Download der Seite: nachfragen (immer, in jedem Modus), dann in „Ausgabe“ unter freiem Namen speichern.</summary>
+    private async Task<string?> AskDownloadAsync(BrowserDownload d)
+    {
+        string name = string.Concat((d.Name.Length > 0 ? d.Name : "download").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        string? folder = DownloadFolder;
+        var confirm = confirmNow;
+        if (folder == null || confirm == null) { notes.Enqueue(Lang.T("browser.download.blocked", name)); return null; }
+        var change = new FileChange
+        {
+            Kind = "download", Path = d.Url, After = name,
+            Detail = d.Size is long size ? FileTools.Size(size) : Lang.T("browser.download.unknownSize"),
+        };
+        bool ok;
+        try { ok = await confirm(Lang.T("browser.confirm.download", name), change, ctNow); }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { ok = false; }
+        if (!ok) { notes.Enqueue(Lang.T("browser.download.declined", name)); return null; }
+        Directory.CreateDirectory(folder);
+        string target = Path.Combine(folder, name);
+        string stem = Path.GetFileNameWithoutExtension(name), ext = Path.GetExtension(name);
+        for (int n = 1; File.Exists(target); n++) target = Path.Combine(folder, $"{stem} ({n}){ext}");
+        notes.Enqueue(Lang.T("browser.download.saved", ChatRunner.OutputName + "/" + Path.GetFileName(target)));
+        return target;
     }
 
     /// <summary>Ist überhaupt ein Fenster offen? Sonst Hinweis an die KI, zuerst browser_open aufzurufen.</summary>

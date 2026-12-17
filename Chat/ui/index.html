@@ -7,7 +7,7 @@
         content="default-src 'self'; img-src 'self' https://data.example https://nsfw.example data: blob:; media-src data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; frame-src blob:">
   <title>Local AI Chat</title>
   <link id="codeDark" rel="stylesheet" href="lib/cdn-assets/github-dark.min.css">
-  <link id="codeLight" rel="stylesheet" href="lib/cdn-assets/github.min.css" disabled>
+  <link id="codeLight" rel="stylesheet" href="lib/cdn-assets/github.min.css" media="not all">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -54,7 +54,7 @@
         </div>
         <div class="bar actions">
           <label class="ctl" title="Datei oder Bild anhängen" data-t-title="ui.attach.title"><span data-t="ui.attach">📎 Anhänge</span><input id="fileInput" type="file" multiple hidden></label>
-          <button data-t="ui.folders" id="folderButton" class="ctl toggle" title="Ordner, auf die die KI in diesem Chat zugreifen darf" data-t-title="ui.folders.title">📁 Ordner</button>
+          <button data-t="ui.folders" id="folderButton" class="ctl toggle" title="Rechte der KI in diesem Chat: Ordner, Rückfrage, Terminal, Git" data-t-title="ui.folders.title">🔐 Rechte</button>
           <button data-t="ui.web" id="toggleWeb" class="ctl toggle on" title="Websuche erlauben" data-t-title="ui.web.title">🌐 Web</button>
           <button data-t="ui.browser" id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen" data-t-title="ui.browser.title">🖥 Browser</button>
           <button data-t="ui.images" id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben" data-t-title="ui.images.title">🖼 Bilder</button>
@@ -113,9 +113,11 @@
       <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen" data-t-title="ui.filePanel.close"></button>
       <div class="panelHead">
         <nav id="fileTabs">
-          <button data-t="ui.files.tree" class="tab active" data-page="fileTree">Ordner</button>
-          <button data-t="ui.files.changes" class="tab" data-page="fileChanges">Geändert</button>
-          <button data-t="ui.files.images" class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)" data-t-title="ui.files.images.title">ComfyUI Bilder</button>
+          <!-- Symbol immer, Text nur beim aktiven Reiter (sonst passt die Leiste nicht in 300 px; Entscheidung des Nutzers 17.12.2026) -->
+          <button class="tab active" data-page="fileTree" title="Ordner" data-t-title="ui.files.tree"><span class="ico">📁</span><span class="lbl" data-t="ui.files.tree">Ordner</span></button>
+          <button class="tab" data-page="fileChanges" title="Geändert" data-t-title="ui.files.changes"><span class="ico">✎</span><span class="lbl" data-t="ui.files.changes">Geändert</span></button>
+          <button class="tab" data-page="fileGit" title="Git-Repos in den Ordnern des Chats: Änderungen, Commit, Push, Historie" data-t-title="ui.files.git.title"><span class="ico">⎇</span><span class="lbl" data-t="ui.files.git">Git</span></button>
+          <button class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)" data-t-title="ui.files.images.title"><span class="ico">🖼</span><span class="lbl" data-t="ui.files.images">ComfyUI Bilder</span></button>
         </nav>
         <span class="spacer"></span>
         <button id="fileRefresh" class="btn flat small" title="Neu einlesen" data-t-title="ui.refresh">⟳</button>
@@ -124,6 +126,7 @@
       <div id="fileLists">
         <div id="fileTree" class="filePage active"></div>
         <div id="fileChanges" class="filePage"></div>
+        <div id="fileGit" class="filePage"></div>
         <div id="fileImages" class="filePage"></div>
       </div>
       <div id="fileSplit" title="Höhe ziehen" data-t-title="ui.dragHeight"></div>
@@ -156,6 +159,7 @@
       <button data-t="settings.tab.hubs" class="tab" data-page="settingsCentral">Zentralen</button>
       <button data-t="settings.tab.skills" class="tab" data-page="settingsSkills">Skills</button>
       <button data-t="settings.tab.folders" class="tab" data-page="settingsFolders">Ordner</button>
+      <button data-t="settings.tab.git" class="tab" data-page="settingsGit">Git</button>
       <button data-t="settings.tab.helper" class="tab" data-page="settingsHelper">Sub-Agent</button>
       <button data-t="settings.tab.browser" class="tab" data-page="settingsBrowser">Browser</button>
       <button data-t="settings.tab.general" class="tab" data-page="settingsGeneral">Allgemein</button>
@@ -198,13 +202,33 @@
         <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“" data-t-title="settings.skills.scope.title"><option data-t="settings.skills.scope.shared" value="shared">Allgemein</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option></select><button data-t="settings.skills.add" id="skillAdd" class="btn">＋ Skill anlegen</button><button data-t="settings.skills.import" id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button data-t="settings.skills.openFolder" id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
       </section>
       <section id="settingsFolders" class="settingsPage">
-        <p data-t="settings.folders.hint" class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „📁 Ordner“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
+        <p data-t="settings.folders.hint" class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „🔐 Rechte“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
         <div id="locationList" class="entryList"></div>
         <div class="row">
           <label><span data-t="settings.folders.name">Name</span><input id="locationName" placeholder="z. B. Projekte" data-t-placeholder="settings.folders.name.placeholder"></label>
           <label class="grow"><span data-t="settings.folders.path">Pfad</span><input id="locationPath" placeholder="C:\Users\…\Projekte"></label>
         </div>
         <div class="bar"><button data-t="common.browse" id="locationPick" class="btn">Durchsuchen …</button><button data-t="settings.folders.add" id="locationAdd" class="btn">＋ Ordner hinzufügen</button></div>
+      </section>
+      <section id="settingsGit" class="settingsPage">
+        <p data-t="settings.git.hint" class="muted small">Konten für Git-Server (z. B. GitHub oder ein eigener Server). Der Chat nimmt das Konto, dessen Host (und ggf. Besitzer) zur Adresse des Repos passt: Name und E-Mail für Commits, SSH-Schlüssel oder HTTPS-Token für Push und Pull. Das Token kommt in den Anmeldespeicher von Git (Git Credential Manager), nicht in die Einstellungen.</p>
+        <div id="gitMissing" class="muted small missing" data-t="settings.git.missing" hidden>Git ist nicht installiert oder nicht im PATH – der Reiter „Git“ und die Git-Werkzeuge der KI gehen erst mit installiertem Git.</div>
+        <div id="gitAccountList" class="entryList"></div>
+        <div class="row">
+          <label><span data-t="settings.git.name">Name</span><input id="gitAccName" placeholder="z. B. GitHub privat" data-t-placeholder="settings.git.name.placeholder"></label>
+          <label><span data-t="settings.git.host">Host</span><input id="gitAccHost" placeholder="github.com"></label>
+          <label><span data-t="settings.git.owner">Besitzer (optional)</span><input id="gitAccOwner" placeholder="z. B. mein-name" data-t-placeholder="settings.git.owner.placeholder" title="Nur Repos dieses Besitzers bzw. dieser Organisation (erster Teil des Pfads); leer = alle auf dem Host" data-t-title="settings.git.owner.title"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="settings.git.userName">Benutzername</span><input id="gitAccUser" autocomplete="off"></label>
+          <label><span data-t="settings.git.author">Autor (Commits)</span><input id="gitAccAuthor" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
+          <label><span data-t="settings.git.email">E-Mail (Commits)</span><input id="gitAccEmail" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
+        </div>
+        <div class="row">
+          <label class="grow"><span data-t="settings.git.sshKey">SSH-Schlüssel (privat, optional)</span><input id="gitAccKey" placeholder="z. B. C:\Users\…\.ssh\id_ed25519" data-t-placeholder="settings.git.sshKey.placeholder"></label>
+          <label class="grow"><span data-t="settings.git.token">HTTPS-Token (optional)</span><input id="gitAccToken" type="password" autocomplete="new-password" placeholder="wird nicht angezeigt" data-t-placeholder="settings.git.token.placeholder"></label>
+        </div>
+        <div class="bar"><button data-t="settings.git.new" id="gitAccNew" class="btn flat">Neu</button><span class="spacer"></span><button data-t="settings.git.save" id="gitAccSave" class="btn">＋ Konto speichern</button></div>
       </section>
       <section id="settingsGeneral" class="settingsPage">
         <p class="muted small" data-t="settings.language.hint">Sprache der Oberfläche und der Anweisungen an die KI; gilt für alle Local-AI-Programme (Manager, Chat, Translate).</p>

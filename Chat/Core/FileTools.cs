@@ -18,6 +18,28 @@ internal static class PermissionModes
     public const string Yolo = "yolo";
 
     public static string Normalize(string? mode) => mode is AskDelete or AskCommands or Yolo ? mode : AskChanges;
+
+    /// <summary>
+    /// Fragt der Modus bei dieser Art? (Entscheidung des Nutzers 17.12.2026; Web-Inhalte im Verlauf ändern daran nichts)
+    /// Arten: create/write/folder/move/copy/zip/unzip (Änderungen), delete, command, commandDelete (Befehl, der löscht),
+    /// download (Browser), browser (Klick/Tippen).
+    /// </summary>
+    public static bool Asks(string? mode, string kind) => Normalize(mode) switch
+    {
+        Yolo => kind is "commandDelete" or "download",
+        AskCommands => kind is "command" or "commandDelete" or "download",
+        AskDelete => kind is "delete" or "command" or "commandDelete" or "download" or "browser",
+        _ => true,
+    };
+
+    // Befehle, die etwas löschen (PowerShell, cmd, bash, git): dann fragt auch YOLO
+    private static readonly Regex DeletePattern = new(
+        @"(^|[\s;&|(`{])(rm|rmdir|rd|del|erase|unlink|shred|ri|Remove-Item|Clear-Content|Clear-RecycleBin|Format-Volume|format|diskpart|cipher)(\.exe)?(?=$|[\s;&|)])" +
+        @"|\bgit\s+(clean|reset\s+--hard|push\s+.*(--force|-f\b|--delete|:))|\[System\.IO\.(File|Directory)\]::Delete|\.Delete\(|\bfind\b.*\s-delete\b|\bRemove-\w+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Löscht der Befehl vermutlich etwas? (Mustersuche, kann Sonderfälle übersehen)</summary>
+    public static bool DeletesSomething(string? command) => command != null && DeletePattern.IsMatch(command);
 }
 
 /// <summary>
@@ -174,6 +196,16 @@ internal sealed class FileTools
             list.Add(Tool("files_create_folder", Lang.T("files.tool.createFolder"), new() { ["path"] = Str(Lang.T("files.arg.folder")) }, "path"));
             list.Add(Tool("files_move", Lang.T("files.tool.move"),
                 new() { ["from"] = Str(Lang.T("files.arg.from")), ["to"] = Str(Lang.T("files.arg.to")) }, "from", "to"));
+            list.Add(Tool("files_copy", Lang.T("files.tool.copy"),
+                new() { ["from"] = Str(Lang.T("files.arg.copyFrom")), ["to"] = Str(Lang.T("files.arg.to")) }, "from", "to"));
+            list.Add(Tool("files_unzip", Lang.T("files.tool.unzip"),
+                new() { ["archive"] = Str(Lang.T("files.arg.archive")), ["to"] = Str(Lang.T("files.arg.unzipTo")) }, "archive", "to"));
+            list.Add(Tool("files_zip", Lang.T("files.tool.zip"),
+                new()
+                {
+                    ["paths"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = Lang.T("files.arg.zipPaths") },
+                    ["archive"] = Str(Lang.T("files.arg.zipArchive")),
+                }, "paths", "archive"));
             list.Add(Tool("files_delete", Lang.T("files.tool.delete"), new() { ["path"] = Str(Lang.T("files.arg.fileOrFolder")) }, "path"));
         }
         if (commands) list.Add(CommandTool());
@@ -243,6 +275,10 @@ internal sealed class FileTools
                 "files_create_folder" => await CreateFolderAsync(Str(args, "path"), ct),
                 "files_move" => await MoveAsync(Str(args, "from"), Str(args, "to"), ct),
                 "files_delete" => await DeleteAsync(Str(args, "path"), ct),
+                "files_copy" => await CopyAsync(Str(args, "from"), Str(args, "to"), ct),
+                "files_unzip" => await UnzipAsync(Str(args, "archive"), Str(args, "to"), ct),
+                "files_zip" => await ZipAsync(args["paths"] is JsonArray zp ? zp.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList()
+                                                                           : new List<string> { Str(args, "paths") }, Str(args, "archive"), ct),
                 "run_command" => await RunCommandAsync(Str(args, "command"), Str(args, "folder"), Str(args, "shell"), Math.Clamp(Int(args, "timeout_seconds") ?? 120, 5, 1800), ct),
                 _ => Lang.T("tool.unknownShort"),
             };
@@ -260,25 +296,47 @@ internal sealed class FileTools
     /// </summary>
     private async Task Allow(string title, FileChange change, CancellationToken ct, params GrantedLocation[] places)
     {
-        // nach Web-Inhalten: Befehle und Änderungen außerhalb „Ausgabe“ immer bestätigen lassen, in jedem Modus
-        bool inOutput = places.Length > 0 && places.All(g => g.Location.Id == OutputLocationId);
-        if (web.Read && (change.Kind == "command" || !inOutput))
+        // Nur der Modus entscheidet (Web-Inhalte im Verlauf nicht mehr, Entscheidung des Nutzers 17.12.2026)
+        if (places.Length > 0 && places.All(g => g.Trusted) && change.Kind is "create" or "write" or "folder" or "move" or "copy" or "zip" or "unzip") return;
+        string kind = change.Kind;
+        if (kind == "command" && PermissionModes.DeletesSomething(change.After))
         {
-            change.Detail = (change.Detail != null ? change.Detail + " · " : "") +
-                            Lang.T("files.webWarning");
-            if (!await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
-            return;
+            kind = "commandDelete";
+            change.Detail = (change.Detail != null ? change.Detail + " · " : "") + Lang.T("files.command.deletes");
         }
-        if (places.Length > 0 && places.All(g => g.Trusted) && change.Kind is "create" or "write" or "folder" or "move") return;
-        bool ask = mode switch
-        {
-            PermissionModes.Yolo => false,
-            PermissionModes.AskCommands => change.Kind == "command",
-            PermissionModes.AskDelete => change.Kind is "delete" or "command",
-            _ => true,
-        };
-        if (ask && !await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
+        if (PermissionModes.Asks(mode, kind) && !await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
     }
+
+    // ---------------- für Git (GitTools): Ordner auflösen, Rückfrage mit derselben Web-Regel wie Befehle
+
+    /// <summary>Freigegebene Orte: Name, voller Pfad, Schreibrecht.</summary>
+    internal IEnumerable<(string Name, string Root, bool Write)> Roots => grants.Select(g => (g.Location.Name, g.Root, g.Write));
+
+    /// <summary>Ordner „Ort/relativ“ für Git: voller Pfad, Schreibrecht und Wurzel des Ortes.</summary>
+    internal (string Full, bool Write, string Root) GitFolder(string path)
+    {
+        var (g, full) = Resolve(path, false);
+        if (!Directory.Exists(full)) throw new ToolException(Lang.T("folders.notFound", path));
+        return (full, g.Write, g.Root);
+    }
+
+    /// <summary>Voller Pfad → „Ort/relativ“ (erster Ort, der ihn enthält); null = in keinem.</summary>
+    internal string? Shown(string full)
+    {
+        GrantedLocation? g = grants.FirstOrDefault(x => IsInside(x.Root, full));
+        return g == null ? null : Show(g, full);
+    }
+
+    /// <summary>Git-Aktion bestätigen lassen, wenn die Stufe „Fragen“ ist. false = abgelehnt.</summary>
+    internal async Task<bool> ConfirmGitAsync(string title, FileChange change, bool ask, CancellationToken ct) =>
+        !ask || await confirm(title, change, ct);
+
+    /// <summary>Rückfrage für den Browser der KI nach dem Modus (Klick/Tippen: „browser“, Download: „download“).</summary>
+    internal async Task<bool> ConfirmBrowserAsync(string title, FileChange change, CancellationToken ct) =>
+        !PermissionModes.Asks(mode, change.Kind == "download" ? "download" : "browser") || await confirm(title, change, ct);
+
+    /// <summary>Voller Pfad des Ortes „Ausgabe“ (für Downloads des Browsers); null = keiner.</summary>
+    internal string? OutputRoot => grants.FirstOrDefault(g => g.Location.Id == OutputLocationId)?.Root;
 
     /// <summary>Aktion ausgeführt: für „Geändert“ melden.</summary>
     private void Done(FileChange change)
@@ -449,6 +507,94 @@ internal sealed class FileTools
             if (new FileInfo(f).LinkTarget == null) File.Copy(f, Path.Combine(target, Path.GetFileName(f)));
         foreach (string d in Directory.GetDirectories(source))
             if (new DirectoryInfo(d).LinkTarget == null) CopyFolder(d, Path.Combine(target, Path.GetFileName(d)));
+    }
+
+    /// <summary>Voller Pfad eines Ordners (auch der freigegebene Ort selbst), z. B. für „Im Explorer öffnen“.</summary>
+    public string FolderFullPath(string path)
+    {
+        var (_, full) = Resolve(path, false);
+        if (!Directory.Exists(full)) throw new ToolException(Lang.T("folders.notFound", path));
+        return full;
+    }
+
+    private static void CheckName(string name)
+    {
+        if (name.Length == 0 || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\'))
+            throw new ToolException(Lang.T("files.invalidName", name));
+    }
+
+    /// <summary>Neuer Ordner oder neue leere Datei in einem Ordner (auch im Ort selbst); Ergebnis: neuer Pfad.</summary>
+    public string UserCreate(string parent, string name, bool folder)
+    {
+        string dir = FolderFullPath(parent);
+        var (g, _) = Resolve(parent, false);
+        name = name.Trim();
+        CheckName(name);
+        string target = Path.Combine(dir, name);
+        if (File.Exists(target) || Directory.Exists(target)) throw new ToolException(Lang.T("files.exists", name));
+        if (folder) Directory.CreateDirectory(target);
+        else File.WriteAllBytes(target, []);
+        return Show(g, target);
+    }
+
+    /// <summary>
+    /// Datei oder Ordner in einen anderen Ordner verschieben bzw. kopieren (Ziehen im Baum, auch zwischen Orten).
+    /// Gleicher Name im Ziel: Fehler; Kopie in denselben Ordner: wie „Duplizieren“. Ergebnis: neuer Pfad.
+    /// </summary>
+    public string UserMove(string path, string targetFolder, bool copy)
+    {
+        var (_, full, folder) = UserItem(path);
+        string dir = FolderFullPath(targetFolder);
+        var (tg, _) = Resolve(targetFolder, false);
+        if (folder && IsInside(full, dir)) throw new ToolException(Lang.T("files.moveIntoItself"));
+        string target = Path.Combine(dir, Path.GetFileName(full));
+        if (target.Equals(full, PathComparison)) return copy ? UserDuplicate(path) : Show(tg, full);
+        if (File.Exists(target) || Directory.Exists(target)) throw new ToolException(Lang.T("files.exists", Path.GetFileName(full)));
+        if (copy) { if (folder) CopyFolder(full, target); else File.Copy(full, target); }
+        else if (!folder) File.Move(full, target);
+        else if (Path.GetPathRoot(full)!.Equals(Path.GetPathRoot(target), PathComparison)) Directory.Move(full, target);
+        else { CopyFolder(full, target); Directory.Delete(full, true); }   // anderes Laufwerk: Directory.Move geht dort nicht
+        return Show(tg, target);
+    }
+
+    /// <summary>Freier Name im Ordner: „Name“, sonst „Name - Kopie-1.ext“ …</summary>
+    private static string FreeName(string dir, string name, bool folder)
+    {
+        string target = Path.Combine(dir, name);
+        string stem = folder ? name : Path.GetFileNameWithoutExtension(name), ext = folder ? "" : Path.GetExtension(name);
+        for (int n = 1; File.Exists(target) || Directory.Exists(target); n++) target = Path.Combine(dir, $"{stem} - Kopie-{n}{ext}");
+        return target;
+    }
+
+    /// <summary>Dateien und Ordner von außerhalb (aus dem Explorer gezogen, volle Pfade) in einen Ordner kopieren.</summary>
+    public List<string> UserImport(string targetFolder, IEnumerable<string> sources)
+    {
+        string dir = FolderFullPath(targetFolder);
+        var (g, _) = Resolve(targetFolder, false);
+        var result = new List<string>();
+        foreach (string s in sources)
+        {
+            string source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(s));
+            bool folder = Directory.Exists(source);
+            if (!folder && !File.Exists(source)) continue;
+            if (folder && IsInside(source, dir)) throw new ToolException(Lang.T("files.moveIntoItself"));
+            string target = FreeName(dir, Path.GetFileName(source), folder);
+            if (folder) CopyFolder(source, target); else File.Copy(source, target);
+            result.Add(Show(g, target));
+        }
+        return result;
+    }
+
+    /// <summary>Datei mit Inhalt (aus der Oberfläche gezogen, Linux: ohne Pfad) in einen Ordner schreiben.</summary>
+    public string UserImportData(string targetFolder, string name, byte[] data)
+    {
+        string dir = FolderFullPath(targetFolder);
+        var (g, _) = Resolve(targetFolder, false);
+        name = Path.GetFileName(name.Trim());
+        CheckName(name);
+        string target = FreeName(dir, name, false);
+        File.WriteAllBytes(target, data);
+        return Show(g, target);
     }
 
     /// <summary>In den Papierkorb (die Oberfläche hat vorher gefragt).</summary>
@@ -707,6 +853,117 @@ internal sealed class FileTools
         else File.Move(source, target);
         Done(change);
         return $"Verschoben: {Show(gFrom, source)} → {Show(gTo, target)}";
+    }
+
+    /// <summary>Kopieren: Quelle darf nur lesbar sein (z. B. „Anhänge“), Ziel braucht Vollzugriff; Ordner samt Inhalt.</summary>
+    private async Task<string> CopyAsync(string from, string to, CancellationToken ct)
+    {
+        var (gFrom, source) = Resolve(from, false);
+        var (gTo, target) = Resolve(to, true);
+        bool folder = Directory.Exists(source);
+        if (!folder && !File.Exists(source)) throw new ToolException(Lang.T("files.notFoundAny", from));
+        // Ziel ist ein vorhandener Ordner: hinein kopieren (wie im Explorer)
+        if (Directory.Exists(target) && !(folder && target.Equals(source, PathComparison))) target = Path.Combine(target, Path.GetFileName(source));
+        if (File.Exists(target) || Directory.Exists(target)) throw new ToolException(Lang.T("files.targetExists", Show(gTo, target)));
+        if (folder && IsInside(source, target)) throw new ToolException(Lang.T("files.moveIntoItself"));
+        var change = new FileChange { Kind = "copy", Path = Show(gFrom, source), Target = Show(gTo, target), Detail = folder ? Lang.T("files.arg.folder") : Size(new FileInfo(source).Length) };
+        await Allow(Lang.T("files.confirm.copy", Show(gFrom, source)), change, ct, gTo);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        await Task.Run(() => { if (folder) CopyFolder(source, target); else File.Copy(source, target); }, ct);
+        Done(change);
+        return Lang.T("files.copied", Show(gFrom, source), Show(gTo, target));
+    }
+
+    /// <summary>Höchstens so viel entpackt (Schutz vor ZIP-Bomben).</summary>
+    private const long MaxUnzipBytes = 20L * 1024 * 1024 * 1024;
+    private const int MaxUnzipEntries = 200_000;
+
+    /// <summary>ZIP in einen Ordner mit Vollzugriff entpacken; Einträge mit Pfaden nach draußen werden abgelehnt, nichts wird überschrieben.</summary>
+    private async Task<string> UnzipAsync(string archive, string to, CancellationToken ct)
+    {
+        var (gZip, zip) = Resolve(archive, false);
+        var (gTo, target) = Resolve(to, true);
+        if (!File.Exists(zip)) throw new ToolException(Lang.T("files.notFound", archive));
+        using System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.OpenRead(zip);
+        long total = z.Entries.Sum(e => e.Length);
+        if (z.Entries.Count > MaxUnzipEntries || total > MaxUnzipBytes) throw new ToolException(Lang.T("files.unzip.tooLarge", z.Entries.Count, Size(total)));
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+        var existing = new List<string>();
+        foreach (var e in z.Entries)
+        {
+            string dest = Path.GetFullPath(Path.Combine(root, e.FullName));
+            if (!IsInside(root, Path.TrimEndingDirectorySeparator(dest))) throw new ToolException(Lang.T("files.unzip.outside", e.FullName));
+            if (e.Name.Length > 0 && File.Exists(dest)) existing.Add(e.FullName);
+        }
+        if (existing.Count > 0) throw new ToolException(Lang.T("files.unzip.exists", string.Join(", ", existing.Take(5)) + (existing.Count > 5 ? " …" : "")));
+        var change = new FileChange
+        {
+            Kind = "unzip", Path = Show(gZip, zip), Target = Show(gTo, target),
+            Detail = Lang.T("files.unzip.detail", z.Entries.Count(e => e.Name.Length > 0), Size(total)),
+            After = string.Join("\n", z.Entries.Take(200).Select(e => e.FullName)) + (z.Entries.Count > 200 ? "\n…" : ""),
+        };
+        await Allow(Lang.T("files.confirm.unzip", Show(gZip, zip)), change, ct, gTo);
+        await Task.Run(() =>
+        {
+            foreach (var e in z.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                string dest = Path.GetFullPath(Path.Combine(root, e.FullName));
+                if (e.Name.Length == 0) { Directory.CreateDirectory(dest); continue; }
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                System.IO.Compression.ZipFileExtensions.ExtractToFile(e, dest, false);
+            }
+        }, ct);
+        Done(change);
+        return Lang.T("files.unzipped", Show(gZip, zip), Show(gTo, target), z.Entries.Count(e => e.Name.Length > 0));
+    }
+
+    /// <summary>Dateien/Ordner in eine neue ZIP-Datei packen (Ziel mit Vollzugriff, endet auf .zip, darf nicht existieren).</summary>
+    private async Task<string> ZipAsync(List<string> paths, string archive, CancellationToken ct)
+    {
+        if (paths.Count == 0) throw new ToolException(Lang.T("files.zip.nothing"));
+        if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) archive += ".zip";
+        var (gZip, zip) = Resolve(archive, true);
+        if (File.Exists(zip) || Directory.Exists(zip)) throw new ToolException(Lang.T("files.targetExists", archive));
+        var sources = new List<(string Full, bool Folder)>();
+        foreach (string p in paths)
+        {
+            var (_, full) = Resolve(p, false);
+            bool folder = Directory.Exists(full);
+            if (!folder && !File.Exists(full)) throw new ToolException(Lang.T("files.notFoundAny", p));
+            if (folder && IsInside(full, zip)) throw new ToolException(Lang.T("files.zip.inside"));
+            sources.Add((full, folder));
+        }
+        var change = new FileChange
+        {
+            Kind = "zip", Path = string.Join(", ", sources.Select(s => Shown(s.Full) ?? s.Full)), Target = Show(gZip, zip),
+        };
+        await Allow(Lang.T("files.confirm.zip", Show(gZip, zip)), change, ct, gZip);
+        Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+        int count = 0;
+        await Task.Run(() =>
+        {
+            using var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create);
+            void Add(string file, string name)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (new FileInfo(file).LinkTarget != null || Path.GetFullPath(file).Equals(zip, PathComparison)) return;
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z, file, name.Replace('\\', '/'), System.IO.Compression.CompressionLevel.Optimal);
+                count++;
+            }
+            void AddFolder(string dir, string prefix)
+            {
+                if (new DirectoryInfo(dir).LinkTarget != null) return;
+                z.CreateEntry(prefix.TrimEnd('/') + "/");
+                foreach (string f in Directory.GetFiles(dir)) Add(f, prefix + Path.GetFileName(f));
+                foreach (string d in Directory.GetDirectories(dir)) AddFolder(d, prefix + Path.GetFileName(d) + "/");
+            }
+            foreach (var (full, folder) in sources)
+                if (folder) AddFolder(full, Path.GetFileName(full) + "/"); else Add(full, Path.GetFileName(full));
+        }, ct);
+        change.Detail = Lang.T("files.zip.detail", count, Size(new FileInfo(zip).Length));
+        Done(change);
+        return Lang.T("files.zipped", Show(gZip, zip), count);
     }
 
     private async Task<string> DeleteAsync(string path, CancellationToken ct)

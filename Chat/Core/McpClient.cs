@@ -40,6 +40,8 @@ internal sealed class McpClient : IDisposable
 
     public List<McpTool> Tools { get; private set; } = new();
     public bool Connected { get; private set; }
+    /// <summary>Bild-MCP auf diesem PC (Loopback-Adresse): Dateien als Pfad übergeben statt hochladen.</summary>
+    public bool IsLocal => Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? u) && u.IsLoopback;
 
     public void Configure(string baseAddress, string key)
     {

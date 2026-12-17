@@ -71,13 +71,15 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 
 ### Ordner und Berechtigungen
 
-Pro Chat wählst du, auf welche Ordner die KI zugreifen darf:
+Pro Chat legst du unter **🔐 Rechte** fest, was die KI darf:
 
 <img src="docs/images/chat-folders.png" alt="Ordner für diesen Chat" width="800">
 
 - **Nur lesen** oder **Vollzugriff** je Ordner
-- **Rückfrage:** bei Änderungen, nur beim Löschen, nur bei Befehlen oder nie (YOLO) – nach dem Lesen von Webseiten fragt der Chat vor Befehlen und Änderungen außerhalb „Ausgabe“ immer
+- **Rückfrage:** bei allem, bei Löschen und Befehlen, nur bei Befehlen oder YOLO – Befehle, die etwas löschen, und Downloads im Browser fragen immer
+- Ordner direkt im Panel hinzufügen (**＋ Ordner hinzufügen …**); die KI kann kopieren, verschieben, ZIPs packen und entpacken
 - **Befehle im Terminal erlauben** – Gelöschtes kommt in den Papierkorb
+- **Git:** Lesen (Status, Diff, Historie) · Commit (auch neues Repo anlegen) · Push/Pull (auch Server setzen), je **Aus**, **Fragen** oder **Erlaubt**
 
 ### Zentralen (KI-OS)
 
@@ -114,8 +116,9 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Langer Verlauf   | Füllstand des Kontexts neben **Senden**; ab 80 % fasst das Modell den älteren Verlauf zusammen (auch mitten in der Arbeit), von Hand mit dem **Kreis-Knopf** daneben; sichtbar bleibt alles |
 | Werkzeuge        | Web-Suche (SearXNG des Managers, sonst DuckDuckGo), Webseiten lesen (mit Links und Tabellen, lange Seiten in Teilen, PDFs, Seiten mit JavaScript über Edge/Chromium ohne Fenster), Bilder erzeugen |
 | Browser          | Knopf **Browser**: echtes Browserfenster mit eigenem Profil (Cookies, Anmeldungen) – die KI öffnet, liest, klickt Links, blättert, macht Bildschirmfotos; Tippen und Knöpfe nur nach Bestätigung, Passwörter und Captchas gibst du selbst ein. Werbeblocker uBlock Origin Lite (gegen bösartige Werbung, täglich aktuell; abschaltbar und einstellbar unter **Einstellungen → Browser**). Hinweis beim Start, wenn WebView2 veraltet ist. Windows: WebView2, Linux: Chromium (ungetestet) |
-| Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, nach dem Lesen von Webseiten Rückfrage vor Befehlen und Änderungen (auch bei YOLO) |
-| Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle                                                                                       |
+| Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, Downloads des Browsers nur nach Rückfrage (landen in „Ausgabe“) |
+| Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle; im Dateibereich Ordner/Dateien anlegen, ziehen (auch aus dem Explorer), Markdown in der Ansicht bearbeiten (Haken anklicken)|
+| Git              | Reiter **Git**: Änderungen je Datei vormerken, Commit, Fetch/Pull/Push, Historie; Konten je Server (SSH-Schlüssel oder Token im Git Credential Manager)          |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf |
 | Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen ein Video (GIF/WebP umgewandelt mit ffmpeg, sonst im Chat aufgenommen), Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |

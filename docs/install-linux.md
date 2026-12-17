@@ -34,7 +34,7 @@ sudo apt install ./local-ai-translate_<version>_amd64.deb    # optional
 | Package | Program | Installed to | Recommended extras |
 |---|---|---|---|
 | `local-ai-manager` | Manager | `/opt/local-ai-manager` | `git`, `python3-venv`, `ffmpeg`, `libnotify-bin` |
-| `local-ai-chat` | Chat | `/opt/local-ai-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji`; recommended `chromium` (**Browser** button) |
+| `local-ai-chat` | Chat | `/opt/local-ai-chat` | `libwebkit2gtk-4.1-0`, `fonts-noto-color-emoji`; recommended `chromium` (**Browser** button), `git` (**Git** tab; HTTPS tokens need a `credential.helper`, untested) |
 | `local-ai-translate` | Translate | `/opt/local-ai-translate` | `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`, `fonts-noto-cjk`, `libnotify-bin` |
 
 All three then appear in the start menu and as a command (`local-ai-manager` …).

@@ -53,17 +53,19 @@ window.addEventListener("unhandledrejection", (e) => {
   reportError(r && r.message ? r.message : r, r && r.stack ? r.stack.split("\n").slice(0, 3).map((s) => s.trim().replace(/[^\s(]*\//g, "")).join(" | ") : "Promise");   // Pfade → nur Dateiname
 });
 
+// Git-Rechte der KI je Chat (Standard: Lesen an, Commit fragen, Push aus – Entscheidung des Nutzers 17.12.2026)
+const GIT_DEFAULT = { read: true, commit: "ask", push: "off" };
 const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],
   locations: [], projects: [], skills: [], central: null,
   // Einstellungen des offenen Chats; hub: Bereich (work, private, anonymous), hubLocked: im Projekt oder Work/Privat nach der 1. Nachricht fest
-  chat: { projectId: null, hub: "anonymous", hubLocked: false, folders: [], mode: "askChanges", commands: false, changes: [] },
+  chat: { projectId: null, hub: "anonymous", hubLocked: false, folders: [], mode: "askChanges", commands: false, git: { ...GIT_DEFAULT }, changes: [] },
   dragChat: null,                             // gerade gezogener Chat (Drag & Drop in Projekte)
 };
 /** Dateibereich: gewünscht offen, aufgeklappte Ordner, geöffnete Datei {source, path, editor, dirty, writable}. */
 // fresh: von der KI erzeugte Dateien (im Baum markiert), scrollTo: einmal dorthin rollen
-const files = { wanted: false, expanded: new Set(), open: null, pending: new Map(), fresh: new Set(), scrollTo: null };
+const files = { wanted: false, expanded: new Set(), open: null, pending: new Map(), fresh: new Set(), scrollTo: null, create: null, drag: null };
 
 // ------------------------------------------------------------------ Markdown
 
@@ -468,7 +470,7 @@ function showChat(c) {
   post({ type: "contextFor", model: $("#modelSelect").value || c.model || null });   // Füllstand und Maximum zum angezeigten Modell
   // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
   state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous", hubLocked: !!c.hubLocked,
-                 folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, changes: c.changes || [] };
+                 folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, git: { ...GIT_DEFAULT, ...(c.git || {}) }, changes: c.changes || [] };
   showHub();
   // angewähltes Projekt folgt dem offenen Chat (Chat ohne Projekt: keine Auswahl)
   state.selectedProject = state.chat.projectId;
@@ -631,7 +633,7 @@ input.addEventListener("keydown", (e) => {
 function options() {
   return { model: $("#modelSelect").value, web: $("#toggleWeb").classList.contains("on"), browser: $("#toggleBrowser").classList.contains("on"), images: $("#toggleImages").classList.contains("on"),
            helper: $("#toggleHelper").classList.contains("on"),
-           folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands, hub: state.chat.hub };
+           folders: state.chat.folders, mode: state.chat.mode, commands: state.chat.commands, git: state.chat.git, hub: state.chat.hub };
 }
 
 function submit() {
@@ -653,7 +655,12 @@ function submit() {
 
 function send(t) {
   setBusy(true);
-  post({ type: "send", text: t, attachments: state.attachments.map(({ name, mime, data, frames, duration, webm }) => ({ name, mime, data, frames, duration, webm })), ...options() });
+  // große Dateien (Windows): ohne Inhalt, C# liest sie über den mitgeschickten Pfad („file“ = Nummer in der Liste)
+  const disk = [];
+  const attachments = state.attachments.map(({ name, mime, data, frames, duration, webm, file, ref }) =>
+    ({ name, mime, data, frames, duration, webm, ref, file: file ? disk.push(file) - 1 : undefined }));
+  const msg = { type: "send", text: t, attachments, ...options() };
+  if (disk.length) window.chrome.webview.postMessageWithAdditionalObjects(msg, disk); else post(msg);
   input.value = ""; resizeInput();
   state.attachments = []; showAttachments();
 }
@@ -691,7 +698,16 @@ $("#modelSelect").onchange = () => { showStatus(); post({ type: "contextFor", mo
 
 // ------------------------------------------------------------------ Anhänge (Datei-Auswahl, Ziehen, Strg+V)
 
-const MAX = 25 * 1024 * 1024;
+// Größe der Anhänge (wie ChatRunner.MaxAttachmentBytes): Bilder 50 MB, Videos 200 MB, sonst 1 GB – über 25 MB liest C#
+// die Datei selbst vom Datenträger (nur Windows: WebView2 schickt den Pfad mit); sonst geht alles als Base64, dann 50 MB.
+const MB = 1024 * 1024, BRIDGE_MAX = 25 * MB;
+const viaPath = () => IS_WINDOWS && !!window.chrome?.webview?.postMessageWithAdditionalObjects;
+function attachLimit(file, mime, fromDisk) {
+  const video = !!videoType(file) || VIDEO_TYPES.includes(mime);
+  if ((mime || file.type || "").startsWith("image/") && !video) return 50 * MB;
+  if (!fromDisk) return 50 * MB;
+  return video ? 200 * MB : 1024 * MB;
+}
 // llama.cpp liest nur PNG, JPEG, GIF und BMP – andere Bildformate (WebP, AVIF, …) vorher in PNG umwandeln
 const IMAGE_OK = ["image/png", "image/jpeg", "image/gif", "image/bmp"];
 async function toPng(file) {
@@ -825,9 +841,10 @@ async function animatedWebp(file) {
 }
 /** still = nur ein Bild gebraucht (Eingaben im Bild-Reiter): keine Animation, WebP wie bisher als PNG. */
 async function readFile(file, still) {
+  const original = file;
   const vtype = still ? null : videoType(file);
   if (vtype) {
-    const r = await readFileRaw(file, vtype);
+    const r = await readFileRaw(file, vtype, true);
     const split = await videoFrames(file);
     return { ...r, frames: split?.frames, duration: split?.duration, preview: framePreview(split?.frames?.[0]), video: true };
   }
@@ -835,7 +852,7 @@ async function readFile(file, still) {
     let split = null;
     try { split = await imageFrames(file); } catch { /* nicht zerlegbar: der Bild-Server versucht es */ }
     if (split || (file.type === "image/webp" && await animatedWebp(file))) {
-      const r = await readFileRaw(file);
+      const r = await readFileRaw(file, null, true);
       const webm = split ? await recordWebm(file) : null;
       return { ...r, frames: split?.frames, duration: split?.duration, webm };
     }
@@ -843,11 +860,18 @@ async function readFile(file, still) {
   if (file.type.startsWith("image/") && !IMAGE_OK.includes(file.type)) {
     try { file = await toPng(file); } catch { /* nicht lesbar: wie es ist anhängen */ }
   }
-  return readFileRaw(file);
+  return readFileRaw(file, null, file === original);
 }
-function readFileRaw(file, mime) {
+/** fromDisk: die Datei selbst (nicht umgewandelt) – über 25 MB schickt Windows dann nur den Pfad. */
+function readFileRaw(file, mime, fromDisk) {
   return new Promise((ok, fail) => {
-    if (file.size > MAX) { fail(new Error(T("attach.tooLarge", file.name))); return; }
+    const byPath = fromDisk && viaPath() && file.size > BRIDGE_MAX;
+    const max = attachLimit(file, mime, byPath);
+    if (file.size > max) { fail(new Error(T("attach.tooLarge", file.name || "", Math.round(max / MB)))); return; }
+    if (byPath) {
+      ok({ name: file.name || "datei", mime: mime || file.type || "application/octet-stream", file, preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null });
+      return;
+    }
     const r = new FileReader();
     r.onload = () => ok({ name: file.name || "bild.png", mime: mime || file.type || "application/octet-stream", data: String(r.result).split(",")[1] || "", preview: file.type.startsWith("image/") ? r.result : null });
     r.onerror = () => fail(r.error);
@@ -883,7 +907,7 @@ document.addEventListener("paste", (e) => {
   addAttachments(files);
 });
 
-for (const type of ["dragenter", "dragover"]) document.addEventListener(type, (e) => { e.preventDefault(); if (!state.dragChat && !$("#chatView").hidden) $("#composer").classList.add("dragOver"); });
+for (const type of ["dragenter", "dragover"]) document.addEventListener(type, (e) => { e.preventDefault(); if (!state.dragChat && !files.drag && !$("#chatView").hidden) $("#composer").classList.add("dragOver"); });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("#composer").classList.remove("dragOver"); });
 document.addEventListener("drop", (e) => {
   e.preventDefault(); $("#composer").classList.remove("dragOver");
@@ -1663,12 +1687,18 @@ $("#settingsButton").onclick = openSettings;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 function currentLook() { return state.preview || state.appearance || { theme: "system", shape: "round", accent: "purple" }; }
 function isDark(theme) { return theme === "dark" || (theme === "system" && systemDark.matches); }
+/** Code-Farben hell oder dunkel. Über „media“ statt „disabled“: „disabled“ greift nicht, solange das Stylesheet noch lädt
+ *  (beim Start erst „Wie System“ = hell, gleich danach Dunkel → helle Code-Farben blieben aktiv). */
+function setCodeTheme(dark) {
+  $("#codeDark").media = dark ? "all" : "not all";
+  $("#codeLight").media = dark ? "not all" : "all";
+}
 function applyTheme() {
   const look = currentLook();
   const dark = isDark(look.theme);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.shape = look.shape === "square" ? "square" : "round";
-  $("#codeDark").disabled = !dark; $("#codeLight").disabled = dark;
+  setCodeTheme(dark);
   applyAccent(look.accent);
   // Diagramme passend zum Design neu zeichnen (nicht die Druckkopie, die bleibt hell)
   if (applyTheme.dark !== undefined && applyTheme.dark !== dark) drawMermaid([...document.querySelectorAll(".mermaid[data-src], .mermaidError[data-src]")].filter((x) => !x.closest("#printArea")), dark);
@@ -2246,6 +2276,43 @@ function showLocations() {
   showFolderButton();
   if (!$("#folderPanel").hidden) showFolderPanel();
 }
+// ---------------- Einstellungen „Git“: Konten (Token geht nur in den Anmeldespeicher von Git und wird nie zurückgeschickt)
+
+const GIT_FIELDS = { name: "#gitAccName", host: "#gitAccHost", owner: "#gitAccOwner", userName: "#gitAccUser", authorName: "#gitAccAuthor", email: "#gitAccEmail", sshKey: "#gitAccKey" };
+let gitAccountId = null;
+function gitAccountForm(a) {
+  gitAccountId = a?.id || null;
+  for (const [k, s] of Object.entries(GIT_FIELDS)) $(s).value = a?.[k] || "";
+  $("#gitAccToken").value = "";
+  $("#gitAccSave").textContent = T(a ? "settings.git.update" : "settings.git.save");
+  for (const e of document.querySelectorAll("#gitAccountList .entry")) e.classList.toggle("active", e.dataset.id === gitAccountId);
+}
+function gitAccounts(m) {
+  $("#gitMissing").hidden = m.available !== false;
+  const z = $("#gitAccountList"); z.innerHTML = "";
+  for (const a of m.list) {
+    const e = el("div", "entry"); e.dataset.id = a.id; e.style.cursor = "pointer";
+    const info = el("div", "info");
+    const auth = [a.sshKey ? "SSH" : "", a.userName ? a.userName : ""].filter(Boolean).join(" · ");
+    info.append(el("span", null, "⎇ " + a.name), el("span", "small muted", a.host + (a.owner ? "/" + a.owner : "") + (auth ? " · " + auth : "") + (a.email ? " · " + a.email : "")));
+    e.onclick = (ev) => { if (!ev.target.closest("button")) gitAccountForm(a); };
+    e.append(info, confirmButton(T("common.remove"), "btn flat", () => { post({ type: "gitAccountDelete", id: a.id }); if (gitAccountId === a.id) gitAccountForm(null); }));
+    z.append(e);
+  }
+  if (!m.list.length) z.append(el("div", "muted small", T("settings.git.none")));
+  if (gitAccountId && !m.list.some((a) => a.id === gitAccountId)) gitAccountForm(null);
+  else for (const e of z.querySelectorAll(".entry")) e.classList.toggle("active", e.dataset.id === gitAccountId);
+}
+$("#gitAccNew").onclick = () => gitAccountForm(null);
+$("#gitAccSave").onclick = () => {
+  const account = { id: gitAccountId };
+  for (const [k, s] of Object.entries(GIT_FIELDS)) account[k] = $(s).value.trim();
+  if (!account.host) { toast(T("git.account.hostNeeded")); return; }
+  post({ type: "gitAccountSave", account, token: $("#gitAccToken").value });
+  $("#gitAccToken").value = "";
+  if (!gitAccountId) gitAccountForm(null);
+};
+
 $("#locationPick").onclick = () => post({ type: "pickFolder" });
 $("#locationAdd").onclick = () => {
   const path = $("#locationPath").value.trim();
@@ -2257,19 +2324,21 @@ $("#locationAdd").onclick = () => {
 function showFolderButton() {
   const n = state.chat.folders.length;
   const b = $("#folderButton");
-  b.textContent = n ? T("folders.button.count", n) : T("ui.folders");
+  const g = state.chat.git || GIT_DEFAULT;
+  b.textContent = n ? T("rights.button.count", n) : T("ui.folders");
   b.classList.toggle("on", n > 0 || state.chat.commands);
-  b.title = !n && state.chat.commands ? T("folders.button.commandsOnly")
+  const gitText = T("rights.git.summary", T("rights.level." + (g.read ? "on" : "off")), T("rights.level." + g.commit), T("rights.level." + g.push));
+  b.title = (!n && state.chat.commands ? T("folders.button.commandsOnly")
           : n ? T("folders.button.shared") + " " + state.chat.folders.map((f) => (state.locations.find((l) => l.id === f.locationId)?.name || "?") + " (" + (f.write ? T("folders.access.write") : T("folders.access.read")) + ")").join(", ")
               + " · " + (MODES.includes(state.chat.mode) ? T("folder.mode." + state.chat.mode) : "") + (state.chat.commands ? " · " + T("folders.commandsAllowed") : "")
-              : T("ui.folders.title");
+              : T("ui.folders.title")) + "\n" + gitText;
   foldersChanged();
 }
 
 /** Auswahl je Chat: Orte anhaken (Nur lesen / Vollzugriff), Rückfrage-Modus, Befehle. */
 function showFolderPanel() {
   const z = $("#folderPanel"); z.innerHTML = "";
-  z.append(el("h4", null, T("folders.panel.title")));
+  z.append(el("h4", null, T("folders.panel.title")));   // Panel „Rechte“: Ordner, Rückfrage, Terminal, Git
   if (!state.locations.length) {
     const b = el("button", "btn", T("folders.panel.add"));
     b.onclick = () => { z.hidden = true; openSettings(); showSettingsPage("settingsFolders"); };
@@ -2292,6 +2361,11 @@ function showFolderPanel() {
     row.append(check, name, el("span", "muted small", l.exists ? "" : T("common.missing")), access);
     z.append(row);
   }
+  // Ordner direkt hier hinzufügen: kommt in die Liste der Einstellungen und ist für diesen Chat freigegeben (Nur lesen)
+  const add = el("button", "btn flat small", T("folders.panel.addHere"));
+  add.title = T("folders.panel.addHere.title");
+  add.onclick = () => post({ type: "pickFolder", purpose: "chatFolder" });
+  z.append(add);
   z.append(el("h4", null, T("folders.panel.ask")));
   const mode = el("select");
   for (const v of MODES) { const o = el("option", null, T("folder.mode." + v)); o.value = v; mode.append(o); }
@@ -2301,7 +2375,35 @@ function showFolderPanel() {
   const commands = el("input"); commands.type = "checkbox"; commands.checked = state.chat.commands;
   commands.onchange = () => { state.chat.commands = commands.checked; showFolderButton(); };
   label.append(commands, document.createTextNode(" " + T(navigator.userAgent.includes("Windows") ? "folders.commands.windows" : "folders.commands.linux")));
-  z.append(label, el("div", "muted small", T("folders.commands.hint")));
+  z.append(el("h4", null, T("rights.terminal")), label, el("div", "muted small", T("folders.commands.hint")));
+  // Git: drei Gruppen mit Aus/Fragen/Erlaubt (Lesen nur Aus/Erlaubt)
+  z.append(el("h4", null, T("rights.git")));
+  state.chat.git ??= { ...GIT_DEFAULT };
+  for (const [key, levels] of [["read", ["off", "on"]], ["commit", ["off", "ask", "on"]], ["push", ["off", "ask", "on"]]]) {
+    const row = el("div", "folderRow");
+    const sel = el("select");
+    for (const v of levels) { const o = el("option", null, T("rights.level." + v)); o.value = v; sel.append(o); }
+    sel.value = key === "read" ? (state.chat.git.read ? "on" : "off") : state.chat.git[key];
+    sel.onchange = () => { state.chat.git[key] = key === "read" ? sel.value === "on" : sel.value; showFolderButton(); };
+    const name = el("span", "name", T("rights.git." + key)); name.title = T("rights.git." + key + ".title");
+    row.append(name, sel);
+    z.append(row);
+  }
+  z.append(el("div", "muted small", T("rights.git.hint")));
+}
+// ---------------- Ordner aus dem Rechte-Panel hinzufügen (Entscheidung des Nutzers 17.12.2026: Start mit „Nur lesen“)
+let pendingChatFolder = null;
+const samePath = (a, b) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+function addChatFolder(path) {
+  const l = state.locations.find((x) => samePath(x.path, path));
+  if (l) { grantChatFolder(l.id); return; }
+  pendingChatFolder = path;
+  post({ type: "locationSave", location: { name: "", path } });   // Name = Ordnername (C# macht ihn eindeutig)
+}
+function grantChatFolder(id) {
+  if (!state.chat.folders.some((f) => f.locationId === id)) state.chat.folders.push({ locationId: id, write: false });
+  showFolderButton();
+  if (!$("#folderPanel").hidden) showFolderPanel();
 }
 $("#folderButton").onclick = (e) => { e.stopPropagation(); const z = $("#folderPanel"); if (z.hidden) { showFolderPanel(); z.hidden = false; } else z.hidden = true; };
 document.addEventListener("click", (e) => { if (!$("#folderPanel").hidden && !e.target.closest("#folderPanel") && !e.target.closest("#folderButton")) $("#folderPanel").hidden = true; });
@@ -2611,7 +2713,7 @@ $("#skillSave").onclick = () => {
 // ------------------------------------------------------------------ Dateibereich (rechts)
 
 // Art der Änderung: Zeichen; Text über den Schlüssel change.<art>
-const CHANGE_ICONS = { create: "➕", write: "✎", folder: "📁", move: "↪", delete: "🗑", command: "⌘", browser: "🖥" };
+const CHANGE_ICONS = { create: "➕", write: "✎", folder: "📁", move: "↪", delete: "🗑", command: "⌘", browser: "🖥", copy: "⧉", zip: "🗜", unzip: "📦", download: "⬇" };
 const changeKind = (kind) => CHANGE_ICONS[kind] ? [CHANGE_ICONS[kind], T("change." + kind)] : ["•", kind];
 
 function setFilePanel(show) {
@@ -2632,6 +2734,7 @@ function showFilePage(id) {
   for (const t of document.querySelectorAll("#fileTabs .tab")) t.classList.toggle("active", t.dataset.page === id);
   for (const p of document.querySelectorAll(".filePage")) p.classList.toggle("active", p.id === id);
   if (id === "fileImages" && !pcImages.loaded) loadPcImages();
+  if (id === "fileGit") loadGitRepos();
 }
 
 // ---------------- Größen: Seitenleiste (ein-/ausklappen, Breite), Dateibereich (Breite, Höhe der Liste); gemerkt
@@ -2729,10 +2832,155 @@ function refreshFilePanel() {
   loadFolder("", $("#fileTree"));
   showChangeList();
   if ($("#fileImages").classList.contains("active")) loadPcImages();
+  if ($("#fileGit").classList.contains("active")) loadGitRepos();
 }
 
 let foldersTimer = null;
-function foldersChanged() { clearTimeout(foldersTimer); foldersTimer = setTimeout(() => { if (!$("#filePanel").hidden) loadFolder("", $("#fileTree")); }, 400); }
+function foldersChanged() {
+  clearTimeout(foldersTimer);
+  foldersTimer = setTimeout(() => {
+    if ($("#filePanel").hidden) return;
+    loadFolder("", $("#fileTree"));
+    if ($("#fileGit").classList.contains("active")) loadGitRepos();
+  }, 400);
+}
+
+// ---------------- Reiter „Git“: Repos in den Ordnern des Chats; Änderungen (je Datei stagen), Commit, Fetch/Pull/Push, Historie
+
+const git = { repos: [], repo: null, state: null, busy: false, message: "", error: null };
+
+function loadGitRepos() { post(fileMessage("gitRepos", {})); }
+function loadGitState() { if (git.repo) post(fileMessage("gitState", { repo: git.repo })); }
+
+function gitRepos(m) {
+  git.repos = m.list || []; git.error = m.error || null;
+  if (!git.repos.includes(git.repo)) {
+    // Vorauswahl: Repo der offenen Datei, sonst das zuletzt gewählte, sonst das erste
+    const open = files.open?.source === "folder" ? files.open.path : "";
+    git.repo = git.repos.filter((r) => open.startsWith(r + "/")).sort((a, b) => b.length - a.length)[0]
+            || git.repos.find((r) => r === stored("gitRepo")) || git.repos[0] || null;
+  }
+  if (git.state?.repo !== git.repo) git.state = null;
+  renderGit();
+  loadGitState();
+}
+
+function gitState(m) { if (m.repo !== git.repo) return; git.state = m; renderGit(); }
+
+const gitAction = (type, extra) => post(fileMessage(type, { repo: git.repo, ...extra }));
+
+/** Buchstabe und Farbe je Datei: U neu, A hinzugefügt, M geändert, D gelöscht, R umbenannt. */
+function gitCode(f) {
+  const c = f.untracked ? "U" : f.index !== " " ? f.index : f.work;
+  return { code: c, cls: { U: "add", A: "add", M: "mod", D: "del", R: "mod", C: "add" }[c] || "mod" };
+}
+
+function renderGit() {
+  const z = $("#fileGit"); if (!z) return;
+  const keepScroll = z.scrollTop;
+  z.innerHTML = "";
+  if (git.error) { z.append(el("div", "muted small", git.error)); return; }
+  if (!git.repos.length) { z.append(el("div", "muted small", T("git.ui.noRepos"))); return; }
+  const head = el("div", "bar gitHead");
+  const sel = el("select");
+  for (const r of git.repos) { const o = el("option", null, r); o.value = r; sel.append(o); }
+  sel.value = git.repo; sel.onchange = () => { git.repo = sel.value; store("gitRepo", git.repo); git.state = null; renderGit(); loadGitState(); };
+  head.append(sel);
+  z.append(head);
+  const s = git.state;
+  if (!s) { z.append(el("div", "muted small", T("git.ui.loading"))); return; }
+  if (s.error) { z.append(el("div", "muted small", s.error)); return; }
+  // Branch, Upstream, Konto
+  const info = el("div", "gitInfo small");
+  info.append(el("b", null, "⎇ " + (s.branch || "?")));
+  if (s.upstream) info.append(el("span", "muted", " → " + s.upstream), el("span", null, ` ↑${s.ahead} ↓${s.behind}`));
+  else info.append(el("span", "muted", " · " + T("git.ui.noUpstream")));
+  const acc = el("div", "muted small", s.account ? T("git.ui.account", s.account) : s.remote ? T("git.ui.noAccount") : T("git.noRemote"));
+  acc.title = s.remote || "";
+  // Fetch / Pull / Push
+  const bar = el("div", "bar");
+  const btn = (label, title, action, disabled) => {
+    const b = el("button", "btn flat small", label); b.title = title; b.disabled = git.busy || disabled;
+    b.onclick = () => gitAction("gitRemote", { action }); return b;
+  };
+  bar.append(btn(T("git.ui.fetch"), T("git.ui.fetch.title"), "fetch", !s.remote), btn(T("git.ui.pull") + (s.behind ? " ↓" + s.behind : ""), T("git.ui.pull.title"), "pull", !s.upstream),
+             btn(T("git.ui.push") + (s.ahead ? " ↑" + s.ahead : ""), T("git.ui.push.title"), "push", !s.remote || s.noCommits));
+  if (git.busy) bar.append(el("span", "muted small", T("git.ui.busy")));
+  z.append(info, acc, bar);
+  // Änderungen mit Haken (= gestagt)
+  const changes = s.files || [];
+  const stagedCount = changes.filter((f) => f.staged).length;
+  const ch = el("div", "gitSection");
+  const all = el("input"); all.type = "checkbox"; all.title = T("git.ui.stageAll");
+  all.checked = changes.length > 0 && stagedCount === changes.length; all.indeterminate = stagedCount > 0 && stagedCount < changes.length;
+  all.disabled = git.busy || !changes.length;
+  all.onchange = () => gitAction("gitStage", { paths: changes.map((f) => f.path), stage: all.checked });
+  const h = el("div", "gitTitle"); h.append(all, el("span", null, T("git.ui.changes", changes.length)));
+  ch.append(h);
+  if (!changes.length) ch.append(el("div", "muted small", T("git.clean")));
+  for (const f of changes) {
+    const row = el("div", "listRow gitFile");
+    const box = el("input"); box.type = "checkbox"; box.checked = f.staged; box.disabled = git.busy;
+    box.indeterminate = f.staged && f.changed && !f.untracked;   // teilweise gestagt
+    box.title = T(f.staged ? "git.ui.unstage" : "git.ui.stage");
+    box.onclick = (ev) => ev.stopPropagation();
+    box.onchange = () => gitAction("gitStage", { paths: [f.path], stage: box.checked });
+    const { code, cls } = gitCode(f);
+    const name = el("span", "name", f.path.split("/").pop()); 
+    const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
+    row.title = f.path + (f.oldPath ? " ← " + f.oldPath : "");
+    row.append(box, el("span", "gitCode " + cls, code), name, el("span", "muted small gitDir", dir));
+    row.onclick = () => { if (leaveOpenFile()) gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath }); };
+    row.oncontextmenu = (ev) => {
+      ev.preventDefault();
+      showMenu(ev.clientX, ev.clientY, [
+        [T("git.ui.showDiff"), () => gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath })],
+        [T("git.ui.openFile"), () => openFolderFile(git.repo + "/" + f.path), f.work === "D" || f.index === "D"],
+        null,
+        [T("git.ui.discard"), () => { if (confirm(T(f.untracked ? "git.ui.discard.new" : "git.ui.discard.confirm", f.path))) gitAction("gitDiscard", { path: f.path }); }, git.busy],
+      ]);
+    };
+    ch.append(row);
+  }
+  // Commit
+  const msg = el("textarea", "gitMessage"); msg.rows = 3; msg.placeholder = T("git.ui.message"); msg.value = git.message;
+  const commit = el("button", "btn accent small", T("git.ui.commit", stagedCount));
+  const canCommit = () => !git.busy && stagedCount > 0 && msg.value.trim().length > 0;
+  commit.disabled = !canCommit();
+  commit.title = stagedCount ? T("git.ui.commit.title") : T("git.ui.commit.none");
+  msg.oninput = () => { git.message = msg.value; commit.disabled = !canCommit(); };
+  const doCommit = () => { if (canCommit()) gitAction("gitCommit", { message: msg.value }); };
+  msg.onkeydown = (k) => { if (k.key === "Enter" && (k.ctrlKey || k.metaKey)) { k.preventDefault(); doCommit(); } };
+  commit.onclick = doCommit;
+  const cbar = el("div", "bar"); cbar.append(el("span", "muted small", T("git.ui.commitHint")), el("span", "spacer"), commit);
+  ch.append(msg, cbar);
+  z.append(ch);
+  // Historie
+  const hist = el("div", "gitSection");
+  hist.append(el("div", "gitTitle", T("git.ui.history")));
+  if (!s.log?.length) hist.append(el("div", "muted small", T("git.noCommits")));
+  for (const c of s.log || []) {
+    const row = el("div", "listRow gitCommit" + (c.unpushed ? " unpushed" : ""));
+    const when = new Date(c.date);
+    row.append(el("span", "gitHash", c.short), el("span", "name", c.subject),
+               el("span", "time", isNaN(when) ? "" : when.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "2-digit" })));
+    row.title = `${c.hash}\n${c.author} · ${isNaN(when) ? c.date : when.toLocaleString(locale)}${c.unpushed ? "\n" + T("git.ui.unpushed") : ""}`;
+    row.onclick = () => { if (leaveOpenFile()) gitAction("gitShow", { hash: c.hash, subject: c.subject }); };
+    hist.append(row);
+  }
+  z.append(hist);
+  z.scrollTop = keepScroll;
+}
+
+/** Commit im Dateibereich: Kopf, Dateiliste und Diff. */
+function showGitCommit(m) {
+  if (!leaveOpenFile()) return;
+  files.open = { source: "git", path: m.hash };
+  const view = renderCode(m.text, "diff");
+  view.classList.add("changeBody");
+  showViewer("⎇ " + m.hash.slice(0, 8) + " " + (m.subject || ""), git.repo || "", view, []);
+  markOpenFile();
+}
 
 // ---------------- Ordner-Baum (Ordner des Chats; Pfade wie bei der KI: „Ort/relativ“)
 
@@ -2747,7 +2995,11 @@ function showFolder(m) {
   z.innerHTML = "";
   if (m.error) { z.append(el("div", "muted small", m.error)); return; }
   if (!m.path && !m.entries.length) { z.append(el("div", "muted small", T("files.noFolder"))); return; }
-  if (!m.entries.length) { z.append(el("div", "muted small", T("files.empty"))); return; }
+  if (!m.entries.length) {
+    z.append(el("div", "muted small", T("files.empty")));
+    if (files.create?.parent === m.path) { const c = files.create; files.create = null; createRow(z, c.parent, c.folder); }
+    return;
+  }
   for (const e of m.entries) {
     const row = el("div", "treeRow"); row.dataset.path = e.path;
     const twisty = el("span", "twisty", e.folder && !e.link ? "▸" : "");
@@ -2756,6 +3008,7 @@ function showFolder(m) {
     row.append(twisty, name);
     if (!e.folder) row.append(el("span", "size", formatSize(e.size)));
     row.oncontextmenu = (ev) => { ev.preventDefault(); treeMenu(ev, e, row); };
+    treeDrag(row, e);
     z.append(row);
     if (e.folder) {
       if (e.link) continue;
@@ -2773,6 +3026,7 @@ function showFolder(m) {
       if (files.scrollTo === e.path) { files.scrollTo = null; requestAnimationFrame(() => row.scrollIntoView({ block: "nearest" })); }
     }
   }
+  if (files.create?.parent === m.path) { const c = files.create; files.create = null; createRow(z, c.parent, c.folder); }
   markOpenFile();
 }
 
@@ -2800,8 +3054,14 @@ const fileMessage = (type, extra) => ({ type, folders: state.chat.folders, ...ex
 
 function treeMenu(ev, e, row) {
   if (ev.target.tagName === "INPUT") { fieldMenu(ev, ev.target); return; }   // gerade beim Umbenennen
-  if (!e.path.includes("/")) { $("#contextMenu").hidden = true; return; }   // der freigegebene Ort selbst
   const entries = [];
+  if (e.folder && !e.link) entries.push(
+    [T("files.menu.newFolder"), () => startCreate(e.path, true)],
+    [T("files.menu.newFile"), () => startCreate(e.path, false)],
+    [T(IS_WINDOWS ? "files.menu.openExplorer" : "files.menu.openFileManager"), () => post(fileMessage("folderReveal", { path: e.path }))],
+  );
+  if (!e.path.includes("/")) { showMenu(ev.clientX, ev.clientY, entries); return; }   // der freigegebene Ort selbst: nur Anlegen und Öffnen
+  if (e.folder && !e.link) entries.push(null);
   if (!e.folder) {
     entries.push(
       [T("files.menu.attach"), () => post(fileMessage("fileAttach", { path: e.path }))],
@@ -2812,7 +3072,7 @@ function treeMenu(ev, e, row) {
       [T("files.menu.screenshotCopy"), () => withOpenFile(e.path, () => captureView("copy"))],
       [T("files.menu.screenshotSave"), () => withOpenFile(e.path, () => captureView("save"))],
     );
-    entries.push(null);
+    entries.push([T(IS_WINDOWS ? "files.menu.showExplorer" : "files.menu.openFileManager"), () => post(fileMessage("fileReveal", { path: e.path }))], null);
   }
   entries.push(
     [T("files.menu.rename"), () => renameTreeEntry(e, row)],
@@ -2823,6 +3083,99 @@ function treeMenu(ev, e, row) {
     }],
   );
   showMenu(ev.clientX, ev.clientY, entries);
+}
+
+const IS_WINDOWS = CAN_CAPTURE;   // Linux-Host ist Avalonia (?host=avalonia)
+
+/** „Neuer Ordner“/„Neue Datei“: Ordner aufklappen (neu laden), dann oben eine Zeile mit Namensfeld (siehe showFolder). */
+function startCreate(parent, folder) {
+  const row = document.querySelector(`#fileTree .treeRow[data-path="${CSS.escape(parent)}"]`);
+  const children = row?.nextElementSibling;
+  if (!children?.classList.contains("treeChildren")) return;
+  children.hidden = false; row.querySelector(".twisty").textContent = "▾"; files.expanded.add(parent);
+  files.create = { parent, folder };
+  loadFolder(parent, children);
+}
+
+/** Zeile mit Namensfeld zum Anlegen; Enter legt an, Esc bricht ab. Neue Datei wird danach geöffnet. */
+function createRow(container, parent, folder) {
+  const row = el("div", "treeRow creating");
+  const i = el("input", "treeRename"); i.value = T(folder ? "files.newFolder.name" : "files.newFile.name");
+  row.append(el("span", "twisty", ""), el("span", null, folder ? "📁" : "📄"), i);
+  container.prepend(row);
+  i.focus();
+  const dot = folder ? -1 : i.value.lastIndexOf(".");
+  i.setSelectionRange(0, dot > 0 ? dot : i.value.length);
+  let finished = false;
+  const finish = (ok) => {
+    if (finished) return; finished = true;
+    const v = i.value.trim();
+    row.remove();
+    if (ok && v) post(fileMessage("fileCreate", { parent, name: v, folder }));
+  };
+  i.onclick = (k) => k.stopPropagation();
+  i.onkeydown = (k) => { k.stopPropagation(); if (k.key === "Enter") finish(true); if (k.key === "Escape") finish(false); };
+  i.onblur = () => finish(true);
+}
+
+/** Ziel einer Zeile beim Ziehen: der Ordner selbst bzw. bei Dateien ihr Ordner. */
+const dropFolderOf = (e) => e.folder && !e.link ? e.path : folderOf(e.path);
+/** Darf das Gezogene (Baum) nach target? Nicht in sich selbst, nicht in den eigenen Ordner (außer Kopie). */
+const canTreeDrop = (target, copy) => {
+  const d = files.drag; if (!d || !target) return false;
+  if (target === d.path || target.startsWith(d.path + "/")) return false;
+  return copy || folderOf(d.path) !== target;
+};
+
+/** Ziehen im Baum (verschieben, mit Strg kopieren) und aus dem Explorer (kopieren). */
+function treeDrag(row, e) {
+  if (e.path.includes("/")) {
+    row.draggable = true;
+    row.ondragstart = (ev) => {
+      if (ev.target.tagName === "INPUT") { ev.preventDefault(); return; }
+      files.drag = { path: e.path, folder: e.folder };
+      ev.dataTransfer.effectAllowed = "copyMove"; ev.dataTransfer.setData("text/plain", e.name);
+    };
+    row.ondragend = () => { files.drag = null; clearTreeDrop(); };
+  }
+  const target = dropFolderOf(e);
+  if (!target) return;
+  const external = (ev) => !files.drag && ev.dataTransfer?.types?.includes("Files");
+  row.ondragover = (ev) => {
+    const copy = ev.ctrlKey;
+    if (!external(ev) && !canTreeDrop(target, copy)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    ev.dataTransfer.dropEffect = external(ev) || copy ? "copy" : "move";
+    clearTreeDrop();
+    (e.folder ? row : row.parentElement?.previousElementSibling)?.classList.add("dropTarget");
+  };
+  row.ondrop = (ev) => {
+    ev.preventDefault(); ev.stopPropagation(); clearTreeDrop();
+    if (files.drag) { if (canTreeDrop(target, ev.ctrlKey)) post(fileMessage("fileMove", { path: files.drag.path, target, copy: ev.ctrlKey })); files.drag = null; return; }
+    importDropped(ev.dataTransfer, target);
+  };
+}
+function clearTreeDrop() { for (const r of document.querySelectorAll("#fileTree .dropTarget")) r.classList.remove("dropTarget"); }
+// Ziehen im Baum soll weder die Eingabe markieren noch als Anhang landen
+for (const type of ["dragenter", "dragover"]) $("#fileTree").addEventListener(type, (ev) => { ev.stopPropagation(); if (type === "dragover") { ev.preventDefault(); ev.dataTransfer.dropEffect = "none"; } });
+$("#fileTree").addEventListener("dragleave", (ev) => { if (!ev.relatedTarget || !$("#fileTree").contains(ev.relatedTarget)) clearTreeDrop(); });
+$("#fileTree").addEventListener("drop", (ev) => { ev.preventDefault(); ev.stopPropagation(); clearTreeDrop(); files.drag = null; });
+
+/** Von außen gezogen: Windows schickt die Dateien selbst (C# bekommt die Pfade, auch Ordner), Linux den Inhalt (nur Dateien). */
+function importDropped(dt, target) {
+  const list = [...(dt?.files || [])];
+  if (!list.length) return;
+  if (IS_WINDOWS && window.chrome?.webview?.postMessageWithAdditionalObjects) {
+    window.chrome.webview.postMessageWithAdditionalObjects(fileMessage("fileImport", { target }), list);
+    return;
+  }
+  const items = [...(dt.items || [])];
+  list.forEach((f, n) => {
+    if (items[n]?.webkitGetAsEntry?.()?.isDirectory) { toast(T("files.import.noFolders"), 5000); return; }
+    const r = new FileReader();
+    r.onload = () => post(fileMessage("fileImport", { target, name: f.name, data: String(r.result).split(",")[1] || "" }));
+    r.readAsDataURL(f);
+  });
 }
 
 /** Umbenennen direkt in der Zeile; markiert ist der Name ohne Endung (wie im Explorer). */
@@ -2846,7 +3199,7 @@ function renameTreeEntry(e, row) {
 
 /** Antwort auf Umbenennen, Duplizieren, Löschen: Ordner neu laden; offene Datei und aufgeklappte Ordner ziehen mit. */
 function fileAction(m) {
-  if (!m.error && m.action === "rename") {
+  if (!m.error && (m.action === "move" && m.newPath !== m.path || m.action === "rename")) {
     const moved = (p) => p === m.path ? m.newPath : p.startsWith(m.path + "/") ? m.newPath + p.slice(m.path.length) : p;
     files.expanded = new Set([...files.expanded].map(moved));
     const o = files.open;
@@ -2859,6 +3212,14 @@ function fileAction(m) {
     files.open.dirty = false; closeViewer();
   }
   if (!m.error && m.action === "duplicate") toast("Kopie angelegt: " + m.newPath.split("/").pop());
+  if (m.action === "create" || m.action === "import" || m.action === "move") {
+    for (const p of m.newPaths || []) files.fresh.add(p);
+    if (m.newPaths?.length) files.scrollTo = m.newPaths[0];
+    reloadFolder(m.target);
+    if (m.action === "move" && folderOf(m.path) !== m.target) reloadFolder(folderOf(m.path));
+    if (!m.error && m.action === "create" && !m.folder && m.newPath) openFolderFile(m.newPath);   // neue Datei gleich öffnen
+    return;
+  }
   reloadFolder(folderOf(m.path));
 }
 function reloadFolder(path) {
@@ -2903,13 +3264,13 @@ async function printView() {
 addEventListener("beforeprint", () => {
   if (!$("#printArea")) return;
   printView.theme = document.documentElement.dataset.theme;
-  document.documentElement.dataset.theme = "light"; $("#codeDark").disabled = true; $("#codeLight").disabled = false;
+  document.documentElement.dataset.theme = "light"; setCodeTheme(false);
 });
 addEventListener("afterprint", () => {
   $("#printArea")?.remove();
   if (!printView.theme) return;
   const dark = printView.theme === "dark"; printView.theme = null;
-  document.documentElement.dataset.theme = dark ? "dark" : "light"; $("#codeDark").disabled = !dark; $("#codeLight").disabled = dark;
+  document.documentElement.dataset.theme = dark ? "dark" : "light"; setCodeTheme(dark);
 });
 
 /** Bild des sichtbaren Teils der Ansicht: in die Zwischenablage (copy) oder als PNG speichern (save). Nur Windows. */
@@ -2953,13 +3314,14 @@ async function documentView(target, text, kind, file) {
   try {
     html = kind === "asciidoc"
       ? (await loadAsciidoctor()).convert(text, { safe: "secure", standalone: false, attributes: locale === "de-DE" ? ASCIIDOC_ATTRIBUTES : { showtitle: true } })
-      : marked.parse(text, { breaks: false });   // wie GitHub: einzelne Zeilenumbrüche bleiben Fließtext
+      : file.applyEdit ? markdownBlocks(text) : marked.parse(text, { breaks: false });   // wie GitHub: einzelne Zeilenumbrüche bleiben Fließtext
   } catch (e) { target.textContent = T("files.renderError", e.message); return; }
   holdRelativeImages = true;
   // SANITIZE_NAMED_PROPS: IDs bekommen „user-content-“ davor (wie bei GitHub) und stoßen nicht mit denen der Oberfläche zusammen
   try { target.innerHTML = DOMPurify.sanitize(html, { SANITIZE_NAMED_PROPS: true }); }
   finally { holdRelativeImages = false; }
   decorateCode(target, true);
+  if (file.applyEdit && kind === "markdown") editableBlocks(target, text, file);
   files.images.clear();
   for (const img of target.querySelectorAll("img[data-src]")) {
     if (file.source !== "folder") { img.replaceWith(el("span", "muted small", `[${T("files.image", img.dataset.src)}]`)); continue; }
@@ -2984,6 +3346,83 @@ async function documentView(target, text, kind, file) {
       }
     });
   }
+}
+
+// ---------------- Bearbeiten in der fertigen Ansicht (Markdown): Haken anklicken, Doppelklick bearbeitet einen Block als Text.
+// Jeder Block der obersten Ebene kennt seine Stelle im Quelltext (data-s/data-e); geändert wird nur genau dieser Ausschnitt.
+
+/** Markdown blockweise darstellen; jeder Block in <div class="mdBlock" data-s data-e>. */
+function markdownBlocks(text) {
+  const options = { ...marked.defaults, breaks: false };   // lexer/parser ersetzen die Voreinstellungen, statt sie zu ergänzen
+  const tokens = marked.lexer(text, options);
+  let pos = 0, html = "";
+  for (const t of tokens) {
+    const start = t.raw ? text.indexOf(t.raw, pos) : -1;
+    if (start >= 0) pos = start + t.raw.length;
+    if (t.type === "space" || t.type === "def") continue;
+    const one = [t]; one.links = tokens.links;
+    const inner = marked.parser(one, options);
+    html += start >= 0 ? `<div class="mdBlock" data-s="${start}" data-e="${start + t.raw.length}">${inner}</div>` : inner;
+  }
+  return html;
+}
+
+// Aufgaben-Marker in Listen: „- [ ]“, „* [x]“, „1. [X]“ – Reihenfolge wie die Haken in der Darstellung
+const TASK_MARK = /^([ \t>]*(?:[-*+]|\d+[.)])[ \t]+)\[([ xX])\]/gm;
+
+function editableBlocks(target, text, file) {
+  for (const b of target.querySelectorAll(".mdBlock")) {
+    const s = +b.dataset.s, e = +b.dataset.e, raw = text.slice(s, e);
+    // Ausschnitt noch gleich? (sonst wurde inzwischen im Text geändert: neu darstellen)
+    const stillSame = () => { if (file.editor.text().slice(s, e) === raw) return true; documentView(target, file.editor.text(), "markdown", file); return false; };
+    const marks = [...raw.matchAll(TASK_MARK)];
+    const boxes = b.querySelectorAll('input[type="checkbox"]');
+    if (marks.length && marks.length === boxes.length) boxes.forEach((box, n) => {
+      box.disabled = false; box.title = T("files.doc.toggleTask");
+      box.onclick = (ev) => {
+        ev.stopPropagation();
+        if (!stillSame()) { ev.preventDefault(); return; }
+        const at = s + marks[n].index + marks[n][1].length + 1;
+        const t = file.editor.text();
+        file.applyEdit(t.slice(0, at) + (t[at] === " " ? "x" : " ") + t.slice(at + 1));
+      };
+    });
+    b.title = T("files.doc.editBlock");
+    b.ondblclick = (ev) => {
+      if (ev.target.closest("a, input, button, textarea, .mdBlockEdit") || target.querySelector(".mdBlockEdit") || !stillSame()) return;
+      getSelection()?.removeAllRanges();
+      editBlock(b, s, e, raw, file);
+    };
+  }
+}
+
+/** Block als Textfeld an Ort und Stelle; Strg+Enter/„Übernehmen“ ersetzt den Ausschnitt, Esc bricht ab. */
+function editBlock(b, s, e, raw, file) {
+  const tail = raw.match(/\n*$/)[0], body = raw.slice(0, raw.length - tail.length);
+  const box = el("div", "mdBlockEdit");
+  const ta = el("textarea"); ta.value = body; ta.spellcheck = false;
+  const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+  ta.oninput = fit;
+  const bar = el("div", "bar"), cancel = el("button", "btn flat small", T("common.cancel")), ok = el("button", "btn accent small", T("files.doc.apply"));
+  bar.append(el("span", "muted small", T("files.doc.editHint")), el("span", "spacer"), cancel, ok);
+  box.append(ta, bar);
+  b.hidden = true; b.after(box);
+  const close = () => { box.remove(); b.hidden = false; };
+  const apply = () => {
+    const t = file.editor.text();
+    if (t.slice(s, e) !== raw) { close(); toast(T("files.doc.changedMeanwhile"), 5000); return; }
+    const v = ta.value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (v === body) { close(); return; }
+    box.remove();
+    file.applyEdit(t.slice(0, s) + (v ? v + (tail || "\n") : "") + t.slice(e));
+  };
+  cancel.onclick = close; ok.onclick = apply;
+  ta.onkeydown = (k) => {
+    k.stopPropagation();
+    if (k.key === "Escape") close();
+    if (k.key === "Enter" && (k.ctrlKey || k.metaKey)) { k.preventDefault(); apply(); }
+  };
+  requestAnimationFrame(() => { fit(); ta.focus(); });
 }
 
 /** Relativen Pfad (aus einem Dokument) auflösen: „Ort/ordner“ + „../bild.png“ → „Ort/bild.png“; „/x“ = vom Ort aus. */
@@ -3118,6 +3557,19 @@ function showFile(m) {
   const kind = docKind(m.name);
   if (kind) {
     const view = el("div", "docView content");
+    if (kind === "markdown" && open.writable && open.source === "folder") {
+      // Bearbeiten in der Ansicht: gleich speichern (Entscheidung des Nutzers 17.12.2026) – außer es gibt schon ungespeicherte
+      // Änderungen im Text, dann nur übernehmen
+      open.applyEdit = async (t) => {
+        const wasDirty = open.dirty;
+        open.editor.setText(t);
+        if (!wasDirty) doSave(t);
+        let sc = view; while (sc && sc.scrollHeight <= sc.clientHeight) sc = sc.parentElement;
+        const top = sc?.scrollTop;
+        await documentView(view, t, kind, open);
+        if (sc) sc.scrollTop = top;
+      };
+    }
     content = switchableView(open, view, () => documentView(view, open.editor.text(), kind, open), T("files.view.rendered"), actions);
   } else if (/[.](csv|tsv)$/i.test(m.name)) {
     const table = el("div", "filePreview");
@@ -3208,9 +3660,12 @@ function changeView(c, compact) {
   const box = el("div");
   const lang = c.kind === "command" ? ({ bash: "bash", cmd: "dos" }[c.shell] || "powershell") : langFor(c.path);
   const info = (html) => { const d = el("div", "changeInfo"); d.innerHTML = html; box.append(d); };
-  if (c.kind === "move") info(`<b>${escapeHtml(c.path)}</b> → <b>${escapeHtml(c.target || "")}</b>${c.detail ? " (" + escapeHtml(c.detail) + ")" : ""}`);
+  if (c.kind === "copy" || c.kind === "zip" || c.kind === "unzip") info(`<b>${escapeHtml(c.path)}</b> → <b>${escapeHtml(c.target || "")}</b>${c.detail ? " (" + escapeHtml(c.detail) + ")" : ""}`);
+  else if (c.kind === "download") info(`⬇ <b>${escapeHtml(c.after || "")}</b> · ${escapeHtml(c.detail || "")}<br><span class="muted small">${escapeHtml(c.path)}</span>`);
+  else if (c.kind === "move") info(`<b>${escapeHtml(c.path)}</b> → <b>${escapeHtml(c.target || "")}</b>${c.detail ? " (" + escapeHtml(c.detail) + ")" : ""}`);
   else if (c.kind === "browser") info(`<b>${escapeHtml(c.path)}</b>${c.detail ? " · " + escapeHtml(c.detail) : ""}`);
   else if (c.kind === "command") info(`in <b>${escapeHtml(c.path)}</b> · ${{ bash: "bash", cmd: "cmd" }[c.shell] || "PowerShell"}`);
+  else if (c.kind === "git") info(`Git · <b>${escapeHtml(c.path)}</b>${c.detail ? " · " + escapeHtml(c.detail) : ""}`);
   else if (c.detail) info(escapeHtml(c.detail));
   const limit = compact ? 400 : 0;
   if (c.kind === "write" && c.before != null && c.after != null) {
@@ -3224,7 +3679,7 @@ function changeView(c, compact) {
     sw.append(bDiff, bWhole, stat);
     box.append(sw, d.element, whole);
   } else if ((c.kind === "create" || c.kind === "command") && c.after != null) box.append(renderCode(c.after, lang, limit));
-  else if (c.kind === "browser" && c.after != null) box.append(renderCode(c.after, "plaintext", limit));
+  else if ((c.kind === "browser" || c.kind === "git" || c.kind === "unzip") && c.after != null) box.append(renderCode(c.after, "plaintext", limit));
   else if (c.kind === "delete" && c.before != null) {
     if (compact) { const det = el("details"); det.append(el("summary", null, T("change.showContent")), renderCode(c.before, lang, limit)); box.append(det); }
     else box.append(renderCode(c.before, lang));
@@ -3540,11 +3995,15 @@ bridge.listen((m) => {
     case "providers": showProviders(m.list); break;
     case "central": showCentral(m); break;
     case "skills": state.skills = m.list; state.skillsFolders = m.folders; showSkills(); break;
-    case "locations": state.locations = m.list; showLocations(); break;
+    case "locations":
+      state.locations = m.list; showLocations();
+      if (pendingChatFolder) { const l = state.locations.find((x) => samePath(x.path, pendingChatFolder)); pendingChatFolder = null; if (l) grantChatFolder(l.id); }
+      break;
     case "folderPicked":   // purpose: Freigabe (Standard), Zentrale (work, private), allgemeine Skills oder Projekt
       if (HUB_FIELDS[m.purpose]) $(HUB_FIELDS[m.purpose]).value = m.path;
       else if (m.purpose === "sharedSkills") $("#settingsSharedSkillsFolder").value = m.path;
       else if (m.purpose === "project") $("#projectPath").value = m.path;
+      else if (m.purpose === "chatFolder") addChatFolder(m.path);
       else { $("#locationPath").value = m.path; if (!$("#locationName").value.trim()) $("#locationName").value = m.path.split(/[\\/]/).filter(Boolean).pop() || ""; }
       break;
     case "projects":
@@ -3570,6 +4029,13 @@ bridge.listen((m) => {
       }
       break;
     case "toast": toast(m.text, m.error ? 6000 : 2600); break;
+    case "gitRepos": gitRepos(m); break;
+    case "gitState": gitState(m); break;
+    case "gitBusy": git.busy = m.busy; renderGit(); break;
+    case "gitCommitted": git.message = ""; break;
+    case "gitFileDiff": openChange(m.change); break;
+    case "gitShow": showGitCommit(m); break;
+    case "gitAccounts": gitAccounts(m); break;
     case "engineWarning": showEngineWarning(m); break;
     case "browserCleared": toast(m.ok ? T("browser.cleared") : T("browser.clearFailed")); break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
@@ -3641,10 +4107,15 @@ bridge.listen((m) => {
     case "notice": toast(m.text); break;
     case "error": toast(T("common.error", m.text), 5000); break;
     case "attachment":
-      if (m.target === "image" || !$("#imageView").hidden) {
+      if ((m.target === "image" || !$("#imageView").hidden) && !m.ref) {
         const blob = new Blob([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], { type: m.mime });
         setImageInput(activeDropField(), new File([blob], m.name, { type: m.mime }));
       } else {
+        // große Datei aus dem Dateibaum: nur die Kennung, C# liest sie beim Senden selbst
+        if (m.ref) {
+          state.attachments.push({ name: m.name, mime: m.mime, ref: m.ref, preview: null, video: !!videoType({ name: m.name, type: m.mime }) });
+          showAttachments(); toast(T("attach.done", m.name)); break;
+        }
         // wie eine abgelegte Datei (Bilder in seltenen Formaten werden zu PNG, Größe wird geprüft)
         addAttachments([new File([Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0))], m.name, { type: m.mime })]);
         if (!m.mime.startsWith("image/")) toast(T("attach.done", m.name));

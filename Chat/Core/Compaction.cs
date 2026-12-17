@@ -66,7 +66,7 @@ internal sealed partial class ChatRunner
     private static int Cost(Message n, ModelInfo? model)
     {
         if (n.Role == "user")
-            return model != null ? Estimate(UserApiMessage(n, model)) : Estimate(n.Text.Length);
+            return model != null ? Estimate(UserApiMessage(n, model, imageTools: false)) : Estimate(n.Text.Length);
         int tokens = Estimate(Math.Min(n.Text.Length, 20000) + n.ToolCalls.Sum(a => a.Arguments.Length));
         return tokens + n.Views.Count * ImageTokens;
     }
@@ -219,13 +219,13 @@ internal sealed partial class ChatRunner
     /// Anfang des Verlaufs nach einer Zusammenfassung: Sie steht vor der ersten wörtlichen Nachricht des Nutzers. Wurde
     /// mitten in der Arbeit zusammengefasst, geht zusätzlich die Nachricht mit, an der die KI gerade arbeitet.
     /// </summary>
-    private static void AddSummary(JsonArray list, Conversation chat, ModelInfo model, int summary, int end)
+    private static void AddSummary(JsonArray list, Conversation chat, ModelInfo model, int summary, int end, bool imageTools)
     {
         string head = Lang.T("compact.context", chat.Messages[summary].Text);
         bool nextIsUser = summary + 1 < end && chat.Messages[summary + 1].Role == "user";
         if (nextIsUser) return;   // ApiMessages setzt sie dann vor diese Nachricht
         Message? current = chat.Messages.Take(summary).LastOrDefault(n => n.Role == "user");
-        JsonObject m = current != null ? UserApiMessage(current, model) : new JsonObject { ["role"] = "user", ["content"] = "" };
+        JsonObject m = current != null ? UserApiMessage(current, model, imageTools) : new JsonObject { ["role"] = "user", ["content"] = "" };
         Append(m, head + "\n\n" + (current != null ? Lang.T("compact.current") + "\n" : ""), front: true);
         list.Add(m);
     }

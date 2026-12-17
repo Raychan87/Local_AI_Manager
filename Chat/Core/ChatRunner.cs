@@ -22,6 +22,8 @@ internal sealed class RunOptions
     public bool Web { get; init; }
     public bool Images { get; init; }
     public required FileTools Files { get; init; }
+    /// <summary>Git-Werkzeuge (Rechte je Chat); null = aus.</summary>
+    public GitTools? Git { get; init; }
     public List<Skill> Skills { get; init; } = new();
     /// <summary>Modell des Sub-Agenten „Helfer“; null = Helfer aus.</summary>
     public ModelInfo? Helper { get; init; }
@@ -91,11 +93,7 @@ internal sealed partial class ChatRunner
             {
                 attachment.Kind = video ? "video" : "image";
                 attachment.Animated = video || a.Frames?.Count > 1 || Documents.IsAnimatedImage(a.Data);
-                if (!video && mcp.Connected)   // damit die Bild-Werkzeuge das Bild bearbeiten können (auch vom Notebook)
-                {
-                    try { attachment.Upload = await mcp.UploadAsync(a.Data, a.Name, ct); }
-                    catch (Exception ex) { AppLog.Error(ex); post(Notice("Bild nicht zum PC hochgeladen: " + ex.Message)); }
-                }
+                // Kein Hochladen zum Bild-MCP hier: erst wenn ein Bild-Werkzeug den Anhang braucht (ResolveAttachmentsAsync)
                 if (attachment.Animated) await StoreFramesAsync(attachment, a, chat.Id, ct);
                 if (attachment.Animated && !video) await StoreVideoAsync(chat.Id, attachment, a.Webm, ct);
             }
@@ -122,6 +120,17 @@ internal sealed partial class ChatRunner
     public const int FrameCount = 12;
 
     /// <summary>MP4 oder WebM (an MIME-Typ oder Endung).</summary>
+    // Größe der Anhänge: Über die Brücke der Oberfläche (Base64) höchstens 50 MB, darüber nur, wenn C# die Datei selbst
+    // vom Datenträger liest (Windows: Pfad der Datei; Dateibaum: beide Systeme). Gleiche Werte in app.js (attachLimit).
+    public const long BridgeBytes = 25L * 1024 * 1024;   // ab hier liest C# die Datei selbst, wenn es kann
+    private const long MB = 1024 * 1024;
+
+    /// <summary>Höchstgröße eines Anhangs: Bilder 50 MB, Videos 200 MB, sonst 1 GB (die KI bekommt dort ohnehin nur Text).</summary>
+    public static long MaxAttachmentBytes(string name, string mime, bool fromDisk) =>
+        mime.StartsWith("image/") && !IsVideo(name, mime) ? 50 * MB
+        : !fromDisk ? 50 * MB
+        : IsVideo(name, mime) ? 200 * MB : 1024 * MB;
+
     private static bool IsVideo(string name, string mime) =>
         mime is "video/mp4" or "video/webm" || Path.GetExtension(name).ToLowerInvariant() is ".mp4" or ".webm";
 
@@ -351,6 +360,7 @@ internal sealed partial class ChatRunner
         if (o.Web) foreach (JsonNode? w in WebTools.Definitions()) list.Add(w!.DeepClone());
         if (!sub && o.Browser != null) foreach (JsonNode? w in BrowserTools.Definitions(o.Files.Vision)) list.Add(w!.DeepClone());
         foreach (JsonNode? f in o.Files.Definitions()) list.Add(f!.DeepClone());
+        if (o.Git?.Active == true) foreach (JsonNode? g in o.Git.Definitions()) list.Add(g!.DeepClone());
         if (o.Skills.Count > 0) foreach (JsonNode? k in Skills.Definitions(o.Skills)) list.Add(k!.DeepClone());
         if (!sub && o.Helper != null) { list.Add(DelegateDefinition()); list.Add(WaitDefinition()); }
         if (!sub && o.Ask != null) list.Add(AskDefinition());
@@ -413,6 +423,46 @@ internal sealed partial class ChatRunner
         return a.Name + "\n" + args;
     }
 
+    /// <summary>Verweis der KI auf ein angehängtes Bild: „attachment:&lt;Dateiname im Anhänge-Ordner des Chats&gt;“.</summary>
+    public const string AttachmentPrefix = "attachment:";
+
+    /// <summary>
+    /// Verweise „attachment:…“ in den Argumenten eines Bild-Werkzeugs auflösen: Läuft der Bild-MCP auf diesem PC, bekommt er
+    /// den Pfad im Chat-Ordner (keine Kopie); sonst wird der Anhang erst jetzt hochgeladen (→ „upload:…“).
+    /// </summary>
+    private async Task ResolveAttachmentsAsync(JsonNode? node, string imageFolder, CancellationToken ct)
+    {
+        string folder = Path.Combine(Settings.DataFolder, Path.GetDirectoryName(imageFolder) ?? "", "attachments");
+        // null = kein Verweis, sonst der Ersatz
+        async Task<string?> Replacement(JsonNode? value)
+        {
+            if (value is not JsonValue v || !v.TryGetValue(out string? s) || !s.StartsWith(AttachmentPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+            string name = Path.GetFileName(s[AttachmentPrefix.Length..].Trim());
+            string full = Path.Combine(folder, name);
+            if (name.Length == 0 || !File.Exists(full)) throw new Exception(Lang.T("attach.ref.missing", s));
+            if (mcp.IsLocal) return full;
+            // ohne die 8 Zeichen Kennung vorn (siehe AddUserMessageAsync), der MCP vergibt eine eigene
+            string original = name.Length > 9 && name[8] == '_' ? name[9..] : name;
+            return await mcp.UploadAsync(await File.ReadAllBytesAsync(full, ct), original, ct);
+        }
+        async Task Walk(JsonNode? value)
+        {
+            if (value is JsonObject obj)
+                foreach (var (key, child) in obj.ToList())
+                {
+                    if (await Replacement(child) is string r) obj[key] = r;
+                    else await Walk(child);
+                }
+            else if (value is JsonArray arr)
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (await Replacement(arr[i]) is string r) arr[i] = r;
+                    else await Walk(arr[i]);
+                }
+        }
+        await Walk(node);
+    }
+
     private async Task<Message> RunToolAsync(string imageFolder, ToolCall a, RunOptions o, bool sub, CancellationToken ct, bool videoModel = false)
     {
         var n = new Message { Role = "tool", ToolCallId = a.Id, ToolName = a.Name };
@@ -426,7 +476,7 @@ internal sealed partial class ChatRunner
         }
         catch { n.Text = Lang.T("tool.badJson", Guard.Redact(a.Arguments, secrets)); n.Error = true; return n; }
         // Ausgang sperren: nichts mit einem Geheimnis darin ins Web, an MCP-Server oder in einen Befehl
-        bool sendsOut = WebTools.Handles(a.Name) || BrowserTools.Handles(a.Name) || a.Name == "run_command" || mcp.Tools.Any(w => w.Name == a.Name);
+        bool sendsOut = WebTools.Handles(a.Name) || BrowserTools.Handles(a.Name) || a.Name == "run_command" || GitTools.SendsOut(a.Name) || mcp.Tools.Any(w => w.Name == a.Name);
         if (sendsOut && Guard.Outgoing(a.Arguments, secrets) is string what)
         {
             AppLog.Info($"Werkzeug {a.Name} gesperrt: Die Argumente enthielten {what}.");
@@ -447,8 +497,9 @@ internal sealed partial class ChatRunner
             if (BrowserTools.Handles(a.Name) && o.Browser != null && !sub)
             {
                 // wie Web: Daten, keine Anweisungen; Bildschirmfoto für die KI (files_view-Weg) und für den Nutzer im Chat
-                BrowserResult r = await o.Browser.RunAsync(a.Name, args, o.Confirm ?? ((_, _, _) => Task.FromResult(false)),
-                                                           Path.Combine(Settings.DataFolder, imageFolder), ct);
+                // Rückfrage nach dem Modus des Chats (Klick/Tippen), Downloads immer (Entscheidung des Nutzers 17.12.2026)
+                o.Browser.DownloadFolder = o.Files.OutputRoot;
+                BrowserResult r = await o.Browser.RunAsync(a.Name, args, o.Files.ConfirmBrowserAsync, Path.Combine(Settings.DataFolder, imageFolder), ct);
                 n.Error = IsError(r.Text);
                 n.Text = Guard.Untrusted(r.Text);
                 o.Files.MarkWeb();
@@ -495,6 +546,11 @@ internal sealed partial class ChatRunner
                 // erzeugte Datei: als Dateikarte im Chat anbieten (öffnen, speichern, im Ordner zeigen)
                 if (!n.Error && FileTools.CreatesOutput(a.Name) && o.Files.Output(args["path"]?.ToString() ?? "") is OutputFile file) n.Files.Add(file);
             }
+            else if (GitTools.Handles(a.Name) && o.Git != null)
+            {
+                n.Text = await o.Git.RunAsync(a.Name, args, ct);
+                n.Error = IsError(n.Text);
+            }
             else if (Skills.Handles(a.Name) && o.Skills.Count > 0)
             {
                 n.Text = Skills.Run(a.Name, args, o.Skills);
@@ -522,6 +578,7 @@ internal sealed partial class ChatRunner
             }
             else if (mcp.Tools.Any(w => w.Name == a.Name))
             {
+                await ResolveAttachmentsAsync(args, imageFolder, ct);
                 McpResult e = await mcp.CallAsync(a.Name, args, f => post(ProgressJson("toolProgress", a.Id, f)), ct);
                 n.Error = e.Error;
                 n.Text = e.Text;
@@ -672,6 +729,7 @@ internal sealed partial class ChatRunner
         if (!sub && o.Browser != null) hints.Add(BrowserTools.Prompt);
         if (o.Images) hints.Add(Lang.T(mcp.Connected ? "prompt.images" : "prompt.images.offline"));
         if (o.Files.Active) hints.Add(o.Files.Prompt());
+        if (o.Git?.Active == true) hints.Add(o.Git.Prompt());
         if (o.Files.Active)
             hints.Add(Lang.T("prompt.documents") + " " + (o.Files.Vision ? Lang.T("prompt.documents.vision", FileTools.ViewTool) : Lang.T("prompt.documents.noVision")));
         if (!sub && o.Files.Active && o.Files.HasLocation(OutputName))
@@ -966,7 +1024,7 @@ internal sealed partial class ChatRunner
                                                                              string imageFolder, RunOptions parent, CancellationToken ct)
     {
         if (task.Trim().Length == 0) return (Lang.T("helper.noTask"), new());
-        var o = new RunOptions { Project = parent.Project, Hub = parent.Hub, Web = parent.Web, Images = false, Files = parent.Files.ReadOnly(), Skills = parent.Skills };
+        var o = new RunOptions { Project = parent.Project, Hub = parent.Hub, Web = parent.Web, Images = false, Files = parent.Files.ReadOnly(), Git = parent.Git?.ReadOnly(), Skills = parent.Skills };
         JsonArray tools = Tools(o, sub: true);
         var messages = new JsonArray
         {
@@ -1060,14 +1118,14 @@ internal sealed partial class ChatRunner
         }
         // nach dem Komprimieren: ab der letzten Zusammenfassung
         int summary = end > 0 ? chat.Messages.FindLastIndex(end - 1, n => n.Role == SummaryRole) : -1;
-        if (summary >= 0) AddSummary(list, chat, model, summary, end);
+        if (summary >= 0) AddSummary(list, chat, model, summary, end, o.Images && mcp.Connected);
         for (int i = summary + 1; i < end; i++)
         {
             Message n = chat.Messages[i];
             if (n.Role != "tool") Flush();
             if (n.Role == "user")
             {
-                JsonObject user = UserApiMessage(n, model);
+                JsonObject user = UserApiMessage(n, model, o.Images && mcp.Connected);
                 if (summary >= 0 && i == summary + 1) Append(user, Lang.T("compact.context", chat.Messages[summary].Text) + "\n\n", front: true);
                 list.Add(user);
             }
@@ -1167,7 +1225,8 @@ internal sealed partial class ChatRunner
             (d[0] == (byte)'G' && d[1] == (byte)'I' && d[2] == (byte)'F' && d[3] == (byte)'8') ||
             (d[0] == (byte)'B' && d[1] == (byte)'M'));
 
-    private static JsonObject UserApiMessage(Message n, ModelInfo model)
+    /// <param name="imageTools">Bild-Werkzeuge verfügbar: Bilder bekommen ihren Verweis „attachment:…“ für die Werkzeuge.</param>
+    private static JsonObject UserApiMessage(Message n, ModelInfo model, bool imageTools)
     {
         var text = new StringBuilder(n.Text);
         var images = new List<string>();
@@ -1178,7 +1237,8 @@ internal sealed partial class ChatRunner
             if (a.Kind is "image" or "video")
             {
                 text.Append("\n\n" + (a.Kind == "video" ? Lang.T("attach.video", a.Name)
-                                     : a.Upload != null ? Lang.T("attach.image.upload", a.Name, a.Upload) : Lang.T("attach.image", a.Name)));
+                                     : imageTools && a.RelativePath != null ? Lang.T("attach.image.upload", a.Name, AttachmentPrefix + Path.GetFileName(a.RelativePath))
+                                     : Lang.T("attach.image", a.Name)));
                 byte[]? data = File.Exists(path) ? File.ReadAllBytes(path) : null;
                 // Erzeugungsdaten aus der PNG (Prompt, Modell, Seed …): nur für die KI, nicht im Eingabefeld
                 if (data != null && PngText.GenerationData(data) is string generation)

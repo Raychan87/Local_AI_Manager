@@ -86,7 +86,18 @@ internal sealed class MainWindow : Form, IChatHost
         w.Settings.AreDefaultContextMenusEnabled = false;  // eigene Menüs in der Oberfläche (Text, Bilder, Dateien)
         w.Settings.IsZoomControlEnabled = true;
         w.WebMessageReceived += async (_, e) =>
-            await controller.HandleMessageAsync(e.WebMessageAsJson.Replace(DataBase, ChatController.DataUrlPrefix, StringComparison.Ordinal));
+        {
+            string json = e.WebMessageAsJson.Replace(DataBase, ChatController.DataUrlPrefix, StringComparison.Ordinal);
+            // aus dem Explorer gezogene Dateien/Ordner (postMessageWithAdditionalObjects): echte Pfade als „paths“ anhängen
+            if (e.AdditionalObjects is { Count: > 0 } extra && System.Text.Json.Nodes.JsonNode.Parse(json) is System.Text.Json.Nodes.JsonObject o)
+            {
+                var paths = new System.Text.Json.Nodes.JsonArray();
+                foreach (object x in extra) if (x is CoreWebView2File f) paths.Add(f.Path);
+                o["paths"] = paths;
+                json = o.ToJsonString();
+            }
+            await controller.HandleMessageAsync(json);
+        };
         // Links nie im Fenster öffnen, sondern im Standard-Browser
         w.NewWindowRequested += (_, e) => { e.Handled = true; ChatController.OpenInBrowser(e.Uri); };
         w.NavigationStarting += (_, e) =>

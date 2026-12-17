@@ -119,9 +119,26 @@ internal sealed class Conversation
     public string Mode { get; set; } = PermissionModes.AskChanges;
     /// <summary>Befehle ausführen erlaubt.</summary>
     public bool Commands { get; set; }
+    /// <summary>Git-Rechte der KI in diesem Chat.</summary>
+    public GitRights Git { get; set; } = new();
     /// <summary>Datei-Aktionen der KI in diesem Chat (Inhalte in chats/&lt;id&gt;/changes/&lt;Änderung&gt;.json).</summary>
     public List<ChangeSummary> Changes { get; set; } = new();
     public List<Message> Messages { get; set; } = new();
+}
+
+/// <summary>
+/// Git-Rechte der KI je Chat (Entscheidung des Nutzers 17.12.2026): Lesen (status, diff, log, show) an/aus; Commit und
+/// Push/Pull je „off“, „ask“ (Rückfrage) oder „on“. Standard: Lesen an, Commit fragen, Push aus.
+/// </summary>
+internal sealed class GitRights
+{
+    public const string Off = "off", Ask = "ask", On = "on";
+    public bool Read { get; set; } = true;
+    public string Commit { get; set; } = Ask;
+    public string Push { get; set; } = Off;
+
+    public static string Normalize(string? v, string fallback) => v is Off or Ask or On ? v : fallback;
+    public bool Any => Read || Commit != Off || Push != Off;
 }
 
 /// <summary>Kurzfassung einer Datei-Aktion für die Liste „Geändert“.</summary>

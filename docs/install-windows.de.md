@@ -16,6 +16,7 @@
 | Speicherplatz | ca. 300 GB bei allen Modellen (Strata ~95 GB, Bildmodelle ~80 GB) |
 | Visual C++ Redistributable x64 | nur falls ComfyUI mit `c10.dll`-Fehler startet: <https://aka.ms/vc14/vc_redist.x64.exe> |
 | WebView2-Laufzeit | nur für den Chat, bei Windows 10/11 schon vorhanden |
+| Git for Windows (optional) | nur für Git im Chat (Reiter **Git**, Git-Werkzeuge der KI): <https://git-scm.com/download/win>; HTTPS-Tokens speichert dessen Git Credential Manager |
 
 Die Programme sind eigenständige `.exe`-Dateien. .NET muss nicht installiert werden.
 

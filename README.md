@@ -71,13 +71,15 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 
 ### Folders and permissions
 
-Per chat you choose which folders the AI may access:
+Per chat you set under **🔐 Permissions** what the AI may do:
 
 <img src="docs/images/chat-folders-en.png" alt="Folders for this chat" width="800">
 
 - **Read only** or **Full access** per folder
-- **Ask first**: on changes, only on deletes, only on commands, or never (YOLO) – after reading web pages the chat always asks before commands and changes outside the **Output** folder
+- **Ask first**: for everything, for deletes and commands, only for commands, or YOLO – commands that delete something and browser downloads always ask
+- Add folders right in the panel (**＋ Add folder …**); the AI can copy, move, zip and unzip
 - **Allow terminal commands** – deleted files go to the recycle bin
+- **Git:** read (status, diff, history) · commit (also create a new repo) · push/pull (also set the server), each **Off**, **Ask** or **Allowed**
 
 ### Hubs (AI OS)
 
@@ -114,8 +116,9 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Long conversations | context usage next to **Send**; from 80 % the model summarizes older history (also in the middle of its work), or manually with the **ring button** next to it; everything stays visible |
 | Tools              | web search (the Manager's SearXNG, otherwise DuckDuckGo), read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
 | Browser            | **Browser** button: a real browser window with its own profile (cookies, logins) – the AI opens, reads, follows links, scrolls, takes screenshots; typing and buttons only after confirmation, you enter passwords and captchas yourself. Ad blocker uBlock Origin Lite (against malicious ads, updated daily; can be switched off and configured under **Settings → Browser**). Notice at startup if WebView2 is outdated. Windows: WebView2, Linux: Chromium (untested) |
-| Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, after reading web pages confirmation before commands and changes (even with YOLO) |
-| Files              | share folders, read/write with confirmation and diff, terminal commands                                                                                   |
+| Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, browser downloads only after confirmation (saved to **Output**) |
+| Files              | share folders, read/write with confirmation and diff, terminal commands; in the file panel create folders/files, drag (also from Explorer), edit Markdown in the rendered view (click checkboxes)|
+| Git                | **Git** tab: stage changes per file, commit, fetch/pull/push, history; accounts per server (SSH key or token in Git Credential Manager)                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
 | Animations         | GIF, animated WebP, MP4, WebM: models with video (🎞) get a video (GIF/WebP converted with ffmpeg, otherwise recorded in the chat), models with image understanding (👁) 12 frames in order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |

@@ -52,6 +52,8 @@ internal sealed class Settings
     public string SharedSkillsFolder { get; set; } = "";
     /// <summary>Ordner, die der Nutzer für Chats freigeben kann (je Chat gewählt).</summary>
     public List<Location> Locations { get; set; } = new();
+    /// <summary>Git-Konten (Host, Name, E-Mail, SSH-Schlüssel); Tokens liegen im Anmeldespeicher von Git, nicht hier.</summary>
+    public List<GitAccount> GitAccounts { get; set; } = new();
     /// <summary>Ausgeschaltete Skills (Ordnernamen).</summary>
     public List<string> DisabledSkills { get; set; } = new();
     public bool ImageToolsEnabled { get; set; } = true;

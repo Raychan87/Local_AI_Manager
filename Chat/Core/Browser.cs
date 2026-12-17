@@ -24,7 +24,16 @@ internal interface IBrowserPage : IDisposable
 
     /// <summary>Fenster nach vorn holen.</summary>
     void BringToFront();
+
+    /// <summary>
+    /// Download der Seite: Rückfrage und Ziel (voller Pfad) oder null = abbrechen. null-Handler = Downloads abbrechen.
+    /// Windows hält den Download dafür an; Linux (Chromium) blockiert Downloads ganz (Rückfrage dort noch nicht möglich).
+    /// </summary>
+    Func<BrowserDownload, Task<string?>>? Download { get; set; }
 }
+
+/// <summary>Ein Download im Browser der KI: Adresse, vorgeschlagener Dateiname, Größe (falls bekannt).</summary>
+internal sealed record BrowserDownload(string Url, string Name, long? Size);
 
 /// <summary>
 /// Linux (und als Rückfall überall): Chromium/Chrome/Edge als eigenes Programm mit Fenster, gesteuert über die
@@ -42,6 +51,9 @@ internal sealed class ChromiumPage : IBrowserPage
     private int nextId;
 
     private ChromiumPage(Process process) => this.process = process;
+
+    /// <summary>Unter Linux ungenutzt: Downloads sind gesperrt (siehe StartAsync).</summary>
+    public Func<BrowserDownload, Task<string?>>? Download { get; set; }
 
     public bool Alive
     {
@@ -107,6 +119,9 @@ internal sealed class ChromiumPage : IBrowserPage
             if (url == null) throw new InvalidOperationException(Lang.T("browser.noTab"));
             await page.socket.ConnectAsync(new Uri(url), ct);
             _ = page.ReceiveLoopAsync();
+            // Downloads blockieren: anhalten und nachfragen geht über CDP hier nicht (Windows/WebView2 fragt, siehe BrowserWindow)
+            try { await page.CallAsync("Browser.setDownloadBehavior", new JsonObject { ["behavior"] = "deny" }, ct); }
+            catch (Exception ex) { AppLog.Error("Browser der KI: Downloads nicht gesperrt: " + ex.Message); }
             return page;
         }
         catch

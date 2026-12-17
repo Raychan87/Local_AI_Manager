@@ -360,6 +360,7 @@ internal sealed class ChatController : IDisposable
                     PostCentral();
                     PostSkills();
                     PostLocations();
+                    PostGitAccounts();
                     PostProjects();
                     PostChatList();
                     NewChat();
@@ -592,6 +593,24 @@ internal sealed class ChatController : IDisposable
                 case "fileRename": UserFileAction(m!, "rename"); break;
                 case "fileDuplicate": UserFileAction(m!, "duplicate"); break;
                 case "fileDelete": await DeleteUserFileAsync(m!); break;
+                case "gitRepos": PostGitRepos(m!); break;
+                case "gitState": await PostGitStateAsync(m!); break;
+                case "gitFileDiff": await PostGitFileDiffAsync(m!); break;
+                case "gitShow": await PostGitShowAsync(m!); break;
+                case "gitStage": case "gitDiscard": case "gitCommit": case "gitRemote": await GitActionAsync(m!, type); break;
+                case "gitAccountSave": await SaveGitAccountAsync(m!); break;
+                case "gitAccountDelete":
+                    settings.GitAccounts.RemoveAll(a => a.Id == m!["id"]?.GetValue<string>());
+                    settings.Save();
+                    PostGitAccounts();
+                    break;
+                case "fileCreate": UserTreeAction(m!, "create"); break;
+                case "fileMove": UserTreeAction(m!, "move"); break;
+                case "fileImport": UserTreeAction(m!, "import"); break;
+                case "folderReveal":
+                    try { OpenFolder(BrowseTools(m!).FolderFullPath(m!["path"]?.GetValue<string>() ?? "")); }
+                    catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(Lang.T("files.revealFailed", ex.Message))); }
+                    break;
                 case "fileAttach": AttachFile(m!); break;
                 case "fileSaveAs": await SaveFileAsAsync(m!); break;
                 case "fileReveal": RevealFile(m!); break;
@@ -1029,6 +1048,44 @@ internal sealed class ChatController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Neu anlegen (parent, name, folder), Verschieben/Kopieren im Baum (path, target, copy) und Hereinziehen von außen
+    /// (target + paths = volle Pfade unter Windows, sonst name + data = Inhalt als Base64). Danach lädt die Oberfläche neu.
+    /// </summary>
+    private void UserTreeAction(JsonNode m, string action)
+    {
+        string path = m["path"]?.GetValue<string>() ?? "";
+        string target = m["target"]?.GetValue<string>() ?? m["parent"]?.GetValue<string>() ?? "";
+        try
+        {
+            FileTools tools = BrowseTools(m);
+            var paths = new JsonArray();
+            switch (action)
+            {
+                case "create":
+                    paths.Add(tools.UserCreate(target, m["name"]?.GetValue<string>() ?? "", m["folder"]?.GetValue<bool>() == true));
+                    break;
+                case "move":
+                    paths.Add(tools.UserMove(path, target, m["copy"]?.GetValue<bool>() == true));
+                    break;
+                default:
+                    if (m["paths"] is JsonArray sources)
+                        foreach (string p in tools.UserImport(target, sources.Select(x => x?.GetValue<string>() ?? "").Where(x => x.Length > 0))) paths.Add(p);
+                    else if (m["data"]?.GetValue<string>() is string data)
+                        paths.Add(tools.UserImportData(target, m["name"]?.GetValue<string>() ?? "", Convert.FromBase64String(data)));
+                    break;
+            }
+            Post(new JsonObject { ["type"] = "fileAction", ["action"] = action, ["path"] = path, ["target"] = target, ["newPaths"] = paths,
+                                  ["newPath"] = paths.Count > 0 ? paths[0]?.GetValue<string>() : null, ["folder"] = m["folder"]?.GetValue<bool>() == true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex);
+            Post(new JsonObject { ["type"] = "fileAction", ["action"] = action, ["path"] = path, ["target"] = target, ["error"] = ex.Message });
+            Post(ChatRunner.Notice(Lang.T("files." + action + "Failed", ex.Message)));
+        }
+    }
+
     private async Task DeleteUserFileAsync(JsonNode m)
     {
         string path = m["path"]?.GetValue<string>() ?? "";
@@ -1040,6 +1097,25 @@ internal sealed class ChatController : IDisposable
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gelöscht: " + ex.Message)); }
     }
 
+    // große Anhänge aus dem Dateibaum: die Oberfläche bekommt nur eine Kennung, C# liest die Datei beim Senden selbst
+    private readonly Dictionary<string, string> attachmentRefs = new();
+
+    /// <summary>
+    /// Inhalt eines Anhangs der Nachricht „send“: Base64 („data“), Datei vom Datenträger („file“ = Nummer in „paths“, die
+    /// WebView2 mitschickt) oder große Datei aus dem Dateibaum („ref“). Prüft die Höchstgröße.
+    /// </summary>
+    private byte[] AttachmentData(JsonNode a, JsonNode m)
+    {
+        string name = a["name"]?.GetValue<string>() ?? "", mime = a["mime"]?.GetValue<string>() ?? "";
+        if (a["data"] is JsonValue data) return Convert.FromBase64String(data.GetValue<string>());
+        string? path = a["file"]?.GetValue<int>() is int i && m["paths"] is JsonArray paths && i >= 0 && i < paths.Count ? paths[i]?.GetValue<string>()
+                     : a["ref"]?.GetValue<string>() is string r && attachmentRefs.TryGetValue(r, out string? p) ? p : null;
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) throw new Exception(Lang.T("attach.notReadable", name));
+        long max = ChatRunner.MaxAttachmentBytes(name, mime, fromDisk: true);
+        if (new FileInfo(path).Length > max) throw new Exception(Lang.T("attach.tooLarge", name, max / (1024 * 1024)));
+        return File.ReadAllBytes(path);
+    }
+
     /// <summary>Datei als Anhang an die nächste Chat-Nachricht (wie „Im Chat anhängen“ bei Bildern).</summary>
     private void AttachFile(JsonNode m)
     {
@@ -1047,12 +1123,18 @@ internal sealed class ChatController : IDisposable
         try
         {
             string full = BrowseTools(m).FullPath(path);
-            if (new FileInfo(full).Length > 25_000_000) throw new Exception(Lang.T("files.tooLarge"));
-            Post(new JsonObject
+            string name = Path.GetFileName(full), mime = FilePreview.MimeType(full);
+            long size = new FileInfo(full).Length, max = ChatRunner.MaxAttachmentBytes(name, mime, fromDisk: true);
+            if (size > max) throw new Exception(Lang.T("attach.tooLarge", name, max / (1024 * 1024)));
+            var o = new JsonObject { ["type"] = "attachment", ["target"] = "chat", ["name"] = name, ["mime"] = mime };
+            if (size <= ChatRunner.BridgeBytes) o["data"] = Convert.ToBase64String(File.ReadAllBytes(full));
+            else
             {
-                ["type"] = "attachment", ["target"] = "chat", ["name"] = Path.GetFileName(full), ["mime"] = FilePreview.MimeType(full),
-                ["data"] = Convert.ToBase64String(File.ReadAllBytes(full)),
-            });
+                string id = Guid.NewGuid().ToString("N");
+                attachmentRefs[id] = full;
+                o["ref"] = id;
+            }
+            Post(o);
         }
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht angehängt: " + ex.Message)); }
     }
@@ -1398,6 +1480,190 @@ internal sealed class ChatController : IDisposable
 
     // ------------------------------------------------------------------ Agenten, Ordner, Projekte, Gedächtnis
 
+    // ---------------- Git: Reiter „Git“ im Dateibereich (Aktionen des Nutzers) und Konten in den Einstellungen
+
+    private void PostGitAccounts() => Post(new JsonObject
+    {
+        ["type"] = "gitAccounts",
+        ["available"] = GitClient.Available,
+        ["list"] = new JsonArray(settings.GitAccounts.Select(a => (JsonNode)new JsonObject
+        {
+            ["id"] = a.Id, ["name"] = a.Name, ["host"] = a.Host, ["owner"] = a.Owner, ["userName"] = a.UserName,
+            ["authorName"] = a.AuthorName, ["email"] = a.Email, ["sshKey"] = a.SshKey,
+        }).ToArray()),
+    });
+
+    /// <summary>Konto speichern; ein mitgeschicktes Token geht nur in den Anmeldespeicher von Git.</summary>
+    private async Task SaveGitAccountAsync(JsonNode m)
+    {
+        JsonNode e = m["account"]!;
+        string Get(string k) => (e[k]?.GetValue<string>() ?? "").Trim();
+        string host = GitClient.NormalizeHost(Get("host"));
+        if (host.Length == 0) { Post(ChatRunner.Notice(Lang.T("git.account.hostNeeded"))); return; }
+        string? id = e["id"]?.GetValue<string>();
+        GitAccount a = settings.GitAccounts.FirstOrDefault(x => x.Id == id) ?? new GitAccount();
+        a.Name = Get("name").Length > 0 ? Get("name") : host + (Get("owner").Length > 0 ? "/" + Get("owner") : "");
+        a.Host = host; a.Owner = Get("owner"); a.UserName = Get("userName"); a.AuthorName = Get("authorName"); a.Email = Get("email"); a.SshKey = Get("sshKey");
+        if (!settings.GitAccounts.Contains(a)) settings.GitAccounts.Add(a);
+        settings.Save();
+        string token = m["token"]?.GetValue<string>() ?? "";
+        if (token.Trim().Length > 0)
+        {
+            try { await GitClient.StoreTokenAsync(a, token, CancellationToken.None); Post(new JsonObject { ["type"] = "toast", ["text"] = Lang.T("git.account.tokenStored") }); }
+            catch (Exception ex) { Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = Lang.T("git.account.tokenFailed", ex.Message) }); }
+        }
+        PostGitAccounts();
+    }
+
+    /// <summary>Repos in den Ordnern des Chats (Ort selbst und Unterordner bis Tiefe 2).</summary>
+    private void PostGitRepos(JsonNode m)
+    {
+        var list = new JsonArray();
+        string? error = GitClient.Available ? null : Lang.T("git.notInstalled");
+        try
+        {
+            FileTools tools = BrowseTools(m);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (error == null)
+                foreach (var (_, root, _) in tools.Roots)
+                    foreach (string repo in GitClient.FindRepos(root))
+                        if (seen.Add(repo) && tools.Shown(repo) is string shown) list.Add(shown);
+        }
+        catch (Exception ex) { AppLog.Error(ex); error = ex.Message; }
+        Post(new JsonObject { ["type"] = "gitRepos", ["list"] = list, ["error"] = error });
+    }
+
+    /// <summary>Repo zum Pfad der Oberfläche; die Wurzel muss in einem freigegebenen Ort liegen.</summary>
+    private string GitRepo(JsonNode m)
+    {
+        string path = m["repo"]?.GetValue<string>() ?? "";
+        var (full, _, root) = BrowseTools(m).GitFolder(path);
+        string top = GitClient.TopLevel(full) ?? throw new Exception(Lang.T("git.noRepo", path));
+        if (!top.Equals(root, StringComparison.OrdinalIgnoreCase) && !top.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new Exception(Lang.T("git.repoOutside", path));
+        return top;
+    }
+
+    private async Task PostGitStateAsync(JsonNode m)
+    {
+        string repoPath = m["repo"]?.GetValue<string>() ?? "";
+        var o = new JsonObject { ["type"] = "gitState", ["repo"] = repoPath };
+        try
+        {
+            string repo = GitRepo(m);
+            GitStatus s = await GitClient.StatusAsync(repo, CancellationToken.None);
+            List<GitCommit> log = await GitClient.LogAsync(repo, 200, null, CancellationToken.None);
+            HashSet<string> unpushed = await GitClient.UnpushedAsync(repo, CancellationToken.None);
+            string? url = await GitClient.RemoteUrlAsync(repo, CancellationToken.None);
+            GitAccount? account = GitClient.AccountFor(url, settings.GitAccounts);
+            o["branch"] = s.Branch; o["upstream"] = s.Upstream; o["ahead"] = s.Ahead; o["behind"] = s.Behind; o["noCommits"] = s.NoCommits;
+            o["remote"] = url; o["account"] = account?.Name;
+            o["files"] = new JsonArray(s.Files.Select(f => (JsonNode)new JsonObject
+            {
+                ["path"] = f.Path, ["oldPath"] = f.OldPath, ["index"] = f.Index.ToString(), ["work"] = f.Work.ToString(),
+                ["staged"] = f.Staged, ["changed"] = f.Changed, ["untracked"] = f.Untracked,
+            }).ToArray());
+            o["log"] = new JsonArray(log.Select(c => (JsonNode)new JsonObject
+            {
+                ["hash"] = c.Hash, ["short"] = c.Short, ["author"] = c.Author, ["date"] = c.Date, ["subject"] = c.Subject, ["unpushed"] = unpushed.Contains(c.Hash),
+            }).ToArray());
+        }
+        catch (Exception ex) { AppLog.Error(ex); o["error"] = ex.Message; }
+        Post(o);
+    }
+
+    /// <summary>Änderung einer Datei (letzter Commit ↔ Arbeitskopie) als „Änderung“ für den Dateibereich.</summary>
+    private async Task PostGitFileDiffAsync(JsonNode m)
+    {
+        try
+        {
+            string repo = GitRepo(m);
+            string path = GitClient.CheckPath(repo, m["path"]?.GetValue<string>() ?? "");
+            string? oldPath = m["oldPath"]?.GetValue<string>() is { Length: > 0 } op ? GitClient.CheckPath(repo, op) : null;
+            string? before = await GitClient.HeadContentAsync(repo, oldPath ?? path, CancellationToken.None);
+            string full = Path.Combine(repo, path);
+            string? after = File.Exists(full) && new FileInfo(full).Length <= FileTools.MaxPreviewChars ? await File.ReadAllTextAsync(full) : null;
+            if (after != null && after.Contains('\0')) after = null;
+            bool exists = File.Exists(full);
+            string kind = !exists ? "delete" : before == null ? "create" : "write";
+            Post(new JsonObject
+            {
+                ["type"] = "gitFileDiff", ["repo"] = m["repo"]?.GetValue<string>(),
+                ["change"] = new JsonObject
+                {
+                    ["id"] = "git:" + path, ["kind"] = kind, ["path"] = (m["repo"]?.GetValue<string>() ?? "") + "/" + path, ["before"] = before,
+                    ["after"] = after?.Replace("\r\n", "\n"), ["detail"] = oldPath != null ? Lang.T("git.renamedFrom", oldPath) : null,
+                },
+            });
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(ex.Message)); }
+    }
+
+    private async Task PostGitShowAsync(JsonNode m)
+    {
+        try
+        {
+            string text = await GitClient.ShowAsync(GitRepo(m), m["hash"]?.GetValue<string>() ?? "", CancellationToken.None);
+            Post(new JsonObject { ["type"] = "gitShow", ["hash"] = m["hash"]?.GetValue<string>(), ["subject"] = m["subject"]?.GetValue<string>(), ["text"] = text });
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(ex.Message)); }
+    }
+
+    /// <summary>Stagen, Verwerfen, Commit, Fetch/Pull/Push aus dem Reiter „Git“; danach neuer Stand.</summary>
+    private async Task GitActionAsync(JsonNode m, string type)
+    {
+        string action = type == "gitRemote" ? m["action"]?.GetValue<string>() ?? "" : type;
+        Post(new JsonObject { ["type"] = "gitBusy", ["busy"] = true, ["action"] = action });
+        try
+        {
+            string repo = GitRepo(m);
+            GitResult? r = null;
+            switch (type)
+            {
+                case "gitStage":
+                {
+                    var paths = (m["paths"] as JsonArray)?.Select(p => p?.GetValue<string>() ?? "").Where(p => p.Length > 0).ToList() ?? new();
+                    if (paths.Count > 0)
+                        r = m["stage"]?.GetValue<bool>() == true ? await GitClient.StageAsync(repo, paths, CancellationToken.None)
+                                                                : await GitClient.UnstageAsync(repo, paths, CancellationToken.None);
+                    break;
+                }
+                case "gitDiscard":
+                {
+                    string path = m["path"]?.GetValue<string>() ?? "";
+                    GitStatus s = await GitClient.StatusAsync(repo, CancellationToken.None);
+                    GitFile f = s.Files.FirstOrDefault(x => x.Path == path) ?? throw new Exception(Lang.T("files.notFoundAny", path));
+                    await GitClient.DiscardAsync(repo, f, CancellationToken.None);
+                    break;
+                }
+                case "gitCommit":
+                {
+                    GitAccount? account = await GitClient.AccountForRepoAsync(repo, settings.GitAccounts, CancellationToken.None);
+                    r = await GitClient.CommitAsync(repo, m["message"]?.GetValue<string>() ?? "", account, CancellationToken.None);
+                    if (r.Ok) Post(new JsonObject { ["type"] = "gitCommitted" });
+                    break;
+                }
+                default:
+                {
+                    GitAccount? account = await GitClient.AccountForRepoAsync(repo, settings.GitAccounts, CancellationToken.None);
+                    r = action switch
+                    {
+                        "fetch" => await GitClient.FetchAsync(repo, account, true, CancellationToken.None),
+                        "pull" => await GitClient.PullAsync(repo, account, true, CancellationToken.None),
+                        "push" => await GitClient.PushAsync(repo, account, true, CancellationToken.None),
+                        _ => null,
+                    };
+                    if (r?.Ok == true) Post(new JsonObject { ["type"] = "toast", ["text"] = Lang.T("git.remote." + action + ".done") });
+                    break;
+                }
+            }
+            if (r is { Ok: false }) Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = r.Message.Length > 0 ? r.Message : Lang.T("git.failed") });
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = ex.Message }); }
+        finally { Post(new JsonObject { ["type"] = "gitBusy", ["busy"] = false, ["action"] = action }); }
+        await PostGitStateAsync(m);
+    }
+
     private void PostLocations() => Post(new JsonObject
     {
         ["type"] = "locations",
@@ -1428,6 +1694,17 @@ internal sealed class ChatController : IDisposable
         if (!settings.Locations.Contains(l)) settings.Locations.Add(l);
         settings.Save();
         PostLocations();
+    }
+
+    private static JsonObject GitRightsJson(GitRights g) => new() { ["read"] = g.Read, ["commit"] = g.Commit, ["push"] = g.Push };
+
+    private static GitRights GitRightsFrom(JsonObject o)
+    {
+        var g = new GitRights();
+        if (o["read"] is JsonValue r && r.TryGetValue(out bool read)) g.Read = read;
+        g.Commit = GitRights.Normalize(o["commit"]?.GetValue<string>(), g.Commit);
+        g.Push = GitRights.Normalize(o["push"]?.GetValue<string>(), g.Push);
+        return g;
     }
 
     private static JsonArray FoldersJson(IEnumerable<FolderGrant> folders) =>
@@ -1561,7 +1838,7 @@ internal sealed class ChatController : IDisposable
             ["type"] = "chat", ["id"] = chat.Id, ["title"] = chat.Title, ["model"] = chat.Model,
             ["projectId"] = Projects.Load(chat.ProjectId)?.Id,
             ["hub"] = Central.HubOf(chat, Projects.Load(chat.ProjectId)), ["hubLocked"] = Central.IsLocked(chat, Projects.Load(chat.ProjectId)),
-            ["folders"] = FoldersJson(chat.Folders), ["mode"] = chat.Mode, ["commands"] = chat.Commands,
+            ["folders"] = FoldersJson(chat.Folders), ["mode"] = chat.Mode, ["commands"] = chat.Commands, ["git"] = GitRightsJson(chat.Git),
             ["changes"] = new JsonArray(chat.Changes.Select(c => (JsonNode)new JsonObject
             {
                 ["id"] = c.Id, ["kind"] = c.Kind, ["path"] = c.Path, ["target"] = c.Target, ["time"] = c.Time.ToString("o"),
@@ -1662,7 +1939,7 @@ internal sealed class ChatController : IDisposable
                 var attachments = new List<NewAttachment>();
                 foreach (JsonNode? a in m["attachments"]?.AsArray() ?? new JsonArray())
                     attachments.Add(new NewAttachment(a!["name"]!.GetValue<string>(), a["mime"]?.GetValue<string>() ?? "application/octet-stream",
-                                                      Convert.FromBase64String(a["data"]!.GetValue<string>()),
+                                                      AttachmentData(a, m),
                                                       // Einzelbilder einer Animation, falls die Oberfläche sie zerlegen konnte
                                                       a["frames"] is JsonArray fr && fr.Count > 0
                                                           ? fr.Select(f => new NewFrame(Convert.FromBase64String(f!["data"]!.GetValue<string>()),
@@ -1712,6 +1989,7 @@ internal sealed class ChatController : IDisposable
                                   .Where(f => settings.Locations.Any(l => l.Id == f.LocationId)).ToList();
         if (m["mode"]?.GetValue<string>() is string permission) chat.Mode = PermissionModes.Normalize(permission);
         if (m["commands"] is JsonValue cv && cv.TryGetValue(out bool commands)) chat.Commands = commands;
+        if (m["git"] is JsonObject gr) chat.Git = GitRightsFrom(gr);
         // Bereich aus der Eingabeleiste (Regel siehe Central.CanChange)
         if (chat.ProjectId == null && m["hub"]?.GetValue<string>() is string hub && Central.CanChange(chat, Central.Normalize(hub))) chat.Hub = Central.Normalize(hub);
         // Modell des Helfers: eigenes aus den Einstellungen, sonst (leer oder nicht erreichbar) das des Chats
@@ -1723,11 +2001,13 @@ internal sealed class ChatController : IDisposable
         }
         Conversation runChat = chat;
         Project? project = Projects.Load(chat.ProjectId);
+        var files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
+                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision };
         return new RunOptions
         {
             Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,
-            Files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
-                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision },
+            Files = files,
+            Git = chat.Git.Any ? new GitTools(files, chat.Git, settings.GitAccounts) : null,
             Skills = Skills.For(settings, project, Central.HubOf(chat, project)),
             Helper = helper ? helperModel : null,
             Ask = AskAsync,

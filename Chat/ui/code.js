@@ -347,6 +347,8 @@ function createEditor(text, lang, options = {}) {
   return {
     root,
     text: () => ta.value,
+    /** Text von außen ersetzen (Bearbeiten in der fertigen Ansicht); meldet „geändert“ wie eine Eingabe. */
+    setText(v) { ta.value = v; render(); options.onDirty?.(ta.value !== clean); },
     setReadOnly(b) { ta.readOnly = b; if (b) replaceRow.hidden = true; },
     markClean() { clean = ta.value; options.onDirty?.(false); },
     focus() { ta.focus(); },

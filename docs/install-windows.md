@@ -16,6 +16,7 @@
 | Disk space | about 300 GB with all models (Strata ~95 GB, image models ~80 GB) |
 | Visual C++ Redistributable x64 | only if ComfyUI fails with a `c10.dll` error: <https://aka.ms/vc14/vc_redist.x64.exe> |
 | WebView2 runtime | only for the chat, already part of Windows 10/11 |
+| Git for Windows (optional) | only for Git in the chat (**Git** tab, the AI's Git tools): <https://git-scm.com/download/win>; HTTPS tokens are kept by its Git Credential Manager |
 
 The programs are standalone `.exe` files. No .NET installation is needed.
 

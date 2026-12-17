@@ -56,12 +56,33 @@ internal sealed class BrowserWindow : Form, IBrowserPage
             if (!e.Uri.StartsWith("chrome-extension:", StringComparison.OrdinalIgnoreCase)) c.Navigate(e.Uri);
         };
         c.DocumentTitleChanged += (_, _) => w.Text = w.Caption() + " · " + c.DocumentTitle;
+        // Downloads anhalten und nachfragen (Download-Handler von BrowserTools); ohne Handler oder abgelehnt: abbrechen
+        c.DownloadStarting += async (_, e) =>
+        {
+            CoreWebView2Deferral deferral = e.GetDeferral();
+            try
+            {
+                string? target = null;
+                if (w.Download is { } handler)
+                {
+                    long? size = e.DownloadOperation.TotalBytesToReceive is ulong n ? (long)n : null;
+                    target = await handler(new BrowserDownload(e.DownloadOperation.Uri, Path.GetFileName(e.ResultFilePath), size));
+                }
+                if (target == null) e.Cancel = true;
+                else { e.ResultFilePath = target; e.Handled = true; }
+            }
+            catch (Exception ex) { AppLog.Error(ex); e.Cancel = true; }
+            finally { deferral.Complete(); }
+        };
         w.Text = w.Caption();
         w.alive = true;
         return w;
     }
 
     public bool Alive => alive && !IsDisposed;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<BrowserDownload, Task<string?>>? Download { get; set; }
 
     private string? adBlockId;
 
