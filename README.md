@@ -119,7 +119,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, browser downloads only after confirmation (saved to **Output**) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands; in the file panel create folders/files, drag (also from Explorer), edit Markdown in the rendered view (click checkboxes)|
 | Git                | **Git** tab: stage changes per file, commit, fetch/pull/push, history; accounts per server (SSH key or token in Git Credential Manager)                   |
-| Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request |
+| Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request; size: images up to 50 MB, videos up to 200 MB, otherwise up to 1 GB |
 | Animations         | GIF, animated WebP, MP4, WebM: models with video (🎞) get a video (GIF/WebP converted with ffmpeg, otherwise recorded in the chat), models with image understanding (👁) 12 frames in order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |
 | Hubs               | Work and Private kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Private or Anonymous |
