@@ -177,6 +177,18 @@ internal sealed class MainWindow : Form, IChatHost
         return Task.FromResult(d.ShowDialog(this) == DialogResult.OK ? d.SelectedPath : null);
     }
 
+    public Task<string?> PickFileAsync(string title, string? startFolder)
+    {
+        if (InvokeRequired) return (Task<string?>)Invoke(() => PickFileAsync(title, startFolder));
+        using var d = new OpenFileDialog
+        {
+            Title = title, CheckFileExists = true, Multiselect = false, ShowHiddenFiles = true,
+            Filter = $"{Lang.T("pick.allFiles")} (*.*)|*.*",
+            InitialDirectory = startFolder is { Length: > 0 } && Directory.Exists(startFolder) ? startFolder : "",
+        };
+        return Task.FromResult(d.ShowDialog(this) == DialogResult.OK ? d.FileName : null);
+    }
+
     public Task CopyTextAsync(string text)
     {
         Clipboard.SetText(text);

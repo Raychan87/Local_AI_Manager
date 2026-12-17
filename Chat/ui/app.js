@@ -2304,6 +2304,7 @@ function gitAccounts(m) {
   else for (const e of z.querySelectorAll(".entry")) e.classList.toggle("active", e.dataset.id === gitAccountId);
 }
 $("#gitAccNew").onclick = () => gitAccountForm(null);
+$("#gitAccKeyPick").onclick = () => post({ type: "pickFile", purpose: "sshKey" });
 $("#gitAccSave").onclick = () => {
   const account = { id: gitAccountId };
   for (const [k, s] of Object.entries(GIT_FIELDS)) account[k] = $(s).value.trim();
@@ -2406,7 +2407,8 @@ function grantChatFolder(id) {
   if (!$("#folderPanel").hidden) showFolderPanel();
 }
 $("#folderButton").onclick = (e) => { e.stopPropagation(); const z = $("#folderPanel"); if (z.hidden) { showFolderPanel(); z.hidden = false; } else z.hidden = true; };
-document.addEventListener("click", (e) => { if (!$("#folderPanel").hidden && !e.target.closest("#folderPanel") && !e.target.closest("#folderButton")) $("#folderPanel").hidden = true; });
+// Die Auswahllisten der Dropdowns (#selectList) liegen außerhalb des Panels: ein Klick darauf gehört noch zum Panel
+document.addEventListener("click", (e) => { if (!$("#folderPanel").hidden && !e.target.closest("#folderPanel, #folderButton, #selectList")) $("#folderPanel").hidden = true; });
 
 // ------------------------------------------------------------------ Rückfragen der KI (Dateien, Befehle)
 
@@ -3998,6 +4000,9 @@ bridge.listen((m) => {
     case "locations":
       state.locations = m.list; showLocations();
       if (pendingChatFolder) { const l = state.locations.find((x) => samePath(x.path, pendingChatFolder)); pendingChatFolder = null; if (l) grantChatFolder(l.id); }
+      break;
+    case "filePicked":   // purpose: sshKey
+      if (m.purpose === "sshKey") $("#gitAccKey").value = m.path;
       break;
     case "folderPicked":   // purpose: Freigabe (Standard), Zentrale (work, private), allgemeine Skills oder Projekt
       if (HUB_FIELDS[m.purpose]) $(HUB_FIELDS[m.purpose]).value = m.path;

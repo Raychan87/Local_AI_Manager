@@ -13,6 +13,9 @@ internal interface IChatHost
     /// <summary>„Speichern unter“-Dialog; null = abgebrochen.</summary>
     Task<string?> AskSaveFileAsync(string title, string fileName, string extension);
 
+    /// <summary>„Datei öffnen“-Dialog (eine Datei, alle Typen); startFolder = Startordner, falls vorhanden; null = abgebrochen.</summary>
+    Task<string?> PickFileAsync(string title, string? startFolder);
+
     Task CopyTextAsync(string text);
 
     Task CopyImageAsync(string path);
@@ -511,6 +514,16 @@ internal sealed class ChatController : IDisposable
                         _ => Lang.T("pick.location"),
                     });
                     if (folder != null) Post(new JsonObject { ["type"] = "folderPicked", ["path"] = folder, ["purpose"] = purpose });
+                    break;
+                }
+                case "pickFile":
+                {
+                    // purpose „sshKey“: Start im Ordner .ssh des Benutzers (liegt dort meist der Schlüssel)
+                    string purpose = m!["purpose"]?.GetValue<string>() ?? "";
+                    string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    string start = Path.Combine(home, ".ssh");
+                    string? file = await host.PickFileAsync(Lang.T("pick.sshKey"), purpose == "sshKey" && Directory.Exists(start) ? start : home);
+                    if (file != null) Post(new JsonObject { ["type"] = "filePicked", ["path"] = file, ["purpose"] = purpose });
                     break;
                 }
                 case "localPorts": Post(new JsonObject { ["type"] = "localPorts", ["swap"] = LocalPorts.Swap, ["mcp"] = LocalPorts.Mcp, ["search"] = LocalPorts.Search }); break;

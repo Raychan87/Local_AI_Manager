@@ -214,18 +214,18 @@
         <p data-t="settings.git.hint" class="muted small">Konten für Git-Server (z. B. GitHub oder ein eigener Server). Der Chat nimmt das Konto, dessen Host (und ggf. Besitzer) zur Adresse des Repos passt: Name und E-Mail für Commits, SSH-Schlüssel oder HTTPS-Token für Push und Pull. Das Token kommt in den Anmeldespeicher von Git (Git Credential Manager), nicht in die Einstellungen.</p>
         <div id="gitMissing" class="muted small missing" data-t="settings.git.missing" hidden>Git ist nicht installiert oder nicht im PATH – der Reiter „Git“ und die Git-Werkzeuge der KI gehen erst mit installiertem Git.</div>
         <div id="gitAccountList" class="entryList"></div>
-        <div class="row">
-          <label><span data-t="settings.git.name">Name</span><input id="gitAccName" placeholder="z. B. GitHub privat" data-t-placeholder="settings.git.name.placeholder"></label>
-          <label><span data-t="settings.git.host">Host</span><input id="gitAccHost" placeholder="github.com"></label>
-          <label><span data-t="settings.git.owner">Besitzer (optional)</span><input id="gitAccOwner" placeholder="z. B. mein-name" data-t-placeholder="settings.git.owner.placeholder" title="Nur Repos dieses Besitzers bzw. dieser Organisation (erster Teil des Pfads); leer = alle auf dem Host" data-t-title="settings.git.owner.title"></label>
+        <div class="row gitRow">
+          <label class="grow"><span data-t="settings.git.name">Name</span><input id="gitAccName" placeholder="z. B. GitHub privat" data-t-placeholder="settings.git.name.placeholder"></label>
+          <label class="grow"><span data-t="settings.git.host">Host</span><input id="gitAccHost" placeholder="github.com"></label>
+          <label class="grow"><span data-t="settings.git.owner">Besitzer (optional)</span><input id="gitAccOwner" placeholder="z. B. mein-name" data-t-placeholder="settings.git.owner.placeholder" title="Nur Repos dieses Besitzers bzw. dieser Organisation (erster Teil des Pfads); leer = alle auf dem Host" data-t-title="settings.git.owner.title"></label>
         </div>
-        <div class="row">
-          <label><span data-t="settings.git.userName">Benutzername</span><input id="gitAccUser" autocomplete="off"></label>
-          <label><span data-t="settings.git.author">Autor (Commits)</span><input id="gitAccAuthor" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
-          <label><span data-t="settings.git.email">E-Mail (Commits)</span><input id="gitAccEmail" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
+        <div class="row gitRow">
+          <label class="grow"><span data-t="settings.git.userName">Benutzername</span><input id="gitAccUser" autocomplete="off"></label>
+          <label class="grow"><span data-t="settings.git.author">Autor (Commits)</span><input id="gitAccAuthor" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
+          <label class="grow"><span data-t="settings.git.email">E-Mail (Commits)</span><input id="gitAccEmail" placeholder="leer = wie in git" data-t-placeholder="settings.git.empty"></label>
         </div>
-        <div class="row">
-          <label class="grow"><span data-t="settings.git.sshKey">SSH-Schlüssel (privat, optional)</span><input id="gitAccKey" placeholder="z. B. C:\Users\…\.ssh\id_ed25519" data-t-placeholder="settings.git.sshKey.placeholder"></label>
+        <div class="row gitRow">
+          <label class="grow"><span data-t="settings.git.sshKey">SSH-Schlüssel (privat, optional)</span><span class="inputWithButton"><input id="gitAccKey" placeholder="z. B. C:\Users\…\.ssh\id_ed25519" data-t-placeholder="settings.git.sshKey.placeholder"><button type="button" id="gitAccKeyPick" class="btn flat" title="Schlüsseldatei wählen …" data-t-title="settings.git.sshKey.pick">📂</button></span></label>
           <label class="grow"><span data-t="settings.git.token">HTTPS-Token (optional)</span><input id="gitAccToken" type="password" autocomplete="new-password" placeholder="wird nicht angezeigt" data-t-placeholder="settings.git.token.placeholder"></label>
         </div>
         <div class="bar"><button data-t="settings.git.new" id="gitAccNew" class="btn flat">Neu</button><span class="spacer"></span><button data-t="settings.git.save" id="gitAccSave" class="btn">＋ Konto speichern</button></div>

@@ -358,6 +358,8 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .modalContent { background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 20px 22px; width: min(640px, 92vw); display: flex; flex-direction: column; gap: 10px; max-height: 92vh; overflow-y: auto; }
 .modalContent h2 { margin: 0; font-size: 18px; }
 .row { display: flex; gap: 10px; } .row .grow { flex: 1; } .row label:not(.grow) input { width: 110px; }
+.gitRow .grow { min-width: 0; } .gitRow .grow input { width: 100%; box-sizing: border-box; }   /* Git-Konto: Felder füllen die Zeile */
+.inputWithButton { display: flex; gap: 4px; } .inputWithButton input { flex: 1; min-width: 0; }
 .modalContent.wide { width: min(1040px, 96vw); }
 .settingsContent { width: min(820px, 94vw); }
 #settingsTabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
