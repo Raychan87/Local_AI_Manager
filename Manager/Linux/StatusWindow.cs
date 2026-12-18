@@ -243,6 +243,7 @@ internal sealed class StatusView : Control
         Utilization();
         Images();
         TextModels();
+        Services();
         Versions();
         y += 8;
         Section(Lang.T("status.preloadModel"));
@@ -330,53 +331,30 @@ internal sealed class StatusView : Control
     {
         Section("ComfyUI");
         RunningModel? cm = z.ComfyModel;
+        ComfyState? c = cm is { Ready: true } ? z.Comfy : null;
         if (z.ComfyMissing)
-            TextLine(Lang.T("status.comfyuiNotInstalledOptional"), null, Dimmed);
+            StatusLine("ComfyUI", Dimmed, Lang.T("status.notInstalledOptional"));
         else if (cm == null && z.Mcp is { Running: true })
-            TextLine(Lang.T("status.comfyuiIsAboutTo"), null, Yellow);
+            StatusLine("ComfyUI", Yellow, Lang.T("status.startingFreeingGpu"));
         else if (cm == null)
-            TextLine(Lang.T("status.comfyuiOffStartsAutomatically"), null, Dimmed);
-        else if (!cm.Ready) TextLine("ComfyUI " + cm.StatusText, null, Yellow);
-        else if (z.Comfy is ComfyState c)
+            StatusLine("ComfyUI", Dimmed, Lang.T("status.off"), Lang.T("status.startsWithNextImage"));
+        else if (!cm.Ready)
+            StatusLine("ComfyUI", Yellow, cm.StatusText);
+        else if (c is { Computing: true })
+            StatusLine("ComfyUI", Blue, Lang.T("status.computing"));
+        else
+            StatusLine("ComfyUI", Green, Lang.T("status.ready"), c != null ? Lang.T("status.waitingForJobs") : null);
+
+        if (c != null)
         {
-            // Auftrag des Bild-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
+            // Auftrag des ComfyUI-MCP: oben der ganze Auftrag (Teil x/N), darunter der laufende Teil
             if (c.Computing && c.Parts > 0)
                 Bar(Lang.T("status.total"), c.Done, Lang.T("status.part012", c.Part, c.Parts, c.Done * 100), Blue);
             if (c.Computing && c.Step is int s && c.Max is int mx && mx > 0)
                 Bar(Lang.T("status.step"), (double)s / mx, $"{s} / {mx}" + (c.Parts > 0 ? (c.Tiles > 1 ? Lang.T("status.tile", c.Tile, c.Tiles) : "")
                                                                  : c.Pass > 1 ? Lang.T("status.pass", c.Pass) : ""), Blue);
-            else if (c.Computing)
-                TextLine(Lang.T("status.computingDots"), null, Blue);
-            else
-                TextLine(Lang.T("status.readyWaitingForJobs"), null, Green);
             if (c.Queued > 0)
                 TextLine(Lang.T("status.queue0MoreJob", c.Queued), null, TextBrush, FSmall);
-        }
-        else TextLine(Lang.T("status.comfyuiReady"), null, Green);
-
-        // Bild-MCP als Dauerdienst (läuft zusammen mit llama-swap)
-        if (z.McpMissing)
-            TextLine(Lang.T("status.imageMcpNotSet"), null, Dimmed, FSmall);
-        else if (z.ComfyMissing)
-            TextLine(Lang.T("status.imageMcpOffComfyui"), null, Dimmed, FSmall);
-        else if (z.McpServiceError != null)
-            TextLine(Lang.T("status.imageMcpPort0", ImageMcp.Port) + z.McpServiceError, null, Red, FSmall);
-        else if (z.McpServiceReady)
-            TextLine(Lang.T("status.imageMcpReadyPort", ImageMcp.Port), null, Dimmed, FSmall);
-        else if (z.McpServiceRunning)
-            TextLine(Lang.T("status.imageMcpStarting"), null, Yellow, FSmall);
-        else
-            TextLine(Lang.T("status.imageMcpOffStarts"), null, Dimmed, FSmall);
-
-        // Suchdienst für den Chat (läuft mit dem Manager, sobald installiert)
-        if (Updater.Exists(Tool.SearXng))
-        {
-            if (z.SearchError != null)
-                TextLine($"SearXNG (Port {SearXng.Port}):  " + z.SearchError, null, Red, FSmall);
-            else if (z.SearchReady)
-                TextLine(Lang.T("status.searxngReadyWebSearch", SearXng.Port), null, Dimmed, FSmall);
-            else
-                TextLine(Lang.T("status.searxngStarting"), null, Yellow, FSmall);
         }
 
         // Rezept aus comfy-mcp
@@ -408,6 +386,41 @@ internal sealed class StatusView : Control
         if (!string.IsNullOrEmpty(r.Size)) info.Add(r.Size.Replace("Groesse ", ""));
         if (!string.IsNullOrEmpty(r.Seed)) info.Add("Seed " + r.Seed);
         if (info.Count > 0) TextLine(string.Join("   ·   ", info), null, Dimmed, FSmall);
+    }
+
+    /// <summary>Dauerdienste neben ComfyUI: ComfyUI-MCP (Bildwerkzeuge) und SearXNG (Websuche des Chats).</summary>
+    private void Services()
+    {
+        Section(Lang.T("status.services"));
+        const string mcp = "ComfyUI-MCP";
+        if (z.McpMissing)
+            StatusLine(mcp, Dimmed, Lang.T("status.off"), Lang.T("status.notSetUpOnLinux"));
+        else if (z.ComfyMissing)
+            StatusLine(mcp, Dimmed, Lang.T("status.off"), Lang.T("status.comfyuiMissing"));
+        else if (z.McpServiceError != null)
+            ServiceError(mcp, ImageMcp.Port, z.McpServiceError);
+        else if (z.McpServiceReady)
+            StatusLine(mcp, Green, Lang.T("status.ready"), Lang.T("status.portNumber", ImageMcp.Port));
+        else if (z.McpServiceRunning)
+            StatusLine(mcp, Yellow, Lang.T("status.starting"), Lang.T("status.portNumber", ImageMcp.Port));
+        else
+            StatusLine(mcp, Red, Lang.T("status.off"), Lang.T("status.startsWithSwap"));
+
+        // Suchdienst für den Chat (läuft mit dem Manager, sobald installiert)
+        if (!Updater.Exists(Tool.SearXng)) return;
+        string search = Lang.T("status.searxngName");
+        if (z.SearchError != null)
+            ServiceError(search, SearXng.Port, z.SearchError);
+        else if (z.SearchReady)
+            StatusLine(search, Green, Lang.T("status.ready"), Lang.T("status.portNumber", SearXng.Port));
+        else
+            StatusLine(search, Yellow, Lang.T("status.starting"), Lang.T("status.portNumber", SearXng.Port));
+    }
+
+    private void ServiceError(string name, int port, string error)
+    {
+        StatusLine(name, Red, Lang.T("status.failed"), Lang.T("status.portNumber", port));
+        TextLine(error, null, Red, FSmall);
     }
 
     private void TextModels()
@@ -713,6 +726,28 @@ internal sealed class StatusView : Control
         y += ft.Height;
         g.DrawLine(new Pen(Border, 1), new Point(16, y + 2.5), new Point(width - 16, y + 2.5));
         y += 6;
+    }
+
+    /// <summary>Zeile mit Name, Zustandspunkt samt Text (wie bei llama-swap) und grauem Zusatz rechts.</summary>
+    private void StatusLine(string name, IBrush color, string status, string? note = null)
+    {
+        double h = LineHeight(FText) + 2;
+        // gemeinsame Spalte: die Punkte aller Zeilen stehen untereinander
+        double column = new[] { "ComfyUI", "ComfyUI-MCP", Lang.T("status.searxngName") }.Max(t => Format(t, FText, TextBrush).Width);
+        FormattedText fn = Format(name, FText, TextBrush);
+        g!.DrawText(fn, new Point(16, y + (h - fn.Height) / 2));
+        const double d = 9;
+        double x = 16 + column + 10;
+        g.DrawEllipse(color, null, new Rect(x, y + (h - d) / 2, d, d));
+        x += d + 5;
+        FormattedText fs = Format(status, FSmall, color);
+        g.DrawText(fs, new Point(x, y + (h - fs.Height) / 2));
+        if (note != null)
+        {
+            FormattedText fr = Format(note, FSmall, Dimmed, Math.Max(10, width - 16 - x - fs.Width - 10));
+            g.DrawText(fr, new Point(width - 16 - fr.Width, y + (h - fr.Height) / 2));
+        }
+        y += h;
     }
 
     private void TextLine(string left, string? right, IBrush color, double size = FText, IBrush? rightColor = null)

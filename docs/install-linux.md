@@ -15,7 +15,7 @@
 | Ubuntu or Debian, amd64 | GNOME, KDE, XFCE, Cinnamon …; X11 and Wayland |
 | NVIDIA driver (recommended) | the manager picks llama.cpp with CUDA 13 or 12.8, without NVIDIA with Vulkan (AMD, Intel), without graphics the CPU build |
 | AMD Ryzen AI 300/400 (optional) | NPU for small models via **FastFlowLM**; installed with apt and sudo (NPU driver, XRT), Ubuntu 24.04 or newer |
-| `git`, `python3`, `python3-venv` | for ComfyUI and the image MCP (`sudo apt install git python3 python3-venv`) |
+| `git`, `python3`, `python3-venv` | for ComfyUI and the ComfyUI-MCP (`sudo apt install git python3 python3-venv`) |
 | `ffmpeg` | for animated stickers and video with Basalt models (`sudo apt install ffmpeg`) |
 | Disk space | about 300 GB with all models |
 
@@ -74,7 +74,7 @@ Search and download models from Hugging Face, take over GGUF files or EXL3 folde
 (VRAM only, RAM + VRAM, CPU only), see the estimated memory and measure it with **Test**.
 
 Status window → **ComfyUI** (or menu → **ComfyUI – Recipes …**, only with ComfyUI installed): recipes, image models, characters
-and extras of the image MCP, like on Windows. Download missing image models, verify checksums, add LoRAs from Civitai as a character
+and extras of the ComfyUI-MCP, like on Windows. Download missing image models, verify checksums, add LoRAs from Civitai as a character
 or extra. **+ LoRA file …** sets up a character from your own LoRA; the script asks for name and trigger words in a terminal window.
 
 | What | Where | How |
@@ -104,19 +104,19 @@ Differences to Windows: Translate reads images only via **Ctrl+V** or drag and d
 | VS Code Copilot | menu → **VS Code configuration …** shows the model entries; address `http://127.0.0.1:9292/v1`, key from the manager |
 | Image tools | MCP address `http://127.0.0.1:9294/mcp` – same entry as in the [Windows guide](install-windows.md#6-vs-code-and-other-clients) |
 
-> The image MCP for Linux is not finished yet (see the note at the top).
+> The ComfyUI-MCP for Linux is not finished yet (see the note at the top).
 
 ## 7. Access from another computer
 
 ```bash
 sudo ufw allow 9292/tcp   # llama-swap (models)
-sudo ufw allow 9294/tcp   # image MCP
+sudo ufw allow 9294/tcp   # ComfyUI-MCP
 sudo ufw allow 9296/tcp   # SearXNG (chat web search)
 ```
 
 On the other computer: server = IP of the PC, key = the same.
 
-Port in use? Manager → **Settings** → **Ports** (llama-swap, image MCP, SearXNG; untested). Chat and Translate on the PC follow automatically; adjust VS Code, other computers and `ufw` by hand.
+Port in use? Manager → **Settings** → **Ports** (llama-swap, ComfyUI-MCP, SearXNG; untested). Chat and Translate on the PC follow automatically; adjust VS Code, other computers and `ufw` by hand.
 
 ## 8. Test
 

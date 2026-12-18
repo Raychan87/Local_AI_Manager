@@ -30,7 +30,7 @@ internal sealed record RunningModel(string Id, string Status, string? Proxy, str
 
 internal sealed record ModelEntry(string Id, string Name)
 {
-    public override string ToString() => Name == Id ? Id : $"{Name}  ({Id})";
+    public override string ToString() => Name;   // ohne eigenen Namen ist Name = Id
 }
 
 internal sealed record TokenInfo(string Model, double TokensPerSec, double PromptPerSec, int Output, int Input, DateTime? ToTime);

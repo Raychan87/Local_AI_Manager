@@ -15,7 +15,7 @@
 | Ubuntu oder Debian, amd64 | GNOME, KDE, XFCE, Cinnamon …; X11 und Wayland |
 | NVIDIA-Treiber (empfohlen) | der Manager wählt llama.cpp mit CUDA 13 oder 12.8, ohne NVIDIA mit Vulkan (AMD, Intel), ohne Grafik die CPU-Version |
 | AMD Ryzen AI 300/400 (optional) | NPU für kleine Modelle über **FastFlowLM**; Installation per apt mit sudo (NPU-Treiber, XRT), Ubuntu 24.04 oder neuer |
-| `git`, `python3`, `python3-venv` | für ComfyUI und den Bild-MCP (`sudo apt install git python3 python3-venv`) |
+| `git`, `python3`, `python3-venv` | für ComfyUI und den ComfyUI-MCP (`sudo apt install git python3 python3-venv`) |
 | `ffmpeg` | für animierte Sticker und Video bei Basalt-Modellen (`sudo apt install ffmpeg`) |
 | Speicherplatz | ca. 300 GB bei allen Modellen |
 
@@ -74,7 +74,7 @@ Modelle von Hugging Face suchen und herunterladen, GGUF-Dateien bzw. EXL3-Ordner
 (nur VRAM, RAM + VRAM, nur CPU) einstellen, Speicherbedarf schätzen und mit **Testen** messen.
 
 Statusfenster → **ComfyUI** (oder Menü → **ComfyUI – Rezepte …**, nur mit installiertem ComfyUI): Rezepte, Bildmodelle, Figuren
-und Extras des Bild-MCP wie unter Windows. Fehlende Bildmodelle laden, Prüfsummen prüfen, LoRAs von Civitai als Figur oder Extra
+und Extras des ComfyUI-MCP wie unter Windows. Fehlende Bildmodelle laden, Prüfsummen prüfen, LoRAs von Civitai als Figur oder Extra
 anlegen. **+ LoRA-Datei …** richtet eine Figur aus einer eigenen LoRA ein; das Skript fragt im Terminalfenster nach Name und Auslösern.
 
 | Was | Wohin | So |
@@ -104,19 +104,19 @@ Unterschiede zu Windows: Translate liest Bilder nur per **Strg+V** oder Ziehen i
 | VS Code Copilot | Menü → **VS-Code-Konfiguration …** zeigt die Modell-Einträge; Adresse `http://127.0.0.1:9292/v1`, Key aus dem Manager |
 | Bild-Werkzeuge | MCP-Adresse `http://127.0.0.1:9294/mcp` – gleicher Eintrag wie in der [Windows-Anleitung](install-windows.de.md#6-vs-code-und-andere-clients) |
 
-> Der Bild-MCP für Linux ist noch nicht fertig (siehe Hinweis oben).
+> Der ComfyUI-MCP für Linux ist noch nicht fertig (siehe Hinweis oben).
 
 ## 7. Zugriff von einem anderen Rechner
 
 ```bash
 sudo ufw allow 9292/tcp   # llama-swap (Modelle)
-sudo ufw allow 9294/tcp   # Bild-MCP
+sudo ufw allow 9294/tcp   # ComfyUI-MCP
 sudo ufw allow 9296/tcp   # SearXNG (Websuche des Chats)
 ```
 
 Auf dem anderen Rechner: Server = IP des PCs, Key = derselbe.
 
-Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, SearXNG; ungetestet). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, andere Rechner und `ufw` von Hand anpassen.
+Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, ComfyUI-MCP, SearXNG; ungetestet). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, andere Rechner und `ufw` von Hand anpassen.
 
 ## 8. Test
 

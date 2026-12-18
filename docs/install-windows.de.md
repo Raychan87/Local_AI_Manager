@@ -31,7 +31,7 @@ Die Programme sind eigenständige `.exe`-Dateien. .NET muss nicht installiert we
 | `Local_AI_Chat.exe` | Chat |
 | `Local_AI_Translate.exe` | Übersetzer |
 
-3. Mehr ist nicht nötig: Vorlagen und Bild-MCP (`ComfyUI-MCP\`) bringt der Manager mit und legt sie beim Start an. Zum Aktualisieren die `.exe` ersetzen; eigene Figuren, Extras und `*.local.json` bleiben, ersetzte Dateien liegen in `Data\Backup\`.
+3. Mehr ist nicht nötig: Vorlagen und ComfyUI-MCP (`ComfyUI-MCP\`) bringt der Manager mit und legt sie beim Start an. Zum Aktualisieren die `.exe` ersetzen; eigene Figuren, Extras und `*.local.json` bleiben, ersetzte Dateien liegen in `Data\Backup\`.
 
 > Selbst bauen: `Manager\build.bat`, `Chat\build.bat`, `Translate\build.bat` (brauchen das .NET 10 SDK).
 
@@ -123,18 +123,18 @@ Auf dem PC einmal als Administrator (PowerShell):
 
 ```powershell
 netsh advfirewall firewall add rule name="Local_AI llama-swap" dir=in action=allow protocol=TCP localport=9292
-netsh advfirewall firewall add rule name="Local AI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
+netsh advfirewall firewall add rule name="Local AI ComfyUI-MCP" dir=in action=allow protocol=TCP localport=9294
 netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow protocol=TCP localport=9296
 ```
 
 | Port | Dienst |
 |---|---|
 | 9292 | llama-swap (Modelle) |
-| 9294 | Bild-MCP |
+| 9294 | ComfyUI-MCP |
 | 9296 | SearXNG (Websuche des Chats; vom Notebook nur mit API-Key) |
 | 9297 | „ComfyUI (Browser)“ ohne Anmeldung, nur auf diesem PC (belegt: ein freier Port) |
 
-Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, Bild-MCP, SearXNG). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
+Port belegt? Manager → **Einstellungen** → **Ports** (llama-swap, ComfyUI-MCP, SearXNG). Chat und Translate auf dem PC übernehmen die Ports von selbst; VS Code, Notebook und Firewall-Regeln von Hand anpassen.
 
 Fragt Windows nach `python.exe`, nur **Private Netzwerke** erlauben.
 Auf dem Notebook reicht die jeweilige `.exe`: Server = IP des PCs, Key = derselbe wie auf dem PC (`LLAMA_SWAP_KEY`).

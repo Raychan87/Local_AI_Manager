@@ -31,7 +31,7 @@ The programs are standalone `.exe` files. No .NET installation is needed.
 | `Local_AI_Chat.exe` | Chat |
 | `Local_AI_Translate.exe` | Translator |
 
-3. That is all: the Manager brings the templates and the image MCP (`ComfyUI-MCP\`) with it and creates them on start. To update, replace the `.exe` files; your own characters, extras and `*.local.json` stay, replaced files are kept in `Data\Backup\`.
+3. That is all: the Manager brings the templates and the ComfyUI-MCP (`ComfyUI-MCP\`) with it and creates them on start. To update, replace the `.exe` files; your own characters, extras and `*.local.json` stay, replaced files are kept in `Data\Backup\`.
 
 > Build it yourself: `Manager\build.bat`, `Chat\build.bat`, `Translate\build.bat` (need the .NET 10 SDK).
 
@@ -123,18 +123,18 @@ Once on the PC, as administrator (PowerShell):
 
 ```powershell
 netsh advfirewall firewall add rule name="Local_AI llama-swap" dir=in action=allow protocol=TCP localport=9292
-netsh advfirewall firewall add rule name="Local AI Bild-MCP" dir=in action=allow protocol=TCP localport=9294
+netsh advfirewall firewall add rule name="Local AI ComfyUI-MCP" dir=in action=allow protocol=TCP localport=9294
 netsh advfirewall firewall add rule name="Local AI SearXNG" dir=in action=allow protocol=TCP localport=9296
 ```
 
 | Port | Service |
 |---|---|
 | 9292 | llama-swap (models) |
-| 9294 | image MCP |
+| 9294 | ComfyUI-MCP |
 | 9296 | SearXNG (chat web search; from the notebook only with the API key) |
 | 9297 | “ComfyUI (Browser)” without sign-in, only on this PC (if taken: a free port) |
 
-Port in use? Manager → **Settings** → **Ports** (llama-swap, image MCP, SearXNG). Chat and Translate on the PC follow automatically; adjust VS Code, laptop and firewall rules by hand.
+Port in use? Manager → **Settings** → **Ports** (llama-swap, ComfyUI-MCP, SearXNG). Chat and Translate on the PC follow automatically; adjust VS Code, laptop and firewall rules by hand.
 
 If Windows asks about `python.exe`, allow **private networks** only.
 On the laptop the matching `.exe` is enough: server = IP of the PC, key = the same as on the PC (`LLAMA_SWAP_KEY`).
