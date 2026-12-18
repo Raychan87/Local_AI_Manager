@@ -8,9 +8,11 @@
   /* Form (Einstellungen → Allgemein → Form, gemeinsam für alle Local-AI-Programme): Rund = 6 px Bedienelemente, 10 px Flächen;
      --rs für Kleinteile (Inline-Code, Markierungen, Bildlaufleiste). Eckig setzt alle auf 0 (:root[data-shape="square"]). */
   --r: 6px; --R: 10px; --rs: 3px;
+  /* Seitenleisten (Chatliste, Dateibereich) sind schwebende Karten: eigene Rundung für Karte und Elemente darin */
+  --side-R: 14px; --side-r: 10px;
   color-scheme: dark;
 }
-:root[data-shape="square"] { --r: 0px; --R: 0px; --rs: 0px; }
+:root[data-shape="square"] { --r: 0px; --R: 0px; --rs: 0px; --side-R: 0px; --side-r: 0px; }
 :root[data-theme="light"] {
   --bg: #f7f6fa; --surface: #ffffff; --surface2: #efedf4; --line: #d6d2de; --text: #1e1b24; --muted: #6b6577;
   --accent: #7b3fe4; --accentDark: #e9dffc; --red: #c62f28; --yellow: #8a6100; --green: #1e8a4c; --blue: #2f6fd6;
@@ -33,12 +35,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #app { display: flex; height: 100%; overflow: hidden; border-top: 1px solid var(--line); }
 
 /* ---------------- Seitenleiste */
-#sidebar { width: 250px; flex: none; position: relative; background: var(--sidebar); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 12px; gap: 10px; min-width: 0; }
+#sidebar, #filePanel { --r: var(--side-r); background: var(--sidebar); border: 1px solid var(--line); border-radius: var(--side-R); }
+#sidebar { width: 250px; flex: none; position: relative; margin: 8px 0 8px 8px; display: flex; flex-direction: column; padding: 12px; gap: 10px; min-width: 0; }
 #sidebarResize { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
 /* Griffe am Rand (Seitenleiste, Dateibereich): kleine Lasche mit Pfeil, mittig; der übrige Rand bleibt zum Ziehen der Breite */
 .edgeHandle { position: absolute; top: 50%; transform: translateY(-50%); width: 14px; height: 44px; padding: 0; z-index: 4;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
-  background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
+  background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r); }
 /* Pfeil als Dreieck aus Rändern (Zeichen wie ◀ zeigt Windows als Emoji) */
 .edgeHandle::before { content: ""; border: 4px solid transparent; }
 .edgeHandle.left::before { border-right: 5px solid currentColor; border-left-width: 0; }
@@ -46,10 +49,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Hover: Akzentfarbe über deckender Fläche – sonst scheint die Randlinie durch */
 .edgeHandle:hover { color: var(--text); border-color: var(--accentLine); background: linear-gradient(var(--accentSoft), var(--accentSoft)), var(--surface); }
 .edgeHandle[hidden] { display: none; }
+/* waagerechte Griffe (Terminal unten): Pfeil nach oben bzw. unten */
+.edgeHandle.up, .edgeHandle.down { top: auto; left: 50%; transform: translateX(-50%); width: 44px; height: 14px; }
+.edgeHandle.up::before { border-bottom: 5px solid currentColor; border-top-width: 0; }
+.edgeHandle.down::before { border-top: 5px solid currentColor; border-bottom-width: 0; }
 #sidebarHandle { right: -8px; }
 #filePanelHandle { left: -8px; }
 #chatView { position: relative; }
-#filePanelOpen { right: 0; border-right: 0; border-radius: 6px 0 0 6px; }
+#filePanelOpen { right: 0; border-right: 0; border-radius: var(--r) 0 0 var(--r); }
 .sidebarTop { display: flex; gap: 6px; align-items: center; }
 #newChat { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
@@ -530,7 +537,7 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 #mainRow { flex: 1; display: flex; min-height: 0; }
 #mainRow > .view { min-width: 640px; }   /* der Chat wird nicht schmaler (Dateibereich daneben); 640: Knopfleiste bleibt einzeilig */
 #filesButton { flex: none; }
-#filePanel { width: 520px; flex: none; position: relative; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--sidebar); min-width: 0; }
+#filePanel { width: 520px; flex: none; position: relative; margin: 8px 8px 8px 0; display: flex; flex-direction: column; min-width: 0; }
 #filePanel[hidden] { display: none; }
 #filePanelResize { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
 #filePanel .panelHead { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
@@ -571,7 +578,7 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .treeRow.dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accentSoft); }
 .listRow .kind { width: 18px; text-align: center; flex: none; }
 .filePage > .muted { padding: 6px 8px; }
-#fileViewer { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#fileViewer { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 0 0 var(--side-R) var(--side-R); }
 #fileViewer[hidden] { display: none; }
 .viewerHead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 #viewerTitle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -647,7 +654,29 @@ select.ctl { display: block; padding: 0 8px; text-overflow: ellipsis; overflow: 
 
 /* Statuszeile unter der Eingabe: live Token/s, geladene Modelle, Dateibereich */
 #statusBar { max-width: 860px; width: calc(100% - 44px); margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 6px; }
-#statusBar #filesButton { flex: none; font-size: 12px; padding: 2px 10px; }
+#statusBar #filesButton, #statusBar #termButton { flex: none; font-size: 12px; padding: 2px 10px; }
+
+/* ---------------- Terminal unten (xterm.js): schwebende Karte wie die Seitenleisten, Höhe ziehbar */
+#termOpen { bottom: 0; border-bottom: 0; border-radius: var(--r) var(--r) 0 0; }
+#termPanel { --r: var(--side-r); flex: none; position: relative; height: var(--termHeight, 260px); min-height: 100px; margin: 0 8px 8px;
+  display: flex; flex-direction: column; background: var(--sidebar); border: 1px solid var(--line); border-radius: var(--side-R); }
+#termPanel[hidden] { display: none; }
+#termSplit { position: absolute; left: 0; right: 0; top: -4px; height: 7px; cursor: row-resize; z-index: 3; }
+#termSplit:hover { background: var(--accentSoft); }
+#termHandle { top: -8px; }
+#termPanel .panelHead { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--line); min-width: 0; }
+#termTabs { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+#termTabs .tab { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; white-space: nowrap; flex: 0 1 auto; min-width: 0; font-size: 13px; }
+#termTabs .tab .lbl { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#termTabs .tab.ended .lbl { text-decoration: line-through; opacity: .7; }
+#termTabs .tab .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; border-radius: var(--rs); font-size: 12px; }
+#termTabs .tab .x:hover { color: var(--text); background: var(--surface2); }
+#termShell { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 1px 6px; font-size: 12.5px; max-width: 140px; }
+#termBody { flex: 1; min-height: 0; position: relative; padding: 4px 0 4px 10px; overflow: hidden; border-radius: 0 0 var(--side-R) var(--side-R); }
+.termView { position: absolute; inset: 4px 0 4px 10px; }
+.termView[hidden] { display: none; }
+.termView .xterm { height: 100%; }
+.termView .xterm-viewport { background: transparent !important; }
 
 /* Eigene Kontextmenüs: Trennlinie, ausgegraute Einträge; Umbenennen im Ordner-Baum */
 #contextMenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }

@@ -89,6 +89,7 @@ internal sealed class ChatController : IDisposable
         GitClient.TrustedRepos = settings.TrustedRepos;
         Central.Migrate(settings);   // bisherige eine Zentrale wird „Privat“
         browser =new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
+        terminals = new TerminalManager(Post);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
         Appearance.Load(Appearance.ParseTheme(settings.Theme));
         Appearance.Watch();
@@ -168,6 +169,22 @@ internal sealed class ChatController : IDisposable
         llm.Dispose();
         mcp.Dispose();
         browser.Dispose();
+        terminals.Dispose();
+    }
+
+    /// <summary>Terminals unten im Chat (eigene Shells und Reiter „KI“ mit den Befehlen der KI).</summary>
+    private readonly TerminalManager terminals;
+
+    /// <summary>Startordner eines neuen Terminals: erster Ordner des Chats mit Vollzugriff, sonst der Benutzerordner.</summary>
+    private string TerminalFolder()
+    {
+        try
+        {
+            if (ChatGrants(chat?.Folders ?? new(), Projects.Load(chat?.ProjectId), chat).FirstOrDefault(g => g.Write) is GrantedLocation g
+                && Directory.Exists(g.Root)) return g.Root;
+        }
+        catch (Exception ex) { AppLog.Error(ex); }
+        return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
 
     /// <summary>Browser der KI (ein Fenster für alle Chats, Knopf „Browser“).</summary>
@@ -344,6 +361,7 @@ internal sealed class ChatController : IDisposable
                     StartupTimes.Mark("Oberfläche laden");
                     if (m!["timing"]?.GetValue<string>() is { Length: > 0 } timing) StartupTimes.Detail(timing);
                     ready = true;
+                    terminals.CloseAll();   // Oberfläche neu geladen: ihre Terminals gibt es nicht mehr
                     Post(LanguageMessage());   // zuerst, damit alles Folgende gleich in der richtigen Sprache erscheint
                     Post(new JsonObject
                     {
@@ -417,6 +435,14 @@ internal sealed class ChatController : IDisposable
                 case "theme":
                     host.SetDarkMode(m!["dark"]?.GetValue<bool>() ?? true);
                     break;
+                case "termShells": Post(terminals.ShellsMessage()); break;
+                case "termOpen":
+                    terminals.Open(m!["id"]?.GetValue<string>() ?? "", m["shell"]?.GetValue<string>() ?? "", TerminalFolder(),
+                                   m["cols"]?.GetValue<int>() ?? 80, m["rows"]?.GetValue<int>() ?? 24);
+                    break;
+                case "termInput": terminals.Input(m!["id"]?.GetValue<string>() ?? "", m["data"]?.GetValue<string>() ?? ""); break;
+                case "termResize": terminals.Resize(m!["id"]?.GetValue<string>() ?? "", m["cols"]?.GetValue<int>() ?? 80, m["rows"]?.GetValue<int>() ?? 24); break;
+                case "termClose": terminals.Close(m!["id"]?.GetValue<string>() ?? ""); break;
                 case "minWidth":
                     host.SetMinWidth(m!["width"]?.GetValue<double>() ?? 0, m["scale"]?.GetValue<double>() ?? 1);
                     break;
@@ -2030,7 +2056,7 @@ internal sealed class ChatController : IDisposable
         Conversation runChat = chat;
         Project? project = Projects.Load(chat.ProjectId);
         var files = new FileTools(ChatGrants(chat.Folders, project, chat, (m["attachments"] as JsonArray)?.Count > 0, run: true, images: imageTools), chat.Commands, chat.Mode,
-                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision };
+                                  ConfirmAsync, change => RecordChange(runChat, change)) { Vision = model.Vision, Mirror = terminals };
         return new RunOptions
         {
             Project = project, Hub = Central.HubOf(chat, project), Web = webTools, Images = imageTools,

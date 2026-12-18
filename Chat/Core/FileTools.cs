@@ -108,6 +108,9 @@ internal sealed class FileTools
     /// </summary>
     public void MarkWeb() => web.Read = true;
 
+    /// <summary>Befehle (run_command) live im Reiter „KI“ des Terminals zeigen; null = nirgends.</summary>
+    public ICommandMirror? Mirror { get; init; }
+
     /// <summary>Höchstens so viele Zeichen je Inhalt in Rückfrage und „Geändert“.</summary>
     public const int MaxPreviewChars = 1_000_000;
 
@@ -1004,6 +1007,7 @@ internal sealed class FileTools
         var change = new FileChange { Kind = "command", Path = shown, After = command, Shell = !OperatingSystem.IsWindows() ? "bash" : cmd ? "cmd" : "powershell" };
         await Allow(Lang.T("files.confirm.command", shown), change, ct);
         Done(change);
+        string? run = Mirror?.Start(command, change.Shell, dir);
 
         var start = new ProcessStartInfo
         {
@@ -1033,12 +1037,14 @@ internal sealed class FileTools
         }
         start.Environment["PYTHONIOENCODING"] = "utf-8";
         using Process process = Process.Start(start) ?? throw new ToolException(Lang.T("files.command.startFailed"));
+        using CancellationTokenRegistration cancelled = run != null ? ct.Register(() => Mirror!.End(run, Lang.T("terminal.ai.cancelled"))) : default;
         process.StandardInput.Close();
         var output = new StringBuilder();
         void Add(string? line)
         {
             if (line == null) return;
             lock (output) { if (output.Length < MaxOutputChars * 2) output.AppendLine(line); }
+            if (run != null) Mirror!.Output(run, line);
         }
         process.OutputDataReceived += (_, e) => Add(e.Data);
         process.ErrorDataReceived += (_, e) => Add(e.Data);
@@ -1055,6 +1061,7 @@ internal sealed class FileTools
             timedOut = true;
         }
         if (!timedOut) process.WaitForExit();   // restliche Ausgabe abholen
+        if (run != null) Mirror!.End(run, timedOut ? Lang.T("files.command.timeout", timeout) : Lang.T("files.command.exit", process.ExitCode));
         string text;
         lock (output) text = output.ToString().TrimEnd();
         if (text.Length > MaxOutputChars) text = text[..(MaxOutputChars / 2)] + "\n… " + Lang.T("common.truncated") + " …\n" + text[^(MaxOutputChars / 2)..];

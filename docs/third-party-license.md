@@ -14,6 +14,7 @@ Alles, was der Manager erst auf Wunsch von den Anbietern lädt, steht in der let
 | [highlight.js](https://github.com/highlightjs/highlight.js) 11.12.0 | Code einfärben | BSD-3-Clause, © Ivan Sagalaev, Josh Goebel |
 | [Asciidoctor.js](https://github.com/asciidoctor/asciidoctor.js) 3.0.4 | AsciiDoc darstellen | MIT, © Dan Allen, Guillaume Grossetie, Anthonny Quérouil |
 | [mermaid](https://github.com/mermaid-js/mermaid) 12.4.0 | Diagramme | MIT, © Knut Sveidqvist (enthält u. a. d3, ISC) |
+| [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 mit @xterm/addon-fit 0.11.0 | Terminal unten im Chat | MIT, © The xterm.js authors, SourceLair, Christopher Jeffrey |
 
 ### Chat – Windows / Linux
 

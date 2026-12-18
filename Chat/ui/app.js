@@ -1703,6 +1703,7 @@ function applyTheme() {
   // Diagramme passend zum Design neu zeichnen (nicht die Druckkopie, die bleibt hell)
   if (applyTheme.dark !== undefined && applyTheme.dark !== dark) drawMermaid([...document.querySelectorAll(".mermaid[data-src], .mermaidError[data-src]")].filter((x) => !x.closest("#printArea")), dark);
   applyTheme.dark = dark;
+  if (typeof termApplyTheme === "function") termApplyTheme();   // Terminal unten (terminal.js)
   post({ type: "theme", dark });
 }
 /** Akzentfarben als eigene Regeln für Dunkel und Hell – so stimmen sie auch beim Druck (immer hell) und beim Systemwechsel. */
@@ -2744,6 +2745,8 @@ const CHAT_MIN = 640, SIDEBAR_MIN = 200, SIDEBAR_MAX = 420, PANEL_MIN = 300;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { } };
 const sidebarWidth = () => $("#sidebar").getBoundingClientRect().width;
+/** Abstand der schwebenden Seitenleisten zum Fensterrand (margin in app.css). */
+const SIDE_GAP = 8;
 
 /**
  * Mindestbreite des Chats: alle Knöpfe der Eingabeleiste in einer Zeile (Knöpfe + Abstände + Innenabstand und Rand der
@@ -2761,7 +2764,7 @@ function chatMin() {
 
 /** Dateibereich höchstens so breit, dass der Chat seine Mindestbreite (chatMin) behält. */
 function fitPanel(width) {
-  const max = Math.max(PANEL_MIN, innerWidth - sidebarWidth() - chatMin());
+  const max = Math.max(PANEL_MIN, innerWidth - sidebarWidth() - chatMin() - 2 * SIDE_GAP);
   const w = Math.max(PANEL_MIN, Math.min(max, width ?? $("#filePanel").getBoundingClientRect().width));
   $("#filePanel").style.width = w + "px";
   return w;
@@ -2774,7 +2777,7 @@ let reportedMinWidth = "";
 function fitLayout() {
   const panelOpen = !$("#filePanel").hidden;
   if (panelOpen) fitPanel();
-  const width = Math.ceil(sidebarWidth() + chatMin() + (panelOpen ? PANEL_MIN : 0)), scale = devicePixelRatio || 1;
+  const width = Math.ceil(sidebarWidth() + SIDE_GAP + chatMin() + (panelOpen ? PANEL_MIN + SIDE_GAP : 0)), scale = devicePixelRatio || 1;
   if (`${width}/${scale}` === reportedMinWidth) return;
   reportedMinWidth = `${width}/${scale}`;
   post({ type: "minWidth", width, scale });
@@ -2814,13 +2817,13 @@ function drag(e, rows, move, done) {
 $("#sidebarResize").onmousedown = (e) => drag(e, false,
   (ev) => {
     // nur so breit, dass Chat und Dateibereich ihr Minimum behalten (sonst würde das Fenster breiter)
-    const room = innerWidth - chatMin() - ($("#filePanel").hidden ? 0 : PANEL_MIN);
-    setSidebarWidth(Math.min(ev.clientX, Math.max(sidebarWidth(), room)));
+    const room = innerWidth - SIDE_GAP - chatMin() - ($("#filePanel").hidden ? 0 : PANEL_MIN + SIDE_GAP);
+    setSidebarWidth(Math.min(ev.clientX - SIDE_GAP, Math.max(sidebarWidth(), room)));
     fitLayout();
   },
   () => store("sidebarWidth", Math.round(sidebarWidth())));
 $("#filePanelResize").onmousedown = (e) => drag(e, false,
-  (ev) => fitPanel(innerWidth - ev.clientX),
+  (ev) => fitPanel(innerWidth - ev.clientX - SIDE_GAP),
   () => store("filePanelWidth", Math.round($("#filePanel").getBoundingClientRect().width)));
 $("#fileSplit").onmousedown = (e) => {
   const panel = $("#filePanel"), top = $("#fileLists").getBoundingClientRect().top, total = panel.getBoundingClientRect().bottom - top;
@@ -3940,6 +3943,7 @@ function onLanguage(m) {
   for (const e of document.querySelectorAll("[data-tip]")) delete e.dataset.tip;   // gemerkte Tooltips (setImagesOff) sind in der alten Sprache
   applyI18n();
   applyI18n(finalBox);   // „Fertiger Prompt“ (cards.js) hängt nicht immer im Dokument
+  if (typeof termTabs === "function") { for (const t of term.list) if (t.kind === "ai") t.name = T("ui.terminal.ai"); termTabs(); }   // Terminal-Reiter
   buildCatalog();        // Kartennamen; der Katalog kann schon vor der Sprache geladen sein
   if (first) return;     // beim Start zeichnen die folgenden Nachrichten alles
   setImagesOff(state.imagesOff || null);
@@ -4136,7 +4140,13 @@ bridge.listen((m) => {
     case "pcImages": showPcImages(m); break;
     case "pcThumb": pcThumb(m); break;
     case "fileImage": fileImage(m); break;
-    case "pasteText": pasteText(m.text, m.image); break;
+    case "pasteText": if (!termPasted(m.text)) pasteText(m.text, m.image); break;
+    // Terminal unten (terminal.js)
+    case "termShells": termShellsArrived(m.shells); break;
+    case "termOpened": termOpened(m); break;
+    case "termOutput": termOutput(m); break;
+    case "termExit": termExit(m); break;
+    case "termAi": termAi(m); break;
     case "imageProgress": fillProgress($("#imageStatus"), m); break;
     case "imageResult":
       state.imageBusy = false; $("#imageRun").textContent = T("ui.image.run");
