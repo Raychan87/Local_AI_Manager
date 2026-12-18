@@ -62,17 +62,28 @@ function termCreate(kind, shellId) {
   const fit = new FitAddon.FitAddon();
   xt.loadAddon(fit);
   xt.open(box);
-  const name = kind === "ai" ? T("ui.terminal.ai") : term.shells?.find((s) => s.id === shellId)?.name || shellId;
-  const t = { id, kind, xt, fit, box, name, alive: kind !== "ai", folder: "" };
+  // Shells nummeriert: „PowerShell [1]“, „PowerShell [2]“ … (kleinste freie Nummer je Shell; erscheint auch im Dateinamen)
+  const base = term.shells?.find((s) => s.id === shellId)?.name || shellId;
+  let num = 1;
+  while (kind === "shell" && term.list.some((x) => x.kind === "shell" && x.base === base && x.num === num)) num++;
+  const name = kind === "ai" ? T("ui.terminal.ai") : `${base} [${num}]`;
+  const t = { id, kind, xt, fit, box, name, base, num, alive: kind !== "ai", folder: "", marks: [] };
   term.list.push(t);
   if (kind === "shell") {
-    xt.onData((data) => { if (t.alive) post({ type: "termInput", id, data }); });
+    xt.onData((data) => {
+      if (!t.alive) return;
+      // Enter nach einer Eingabe (Tippen, Einfügen, Pfeil hoch): hier beginnt ein Befehl (für „Letzte 2 Befehle“)
+      if (data.replace(/\r/g, "").length) t.typed = true;
+      if (data.includes("\r")) { if (t.typed) termMark(t); t.typed = false; }
+      post({ type: "termInput", id, data });
+    });
     xt.onResize(({ cols, rows }) => { if (t.alive) post({ type: "termResize", id, cols, rows }); });
   }
   xt.attachCustomKeyEventHandler((e) => termKey(t, e));
   box.addEventListener("contextmenu", (e) => termMenu(e, t));
   termSelect(id, kind === "shell");
-  if (kind === "shell") post({ type: "termOpen", id, shell: shellId, cols: xt.cols, rows: xt.rows });
+  // Startordner: im Projekt der Projektordner (C# entscheidet, siehe TerminalFolder)
+  if (kind === "shell") post({ type: "termOpen", id, shell: shellId, cols: xt.cols, rows: xt.rows, projectId: state.selectedProject || state.chat?.projectId || null });
   return t;
 }
 
@@ -109,6 +120,7 @@ function termMenu(e, t) {
   showMenu(e.clientX, e.clientY, [
     [T("common.copy"), () => post({ type: "copyText", text: sel }), !sel],
     [T("common.paste"), () => termPaste(t), t.kind !== "shell" || !t.alive],
+    [T("ui.terminal.toAi.selection"), () => termToAi(t, "selection"), !sel],
     null,
     [T("common.selectAll"), () => t.xt.selectAll()],
     [T("ui.terminal.clear"), () => t.xt.clear()],
@@ -162,7 +174,7 @@ function termClose(id) {
 
 function termOpened(m) {
   const t = termById(m.id); if (!t) return;
-  t.name = m.shell; t.folder = m.folder; termTabs();
+  t.base = m.shell; t.name = `${m.shell} [${t.num}]`; t.folder = m.folder; termTabs();
 }
 function termOutput(m) { termById(m.id)?.xt.write(m.data); }
 function termExit(m) {
@@ -200,11 +212,48 @@ function termAi(m) {
     t = termCreate("ai");
   }
   if (m.event === "start") {
+    termMark(t);
     if ($("#termPanel").hidden) { $("#termPanel").hidden = false; $("#termOpen").hidden = true; $("#termButton").classList.add("on"); }
     if (term.active !== "ai") termSelect("ai", false); else termFit(false);
     t.xt.write(`${TERM_HL.dim}── ${m.shell} · ${m.folder}${TERM_HL.off}\r\n\x1b[1;35m❯${TERM_HL.off} ${termHighlight(m.command)}\r\n`);
   } else if (m.event === "output") t.xt.write(m.text.replace(/\r?\n/g, "\r\n") + "\r\n");
   else if (m.event === "end") t.xt.write(`${TERM_HL.dim}${m.text}${TERM_HL.off}\r\n\r\n`);
+}
+
+// ---------------- Terminal an die KI: letzte 2 Befehle oder ganzer Verlauf als Textanhang
+/** Zeile, in der gerade Enter gedrückt wurde (Marker wandert beim Scrollen mit). */
+function termMark(t) {
+  const marker = t.xt.registerMarker(0);
+  if (marker) { t.marks.push(marker); marker.onDispose(() => { t.marks = t.marks.filter((x) => x !== marker); }); }
+}
+
+/** Text des Puffers ab Zeile from (umgebrochene Zeilen wieder zusammen, Leerzeilen am Ende weg). */
+function termText(t, from = 0) {
+  const b = t.xt.buffer.active, lines = [];
+  for (let i = Math.max(0, from); i < b.length; i++) {
+    const l = b.getLine(i); if (!l) continue;
+    const s = l.translateToString(true);
+    if (l.isWrapped && lines.length) lines[lines.length - 1] += s; else lines.push(s);
+  }
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.join("\n");
+}
+
+/** mode: "last" (letzte 2 Befehle), "all" (ganzer Verlauf), "selection" (markierter Text). */
+function termToAi(t, mode) {
+  let text;
+  if (mode === "selection") text = t.xt.getSelection().replace(/\s+$/, "");
+  else {
+    const marks = t.marks.filter((m) => !m.isDisposed && m.line >= 0);
+    text = termText(t, mode === "last" && marks.length ? marks[Math.max(0, marks.length - 2)].line : 0);
+  }
+  if (!text.trim()) { toast(T("ui.terminal.toAi.empty")); return; }
+  // Dateiname: Datum_Uhrzeit_Terminal_Shell, z. B. 2026-12-18_20-33-09_Terminal_Git-Bash.txt
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+  const shell = (t.name || "Shell").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const head = `${t.name}${t.folder ? " – " + t.folder : ""}\n${T("ui.terminal.toAi." + mode)}\n\n`;
+  addAttachments([new File([head + text + "\n"], `${stamp}_Terminal_${shell}.txt`, { type: "text/plain" })]);
 }
 
 // ---------------- Bedienung
@@ -213,6 +262,16 @@ $("#termOpen").onclick = () => setTermPanel(true);
 $("#termHandle").onclick = () => setTermPanel(false);
 $("#termHide").onclick = () => setTermPanel(false);
 $("#termNew").onclick = () => termNew();
+$("#termToAi").onclick = (e) => {
+  const t = termActive(); if (!t) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    [T("ui.terminal.toAi.selection"), () => termToAi(t, "selection"), !t.xt.hasSelection()],
+    [T("ui.terminal.toAi.last"), () => termToAi(t, "last")],
+    [T("ui.terminal.toAi.all"), () => termToAi(t, "all")],
+  ]);
+  e.stopPropagation();
+};
 $("#termClear").onclick = () => { const t = termActive(); if (t) { t.xt.clear(); t.xt.focus(); } };
 $("#termShell").onchange = () => store("termShell", $("#termShell").value);
 // Strg+Ö (deutsche Tastatur) bzw. Strg+` (US): gleiche Taste, keyCode 192 – wie in VS Code

@@ -175,11 +175,15 @@ internal sealed class ChatController : IDisposable
     /// <summary>Terminals unten im Chat (eigene Shells und Reiter „KI“ mit den Befehlen der KI).</summary>
     private readonly TerminalManager terminals;
 
-    /// <summary>Startordner eines neuen Terminals: erster Ordner des Chats mit Vollzugriff, sonst der Benutzerordner.</summary>
-    private string TerminalFolder()
+    /// <summary>
+    /// Startordner eines neuen Terminals: im Projekt (angewählt oder Chat im Projekt) der Projektordner, sonst der erste
+    /// Ordner des Chats mit Vollzugriff, sonst der Benutzerordner.
+    /// </summary>
+    private string TerminalFolder(string? projectId)
     {
         try
         {
+            if (Projects.Load(projectId ?? chat?.ProjectId) is Project p && p.Path.Length > 0 && Directory.Exists(p.Path)) return p.Path;
             if (ChatGrants(chat?.Folders ?? new(), Projects.Load(chat?.ProjectId), chat).FirstOrDefault(g => g.Write) is GrantedLocation g
                 && Directory.Exists(g.Root)) return g.Root;
         }
@@ -437,7 +441,7 @@ internal sealed class ChatController : IDisposable
                     break;
                 case "termShells": Post(terminals.ShellsMessage()); break;
                 case "termOpen":
-                    terminals.Open(m!["id"]?.GetValue<string>() ?? "", m["shell"]?.GetValue<string>() ?? "", TerminalFolder(),
+                    terminals.Open(m!["id"]?.GetValue<string>() ?? "", m["shell"]?.GetValue<string>() ?? "", TerminalFolder(m["projectId"]?.GetValue<string>()),
                                    m["cols"]?.GetValue<int>() ?? 80, m["rows"]?.GetValue<int>() ?? 24);
                     break;
                 case "termInput": terminals.Input(m!["id"]?.GetValue<string>() ?? "", m["data"]?.GetValue<string>() ?? ""); break;
