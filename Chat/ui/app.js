@@ -59,7 +59,7 @@ const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],
   locations: [], projects: [], skills: [], central: null,
-  // Einstellungen des offenen Chats; hub: Bereich (work, private, anonymous), hubLocked: im Projekt oder Work/Privat nach der 1. Nachricht fest
+  // Einstellungen des offenen Chats; hub: ID des Bereichs oder anonymous (Frei), hubLocked: im Projekt (legt das Projekt fest)
   chat: { projectId: null, hub: "anonymous", hubLocked: false, folders: [], mode: "askChanges", commands: false, git: { ...GIT_DEFAULT }, changes: [] },
   dragChat: null,                             // gerade gezogener Chat (Drag & Drop in Projekte)
 };
@@ -472,9 +472,8 @@ function showChat(c) {
   state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous", hubLocked: !!c.hubLocked,
                  folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, git: { ...GIT_DEFAULT, ...(c.git || {}) }, changes: c.changes || [] };
   showHub();
-  // angewähltes Projekt folgt dem offenen Chat (Chat ohne Projekt: keine Auswahl)
-  state.selectedProject = state.chat.projectId;
-  if (state.chatList) showChatList(state.chatList);
+  // Seitenleiste folgt dem offenen Chat (Projekt, Bereich bzw. Frei); beim allerersten Chat gilt der gemerkte Ort
+  followChat(!!c.messages?.length);
   refreshFilePanel();
   showFolderButton(); $("#folderPanel").hidden = true;
   markChatList();
@@ -1321,39 +1320,82 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#imagePropsDialog").hidden) { $("#imagePropsDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#providerDialog").hidden) { $("#providerDialog").hidden = true; providerEdit = null; return; }
   if (e.key === "Escape" && !$("#skillDialog").hidden) { $("#skillDialog").hidden = true; return; }
-  if (e.key === "Escape" && !$("#projectDeleteDialog").hidden) { $("#projectDeleteDialog").hidden = true; return; }
-  if (e.key === "Escape" && !$("#projectDialog").hidden) { $("#projectDialog").hidden = true; return; }
+  if (e.key === "Escape" && !$("#deleteDialog").hidden) { $("#deleteDialog").hidden = true; return; }
   if (e.key === "Escape" && !$("#folderPanel").hidden) { $("#folderPanel").hidden = true; return; }
+  // Formulare im Mittelbereich (Einstellungen, Bereich, Projekt): Escape = Abbrechen
+  if (e.key === "Escape" && ["settingsView", "areaView", "projectView"].some((id) => !$("#" + id).hidden)) { showTab("chatView"); return; }
   if (e.key === "Escape") { $("#lightbox").hidden = true; $("#contextMenu").hidden = true; if (state.busy) post({ type: "stop" }); }
   if (e.ctrlKey && e.key.toLowerCase() === "n") { e.preventDefault(); newChat(); }
 });
 
 // ------------------------------------------------------------------ Seitenleiste
 
-/** „＋ Neuer Chat“: im angewählten Projekt, sonst ohne Projekt (anonym). */
-function newChat() { if (state.busy) return; showTab("chatView"); post({ type: "newChat", projectId: state.selectedProject }); input.focus(); }
-$("#newChat").onclick = newChat;
+/*
+ * Aufbau (Entscheidungen des Nutzers 18.12.2026, Vorlage docs/archive/2026-12-18/sidebar-mockup.html): eine Karte mit
+ * Symbolspalte links (☰, Frei, ComfyUI, Projekte ohne Bereich, Bereiche, ＋ Neu) und der Liste des gewählten Ortes rechts.
+ * state.nav = { kind: "free" | "area" | "project", id }: was die Liste zeigt und wo „＋ Neuer Chat“ den Chat anlegt.
+ */
+const AREA_ICONS = ["🏠", "🛠", "💼", "🎮", "📷", "🌱", "📚", "⭐"], PROJECT_ICONS = ["📁", "🚀", "🌐", "🎮", "📷", "🧩", "🔧", "⭐"];
+state.nav = { kind: "free", id: null };
 
-/** Bereiche: Wert, Name in der Seitenleiste, Zeichen. Reihenfolge wie in der Seitenleiste. */
-const HUBS = [["work", "💼"], ["private", "🏠"], ["anonymous", "🔒"]];   // Name: Schlüssel hub.<bereich>
-const hubLabel = (hub) => { const h = HUBS.find((x) => x[0] === hub) || HUBS[2]; return `${h[1]} ${T("hub." + h[0])}`; };
+/** Bereiche (areas.json, Reihenfolge wie gespeichert), dazu „Frei“ (Wert anonymous) am Ende. */
+const areaList = () => state.central?.areas || [];
+const findArea = (hub) => areaList().find((a) => a.id === hub);
+const findProject = (id) => state.projects.find((p) => p.id === id);
+const hubIds = () => [...areaList().map((a) => a.id), "anonymous"];
+const knownHub = (hub) => (findArea(hub) ? hub : "anonymous");
+const hubLabel = (hub) => { const a = findArea(hub); return a ? `${a.icon} ${a.name}` : "💬 " + T("hub.anonymous"); };
+/** Nur lokale KI im Bereich (Frei: alle Modelle). */
+const localOnly = (hub) => { const a = findArea(hub); return !!a && !a.external; };
+/**
+ * Verschieben von einem Bereich in einen anderen: Rückfrage nur, wenn Inhalte aus „Nur lokale KI“ zu externen Anbietern
+ * gelangen könnten (Entscheidung des Nutzers 18.12.2026). true = verschieben.
+ */
+const moveAllowed = (from, to) => !(localOnly(from) && !localOnly(to)) || confirm(T("area.leak.confirm", hubLabel(from), hubLabel(to)));
 /** Tatsächlicher Bereich eines Chats der Liste: im Projekt der des Projekts. */
-function chatHub(c) { const p = c.projectId && state.projects.find((x) => x.id === c.projectId); return p ? p.hub : (c.hub || "anonymous"); }
+function chatHub(c) { const p = c.projectId && findProject(c.projectId); return p ? p.hub : knownHub(c.hub); }
+/** Ort eines Chats für die Seitenleiste: Projekt, sonst Bereich, sonst Frei. */
+function navOf(projectId, hub) {
+  if (projectId && findProject(projectId)) return { kind: "project", id: projectId };
+  return findArea(hub) ? { kind: "area", id: hub } : { kind: "free", id: null };
+}
+/** Gilt der Ort noch (Bereich/Projekt gelöscht → Frei)? */
+function validNav(n) {
+  if (n?.kind === "area" && findArea(n.id)) return n;
+  if (n?.kind === "project" && findProject(n.id)) return n;
+  return { kind: "free", id: null };
+}
+/** Bereich und Projekt, in denen ein neuer Chat am Ort landet. */
+function navTarget(n = state.nav) {
+  if (n.kind === "project") return { projectId: n.id, hub: findProject(n.id)?.hub || "anonymous" };
+  return { projectId: null, hub: n.kind === "area" ? n.id : "anonymous" };
+}
 
-/** Auswahl des Bereichs neben „Helfer“: vor der 1. Nachricht wählbar, Anonym auch danach (nur zu Work/Privat); im Projekt gesperrt. */
+/** Auswahllisten der Bereiche (Eingabeleiste, Projekt, Skill-Art) neu füllen. */
+function fillHubSelects() {
+  const fill = (sel, ids, label) => {
+    const v = sel.value; sel.innerHTML = "";
+    for (const id of ids) { const o = el("option", null, label(id)); o.value = id; sel.append(o); }
+    sel.value = ids.includes(v) ? v : ids[0];
+  };
+  fill($("#hubSelect"), hubIds(), hubLabel);
+  fill($("#projectHub"), hubIds(), (id) => id === "anonymous" ? T("project.hub.none") : hubLabel(id));
+  fill($("#skillScope"), ["shared", ...areaList().map((a) => a.id)], (id) => id === "shared" ? T("settings.skills.scope.shared") : hubLabel(id));
+  showHub();
+}
+
+/** Auswahl des Bereichs neben „Helfer“: jederzeit wählbar, im Projekt gesperrt (legt das Projekt fest). */
 function showHub() {
   const s = $("#hubSelect");
-  s.value = state.chat.hub; s.disabled = state.chat.hubLocked;
+  s.value = knownHub(state.chat.hub); s.disabled = state.chat.hubLocked;
   fitLayout();   // gesperrt ohne Pfeil: andere Breite
-  s.title = state.chat.projectId ? T("hub.title.project")
-    : state.chat.hubLocked ? T("hub.title.locked")
-    : T("hub.title.free");
+  s.title = state.chat.projectId ? T("hub.title.project") : T("hub.title.free");
 }
 $("#hubSelect").onchange = () => {
   if (state.chat.hubLocked) return;
   const hub = $("#hubSelect").value;
   const saved = (state.chatList || []).some((c) => c.id === state.chatId);   // hat schon Nachrichten
-  if (saved && !confirm(T("hub.move.confirm", hubLabel(hub)))) {
+  if (saved && !moveAllowed(state.chat.hub, hub)) {
     showHub(); return;
   }
   state.chat.hub = hub;
@@ -1361,20 +1403,88 @@ $("#hubSelect").onchange = () => {
   refreshFilePanel();
 };
 
-/** Auf- und zugeklappte Abschnitte (Projekte, Bereiche, einzelne Projekte) bleiben gespeichert. */
-function isOpen(key, standard) { const v = stored("fold:" + key); return v === null ? standard : v === "1"; }
-function fold(key, standard) { store("fold:" + key, isOpen(key, standard) ? "0" : "1"); if (state.chatList) showChatList(state.chatList); }
+/** „＋ Neuer Chat“ (auch Strg+N): am gewählten Ort der Seitenleiste. */
+function newChat() {
+  if (state.busy) return;
+  showTab("chatView");
+  post({ type: "newChat", ...navTarget() });
+  input.focus();
+}
+$("#newChat").onclick = newChat;
 
-/** Kopfzeile eines Abschnitts: +/− links vom Namen, Klick klappt auf und zu; actions rechts. */
-/** select: Klick auf die Zeile wählt aus (Projekte); ohne select klappt die ganze Zeile auf und zu. */
-function sectionHead(cls, key, standard, text, actions = [], select = null) {
-  const open = isOpen(key, standard);
-  const h = el("div", cls);
-  const b = el("button", "fold", open ? "−" : "+"); b.title = open ? T("common.collapse") : T("common.expand");
-  b.onclick = (ev) => { ev.stopPropagation(); fold(key, standard); };
-  h.append(b, el("span", "title", text), ...actions);
-  h.onclick = (ev) => { if (actions.includes(ev.target)) return; if (select) select(); else fold(key, standard); };
-  return { head: h, open };
+/**
+ * Ort wählen (Klick in der Symbolspalte oder auf ein Projekt): Liste zeigt ihn, und gehört der offene Chat nicht dorthin,
+ * beginnt ein neuer leerer Chat an diesem Ort (wie in der Vorlage). So zeigen Dateibereich („Wissen“) und Eingabeleiste
+ * immer den gewählten Ort, und die nächste Nachricht geht dorthin, wo der Nutzer gerade ist (Nutzer 18.12.2026).
+ */
+function goNav(n) {
+  state.nav = validNav(n);
+  store("nav", JSON.stringify(state.nav));
+  const want = navTarget(), now = { projectId: state.chat.projectId || null, hub: knownHub(state.chat.hub) };
+  if (!state.busy && (want.projectId !== now.projectId || want.hub !== now.hub)) post({ type: "newChat", ...want });
+  if ($("#chatView").hidden) showTab("chatView");
+  renderSidebar();
+}
+
+/** Ein Knopf der Symbolspalte: Zeichen, Name klein darunter. */
+function railButton(icon, name, on, click) {
+  const b = el("button", "r" + (on ? " on" : "")); b.title = name;
+  b.append(icon, el("small", null, name));
+  b.onclick = click;
+  return b;
+}
+
+/** Symbolspalte und Liste neu zeichnen. */
+function renderSidebar() {
+  state.nav = validNav(state.nav);
+  renderRail();
+  showChatList(state.chatList || []);
+}
+
+function renderRail() {
+  const z = $("#railItems"); z.innerHTML = "";
+  const comfy = !$("#imageView").hidden, n = state.nav;
+  const areaOfNav = n.kind === "area" ? n.id : n.kind === "project" ? findProject(n.id)?.hub : null;
+  const free = railButton("💬", T("hub.anonymous"), !comfy && n.kind === "free", () => goNav({ kind: "free" }));
+  dropTarget(free, (c) => !!c.projectId || chatHub(c) !== "anonymous", (c) => moveChatToHub(c, "anonymous"));
+  z.append(free);
+  // ComfyUI nur, wenn es den Bild-MCP gibt: heutige Bilder-Ansicht, Liste ausgeblendet
+  if (!state.imagesOff) z.append(railButton("🎨", "ComfyUI", comfy, () => showTab("imageView")));
+  const loose = state.projects.filter((p) => !findArea(p.hub));
+  if (loose.length || areaList().length) z.append(el("hr"));
+  for (const p of loose) {
+    const b = railButton(p.icon || "📁", p.name, !comfy && n.kind === "project" && n.id === p.id, () => goNav({ kind: "project", id: p.id }));
+    b.title = p.name + " · " + p.path;
+    b.oncontextmenu = (ev) => projectMenu(ev, p);
+    dropTarget(b, (c) => c.projectId !== p.id, (c) => moveChatToProject(c, p));
+    z.append(b);
+  }
+  for (const a of areaList()) {
+    const b = railButton(a.icon, a.name, !comfy && areaOfNav === a.id, () => goNav({ kind: "area", id: a.id }));
+    b.oncontextmenu = (ev) => areaMenu(ev, a);
+    dropTarget(b, (c) => !!c.projectId || chatHub(c) !== a.id, (c) => moveChatToHub(c, a.id));
+    z.append(b);
+  }
+  const plus = railButton("＋", T("rail.new"), false, (ev) => {
+    ev.stopPropagation();   // sonst schließt der Klick-Handler am Dokument das Menü sofort wieder
+    const r = ev.currentTarget.getBoundingClientRect();
+    showMenu(r.right + 4, r.top, [[T("rail.newArea"), () => openArea(null)], [T("rail.newProject"), () => openProject(null, "anonymous")]]);
+  });
+  plus.title = T("rail.new.title");
+  z.append(plus);
+  renderRailTitle();
+}
+
+/** Name des gewählten Ortes (Überschrift der Liste). */
+function navName(n = state.nav) {
+  if (n.kind === "project") { const p = findProject(n.id); return p ? `${p.icon || "📁"} ${p.name}` : ""; }
+  return hubLabel(n.kind === "area" ? n.id : "anonymous");
+}
+
+/** Überschrift eines Abschnitts der Liste (PROJEKTE, CHATS, WISSEN), rechts optional Knöpfe. */
+function listSection(text, ...actions) {
+  const h = el("div", "section"); h.append(el("span", "title", text), ...actions);
+  return h;
 }
 
 /** Chats eines Abschnitts nach Heute, Gestern, Letzte 7 Tage, Älter. */
@@ -1390,53 +1500,91 @@ function appendChats(z, list, empty) {
   }
 }
 
+/** Liste des gewählten Ortes: Überschrift, ggf. zurück zum Bereich, Projekte des Bereichs, Chats, Wissen. */
 function showChatList(list) {
   state.chatList = list;
-  const z = $("#chatList"); z.innerHTML = "";
-  // Projekte, darin je Projekt seine Chats
-  const add = el("button", "btn sectionBtn", T("projects.add")); add.title = T("projects.add.title"); add.onclick = () => openProject(null);
-  // angewähltes Projekt: „＋ Neuer Chat“ legt den Chat darin an (Nutzer 12.12.2026)
-  if (state.selectedProject && !state.projects.some((p) => p.id === state.selectedProject)) state.selectedProject = null;
-  const selected = state.projects.find((p) => p.id === state.selectedProject);
-  $("#newChat").textContent = selected ? T("ui.newChat.in", selected.name) : T("ui.newChat");
-  $("#newChat").title = selected ? T("ui.newChat.in.title", selected.name) : T("ui.newChat.title");
-  const projects = sectionHead("section", "projects", true, T("projects"), [add]);
-  z.append(projects.head);
-  if (projects.open) {
-    state.projects.forEach((p, i) => {
-      if (i > 0) z.append(el("div", "projectSep"));   // kurzer Trennstrich zwischen Projekten
-      const edit = el("button", "action", "⚙"); edit.title = T("project.edit");
-      edit.onclick = () => openProject(p);
-      const own = list.filter((c) => c.projectId === p.id);
-      // Klick auf das Projekt wählt es an (und klappt es auf), erneuter Klick hebt die Auswahl auf
-      const e = sectionHead("projectEntry", "project:" + p.id, false, `📚 ${p.name}`, [edit], () => {
-        state.selectedProject = state.selectedProject === p.id ? null : p.id;
-        if (state.selectedProject && !isOpen("project:" + p.id, false)) store("fold:project:" + p.id, "1");
-        showChatList(state.chatList);
-      });
-      e.head.title = T(p.exists ? "project.head.title" : "project.head.title.missing", p.path, hubLabel(p.hub));
-      e.head.classList.toggle("active", state.selectedProject === p.id);
-      dropTarget(e.head, (c) => c.projectId !== p.id && (chatHub(c) === p.hub || chatHub(c) === "anonymous"),
-                 (c) => post({ type: "chatMove", id: c.id, projectId: p.id }));
-      z.append(e.head);
-      if (e.open) { const box = el("div", "projectChats"); appendChats(box, own, T("project.noChats")); z.append(box); }
-    });
-    if (!state.projects.length) z.append(el("div", "muted small emptyHint", T("projects.none")));
+  const n = state.nav = validNav(state.nav), z = $("#chatList"); z.innerHTML = "";
+  const project = n.kind === "project" ? findProject(n.id) : null;
+  const area = n.kind === "area" ? findArea(n.id) : project ? findArea(project.hub) : null;
+  $("#panelTitle").textContent = navName(); $("#panelTitle").title = project ? project.path : area ? area.root : "";
+  // ⚙ neben der Überschrift: Bereich bzw. Projekt einstellen
+  $("#panelEdit").hidden = n.kind === "free";
+  $("#panelEdit").title = project ? T("project.edit") : T("area.edit");
+  $("#panelEdit").onclick = () => project ? openProject(project) : openArea(area);
+  const back = $("#panelBack");
+  back.hidden = !(project && area);
+  if (project && area) { back.textContent = "← " + area.name; back.onclick = () => goNav({ kind: "area", id: area.id }); }
+  let own;
+  if (project) own = list.filter((c) => c.projectId === project.id);
+  else {
+    const hub = area ? area.id : "anonymous";
+    own = list.filter((c) => !(c.projectId && findProject(c.projectId)) && knownHub(c.hub) === hub);
+    if (area) {
+      const add = el("button", "action", "＋"); add.title = T("rail.newProject.in", area.name); add.onclick = () => openProject(null, area.id);
+      z.append(listSection(T("sidebar.projects"), add));
+      const projects = state.projects.filter((p) => p.hub === area.id);
+      for (const p of projects) {
+        const e = el("div", "projectEntry"); e.append(el("span", "title", `${p.icon || "📁"} ${p.name}`));
+        e.title = p.exists ? p.path : T("project.status.missing") + " " + p.path;
+        e.onclick = () => goNav({ kind: "project", id: p.id });
+        e.oncontextmenu = (ev) => projectMenu(ev, p);
+        dropTarget(e, (c) => c.projectId !== p.id, (c) => moveChatToProject(c, p));
+        z.append(e);
+      }
+      if (!projects.length) z.append(el("div", "muted small emptyHint", T("projects.none")));
+    }
   }
-  // Bereiche: Chats ohne (bekanntes) Projekt
-  for (const [hub] of HUBS) {
-    const own = list.filter((c) => !c.projectId && (c.hub || "anonymous") === hub);
-    const sec = sectionHead("section", "hub:" + hub, true, hubLabel(hub));
-    // gezogener Chat: aus einem Projekt gleichen Bereichs heraus, oder ein anonymer Chat wird Work/Privat
-    dropTarget(sec.head, (c) => c.projectId ? chatHub(c) === hub : c.hub === "anonymous" && hub !== "anonymous",
-               (c) => c.projectId ? post({ type: "chatMove", id: c.id, projectId: null }) : post({ type: "chatHub", id: c.id, hub }));
-    z.append(sec.head);
-    if (sec.open) appendChats(z, own, T("chats.none"));
+  z.append(listSection(T("sidebar.chats")));
+  appendChats(z, own, T("chats.none"));
+  if (area && !project) {
+    z.append(listSection(T("sidebar.knowledge")));
+    const k = el("div", "panelItem", T("sidebar.knowledge.open")); k.title = area.root;
+    k.onclick = () => openKnowledge(area);
+    z.append(k);
   }
   markChatList();
+  renderRailTitle();
+}
+/** Eingeklappt: Name des offenen Chats senkrecht (neuer Chat: Name des Ortes). */
+function renderRailTitle() {
+  const comfy = !$("#imageView").hidden, open = (state.chatList || []).find((c) => c.id === state.chatId);
+  $("#railTitle").textContent = comfy ? "ComfyUI" : (open ? open.title : navName());
+  $("#railTitle").title = $("#railTitle").textContent;
 }
 
-/** Ein Eintrag der Chatliste: öffnen, umbenennen, löschen, ziehen bzw. Rechtsklick zum Verschieben. */
+/** „Dateien und Gedächtnis“: Dateibereich rechts auf dem Wissensordner (AGENTS.md, wenn vorhanden). */
+function openKnowledge(area) {
+  showTab("chatView");
+  setFilePanel(true); showFilePage("fileTree");
+  if (area.hasEntry && knownHub(state.chat.hub) === area.id) openFolderFile(T("location.knowledge") + "/AGENTS.md");
+}
+
+/** Chat in einen Bereich verschieben (aus einem Projekt heraus: erst heraus, dann den Bereich setzen). */
+function moveChatToHub(c, hub) {
+  if (!moveAllowed(chatHub(c), hub)) return;
+  if (c.projectId) post({ type: "chatMove", id: c.id, projectId: null });
+  post({ type: "chatHub", id: c.id, hub });
+}
+function moveChatToProject(c, p) {
+  if (moveAllowed(chatHub(c), p.hub)) post({ type: "chatMove", id: c.id, projectId: p.id });
+}
+
+/** Ziele für „Verschieben nach“: Frei, je Bereich der Bereich und seine Projekte, Projekte ohne Bereich. */
+function moveTargets(c) {
+  const hub = chatHub(c), entries = [[T("menu.moveTo"), null, true]];
+  const here = (projectId, h) => (c.projectId && findProject(c.projectId) ? c.projectId : null) === projectId && (projectId || hub === h);
+  if (!here(null, "anonymous")) entries.push([hubLabel("anonymous"), () => moveChatToHub(c, "anonymous")]);
+  for (const a of areaList()) {
+    if (!here(null, a.id)) entries.push([hubLabel(a.id), () => moveChatToHub(c, a.id)]);
+    for (const p of state.projects.filter((x) => x.hub === a.id))
+      if (!here(p.id)) entries.push(["      " + (p.icon || "📁") + " " + p.name, () => moveChatToProject(c, p)]);
+  }
+  for (const p of state.projects.filter((x) => !findArea(x.hub)))
+    if (!here(p.id)) entries.push([(p.icon || "📁") + " " + p.name, () => moveChatToProject(c, p)]);
+  return entries;
+}
+
+/** Ein Eintrag der Chatliste: öffnen, umbenennen, löschen, ziehen bzw. Rechtsklick (Umbenennen, Löschen, Verschieben). */
 function chatEntry(c) {
   const e = el("div", "chatEntry"); e.dataset.id = c.id;
   const t = el("span", "title", c.title); e.title = c.title;
@@ -1444,7 +1592,6 @@ function chatEntry(c) {
   const del = el("button", "action", "🗑"); del.title = T("common.delete");
   e.append(t, rename, del);
   e.onclick = (ev) => { if (ev.target === rename || ev.target === del || ev.target.tagName === "INPUT") return; if (!state.busy) { showTab("chatView"); post({ type: "openChat", id: c.id }); } };
-  // in ein Projekt gleichen Bereichs ziehen bzw. heraus; Rechtsklick: verschieben
   e.draggable = true;
   e.ondragstart = (ev) => {
     state.dragChat = c;
@@ -1452,40 +1599,204 @@ function chatEntry(c) {
     document.body.classList.add("draggingChat");
   };
   e.ondragend = () => { state.dragChat = null; document.body.classList.remove("draggingChat"); for (const t of document.querySelectorAll(".dropTarget")) t.classList.remove("dropTarget"); };
-  e.oncontextmenu = (ev) => {
-    ev.preventDefault();
-    const hub = chatHub(c);
-    const entries = state.projects.filter((p) => p.id !== c.projectId && (p.hub === hub || hub === "anonymous"))
-      .map((p) => [p.hub !== hub ? T("chats.moveToProject.hub", p.name, hubLabel(p.hub)) : T("chats.moveToProject", p.name), () => post({ type: "chatMove", id: c.id, projectId: p.id })]);
-    // anonymer Chat ohne Projekt: kann noch zu Work oder Privat werden (nur in diese Richtung)
-    if (!c.projectId && hub === "anonymous")
-      for (const h of ["work", "private"]) entries.push([T("chats.moveToHub", hubLabel(h)), () => post({ type: "chatHub", id: c.id, hub: h })]);
-    if (c.projectId) entries.push([T("chats.removeFromProject", hubLabel(hub)), () => post({ type: "chatMove", id: c.id, projectId: null })]);
-    if (!entries.length) entries.push([T("chats.noProject", hubLabel(hub)), () => {}]);   // Work/Privat ohne passendes Projekt
-    showMenu(ev.clientX, ev.clientY, entries);
-  };
-  rename.onclick = () => {
+  const doRename = () => {
     const i = el("input"); i.value = c.title; t.replaceWith(i); i.focus(); i.select();
     const done = (ok) => { if (ok && i.value.trim()) post({ type: "renameChat", id: c.id, title: i.value.trim() }); else i.replaceWith(t); };
     i.onkeydown = (k) => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); };
     i.onblur = () => done(true);
   };
-  del.onclick = () => { if (confirm(T("chats.delete.confirm", c.title))) post({ type: "deleteChat", id: c.id }); };
+  const doDelete = () => { if (confirm(T("chats.delete.confirm", c.title))) post({ type: "deleteChat", id: c.id }); };
+  e.oncontextmenu = (ev) => {
+    ev.preventDefault();
+    showMenu(ev.clientX, ev.clientY, [[T("common.rename"), doRename], [T("common.delete"), doDelete], null, ...moveTargets(c)]);
+  };
+  rename.onclick = doRename;
+  del.onclick = doDelete;
   return e;
 }
 function markChatList() { for (const e of document.querySelectorAll(".chatEntry")) e.classList.toggle("active", e.dataset.id === state.chatId); }
 
+/** Rechtsklick auf ein Projekt: bearbeiten, verschieben (anderer Bereich bzw. ohne), löschen. */
+function projectMenu(ev, p) {
+  ev.preventDefault(); ev.stopPropagation();
+  const entries = [[T("project.edit"), () => openProject(p)]];
+  // nur wenn VS Code installiert ist (meldet der Server mit der Projektliste)
+  if (state.vscode && p.exists) entries.push([T("project.vscode"), () => post({ type: "projectVsCode", id: p.id })]);
+  entries.push(null, [T("menu.moveTo"), null, true]);
+  for (const h of hubIds()) if (h !== knownHub(p.hub))
+    entries.push([h === "anonymous" ? T("project.hub.none") : hubLabel(h), () => moveProject(p, h)]);
+  entries.push(null, [T("project.delete"), () => deleteProject(p)]);
+  showMenu(ev.clientX, ev.clientY, entries);
+}
+/** Projekt in einen anderen Bereich: seine Chats wechseln mit (Rückfrage bei „Nur lokale KI“ → extern). */
+function moveProject(p, hub) {
+  const used = (state.chatList || []).some((c) => c.projectId === p.id);
+  if (used && !moveAllowed(p.hub, hub)) return;
+  post({ type: "projectSave", project: { id: p.id, name: p.name, path: p.path, icon: p.icon, hub, folders: p.folders } });
+}
+/** Rechtsklick auf einen Bereich: einstellen, löschen. */
+function areaMenu(ev, a) {
+  ev.preventDefault(); ev.stopPropagation();
+  showMenu(ev.clientX, ev.clientY, [[T("area.edit"), () => openArea(a)], null, [T("area.delete"), () => deleteArea(a)]]);
+}
+
+/**
+ * Löschen mit Bestätigung durch Eintippen des Namens (Nutzer 18.12.2026). Gelöscht werden nur Verläufe und Einträge im
+ * Datenordner, nie der Wissens- oder Projektordner.
+ */
+function askDelete(title, text, name, done) {
+  $("#deleteTitle").textContent = title; $("#deleteText").textContent = text;
+  $("#deleteLabel").textContent = T("delete.typeName", name);
+  const input = $("#deleteName"), ok = $("#deleteConfirm");
+  input.value = ""; ok.disabled = true;
+  input.oninput = () => ok.disabled = input.value.trim() !== name;
+  input.onkeydown = (k) => { if (k.key === "Enter" && !ok.disabled) ok.click(); };
+  ok.onclick = () => { $("#deleteDialog").hidden = true; done(); };
+  $("#deleteDialog").hidden = false; input.focus();
+}
+$("#deleteCancel").onclick = () => $("#deleteDialog").hidden = true;
+function deleteProject(p) {
+  const n = (state.chatList || []).filter((c) => c.projectId === p.id).length;
+  askDelete(T("project.delete.title", p.name), T("project.delete.text", n, p.path), p.name, () => {
+    post({ type: "projectDeleteAll", id: p.id });
+    if (state.nav.kind === "project" && state.nav.id === p.id) goNav(navOf(null, p.hub));
+    if (!$("#projectView").hidden) showTab("chatView");
+  });
+}
+function deleteArea(a) {
+  const projects = state.projects.filter((p) => p.hub === a.id);
+  const chats = (state.chatList || []).filter((c) => projects.some((p) => p.id === c.projectId) || (!findProject(c.projectId) && c.hub === a.id)).length;
+  askDelete(T("area.delete.title", a.name), T("area.delete.text", chats, projects.length, a.root), a.name, () => {
+    post({ type: "areaDelete", id: a.id });
+    if (!$("#areaView").hidden) showTab("chatView");
+  });
+}
+
+/** Auswahl eines Symbols (Bereich, Projekt). */
+function iconPicker(box, icons, current) {
+  box.innerHTML = "";
+  const list = icons.includes(current) ? icons : [current, ...icons];
+  for (const x of list) {
+    const b = el("button", x === current ? "on" : "", x); b.type = "button";
+    b.onclick = () => { for (const o of box.children) o.classList.toggle("on", o === b); box.dataset.value = x; };
+    box.append(b);
+  }
+  box.dataset.value = current;
+}
+
+/** Zustand eines Ordners in einem Formular (vom C#-Teil, „folderInfo“): vorhanden, Git-Repo, AGENTS.md. */
+const folderInfoFor = {};
+function askFolderInfo(path, show) { folderInfoFor[path.trim()] = show; post({ type: "folderInfo", path: path.trim() }); }
+function gitText(info) { return !info.exists ? T("form.folder.new") : info.git ? T("form.git.repo", info.git) : T("form.git.none"); }
+
+// ---------------- Bereich anlegen/einstellen (Mittelbereich)
+
+let areaEdit = null;
+function openArea(a) {
+  areaEdit = a ? { id: a.id } : { id: null };
+  $("#areaTitle").textContent = a ? T("area.edit.title", a.name) : T("area.new");
+  $("#areaName").value = a?.name || ""; $("#areaPath").value = a?.folder || "";
+  iconPicker($("#areaIcons"), AREA_ICONS, a?.icon || AREA_ICONS[0]);
+  $("#areaExternal").value = a?.external ? "1" : "0"; $("#areaMemory").value = a?.memoryAuto ? "1" : "0";
+  $("#areaDelete").hidden = !a; $("#areaSetup").hidden = !a;
+  if (a) $("#areaSetup").textContent = a.hasEntry ? T("settings.agentsAdjust") : T("settings.agentsSetup");
+  showAreaStatus();
+  showTab("areaView"); $("#areaName").focus();
+}
+function showAreaStatus() {
+  const path = $("#areaPath").value.trim(), a = findArea(areaEdit?.id);
+  if (!path) {
+    $("#areaStatus").textContent = T("area.folder.default", a ? a.root : T("area.folder.defaultNew"));
+    return;
+  }
+  askFolderInfo(path, (info) => {
+    $("#areaStatus").textContent = gitText(info) + " · " + (info.hasEntry ? T("form.entry.yes") : T("form.entry.no"));
+  });
+}
+$("#areaPath").onchange = showAreaStatus;
+$("#areaPick").onclick = () => post({ type: "pickFolder", purpose: "areaForm" });
+$("#areaCancel").onclick = () => { areaEdit = null; showTab("chatView"); };
+$("#areaDelete").onclick = () => { const a = findArea(areaEdit?.id); if (a) deleteArea(a); };
+$("#areaSetup").onclick = () => {
+  const a = findArea(areaEdit?.id); if (!a) return;
+  if ($("#areaPath").value.trim() !== a.folder) { toast(T("hub.saveFirst")); return; }
+  startAgentsSetup(null, a.id);
+};
+$("#areaSave").onclick = () => {
+  const name = $("#areaName").value.trim();
+  if (!name) { toast(T("area.needName")); $("#areaName").focus(); return; }
+  const old = findArea(areaEdit.id), external = $("#areaExternal").value === "1";
+  // Bestehender Bereich wird von „Nur lokale KI“ auf extern umgestellt: seine Inhalte könnten dann zu externen Anbietern gehen
+  const used = old && (state.chatList || []).some((c) => chatHub(c) === old.id);
+  if (used && !old.external && external && !confirm(T("area.external.confirm", old.name))) return;
+  post({ type: "areaSave", area: { id: areaEdit.id, name, icon: $("#areaIcons").dataset.value, path: $("#areaPath").value.trim(),
+                                    external, memoryAuto: $("#areaMemory").value === "1" } });
+};
+
+// ---------------- Projekt anlegen/bearbeiten (Mittelbereich)
+
+let projectEdit = null;
+/** p: vorhandenes Projekt; sonst neu, hub = Bereich, in dem es angelegt wird (anonymous = ohne Bereich). */
+function openProject(p, hub = "anonymous") {
+  projectEdit = p ? { id: p.id, folders: structuredClone(p.folders) } : { id: null, folders: [] };
+  $("#projectName").value = p?.name || ""; $("#projectPath").value = p?.path || "";
+  fillHubSelects();
+  $("#projectHub").value = p ? knownHub(p.hub) : knownHub(hub);
+  iconPicker($("#projectIcons"), PROJECT_ICONS, p?.icon || PROJECT_ICONS[0]);
+  fillProjectDialog();
+  showProjectGit();
+  showTab("projectView"); $("#projectPath").focus();
+}
+function showProjectGit() {
+  const path = $("#projectPath").value.trim();
+  if (!path) { $("#projectGit").textContent = ""; return; }
+  askFolderInfo(path, (info) => $("#projectGit").textContent = gitText(info));
+}
+$("#projectPath").onchange = showProjectGit;
+
 // ------------------------------------------------------------------ Reiter, Status
 
+/**
+ * Ansicht in der Mitte: Chat, ComfyUI (Bilder), Formular Bereich bzw. Projekt. Bei ComfyUI ist die Liste der Seitenleiste
+ * ausgeblendet (nur die Symbolspalte), danach gilt wieder der gemerkte Zustand.
+ */
 function showTab(target) {
-  for (const r of document.querySelectorAll("#tabs .tab")) r.classList.toggle("active", r.dataset.target === target);
+  // Einstellungen ohne „Speichern“ verlassen (Abbrechen, anderer Ort, anderer Knopf) = verwerfen, Vorschau des Aussehens zurück
+  if (!$("#settingsView").hidden && target !== "settingsView" && state.preview) { state.preview = null; applyTheme(); }
   for (const a of document.querySelectorAll(".view")) a.hidden = a.id !== target;
+  $("#railSettings").classList.toggle("on", target === "settingsView"); $("#settingsButton").classList.toggle("on", target === "settingsView");
+  $("#sidebar").classList.toggle("comfy", target === "imageView");
+  applySidebarCollapsed();
+  renderRail();
   // Dateibereich gehört zum Chat
   $("#filesButton").hidden = target !== "chatView";
   $("#filePanel").hidden = target !== "chatView" || !files.wanted;
+  if (target === "settingsView") settingsMinWidth();
   fitLayout();
 }
-for (const r of document.querySelectorAll("#tabs .tab")) r.onclick = () => showTab(r.dataset.target);
+/** Mindestbreite der Einstellungen: alle Reiter in einer Zeile (hängt von Sprache und Schrift ab), mindestens 760 px. */
+function settingsMinWidth() {
+  const card = $("#settingsView .formCard"), tabs = $("#settingsTabs");
+  card.style.minWidth = "";
+  const gap = parseFloat(getComputedStyle(tabs).columnGap) || 0, c = getComputedStyle(card);
+  const need = [...tabs.children].reduce((w, t) => w + t.getBoundingClientRect().width + gap, -gap)
+    + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderRightWidth);
+  card.style.minWidth = Math.max(760, Math.ceil(need) + 2) + "px";
+}
+
+/**
+ * Seitenleiste folgt dem offenen Chat. saved: Chat mit Nachrichten – die Liste zeigt seinen Ort. Ein neuer leerer Chat
+ * beim Start kommt ohne Ort (Frei): dann gilt der zuletzt gewählte Ort (goNav legt dort den neuen Chat an).
+ */
+function followChat(saved) {
+  if (!state.navRestored) {
+    state.navRestored = true;
+    let last = null; try { last = JSON.parse(stored("nav") || "null"); } catch { }
+    if (!saved && last) { goNav(last); return; }
+  }
+  state.nav = navOf(state.chat.projectId, state.chat.hub);
+  renderSidebar();
+}
 
 /** Kontextgröße kurz: 8192 → „8k“, 131072 → „128k“, 1048576 → „1M“ (wie Providers.ShortContext in C#). */
 function shortContext(t) {
@@ -1589,9 +1900,8 @@ function setImagesOff(reason) {
     if (e.dataset.tip === undefined) e.dataset.tip = e.title || "";
     e.title = off ? T(reason) : e.dataset.tip;
   };
-  const tab = document.querySelector('#tabs .tab[data-target="imageView"]');
-  tab.disabled = !!reason; tip(tab, reason);
-  if (reason && tab.classList.contains("active")) showTab("chatView");
+  // ComfyUI in der Symbolspalte nur, wenn es den Bild-MCP gibt
+  if (reason && !$("#imageView").hidden) showTab("chatView"); else renderRail();
   const page = document.querySelector('#fileTabs .tab[data-page="fileImages"]');
   page.disabled = !!reason; tip(page, reason);
   if (reason && page.classList.contains("active")) showFilePage("fileTree");
@@ -1611,6 +1921,7 @@ function connectionText(v) {
 function showConnection(v) {
   state.connected = v.llm; state.connection = v;
   const p = $("#connection .dot"); p.className = "dot " + (v.llm ? (v.mcp ? "ok" : "loading") : "error");
+  $("#railDot").className = p.className; $("#railDot").title = connectionText(v);
   $("#connectionText").textContent = connectionText(v);
   $("#toggleImages").disabled = !v.mcp;
   setImagesOff(!v.llm ? NO_MANAGER : v.comfyMissing ? NO_COMFY : null);
@@ -1645,17 +1956,16 @@ function openSettings() {
   fillHelperModels(e.helperModel || "");
   $("#settingsCompactKeep").value = e.compactKeep || 20;
   showCompactKeep();
-  $("#settingsWorkFolder").value = state.central?.work.folder || "";
-  $("#settingsPrivateFolder").value = state.central?.private.folder || "";
   $("#settingsSharedSkillsFolder").value = state.central?.sharedSkillsFolder || "";
   post({ type: "centralCheck" });
+  resetGuard();
   const a = state.appearance || {};
   $("#settingsLanguage").value = state.language?.setting || "system";
   $("#settingsTheme").value = a.theme || "system"; $("#settingsShape").value = a.shape || "round";
   state.preview = { theme: a.theme || "system", shape: a.shape || "round", accent: a.accent || "purple" };
   buildSwatches();
   showSettingsPage("settingsConnection");
-  $("#settings").hidden = false; $("#settingsServer").focus();
+  showTab("settingsView"); $("#settingsServer").focus();
 }
 /** Auswahl „Modell des Helfers“: „Wie der Chat“, dann alle Modelle (gruppiert nach Anbieter wie die Auswahl im Chat). */
 function fillHelperModels(value) {
@@ -1679,7 +1989,7 @@ function showSettingsPage(id) {
   for (const p of document.querySelectorAll(".settingsPage")) p.classList.toggle("active", p.id === id);
 }
 for (const t of document.querySelectorAll("#settingsTabs .tab")) t.onclick = () => showSettingsPage(t.dataset.page);
-$("#settingsButton").onclick = openSettings;
+$("#settingsButton").onclick = () => { if ($("#settingsView").hidden) openSettings(); else $("#settingsCancel").click(); };
 
 // Aussehen (gemeinsam für alle Local-AI-Programme, kommt über {type:"appearance"}): Design (Hell/Dunkel/System), Form (Rund/Eckig)
 // und Akzentfarbe. „system“ folgt dem Hell/Dunkel des Systems (auch bei einem Wechsel); das Fenster (Titelleiste) zieht über
@@ -1739,7 +2049,7 @@ $("#settingsShape").onchange = () => { state.preview.shape = $("#settingsShape")
 systemDark.addEventListener("change", () => { if (currentLook().theme === "system") { applyTheme(); if (state.preview) buildSwatches(); } });
 $("#settingsBrowserClear").onclick = () => post({ type: "browserClear" });
 $("#settingsAdBlockOpen").onclick = () => post({ type: "adBlockSettings" });   // öffnet die Seite von uBlock im Browserfenster
-$("#settingsCancel").onclick = () => { $("#settings").hidden = true; state.preview = null; applyTheme(); };
+$("#settingsCancel").onclick = () => showTab("chatView");   // showTab verwirft die Vorschau des Aussehens
 $("#settingsSave").onclick = () => {
   const look = state.preview || currentLook();
   const portsLocked = $("#settingsSwapPort").disabled;   // dieser PC: eigene Ports behalten, es gelten die des Managers
@@ -1747,15 +2057,106 @@ $("#settingsSave").onclick = () => {
     swapPort: portsLocked ? state.ownPorts.swap : Number($("#settingsSwapPort").value) || 9292,
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
-    workFolder: $("#settingsWorkFolder").value.trim(), privateFolder: $("#settingsPrivateFolder").value.trim(),
     sharedSkillsFolder: $("#settingsSharedSkillsFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
     helperModel: $("#settingsHelperModel").value, compactKeep: Number($("#settingsCompactKeep").value), language: $("#settingsLanguage").value };
+  Object.assign(e, guardRules());
   Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel, compactKeep: e.compactKeep });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
-  post(e); $("#settings").hidden = true; $("#connectionText").textContent = "verbinde …";
+  post(e); showTab("chatView"); $("#connectionText").textContent = "verbinde …";
 };
+
+// ------------------------------------------------------------------ Sicherheit: verbotene Befehle (in den Einstellungen)
+
+/** Formularstand: mitgelieferte Regeln (an/aus) und eigene Regeln; gespeichert wird erst mit „Speichern“. */
+let guardForm = { builtIn: [], custom: [] };
+const guardOpen = new Set();   // aufgeklappte Gruppen (nur für diese Sitzung)
+let guardPatterns = false;     // Muster (reguläre Ausdrücke) unter den Regeln zeigen
+function resetGuard() {
+  const g = state.guard || { builtIn: [], custom: [] };
+  guardForm = { builtIn: g.builtIn.map(r => ({ ...r })), custom: g.custom.map(r => ({ ...r })) };
+  renderGuard(); $("#guardTestInput").value = ""; $("#guardTestResult").textContent = "";
+}
+function guardRules() {
+  return { disabledCommandRules: guardForm.builtIn.filter(r => !r.enabled).map(r => r.id),
+           customCommandRules: guardForm.custom.filter(r => r.pattern.trim()).map(r => ({ pattern: r.pattern.trim(), enabled: r.enabled })) };
+}
+/** Eigene Regel prüfen (nur Form): re: mit gültigem regulärem Ausdruck; Platzhalter-Muster sind immer gültig. */
+function guardValid(pattern) {
+  const p = pattern.trim();
+  if (!/^re:/i.test(p)) return true;
+  try { new RegExp(p.slice(3).trim()); return true; } catch { return false; }
+}
+function renderGuard() {
+  const z = $("#guardBuiltIn"); z.innerHTML = "";
+  for (const group of ["system", "delete", "power", "security"]) {
+    const rules = guardForm.builtIn.filter(r => r.group === group);
+    if (!rules.length) continue;
+    const open = guardOpen.has(group);
+    const head = el("div", "guardGroup");
+    const all = el("input"); all.type = "checkbox";
+    const count = el("span", "count");
+    const sync = () => {
+      const on = rules.filter(r => r.enabled).length;
+      all.checked = on === rules.length; all.indeterminate = on > 0 && on < rules.length;
+      count.textContent = T("settings.security.count", on, rules.length);
+    };
+    all.onclick = (ev) => ev.stopPropagation();
+    all.onchange = () => { for (const r of rules) r.enabled = all.checked; renderGuard(); testGuard(); };
+    head.onclick = () => { if (open) guardOpen.delete(group); else guardOpen.add(group); renderGuard(); };
+    head.append(el("span", "arrow", open ? "▾" : "▸"), all, el("span", null, T("guard.group." + group)), count);
+    z.append(head);
+    if (open)
+      for (const r of rules) {
+        const row = el("label", "guardRule" + (r.enabled ? "" : " off")); row.title = r.pattern;
+        const on = el("input"); on.type = "checkbox"; on.checked = r.enabled;
+        on.onchange = () => { r.enabled = on.checked; row.classList.toggle("off", !on.checked); sync(); testGuard(); };
+        row.append(on, el("span", null, r.text));
+        z.append(row);
+        // außerhalb des Labels, damit Markieren das Kästchen nicht umschaltet
+        if (guardPatterns) z.append(el("code", "guardPattern", r.pattern));
+      }
+    sync();
+  }
+  const c = $("#guardCustom"); c.innerHTML = "";
+  guardForm.custom.forEach((r, i) => {
+    const e = el("div", "entry");
+    const on = el("input"); on.type = "checkbox"; on.checked = r.enabled; on.title = T("settings.security.enabled");
+    on.onchange = () => { r.enabled = on.checked; testGuard(); };
+    const input = el("input"); input.type = "text"; input.value = r.pattern; input.spellcheck = false;
+    input.placeholder = T("settings.security.patternPlaceholder");
+    const mark = () => { input.classList.toggle("invalid", !guardValid(input.value)); input.title = guardValid(input.value) ? "" : T("settings.security.invalid"); };
+    input.oninput = () => { r.pattern = input.value; mark(); testGuard(); };
+    mark();
+    const remove = el("button", "btn flat", T("common.remove"));
+    remove.onclick = () => { guardForm.custom.splice(i, 1); renderGuard(); testGuard(); };
+    e.append(on, input, remove);
+    c.append(e);
+  });
+}
+$("#guardPatterns").onclick = () => {
+  guardPatterns = !guardPatterns;
+  $("#guardPatterns").textContent = T(guardPatterns ? "settings.security.hidePatterns" : "settings.security.showPatterns");
+  renderGuard();
+};
+$("#guardAdd").onclick = () => {
+  guardForm.custom.push({ pattern: "", enabled: true }); renderGuard();
+  const inputs = $("#guardCustom").querySelectorAll("input[type=text]"); inputs[inputs.length - 1]?.focus();
+};
+/** Prüffeld: fragt den Server mit den Regeln aus dem Formular (noch nicht gespeichert). */
+function testGuard() {
+  const command = $("#guardTestInput").value;
+  if (!command.trim()) { $("#guardTestResult").textContent = ""; return; }
+  post({ type: "guardCheck", command, ...guardRules() });
+}
+$("#guardTestInput").oninput = testGuard;
+function showGuardCheck(m) {
+  if (m.command !== $("#guardTestInput").value) return;   // veraltete Antwort
+  const r = $("#guardTestResult");
+  r.textContent = m.blocked ? T("settings.security.blocked", m.text) : T("settings.security.allowed");
+  r.className = "small " + (m.blocked ? "error" : "ok");
+}
 
 // ------------------------------------------------------------------ Externe Anbieter (in den Einstellungen)
 
@@ -2217,29 +2618,12 @@ function fillModelSelect(s, value, empty) {
 
 // ------------------------------------------------------------------ Zentrale
 
-const HUB_FIELDS = { work: "#settingsWorkFolder", private: "#settingsPrivateFolder" };
-
-/** Zentralen Work und Privat: Ordner, ob es ihn und die AGENTS.md gibt. */
+/** Bereiche vom C#-Teil („central“): Auswahllisten und Seitenleiste neu (eingestellt werden sie in der Seitenleiste). */
 function showCentral(m) {
   state.central = m;
-  for (const b of document.querySelectorAll(".hubBlock")) {
-    const h = m[b.dataset.hub];
-    const z = b.querySelector(".hubStatus"); z.innerHTML = "";
-    const where = h.isDefault ? T("hub.defaultFolder", h.root) : h.root;
-    z.append(el("span", null, (h.exists ? "📂 " : "📁 ") + where + (h.exists ? "" : T("hub.createdLater"))), el("br"),
-             el("span", null, h.hasEntry ? T("hub.entry.yes") : T("hub.entry.no")));
-    b.querySelector(".hubSetup").textContent = h.hasEntry ? T("settings.agentsAdjust") : T("settings.agentsSetup");
-  }
   $("#settingsSharedSkillsFolder").title = m.sharedSkillsRoot;
-}
-for (const b of document.querySelectorAll(".hubBlock")) {
-  const hub = b.dataset.hub;
-  b.querySelector(".hubPick").onclick = () => post({ type: "pickFolder", purpose: hub });
-  b.querySelector(".hubOpen").onclick = () => post({ type: "centralOpen", hub });
-  b.querySelector(".hubSetup").onclick = () => {
-    if ($(HUB_FIELDS[hub]).value.trim() !== (state.central?.[hub].folder || "")) { toast(T("hub.saveFirst")); return; }
-    startAgentsSetup(null, hub);
-  };
+  fillHubSelects();
+  renderSidebar();
 }
 $("#sharedSkillsPick").onclick = () => post({ type: "pickFolder", purpose: "sharedSkills" });
 
@@ -2249,11 +2633,11 @@ $("#sharedSkillsPick").onclick = () => post({ type: "pickFolder", purpose: "shar
  */
 function startAgentsSetup(project, hub) {
   if (state.busy) { toast(T("chat.waitForAnswer")); return; }
-  const has = project ? project.hasEntry : state.central?.[hub].hasEntry;
+  const has = project ? project.hasEntry : findArea(hub)?.hasEntry;
   const where = project ? T("agents.where.project", project.name) : T("agents.where.hub", hubLabel(hub), hub);
   state.pendingSend = T(has ? "agents.request.adjust" : "agents.request.setup", where, T("skill.agentsSetup.name"));
-  if (!$("#settings").hidden) $("#settingsCancel").click();
-  $("#projectDialog").hidden = true; projectEdit = null;
+  if (!$("#settingsView").hidden) $("#settingsCancel").click();
+  projectEdit = null;
   showTab("chatView");
   post(project ? { type: "newChat", projectId: project.id } : { type: "newChat", hub });
 }
@@ -2577,9 +2961,6 @@ function showAsk(m) {
 
 // ------------------------------------------------------------------ Projekte
 
-/** Projekte stehen in der Chatliste (Abschnitt „Projekte“). */
-function showProjects() { if (state.chatList) showChatList(state.chatList); }
-
 /** Ziel für gezogene Chats: allowed(chat) prüft, ob der Bereich passt; act(chat) verschiebt. */
 function dropTarget(e, allowed, act) {
   e.addEventListener("dragover", (ev) => { if (!state.dragChat || !allowed(state.dragChat)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; e.classList.add("dropTarget"); });
@@ -2590,18 +2971,6 @@ function dropTarget(e, allowed, act) {
     ev.preventDefault(); ev.stopPropagation();
     act(c);
   });
-}
-
-let projectEdit = null;
-function openProject(p) {
-  projectEdit = p ? { id: p.id, folders: structuredClone(p.folders) } : { id: null, folders: [] };
-  $("#projectName").value = p?.name || ""; $("#projectPath").value = p?.path || "";
-  // Bereich: fest, sobald das Projekt Chats hat
-  const used = !!p && (state.chatList || []).some((c) => c.projectId === p.id);
-  $("#projectHub").value = p ? p.hub : "anonymous"; $("#projectHub").disabled = used;
-  $("#projectHub").title = used ? T("project.hub.locked") : "";
-  fillProjectDialog();
-  $("#projectDialog").hidden = false; $("#projectName").focus();
 }
 
 /** Teile des Projektdialogs, die vom gespeicherten Projekt abhängen (Ordner-Vorgaben, Zustand des Ordners). */
@@ -2638,29 +3007,15 @@ const fileSize = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1
 
 $("#projectPick").onclick = () => post({ type: "pickFolder", purpose: "project" });
 $("#projectSetup").onclick = () => { const p = state.projects.find((x) => x.id === projectEdit?.id); if (p) startAgentsSetup(p); };
-$("#projectCancel").onclick = () => { $("#projectDialog").hidden = true; projectEdit = null; };
-/** „Projekt löschen …“: Rückfrage mit Wahl – Chats behalten (wandern in den Bereich des Projekts) oder samt Chats löschen. */
-$("#projectDelete").onclick = () => {
-  const p = state.projects.find((x) => x.id === projectEdit?.id); if (!p) return;
-  const n = (state.chatList || []).filter((c) => c.projectId === p.id).length;
-  $("#projectDeleteTitle").textContent = T("project.delete.title", p.name);
-  $("#projectDeleteText").textContent = T(n === 0 ? "project.delete.text.none" : n === 1 ? "project.delete.text.one" : "project.delete.text.many", n, hubLabel(p.hub));
-  $("#projectDeleteKeep").hidden = n === 0;
-  $("#projectDeleteAll").textContent = n === 0 ? T("project.delete.button") : n === 1 ? T("project.delete.withChat") : T("project.delete.withChats", n);
-  $("#projectDeleteDialog").hidden = false;
-};
-function projectDeleteDone(type) {
-  post({ type, id: projectEdit.id });
-  $("#projectDeleteDialog").hidden = true; $("#projectDialog").hidden = true; projectEdit = null;
-}
-$("#projectDeleteCancel").onclick = () => $("#projectDeleteDialog").hidden = true;
-$("#projectDeleteKeep").onclick = () => projectDeleteDone("projectDelete");
-$("#projectDeleteAll").onclick = () => projectDeleteDone("projectDeleteAll");
+$("#projectCancel").onclick = () => { projectEdit = null; showTab("chatView"); };
+$("#projectDelete").onclick = () => { const p = findProject(projectEdit?.id); if (p) deleteProject(p); };
 $("#projectSave").onclick = () => {
   if (!$("#projectPath").value.trim()) { toast(T("project.needPath")); $("#projectPath").focus(); return; }
+  // Bereich gewechselt und das Projekt hat schon Chats: Rückfrage nur bei „Nur lokale KI“ → extern
+  const old = state.projects.find((x) => x.id === projectEdit.id);
+  if (old && (state.chatList || []).some((c) => c.projectId === old.id) && !moveAllowed(old.hub, $("#projectHub").value)) return;
   post({ type: "projectSave", project: { id: projectEdit.id, name: $("#projectName").value.trim(), path: $("#projectPath").value.trim(),
-    hub: $("#projectHub").value, folders: projectEdit.folders } });
-  $("#projectDialog").hidden = true; projectEdit = null;
+    hub: $("#projectHub").value, icon: $("#projectIcons").dataset.value, folders: projectEdit.folders } });
 };
 
 // ------------------------------------------------------------------ Skills
@@ -2741,7 +3096,7 @@ function showFilePage(id) {
 }
 
 // ---------------- Größen: Seitenleiste (ein-/ausklappen, Breite), Dateibereich (Breite, Höhe der Liste); gemerkt
-const CHAT_MIN = 640, SIDEBAR_MIN = 200, SIDEBAR_MAX = 420, PANEL_MIN = 300;
+const CHAT_MIN = 640, SIDEBAR_MIN = 270, SIDEBAR_MAX = 490, PANEL_MIN = 300;
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { } };
 const sidebarWidth = () => $("#sidebar").getBoundingClientRect().width;
@@ -2754,6 +3109,12 @@ const SIDE_GAP = 8;
  */
 function chatMin() {
   const bar = $("#composer .bar.actions");
+  // Formular in der Mitte (Einstellungen, Bereich, Projekt): seine Mindestbreite (CSS) plus Innenabstand der Ansicht
+  const form = document.querySelector(".formView:not([hidden])");
+  if (form) {
+    const card = form.querySelector(".formCard"), v = getComputedStyle(form);
+    return Math.max(CHAT_MIN, Math.ceil(parseFloat(getComputedStyle(card).minWidth) + parseFloat(v.paddingLeft) + parseFloat(v.paddingRight)));
+  }
   if ($("#chatView").hidden || !bar) return CHAT_MIN;
   const items = [...bar.children].filter((e) => !e.classList.contains("spacer") && e.getClientRects().length);
   const gap = parseFloat(getComputedStyle(bar).columnGap) || 0, c = getComputedStyle($("#composer"));
@@ -2783,15 +3144,23 @@ function fitLayout() {
   post({ type: "minWidth", width, scale });
 }
 function setSidebarWidth(w) { $("#sidebar").style.width = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w)) + "px"; }
+let sidebarCollapsed = false;
 function setSidebarCollapsed(collapsed) {
+  sidebarCollapsed = collapsed;
+  store("sidebarCollapsed", collapsed ? 1 : 0);
+  applySidebarCollapsed();
+}
+/** Eingeklappt, wenn gewünscht oder bei ComfyUI (Liste ausgeblendet, Griff weg). */
+function applySidebarCollapsed() {
+  const collapsed = sidebarCollapsed || $("#sidebar").classList.contains("comfy");
   $("#sidebar").classList.toggle("collapsed", collapsed);
   $("#sidebarToggle").title = collapsed ? T("ui.sidebar.expand") : T("ui.sidebar.collapse");
   $("#sidebarHandle").classList.toggle("right", collapsed); $("#sidebarHandle").classList.toggle("left", !collapsed);
   $("#sidebarHandle").title = $("#sidebarToggle").title;
-  store("sidebarCollapsed", collapsed ? 1 : 0);
   fitLayout();
 }
-$("#sidebarToggle").onclick = () => setSidebarCollapsed(!$("#sidebar").classList.contains("collapsed"));
+$("#sidebarToggle").onclick = () => { if (!$("#sidebar").classList.contains("comfy")) setSidebarCollapsed(!sidebarCollapsed); };
+$("#railSettings").onclick = () => $("#settingsButton").click();
 $("#sidebarHandle").onclick = () => $("#sidebarToggle").click();
 addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") { e.preventDefault(); $("#sidebarToggle").click(); }
@@ -3947,12 +4316,12 @@ function onLanguage(m) {
   buildCatalog();        // Kartennamen; der Katalog kann schon vor der Sprache geladen sein
   if (first) return;     // beim Start zeichnen die folgenden Nachrichten alles
   setImagesOff(state.imagesOff || null);
-  setSidebarCollapsed($("#sidebar").classList.contains("collapsed"));
+  applySidebarCollapsed();
   setBusy(state.busy);
   showHub(); showFolderButton();
   if (state.connection) $("#connectionText").textContent = connectionText(state.connection);
   showModels(state.models, state.lastModel); showStatus();
-  if (state.chatList) showChatList(state.chatList);
+  renderSidebar();
   showLocations(); showSkills();
   if (state.central) showCentral(state.central);
   if (state.providers) showProviders(state.providers);
@@ -3972,7 +4341,10 @@ function onLanguage(m) {
 bridge.listen((m) => {
   switch (m.type) {
     case "lang":   // Sprache der Oberfläche (beim Start und nach jeder Änderung, auch aus Manager oder Übersetzer)
-      onLanguage(m); break;
+      onLanguage(m);
+      if (!$("#settingsView").hidden) { settingsMinWidth(); fitLayout(); }   // Reiter sind in anderer Sprache anders breit
+      $("#guardPatterns").textContent = T(guardPatterns ? "settings.security.hidePatterns" : "settings.security.showPatterns");
+      break;
     case "init": state.settings = m.settings; applyTheme();
       $("#toggleWeb").classList.toggle("on", m.settings.webTools);
       $("#toggleBrowser").classList.toggle("on", !!m.settings.browserTools);
@@ -3992,7 +4364,7 @@ bridge.listen((m) => {
       state.running = m.ok ? m.running : [];
       if (!m.ok) {
         // nicht erreichbar: der Chat versucht es alle 3 s selbst erneut (C# verbindet neu, sobald der Server antwortet)
-        $("#connection .dot").className = "dot error";
+        $("#connection .dot").className = $("#railDot").className = "dot error";
         $("#connectionText").textContent = T("connection.retry", m.server || state.settings.server);
         state.connected = false;
         if (state.imagesOff !== NO_MANAGER) setImagesOff(NO_MANAGER);
@@ -4014,18 +4386,23 @@ bridge.listen((m) => {
     case "filePicked":   // purpose: sshKey
       if (m.purpose === "sshKey") $("#gitAccKey").value = m.path;
       break;
-    case "folderPicked":   // purpose: Freigabe (Standard), Zentrale (work, private), allgemeine Skills oder Projekt
-      if (HUB_FIELDS[m.purpose]) $(HUB_FIELDS[m.purpose]).value = m.path;
-      else if (m.purpose === "sharedSkills") $("#settingsSharedSkillsFolder").value = m.path;
-      else if (m.purpose === "project") $("#projectPath").value = m.path;
+    case "folderPicked":   // purpose: Freigabe (Standard), allgemeine Skills, Projekt- bzw. Bereichsformular, Chat-Ordner
+      if (m.purpose === "sharedSkills") $("#settingsSharedSkillsFolder").value = m.path;
+      else if (m.purpose === "project") { $("#projectPath").value = m.path; showProjectGit(); }
+      else if (m.purpose === "areaForm") { $("#areaPath").value = m.path; showAreaStatus(); }
       else if (m.purpose === "chatFolder") addChatFolder(m.path);
       else { $("#locationPath").value = m.path; if (!$("#locationName").value.trim()) $("#locationName").value = m.path.split(/[\\/]/).filter(Boolean).pop() || ""; }
       break;
     case "projects":
-      state.projects = m.list; showProjects(); if (state.chatList) showChatList(state.chatList);
-      if (projectEdit?.id && !$("#projectDialog").hidden) fillProjectDialog();
+      state.projects = m.list; state.vscode = !!m.vscode; renderSidebar();
+      if (projectEdit?.id && !$("#projectView").hidden) fillProjectDialog();
       break;
-    case "projectSaved": break;
+    case "projectSaved":
+      // neues bzw. bearbeitetes Projekt: Formular zu, Liste zeigt das Projekt
+      if (!$("#projectView").hidden) { projectEdit = null; goNav({ kind: "project", id: m.id }); showTab("chatView"); }
+      break;
+    case "areaSaved": if (!$("#areaView").hidden) { areaEdit = null; showTab("chatView"); goNav({ kind: "area", id: m.id }); } break;
+    case "folderInfo": { const f = folderInfoFor[m.path]; delete folderInfoFor[m.path]; if (f) f(m); break; }
     case "confirm": showConfirm(m); break;
     case "folder": showFolder(m); break;
     case "file": showFile(m); break;
@@ -4040,7 +4417,7 @@ bridge.listen((m) => {
     case "chatProject":
       if (m.id === state.chatId) {
         state.chat.projectId = m.projectId || null; state.chat.hub = m.hub; state.chat.hubLocked = !!m.locked; showHub(); refreshFilePanel();
-        state.selectedProject = state.chat.projectId; if (state.chatList) showChatList(state.chatList);
+        followChat(true);
       }
       break;
     case "toast": toast(m.text, m.error ? 6000 : 2600); break;
@@ -4051,6 +4428,8 @@ bridge.listen((m) => {
     case "gitFileDiff": openChange(m.change); break;
     case "gitShow": showGitCommit(m); break;
     case "gitAccounts": gitAccounts(m); break;
+    case "guardRules": state.guard = { builtIn: m.builtIn, custom: m.custom }; if ($("#settingsView").hidden) resetGuard(); break;
+    case "guardCheck": showGuardCheck(m); break;
     case "engineWarning": showEngineWarning(m); break;
     case "browserCleared": toast(m.ok ? T("browser.cleared") : T("browser.clearFailed")); break;
     case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
@@ -4070,7 +4449,7 @@ bridge.listen((m) => {
       // Knopf „AGENTS.md einrichten/anpassen“: Bitte in den neuen, leeren Chat schreiben und senden
       if (state.pendingSend && !m.messages.length) { input.value = state.pendingSend; state.pendingSend = null; resizeInput(); submit(); }
       break;
-    case "user": state.chatId = m.id; state.chat.hubLocked = state.chat.hubLocked || state.chat.hub !== "anonymous"; showHub(); showUser(m.message); scrollDown(true); break;
+    case "user": state.chatId = m.id; showUser(m.message); scrollDown(true); break;
     case "responseStart": responseStart(); liveStart(); break;
     case "stream": stream(m.kind, m.t); liveToken(); break;
     case "promptProgress": promptProgress(m); break;

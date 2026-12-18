@@ -16,7 +16,7 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 | Program                      | Purpose                                            | Windows | Linux |
 | ---------------------------- | -------------------------------------------------- | :-----: | :---: |
 | **Local AI Manager**   | Tray hub: installs, starts and monitors everything |   ✅   |  ✅   |
-| **Local AI Chat**      | Chat with web search, files, images and an AI OS   |   ✅   |  🧪  |
+| **Local AI Chat**      | Chat with web search, files, images and areas (AI OS) |   ✅   |  🧪  |
 | **Local AI Translate** | Translator for selected text, images and documents |   ✅   |  🧪  |
 | **ComfyUI-MCP**        | Image tools for the chat and VS Code (58 recipes)  |   ✅   |  🧪  |
 
@@ -79,31 +79,37 @@ Per chat you set under **🔐 Permissions** what the AI may do:
 - **Ask first**: for everything, for deletes and commands, only for commands, or YOLO – commands that delete something and browser downloads always ask
 - Add folders right in the panel (**＋ Add folder …**); the AI can copy, move, zip and unzip
 - **Allow terminal commands** – deleted files go to the recycle bin
+- **Forbidden commands** (Settings → **Security**): e.g. formatting, mass deletion, shutdown, reading credentials – blocked in every mode, even YOLO; rules can be switched off one by one, own ones with `*` or `re:`
 - **Git:** read (status, diff, history) · commit (also create a new repo) · push/pull (also set the server), each **Off**, **Ask** or **Allowed**
 
-### Hubs (AI OS)
+### Areas and projects
 
-Your knowledge lives as Markdown in a folder. The AI reads and maintains it itself. There are two separate hubs:
+Your knowledge lives as Markdown in a folder. The AI reads and maintains it itself. The sidebar has an icon column on the left:
 
-| Area             | Hub                               | Not set: in the data folder |
-| ---------------- | --------------------------------- | --------------------------- |
-| 💼 Work           | knowledge and skills for work      | `hub\work`                  |
-| 🏠 Private | knowledge and skills for private use | `hub\private`            |
-| 🔒 Anonymous | none – the AI knows nothing about you and stores nothing | – |
+| Icon | What                                                                      |
+| ---- | ------------------------------------------------------------------------- |
+| 💬 Free | chats without knowledge – the AI knows nothing about you and stores nothing |
+| 🎨 ComfyUI | create images (only when the image MCP is running)                    |
+| Project | project without an area: folder on the PC with its own `AGENTS.md`    |
+| Area | any number, e.g. 💼 Work, 🏠 Private: knowledge folder, projects, chats   |
+| ＋ New | new area or new project                                                |
 
-- You pick the area per chat at the bottom next to **Helper**; after the first message it is fixed – only an anonymous chat can still become Work or Private
-- New chats are **Anonymous**; in a project the project sets the area
-- The sidebar groups chats into **Projects**, **Work**, **Private** and **Anonymous**, collapsible with `+`/`−`, and by date inside
-- Chat in a project: click the project, then **New chat** at the top; new project via **+ Add**
+- **Area:** name, icon, knowledge folder (not set: `hub\<area>` in the data folder), models (**Local AI only** or **Incl. external providers**), memory (**AI suggests, I confirm** or **AI writes itself**)
+- **Project:** folder (new or existing) in an area or without one; a Git repo in it is detected
+- **＋ New chat** creates the chat where you currently are
+- Right-click a chat, project or area: rename, move, settings, delete. You are only asked if content from “Local AI only” could reach external providers
+- Right-click a project → **Open in VS Code** (only if VS Code is installed): opens a `.code-workspace` in the project folder, otherwise the folder
+- Deleting an area or project: type its name; only the chats are deleted, the folders stay
+- Switching from Work/Private/Anonymous (older chat): close the chat, run `Chat\migrate-areas.bat`
 
-| Location in a hub     | Contents                                                                         |
+| Location in an area   | Contents                                                                         |
 | --------------------- | -------------------------------------------------------------------------------- |
 | `AGENTS.md`           | entry point: rules and knowledge about you, sent with every chat of the area     |
 | more `.md` files      | details the AI reads and extends when needed                                     |
 | `.agents\skills`      | skills for this area only                                                        |
 | Project               | any folder with its own `AGENTS.md`; the project wins                            |
 
-- **Skills:** general ones (for all chats, including anonymous; not set: `hub\.agents\skills`), Work, Private, plus project and user folder (`.agents\skills`, `.claude\skills`)
+- **Skills:** general ones (for all chats, including free ones; not set: `hub\.agents\skills`), per area, plus project and user folder (`.agents\skills`, `.claude\skills`)
 - If `AGENTS.md` is missing, the AI offers to set it up with you – with a question to click:
 
 <img src="docs/images/chat-ask-en.png" alt="Question with choices" width="800">
@@ -123,7 +129,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request; size: images up to 50 MB, videos up to 200 MB, otherwise up to 1 GB |
 | Animations         | GIF, animated WebP, MP4, WebM: models with video (🎞) get a video (GIF/WebP converted with ffmpeg, otherwise recorded in the chat), models with image understanding (👁) 12 frames in order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |
-| Hubs               | Work and Private kept apart, each knowledge as Markdown with `AGENTS.md`, maintained by the AI; each chat is Work, Private or Anonymous |
+| Areas              | any number, each with knowledge as Markdown with `AGENTS.md`, maintained by the AI; per area local AI only or also external providers; plus “Free” without knowledge |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
 | Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
 | Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Private only                                                |

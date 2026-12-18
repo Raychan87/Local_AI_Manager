@@ -763,7 +763,7 @@ internal sealed partial class ChatRunner
     /// <summary>Ort der Bilder, die das Bildwerkzeug in diesem Chat erzeugt hat (nur lesen).</summary>
     public static string ImagesName => Lang.T("location.images");
     /// <summary>Alle Sprachfassungen beider Namen (eigene Freigaben dürfen nicht so heißen).</summary>
-    public static readonly string[] ReservedNames = { "Anhänge", "Ausgabe", "Projekt", "Attachments", "Output", "Project" };
+    public static readonly string[] ReservedNames = { "Anhänge", "Ausgabe", "Projekt", "Wissen", "Attachments", "Output", "Project", "Knowledge" };
 
     /// <summary>Werkzeug-Ergebnis als Fehler: „Fehler: …“ bzw. „Error: …“ (Sprache der Anweisungen).</summary>
     public static string ToolError(string message) => Lang.T("tool.error", message);

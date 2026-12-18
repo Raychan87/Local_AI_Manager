@@ -13,23 +13,30 @@
 </head>
 <body>
 <div id="app">
+  <!-- Seitenleiste: eine Karte, links die Symbolspalte (Frei, ComfyUI, Projekte ohne Bereich, Bereiche, ＋ Neu), rechts die Liste
+       des gewählten Bereichs bzw. Projekts. Eingeklappt: nur die Symbolspalte mit Chatname, Verbindung und ⚙. -->
   <aside id="sidebar">
-    <div id="sidebarResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
-    <!-- Griff am Rand: Seitenleiste ein- und ausklappen (wie ☰ und Strg+B) -->
+    <!-- Griff am Rand: Liste ein- und ausklappen (wie ☰ und Strg+B) -->
     <button id="sidebarHandle" class="edgeHandle left" title="Seitenleiste einklappen (Strg+B)" data-t-title="ui.sidebar.collapse"></button>
-    <div class="sidebarTop">
-      <button id="sidebarToggle" class="btn flat icon" title="Seitenleiste ein-/ausklappen (Strg+B)" data-t-title="ui.sidebar.toggle">☰</button>
-      <nav id="tabs">
-        <button class="tab active" data-target="chatView" title="Chat" data-t-title="ui.tab.chat"><span class="icon">💬</span><span data-t="ui.tab.chat" class="label">Chat</span></button>
-        <button class="tab" data-target="imageView" title="Bilder erzeugen" data-t-title="ui.tab.images.title"><span class="icon">🎨</span><span data-t="ui.tab.images" class="label">Bilder</span></button>
-      </nav>
-    </div>
-    <button data-t="ui.newChat" id="newChat" class="btn wide" title="Neuer Chat (Strg+N)" data-t-title="ui.newChat.title">＋ Neuer Chat</button>
-    <!-- Chats nach Projekten und Bereichen (Work, Privat, Anonym), je aufklappbar, darin nach Datum -->
-    <div id="chatList"></div>
-    <div id="sidebarBottom">
-      <div id="connection" class="muted"><span class="dot"></span><span data-t="ui.connecting" id="connectionText">verbinde …</span></div>
-      <button id="settingsButton" class="btn flat wide" title="Einstellungen" data-t-title="ui.settings"><span class="icon">⚙</span><span data-t="ui.settings.label" class="label"> Einstellungen</span></button>
+    <nav id="rail">
+      <button id="sidebarToggle" class="r" title="Seitenleiste ein-/ausklappen (Strg+B)" data-t-title="ui.sidebar.toggle">☰<small data-t="ui.rail.menu">Menü</small></button>
+      <div id="railItems"></div>
+      <div id="railBottom">
+        <div id="railTitle"></div>
+        <span id="railDot" class="dot"></span>
+        <button id="railSettings" class="r" title="Einstellungen" data-t-title="ui.settings">⚙</button>
+      </div>
+    </nav>
+    <div id="panel">
+      <div id="sidebarResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
+      <div id="panelHead"><h2 id="panelTitle"></h2><button id="panelEdit" class="btn flat icon" hidden>⚙</button></div>
+      <div id="panelBack" class="panelItem muted" hidden></div>
+      <button data-t="ui.newChat" id="newChat" class="btn wide" title="Neuer Chat (Strg+N)" data-t-title="ui.newChat.title">＋ Neuer Chat</button>
+      <div id="chatList"></div>
+      <div id="sidebarBottom">
+        <div id="connection" class="muted"><span class="dot"></span><span data-t="ui.connecting" id="connectionText">verbinde …</span></div>
+        <button id="settingsButton" class="btn flat wide" title="Einstellungen" data-t-title="ui.settings"><span class="icon">⚙</span><span data-t="ui.settings.label" class="label"> Einstellungen</span></button>
+      </div>
     </div>
   </aside>
 
@@ -60,8 +67,8 @@
           <button data-t="ui.browser" id="toggleBrowser" class="ctl toggle" title="Echten Browser erlauben: eigenes Fenster mit Cookies und JavaScript, die KI kann klicken und (nach deiner Bestätigung) tippen" data-t-title="ui.browser.title">🖥 Browser</button>
           <button data-t="ui.images" id="toggleImages" class="ctl toggle on" title="Bild-Werkzeuge erlauben" data-t-title="ui.images.title">🖼 Bilder</button>
           <button data-t="ui.helper" id="toggleHelper" class="ctl toggle on" title="Helfer erlauben: ein Sub-Agent, der im Hintergrund recherchiert, Ordner durchsucht und lange Dokumente auswertet (nur lesen)" data-t-title="ui.helper.title">🧭 Helfer</button>
-          <select id="hubSelect" class="ctl" title="Bereich: welche Zentrale die KI in diesem Chat sieht. Nach der ersten Nachricht fest; im Projekt legt ihn das Projekt fest." data-t-title="ui.hub.title">
-            <option data-t="ui.hub.anonymous" value="anonymous">🔒 Anonym</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option>
+          <select id="hubSelect" class="ctl" title="Bereich: welches Wissen die KI in diesem Chat sieht. Im Projekt legt ihn das Projekt fest." data-t-title="ui.hub.title">
+            <option data-t="ui.hub.anonymous" value="anonymous">💬 Frei</option>
           </select>
           <span class="spacer"></span>
           <span id="contextInfo" class="muted small" hidden></span>
@@ -126,58 +133,67 @@
     </section>
 
     <!-- Dateibereich: Ordner des Chats (mit Zentrale und Anhängen), Änderungen der KI, Bilder des PCs; darunter die geöffnete Datei -->
-    <aside id="filePanel" hidden>
-      <div id="filePanelResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
-      <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen" data-t-title="ui.filePanel.close"></button>
-      <div class="panelHead">
-        <nav id="fileTabs">
-          <!-- Symbol immer, Text nur beim aktiven Reiter (sonst passt die Leiste nicht in 300 px; Entscheidung des Nutzers 17.12.2026) -->
-          <button class="tab active" data-page="fileTree" title="Ordner" data-t-title="ui.files.tree"><span class="ico">📁</span><span class="lbl" data-t="ui.files.tree">Ordner</span></button>
-          <button class="tab" data-page="fileChanges" title="Geändert" data-t-title="ui.files.changes"><span class="ico">✎</span><span class="lbl" data-t="ui.files.changes">Geändert</span></button>
-          <button class="tab" data-page="fileGit" title="Git-Repos in den Ordnern des Chats: Änderungen, Commit, Push, Historie" data-t-title="ui.files.git.title"><span class="ico">⎇</span><span class="lbl" data-t="ui.files.git">Git</span></button>
-          <button class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)" data-t-title="ui.files.images.title"><span class="ico">🖼</span><span class="lbl" data-t="ui.files.images">ComfyUI Bilder</span></button>
-        </nav>
-        <span class="spacer"></span>
-        <button id="fileRefresh" class="btn flat small" title="Neu einlesen" data-t-title="ui.refresh">⟳</button>
-        <button id="filePanelClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
+    <section id="projectView" class="view formView" hidden>
+  <div class="formCard wide">
+    <h2 data-t="project.title" id="projectTitle">Projekt</h2>
+    <div class="columns">
+      <div class="column">
+        <label><span data-t="project.name">Name</span><input id="projectName" placeholder="leer = Name des Ordners" data-t-placeholder="project.name.placeholder"></label>
+        <label><span data-t="project.folder">Projektordner</span><input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt" data-t-placeholder="project.folder.placeholder"></label>
+        <div class="bar"><button data-t="common.browse" id="projectPick" class="btn">Durchsuchen …</button></div>
+        <p id="projectGit" class="muted small"></p>
+        <label><span data-t="form.icon">Symbol</span><span id="projectIcons" class="iconPick"></span></label>
+        <label><span data-t="project.hub">Bereich (gilt für alle Chats im Projekt; bei Widersprüchen mit dem Bereich gilt das Projekt)</span><select id="projectHub">
+          <option data-t="project.hub.none" value="anonymous">📁 Ohne Bereich</option>
+        </select></label>
+        <p id="projectStatus" class="muted small"></p>
+        <div class="bar"><button data-t="settings.agentsSetup" id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt" data-t-title="project.setup.title">AGENTS.md einrichten …</button></div>
       </div>
-      <div id="fileLists">
-        <div id="fileTree" class="filePage active"></div>
-        <div id="fileChanges" class="filePage"></div>
-        <div id="fileGit" class="filePage"></div>
-        <div id="fileImages" class="filePage"></div>
+      <div class="column">
+        <h3 data-t="project.folders">Ordner für neue Chats</h3>
+        <div id="projectFolders" class="entryList"></div>
       </div>
-      <div id="fileSplit" title="Höhe ziehen" data-t-title="ui.dragHeight"></div>
-      <div id="fileViewer" hidden>
-        <div class="viewerHead">
-          <span id="viewerTitle"></span>
-          <span id="viewerInfo" class="muted small"></span>
-          <span class="spacer"></span>
-          <span id="viewerActions"></span>
-          <button id="viewerClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
-        </div>
-        <div id="viewerBody"></div>
-      </div>
-    </aside>
     </div>
-  </main>
-</div>
-
-<div id="contextMenu" hidden></div>
-<div id="lightbox" hidden><img alt=""><button id="lightboxPrev" class="lightboxNav prev" title="Vorheriges Bild (←)" data-t-title="ui.lightbox.prev">‹</button><button id="lightboxNext" class="lightboxNav next" title="Nächstes Bild (→)" data-t-title="ui.lightbox.next">›</button><span id="lightboxCount"></span></div>
-<div id="toast" hidden></div>
-
-<div id="settings" class="modal" hidden>
-  <div class="modalContent settingsContent">
+    <div class="bar">
+      <button data-t="project.delete" id="projectDelete" class="btn dangerFill">Projekt löschen …</button>
+      <span class="spacer"></span>
+      <button data-t="common.cancel" id="projectCancel" class="btn flat">Abbrechen</button>
+      <button data-t="common.save" id="projectSave" class="btn accent">Speichern</button>
+    </div>
+  </div>
+    </section>
+    <section id="areaView" class="view formView" hidden>
+  <div class="formCard">
+    <h2 id="areaTitle" data-t="area.new">Neuer Bereich</h2>
+    <label><span data-t="area.name">Name</span><input id="areaName" placeholder="z. B. Technik" data-t-placeholder="area.name.placeholder"></label>
+    <label><span data-t="form.icon">Symbol</span><span id="areaIcons" class="iconPick"></span></label>
+    <label><span data-t="area.folder">Ordner für das Wissen</span><input id="areaPath" placeholder="leer = im Datenordner" data-t-placeholder="area.folder.placeholder"></label>
+    <div class="bar"><button data-t="common.browse" id="areaPick" class="btn">Durchsuchen …</button><span class="spacer"></span><button data-t="settings.agentsSetup" id="areaSetup" class="btn">AGENTS.md einrichten …</button></div>
+    <p id="areaStatus" class="muted small"></p>
+    <label><span data-t="area.models">Modelle</span><select id="areaExternal">
+      <option value="0" data-t="area.models.local">🔒 Nur lokale KI</option><option value="1" data-t="area.models.external">🌐 Inkl. externe Anbieter</option></select></label>
+    <label><span data-t="area.memory">Gedächtnis</span><select id="areaMemory">
+      <option value="0" data-t="area.memory.suggest.short">KI schlägt vor, ich bestätige</option><option value="1" data-t="area.memory.auto.short">KI schreibt selbst</option></select></label>
+    <div class="bar">
+      <button data-t="area.delete" id="areaDelete" class="btn dangerFill">Bereich löschen …</button>
+      <span class="spacer"></span>
+      <button data-t="common.cancel" id="areaCancel" class="btn flat">Abbrechen</button>
+      <button data-t="common.save" id="areaSave" class="btn accent">Speichern</button>
+    </div>
+  </div>
+    </section>
+    <!-- Einstellungen im Mittelbereich (Nutzer 18.12.2026): die Seitenleiste bleibt stehen -->
+    <section id="settingsView" class="view formView" hidden>
+  <div class="formCard settingsContent">
     <h2 data-t="ui.settings">Einstellungen</h2>
     <!-- Reiter; alle Seiten liegen übereinander, so ist das Fenster so hoch wie die höchste (kein Springen beim Wechsel) -->
     <nav id="settingsTabs">
       <button data-t="settings.tab.connection" class="tab active" data-page="settingsConnection">Verbindung</button>
       <button data-t="settings.tab.providers" class="tab" data-page="settingsProviders">Anbieter</button>
-      <button data-t="settings.tab.hubs" class="tab" data-page="settingsCentral">Zentralen</button>
       <button data-t="settings.tab.skills" class="tab" data-page="settingsSkills">Skills</button>
       <button data-t="settings.tab.folders" class="tab" data-page="settingsFolders">Ordner</button>
       <button data-t="settings.tab.git" class="tab" data-page="settingsGit">Git</button>
+      <button data-t="settings.tab.security" class="tab" data-page="settingsSecurity">Sicherheit</button>
       <button data-t="settings.tab.helper" class="tab" data-page="settingsHelper">Sub-Agent</button>
       <button data-t="settings.tab.browser" class="tab" data-page="settingsBrowser">Browser</button>
       <button data-t="settings.tab.general" class="tab" data-page="settingsGeneral">Allgemein</button>
@@ -199,25 +215,12 @@
         <div id="providerList"></div>
         <div><button data-t="settings.providers.add" id="providerAdd" class="btn">＋ Anbieter hinzufügen</button></div>
       </section>
-      <section id="settingsCentral" class="settingsPage">
-        <p data-t="settings.hubs.hint" class="muted small">Eine Zentrale (KI-OS) ist ein Ordner, in dem die KI dein Wissen als Markdown findet und selbst pflegt. Einstieg ist die AGENTS.md, Skills liegen darin unter .agents\skills. Es gibt zwei getrennte Zentralen: Work und Privat. Jeder Chat wählt in der Eingabeleiste seinen Bereich – Work, Privat oder Anonym (ohne Zentrale) – und sieht nur dessen Zentrale; nach der ersten Nachricht ist der Bereich fest. Ohne Angabe liegen die Zentralen im Datenordner unter hub\work bzw. hub\private (Einstellungen und Verläufe bleiben für die KI tabu).</p>
-        <div class="hubBlock" data-hub="work">
-          <label><span data-t="settings.hub.work.folder">💼 Ordner der Zentrale Work</span><input id="settingsWorkFolder" placeholder="leer = hub\work im Datenordner" data-t-placeholder="settings.hub.work.placeholder"></label>
-          <div class="bar"><button data-t="common.browse" class="btn hubPick">Durchsuchen …</button><button data-t="settings.agentsSetup" class="btn hubSetup" title="Neuer Work-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt" data-t-title="settings.hub.work.setup.title">AGENTS.md einrichten …</button><span class="spacer"></span><button data-t="common.open" class="btn flat hubOpen">Öffnen</button></div>
-          <p class="muted small hubStatus"></p>
-        </div>
-        <div class="hubBlock" data-hub="private">
-          <label><span data-t="settings.hub.private.folder">🏠 Ordner der Zentrale Privat</span><input id="settingsPrivateFolder" placeholder="leer = hub\private im Datenordner" data-t-placeholder="settings.hub.private.placeholder"></label>
-          <div class="bar"><button data-t="common.browse" class="btn hubPick">Durchsuchen …</button><button data-t="settings.agentsSetup" class="btn hubSetup" title="Neuer Privat-Chat, in dem die KI dich ausfragt und die AGENTS.md schreibt" data-t-title="settings.hub.private.setup.title">AGENTS.md einrichten …</button><span class="spacer"></span><button data-t="common.open" class="btn flat hubOpen">Öffnen</button></div>
-          <p class="muted small hubStatus"></p>
-        </div>
-      </section>
       <section id="settingsSkills" class="settingsPage">
-        <p data-t="settings.skills.hint" class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Es gibt drei Arten: Allgemein (für alle Chats, auch anonyme), Work und Privat (nur in Chats dieses Bereichs, liegen in der Zentrale unter .agents\skills). Dazu kommen Skills aus dem Projekt und aus dem Benutzerordner (.agents\skills bzw. .claude\skills, nur ansehen).</p>
+        <p data-t="settings.skills.hint" class="muted small">Skills sind Anleitungen für bestimmte Aufgaben (offenes Format wie bei Claude Code, Codex und Cursor: ein Ordner mit SKILL.md, dazu optional Vorlagen und Beispiele). Die KI sieht nur Name und Beschreibung und lädt die Anleitung, wenn sie passt. Es gibt Allgemein (für alle Chats, auch freie) und je Bereich eigene (nur in Chats dieses Bereichs, liegen in dessen Ordner unter .agents\skills). Dazu kommen Skills aus dem Projekt und aus dem Benutzerordner (.agents\skills bzw. .claude\skills, nur ansehen).</p>
         <label><span data-t="settings.skills.sharedFolder">Ordner der allgemeinen Skills</span><input id="settingsSharedSkillsFolder" placeholder="leer = hub\.agents\skills im Datenordner" data-t-placeholder="settings.skills.sharedPlaceholder"></label>
         <div class="bar"><button data-t="common.browse" id="sharedSkillsPick" class="btn">Durchsuchen …</button></div>
         <div id="skillList" class="entryList"></div>
-        <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“" data-t-title="settings.skills.scope.title"><option data-t="settings.skills.scope.shared" value="shared">Allgemein</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option></select><button data-t="settings.skills.add" id="skillAdd" class="btn">＋ Skill anlegen</button><button data-t="settings.skills.import" id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button data-t="settings.skills.openFolder" id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
+        <div class="bar"><select id="skillScope" title="Art für neue und übernommene Skills und für „Ordner öffnen“" data-t-title="settings.skills.scope.title"><option data-t="settings.skills.scope.shared" value="shared">Allgemein</option></select><button data-t="settings.skills.add" id="skillAdd" class="btn">＋ Skill anlegen</button><button data-t="settings.skills.import" id="skillImport" class="btn">Ordner übernehmen …</button><span class="spacer"></span><button data-t="settings.skills.openFolder" id="skillsOpenFolder" class="btn flat">Ordner öffnen</button></div>
       </section>
       <section id="settingsFolders" class="settingsPage">
         <p data-t="settings.folders.hint" class="muted small">Ordner, die du einem Chat freigeben kannst (in der Eingabeleiste unter „🔐 Rechte“, je Chat mit „Nur lesen“ oder „Vollzugriff“). Die KI kommt nur an diese Ordner und ihre Unterordner. Der Name ist für die KI der Anfang der Pfade. Änderungen gelten sofort.</p>
@@ -227,6 +230,19 @@
           <label class="grow"><span data-t="settings.folders.path">Pfad</span><input id="locationPath" placeholder="C:\Users\…\Projekte"></label>
         </div>
         <div class="bar"><button data-t="common.browse" id="locationPick" class="btn">Durchsuchen …</button><button data-t="settings.folders.add" id="locationAdd" class="btn">＋ Ordner hinzufügen</button></div>
+      </section>
+      <section id="settingsSecurity" class="settingsPage">
+        <p data-t="settings.security.hint" class="muted small">Verbotene Befehle: Die KI darf diese Befehle nie ausführen, in keinem Modus (auch nicht YOLO). Sie bekommt stattdessen einen Hinweis. Geprüft wird jeder Teilbefehl einzeln (getrennt an ; &amp;&amp; || |). Gilt nur für die KI, nicht für deine Eingaben im Terminal. Es ist ein Textvergleich, kein sicheres Schloss – Rückfragen bleiben bestehen.</p>
+        <div class="bar"><span class="spacer"></span><button data-t="settings.security.showPatterns" id="guardPatterns" class="btn flat">Muster anzeigen</button></div>
+        <div id="guardBuiltIn" class="guardList"></div>
+        <h3 data-t="settings.security.custom" class="guardHead">Eigene Regeln</h3>
+        <p data-t="settings.security.customHint" class="muted small">* steht für beliebigen Text, das Muster passt am Anfang eines Befehls (z. B. git push* oder npm publish). Mit re: davor ist es ein regulärer Ausdruck (z. B. re:\bprod\b). Ausgeschaltete Regeln bleiben gespeichert.</p>
+        <div id="guardCustom" class="entryList"></div>
+        <div class="bar"><button data-t="settings.security.add" id="guardAdd" class="btn">＋ Regel</button></div>
+        <div class="row guardTest">
+          <label class="grow"><span data-t="settings.security.test">Befehl testen</span><input id="guardTestInput" placeholder="z. B. Remove-Item C:\ -Recurse" data-t-placeholder="settings.security.test.placeholder" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div id="guardTestResult" class="small muted"></div>
       </section>
       <section id="settingsGit" class="settingsPage">
         <p data-t="settings.git.hint" class="muted small">Konten für Git-Server (z. B. GitHub oder ein eigener Server). Der Chat nimmt das Konto, dessen Host (und ggf. Besitzer) zur Adresse des Repos passt: Name und E-Mail für Commits, SSH-Schlüssel oder HTTPS-Token für Push und Pull. Das Token kommt in den Anmeldespeicher von Git (Git Credential Manager), nicht in die Einstellungen.</p>
@@ -289,7 +305,48 @@
       <button data-t="settings.saveConnect" id="settingsSave" class="btn accent">Speichern &amp; verbinden</button>
     </div>
   </div>
+    </section>
+    <aside id="filePanel" hidden>
+      <div id="filePanelResize" title="Breite ziehen" data-t-title="ui.dragWidth"></div>
+      <button id="filePanelHandle" class="edgeHandle right" title="Dateibereich schließen" data-t-title="ui.filePanel.close"></button>
+      <div class="panelHead">
+        <nav id="fileTabs">
+          <!-- Symbol immer, Text nur beim aktiven Reiter (sonst passt die Leiste nicht in 300 px; Entscheidung des Nutzers 17.12.2026) -->
+          <button class="tab active" data-page="fileTree" title="Ordner" data-t-title="ui.files.tree"><span class="ico">📁</span><span class="lbl" data-t="ui.files.tree">Ordner</span></button>
+          <button class="tab" data-page="fileChanges" title="Geändert" data-t-title="ui.files.changes"><span class="ico">✎</span><span class="lbl" data-t="ui.files.changes">Geändert</span></button>
+          <button class="tab" data-page="fileGit" title="Git-Repos in den Ordnern des Chats: Änderungen, Commit, Push, Historie" data-t-title="ui.files.git.title"><span class="ico">⎇</span><span class="lbl" data-t="ui.files.git">Git</span></button>
+          <button class="tab" data-page="fileImages" title="Fertige Bilder auf dem PC (Bilder-Ordner von ComfyUI, über den Bild-MCP)" data-t-title="ui.files.images.title"><span class="ico">🖼</span><span class="lbl" data-t="ui.files.images">ComfyUI Bilder</span></button>
+        </nav>
+        <span class="spacer"></span>
+        <button id="fileRefresh" class="btn flat small" title="Neu einlesen" data-t-title="ui.refresh">⟳</button>
+        <button id="filePanelClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
+      </div>
+      <div id="fileLists">
+        <div id="fileTree" class="filePage active"></div>
+        <div id="fileChanges" class="filePage"></div>
+        <div id="fileGit" class="filePage"></div>
+        <div id="fileImages" class="filePage"></div>
+      </div>
+      <div id="fileSplit" title="Höhe ziehen" data-t-title="ui.dragHeight"></div>
+      <div id="fileViewer" hidden>
+        <div class="viewerHead">
+          <span id="viewerTitle"></span>
+          <span id="viewerInfo" class="muted small"></span>
+          <span class="spacer"></span>
+          <span id="viewerActions"></span>
+          <button id="viewerClose" class="btn flat small" title="Schließen" data-t-title="common.close">✕</button>
+        </div>
+        <div id="viewerBody"></div>
+      </div>
+    </aside>
+    </div>
+  </main>
 </div>
+
+<div id="contextMenu" hidden></div>
+<div id="lightbox" hidden><img alt=""><button id="lightboxPrev" class="lightboxNav prev" title="Vorheriges Bild (←)" data-t-title="ui.lightbox.prev">‹</button><button id="lightboxNext" class="lightboxNav next" title="Nächstes Bild (→)" data-t-title="ui.lightbox.next">›</button><span id="lightboxCount"></span></div>
+<div id="toast" hidden></div>
+
 
 <div id="skillDialog" class="modal" hidden>
   <div class="modalContent wide">
@@ -308,43 +365,16 @@
 </div>
 
 <!-- Rückfrage „Projekt löschen“: Chats behalten oder samt Chats löschen; Projektordner und freigegebene Ordner bleiben immer -->
-<div id="projectDeleteDialog" class="modal" hidden>
+<!-- Bereich bzw. Projekt löschen: Bestätigung durch Eintippen des Namens (Nutzer 18.12.2026) -->
+<div id="deleteDialog" class="modal" hidden>
   <div class="modalContent">
-    <h2 data-t="project.delete.question" id="projectDeleteTitle">Projekt löschen?</h2>
-    <p id="projectDeleteText"></p>
+    <h2 id="deleteTitle"></h2>
+    <p id="deleteText"></p>
+    <label><span id="deleteLabel"></span><input id="deleteName" autocomplete="off"></label>
     <div class="bar">
       <span class="spacer"></span>
-      <button data-t="common.cancel" id="projectDeleteCancel" class="btn flat">Abbrechen</button>
-      <button data-t="project.delete.keep" id="projectDeleteKeep" class="btn">Chats behalten</button>
-      <button data-t="project.delete.all" id="projectDeleteAll" class="btn dangerFill">Samt Chats löschen</button>
-    </div>
-  </div>
-</div>
-
-<div id="projectDialog" class="modal" hidden>
-  <div class="modalContent wide">
-    <h2 data-t="project.title" id="projectTitle">Projekt</h2>
-    <div class="columns">
-      <div class="column">
-        <label><span data-t="project.name">Name</span><input id="projectName" placeholder="leer = Name des Ordners" data-t-placeholder="project.name.placeholder"></label>
-        <label><span data-t="project.folder">Projektordner</span><input id="projectPath" placeholder="z. B. C:\Projekte\MeinProjekt" data-t-placeholder="project.folder.placeholder"></label>
-        <div class="bar"><button data-t="common.browse" id="projectPick" class="btn">Durchsuchen …</button></div>
-        <label><span data-t="project.hub">Bereich (gilt für alle Chats im Projekt; bei Widersprüchen mit der Zentrale gilt das Projekt)</span><select id="projectHub">
-          <option data-t="project.hub.none" value="anonymous">🔒 Keine Zentrale (anonym)</option><option data-t="ui.hub.work" value="work">💼 Work</option><option data-t="ui.hub.private" value="private">🏠 Privat</option>
-        </select></label>
-        <p id="projectStatus" class="muted small"></p>
-        <div class="bar"><button data-t="settings.agentsSetup" id="projectSetup" class="btn" title="Neuer Chat im Projekt, in dem die KI dich ausfragt und die AGENTS.md des Projekts schreibt" data-t-title="project.setup.title">AGENTS.md einrichten …</button></div>
-      </div>
-      <div class="column">
-        <h3 data-t="project.folders">Ordner für neue Chats</h3>
-        <div id="projectFolders" class="entryList"></div>
-      </div>
-    </div>
-    <div class="bar">
-      <button data-t="project.delete" id="projectDelete" class="btn dangerFill">Projekt löschen …</button>
-      <span class="spacer"></span>
-      <button data-t="common.close" id="projectCancel" class="btn flat">Schließen</button>
-      <button data-t="common.save" id="projectSave" class="btn accent">Speichern</button>
+      <button data-t="common.cancel" id="deleteCancel" class="btn flat">Abbrechen</button>
+      <button data-t="common.delete" id="deleteConfirm" class="btn dangerFill" disabled>Löschen</button>
     </div>
   </div>
 </div>

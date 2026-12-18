@@ -16,7 +16,7 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 | Programm                     | Wofür                                                      | Windows | Linux |
 | ---------------------------- | ----------------------------------------------------------- | :-----: | :---: |
 | **Local AI Manager**   | Zentrale im Tray: installiert, startet und überwacht alles |   ✅   |  ✅   |
-| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Zentralen (KI-OS)  |   ✅   |  🧪  |
+| **Local AI Chat**      | Chat mit Web-Suche, Dateien, Bildern und Bereichen (KI-OS)  |   ✅   |  🧪  |
 | **Local AI Translate** | Übersetzer für markierten Text, Bilder und Dokumente      |   ✅   |  🧪  |
 | **ComfyUI-MCP**        | Bild-Werkzeuge für Chat und VS Code (58 Rezepte)           |   ✅   |  🧪  |
 
@@ -79,31 +79,37 @@ Pro Chat legst du unter **🔐 Rechte** fest, was die KI darf:
 - **Rückfrage:** bei allem, bei Löschen und Befehlen, nur bei Befehlen oder YOLO – Befehle, die etwas löschen, und Downloads im Browser fragen immer
 - Ordner direkt im Panel hinzufügen (**＋ Ordner hinzufügen …**); die KI kann kopieren, verschieben, ZIPs packen und entpacken
 - **Befehle im Terminal erlauben** – Gelöschtes kommt in den Papierkorb
+- **Verbotene Befehle** (Einstellungen → **Sicherheit**): z. B. Formatieren, Massenlöschen, Herunterfahren, Zugangsdaten lesen – gesperrt in jedem Modus, auch YOLO; Regeln einzeln abschaltbar, eigene mit `*` oder `re:`
 - **Git:** Lesen (Status, Diff, Historie) · Commit (auch neues Repo anlegen) · Push/Pull (auch Server setzen), je **Aus**, **Fragen** oder **Erlaubt**
 
-### Zentralen (KI-OS)
+### Bereiche und Projekte
 
-Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selbst. Es gibt zwei getrennte Zentralen:
+Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selbst. Die Seitenleiste hat links eine Symbolspalte:
 
-| Bereich     | Zentrale                     | Ohne Angabe im Datenordner |
-| ----------- | ---------------------------- | -------------------------- |
-| 💼 Work      | Wissen und Skills für Arbeit | `hub\work`                 |
-| 🏠 Privat    | Wissen und Skills für Privat | `hub\private`              |
-| 🔒 Anonym    | keine – die KI weiß nichts über dich und speichert nichts | – |
+| Symbol | Was                                                                    |
+| ------ | ---------------------------------------------------------------------- |
+| 💬 Frei | Chats ohne Wissen – die KI weiß nichts über dich und speichert nichts |
+| 🎨 ComfyUI | Bilder erzeugen (nur wenn der Bild-MCP läuft)                       |
+| Projekt | Projekt ohne Bereich: Ordner auf dem PC mit eigener `AGENTS.md`       |
+| Bereich | beliebig viele, z. B. 💼 Work, 🏠 Privat: Wissensordner, Projekte, Chats |
+| ＋ Neu  | neuer Bereich oder neues Projekt                                       |
 
-- Den Bereich wählst du je Chat unten neben **Helfer**; nach der ersten Nachricht ist er fest – nur ein anonymer Chat kann noch zu Work oder Privat werden
-- Neue Chats sind **Anonym**; in einem Projekt legt das Projekt den Bereich fest
-- Die Seitenleiste trennt die Chats nach **Projekte**, **Work**, **Privat** und **Anonym** (mit `+`/`−` auf- und zuklappbar), darin nach Datum
-- Chat in einem Projekt: Projekt anklicken, dann oben **Neuer Chat**; neues Projekt über **+ Anlegen**
+- **Bereich:** Name, Symbol, Ordner für das Wissen (ohne Angabe `hub\<Bereich>` im Datenordner), Modelle (**Nur lokale KI** oder **Inkl. externe Anbieter**), Gedächtnis (**KI schlägt vor, ich bestätige** oder **KI schreibt selbst**)
+- **Projekt:** Ordner (neu oder vorhanden) in einem Bereich oder ohne; ein Git-Repo darin wird erkannt
+- **＋ Neuer Chat** legt den Chat dort an, wo du gerade bist
+- Rechtsklick auf Chat, Projekt oder Bereich: umbenennen, verschieben, einstellen, löschen. Nachgefragt wird nur, wenn Inhalte aus „Nur lokale KI“ zu externen Anbietern gelangen könnten
+- Rechtsklick auf ein Projekt → **In VS Code öffnen** (nur wenn VS Code installiert ist): öffnet eine `.code-workspace` im Projektordner, sonst den Ordner
+- Löschen eines Bereichs oder Projekts: Namen eintippen; gelöscht werden nur die Chats, die Ordner bleiben
+- Umstellung von Work/Privat/Anonym (älterer Chat): Chat beenden, `Chat\migrate-areas.bat` starten
 
-| Ort in einer Zentrale   | Inhalt                                                                                   |
+| Ort in einem Bereich    | Inhalt                                                                                   |
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `AGENTS.md`             | Einstieg: Regeln und Wissen über dich, geht jedem Chat des Bereichs mit                  |
 | weitere `.md`-Dateien   | Details, die die KI bei Bedarf liest und ergänzt                                         |
 | `.agents\skills`        | Skills nur für diesen Bereich                                                             |
 | Projekt                 | beliebiger Ordner mit eigener `AGENTS.md`; Projekt geht vor                               |
 
-- **Skills:** allgemeine (für alle Chats, auch anonyme; ohne Angabe `hub\.agents\skills`), Work, Privat, dazu Projekt und Benutzerordner (`.agents\skills`, `.claude\skills`)
+- **Skills:** allgemeine (für alle Chats, auch freie; ohne Angabe `hub\.agents\skills`), je Bereich, dazu Projekt und Benutzerordner (`.agents\skills`, `.claude\skills`)
 - Fehlt die `AGENTS.md`, bietet die KI an, sie mit dir einzurichten – per **Rückfrage** zum Anklicken:
 
 <img src="docs/images/chat-ask.png" alt="Rückfrage mit Auswahl" width="800">
@@ -123,7 +129,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf; Größe: Bilder bis 50 MB, Videos bis 200 MB, sonst bis 1 GB |
 | Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen ein Video (GIF/WebP umgewandelt mit ffmpeg, sonst im Chat aufgenommen), Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |
-| Zentralen        | Work und Privat getrennt, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; Chats je Bereich Work, Privat oder Anonym                                    |
+| Bereiche         | beliebig viele, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; je Bereich nur lokale KI oder auch externe Anbieter; dazu „Frei“ ohne Wissen |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln; löschen nur aus der Liste oder samt Chats (der Ordner bleibt immer)                            |
 | Titel            | Die KI gibt jedem Chat nach der ersten Antwort einen passenden Titel (selbst umbenannte bleiben)                                                                  |
 | Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein, nur Work oder nur Privat                                                          |

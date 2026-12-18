@@ -42,11 +42,10 @@ internal sealed class Settings
     public int SearchPort { get; set; } = 9296;
     public string? EncryptedKey { get; set; }
     public string? LastModel { get; set; }
-    /// <summary>Früher: Ordner der einen Zentrale. Wird beim Start zu <see cref="PrivateFolder"/> (<see cref="Central.Migrate"/>).</summary>
+    // Früher: Ordner der Zentralen (eine Zentrale, dann Work/Privat). Das Programm nutzt sie nicht mehr; sie bleiben in der
+    // settings.json, bis migrate-areas.bat sie in die Bereiche (areas.json) übernommen hat.
     public string CentralFolder { get; set; } = "";
-    /// <summary>Zentrale „Work“ (KI-OS, Einstieg AGENTS.md); leer = hub\work im Datenordner (<see cref="Central"/>).</summary>
     public string WorkFolder { get; set; } = "";
-    /// <summary>Zentrale „Privat“; leer = hub\private im Datenordner.</summary>
     public string PrivateFolder { get; set; } = "";
     /// <summary>Allgemeine Skills (für alle Chats, auch anonyme); leer = hub\.agents\skills im Datenordner.</summary>
     public string SharedSkillsFolder { get; set; } = "";
@@ -58,6 +57,10 @@ internal sealed class Settings
     public List<string> TrustedRepos { get; set; } = new();
     /// <summary>Ausgeschaltete Skills (Ordnernamen).</summary>
     public List<string> DisabledSkills { get; set; } = new();
+    /// <summary>Ausgeschaltete mitgelieferte Regeln für verbotene Befehle (IDs aus <see cref="CommandGuard.BuiltIn"/>).</summary>
+    public List<string> DisabledCommandRules { get; set; } = new();
+    /// <summary>Eigene Regeln für verbotene Befehle.</summary>
+    public List<CommandRule> CustomCommandRules { get; set; } = new();
     public bool ImageToolsEnabled { get; set; } = true;
     public bool WebToolsEnabled { get; set; } = true;
     /// <summary>Vorgabe für neue Chats: Sub-Agent „Helfer“ (nur lesen, Web und Dateien) darf beauftragt werden.</summary>

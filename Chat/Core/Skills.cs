@@ -5,8 +5,8 @@ namespace Local_AI_Chat;
 
 /// <summary>
 /// Ein Skill: Ordnername (ID), Name und Beschreibung aus dem Kopf der SKILL.md, Anleitung (Rest der Datei), Ordner und Herkunft
-/// („Projekt“, „Work“, „Privat“, „Allgemein“, „Benutzerordner“, „Eingebaut“). Scope: allgemein, work oder private – nur diese
-/// Skills lassen sich im Chat bearbeiten und löschen; sonst null.
+/// („Projekt“, Name des Bereichs, „Allgemein“, „Benutzerordner“, „Eingebaut“). Scope: „shared“ (allgemein) oder die ID eines
+/// Bereichs – nur diese Skills lassen sich im Chat bearbeiten und löschen; sonst null.
 /// </summary>
 internal sealed record Skill(string Id, string Name, string Description, string Body, string Folder, string Source, string? Scope = null)
 {
@@ -16,9 +16,9 @@ internal sealed record Skill(string Id, string Name, string Description, string 
 /// <summary>
 /// Skills im offenen Format (Claude Code, Codex, Cursor u. a.): je Skill ein Ordner mit einer SKILL.md (Kopf zwischen „---“
 /// mit name und description, danach die Anleitung) und optional weiteren Dateien. Gelesen aus .agents/skills und .claude/skills
-/// im Projektordner, in der Zentrale des Bereichs (Work bzw. Privat) und im Benutzerordner, dazu die allgemeinen Skills (eigener
-/// Ordner, für alle Chats) – Vorrang bei gleichem Ordnernamen: Projekt, Zentrale, Allgemein, Benutzerordner, Eingebaut. Anonyme
-/// Chats haben alle außer denen der Zentralen (Entscheidungen des Nutzers 11. und 12.12.2026). Im Systemprompt stehen nur Name und Beschreibung; die Anleitung lädt das Modell
+/// im Projektordner, im Wissensordner des Bereichs und im Benutzerordner, dazu die allgemeinen Skills (eigener
+/// Ordner, für alle Chats) – Vorrang bei gleichem Ordnernamen: Projekt, Bereich, Allgemein, Benutzerordner, Eingebaut. Freie
+/// Chats haben alle außer denen der Bereiche (Entscheidungen des Nutzers 11. und 12.12.2026). Im Systemprompt stehen nur Name und Beschreibung; die Anleitung lädt das Modell
 /// bei Bedarf mit skill_load, weitere Dateien mit skill_read_file.
 /// </summary>
 internal static class Skills
@@ -26,19 +26,19 @@ internal static class Skills
     private const int MaxFileChars = 60_000;
     private const int MaxListedFiles = 100;
 
-    /// <summary>Art der allgemeinen Skills (neben <see cref="Central.Work"/> und <see cref="Central.Private"/>).</summary>
+    /// <summary>Art der allgemeinen Skills (neben den IDs der Bereiche).</summary>
     public const string Shared = "shared";
 
-    public static string NormalizeScope(string? scope) => scope is Central.Work or Central.Private ? scope : Shared;
+    public static string NormalizeScope(string? scope) => Areas.Find(scope) != null ? scope! : Shared;
 
-    /// <summary>Ordner, in den neue Skills einer Art kommen: allgemeiner Skill-Ordner bzw. .agents/skills der Zentrale.</summary>
+    /// <summary>Ordner, in den neue Skills einer Art kommen: allgemeiner Skill-Ordner bzw. .agents/skills des Bereichs.</summary>
     public static string Folder(Settings settings, string scope) => NormalizeScope(scope) == Shared
         ? Central.SharedSkillsRoot(settings)
         : Path.Combine(Central.Root(settings, scope)!, Central.SkillFolders[0]);
 
     private static string ScopeLabel(string scope) => scope == Shared ? Lang.T("skills.source.shared") : Central.Label(scope);
 
-    /// <summary>Skill-Ordner einer bearbeitbaren Art (allgemein: nur der eingestellte Ordner, Zentrale: beide Skill-Ordner).</summary>
+    /// <summary>Skill-Ordner einer bearbeitbaren Art (allgemein: nur der eingestellte Ordner, Bereich: beide Skill-Ordner).</summary>
     private static IEnumerable<(string Dir, string Source, string? Scope)> ScopeSources(Settings settings, string scope)
     {
         if (scope == Shared) { yield return (Central.SharedSkillsRoot(settings), ScopeLabel(scope), scope); yield break; }
@@ -92,9 +92,9 @@ internal static class Skills
     /// <summary>Skills eines Chats (Projekt, Zentrale des Bereichs, allgemeine, Benutzerordner, eingebaute), nach Name sortiert.</summary>
     public static List<Skill> List(Settings settings, Project? project, string hub) => Collect(Sources(settings, project, hub), perSource: false);
 
-    /// <summary>Alle Skills für die Einstellungen: allgemeine, Work, Privat, Benutzerordner, eingebaute (ohne Projekte).</summary>
+    /// <summary>Alle Skills für die Einstellungen: allgemeine, die der Bereiche, Benutzerordner, eingebaute (ohne Projekte).</summary>
     public static List<Skill> All(Settings settings) =>
-        Collect(ScopeSources(settings, Shared).Concat(ScopeSources(settings, Central.Work)).Concat(ScopeSources(settings, Central.Private)).Concat(HomeSources()),
+        Collect(ScopeSources(settings, Shared).Concat(Areas.List().SelectMany(a => ScopeSources(settings, a.Id))).Concat(HomeSources()),
                 perSource: true);
 
     /// <summary>Bearbeitbarer Skill einer Art.</summary>
@@ -220,13 +220,13 @@ internal static class Skills
             if (new DirectoryInfo(d).LinkTarget == null && Path.GetFileName(d) is not (".git" or "node_modules")) Copy(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
-    /// <summary>Allgemeinen Skill bzw. Skill einer Zentrale in den Papierkorb (Skills aus Projekt und Benutzerordner bleiben).</summary>
+    /// <summary>Allgemeinen Skill bzw. Skill eines Bereichs in den Papierkorb (Skills aus Projekt und Benutzerordner bleiben).</summary>
     public static async Task DeleteAsync(Settings settings, string scope, string id)
     {
         if (Find(settings, scope, id) is { Editable: true } s) await Trash.MoveAsync(s.Folder, folder: true);
     }
 
-    /// <summary>Skills für einen Chat: alle eingeschalteten aus Projekt, Zentrale des Bereichs, allgemeine und Benutzerordner.</summary>
+    /// <summary>Skills für einen Chat: alle eingeschalteten aus Projekt, Bereich, allgemeine und Benutzerordner.</summary>
     public static List<Skill> For(Settings settings, Project? project, string hub) =>
         List(settings, project, hub).Where(s => !settings.DisabledSkills.Contains(s.Id)).ToList();
 

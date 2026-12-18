@@ -44,10 +44,11 @@ internal static class PermissionModes
 
 /// <summary>
 /// Ein für den Chat freigegebener Ort mit vollem Pfad. Trusted: Zentrale bzw. Projektordner – Anlegen, Ändern und Verschieben
-/// ohne Rückfrage (Löschen und Befehle folgen weiter dem Modus des Chats).
+/// ohne Rückfrage (Löschen und Befehle folgen weiter dem Modus des Chats). Confirm: Wissensordner eines Bereichs mit „KI schlägt
+/// vor“ – jede Änderung dort fragt nach, unabhängig vom Modus (auch YOLO).
 /// Hidden: volle Pfade von Dateien, die im Ort nicht aufgelistet werden (Hilfsdateien älterer Chats in „Anhänge“).
 /// </summary>
-internal sealed record GrantedLocation(Location Location, bool Write, string Root, bool Trusted = false, IReadOnlySet<string>? Hidden = null)
+internal sealed record GrantedLocation(Location Location, bool Write, string Root, bool Trusted = false, IReadOnlySet<string>? Hidden = null, bool Confirm = false)
 {
     public bool IsHidden(string full) => Hidden?.Contains(Path.GetFullPath(full)) == true;
 }
@@ -243,7 +244,7 @@ internal sealed class FileTools
         foreach (GrantedLocation g in grants)
         {
             text.Append($"\n- {g.Location.Name}: {Lang.T(g.Write ? "files.prompt.write" : "files.prompt.read")} ({g.Root})");
-            if (!g.Trusted && Central.EntryPath(g.Root) is string entry) withEntry.Add($"{g.Location.Name}/{Path.GetFileName(entry)}");
+            if (!g.Trusted && !g.Confirm && Central.EntryPath(g.Root) is string entry) withEntry.Add($"{g.Location.Name}/{Path.GetFileName(entry)}");
         }
         text.Append("\n" + Lang.T("files.prompt.readFirst"));
         if (withEntry.Count > 0) text.Append("\n" + Lang.T("files.prompt.rules", string.Join(", ", withEntry)));
@@ -307,7 +308,7 @@ internal sealed class FileTools
             kind = "commandDelete";
             change.Detail = (change.Detail != null ? change.Detail + " · " : "") + Lang.T("files.command.deletes");
         }
-        if (PermissionModes.Asks(mode, kind) && !await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
+        if ((places.Any(g => g.Confirm) || PermissionModes.Asks(mode, kind)) && !await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
     }
 
     // ---------------- für Git (GitTools): Ordner auflösen, Rückfrage mit derselben Web-Regel wie Befehle
@@ -978,7 +979,7 @@ internal sealed class FileTools
         string detail = folder ? Lang.T("files.delete.folderDetail", Directory.EnumerateFileSystemEntries(full, "*", SearchOption.AllDirectories).Take(10001).Count()) : Size(new FileInfo(full).Length);
         var change = new FileChange { Kind = "delete", Path = Show(g, full), Detail = detail + " – " + Lang.T("files.delete.toBin") };
         if (!folder) change.Before = Content(ReadText(full, out _), change);
-        await Allow(Lang.T(folder ? "files.confirm.deleteFolder" : "files.confirm.deleteFile", Show(g, full)), change, ct);
+        await Allow(Lang.T(folder ? "files.confirm.deleteFolder" : "files.confirm.deleteFile", Show(g, full)), change, ct, g);
         await Trash.MoveAsync(full, folder);
         Done(change);
         return Lang.T("files.deleted", Show(g, full));
@@ -1004,6 +1005,8 @@ internal sealed class FileTools
         }
         if (!Directory.Exists(dir)) throw new ToolException(Lang.T("folders.notFound", folder));
         bool cmd = OperatingSystem.IsWindows() && shell.Trim().Equals("cmd", StringComparison.OrdinalIgnoreCase);
+        // Verbotene Befehle (Einstellungen → Sicherheit): gilt in jedem Modus, auch YOLO
+        if (CommandGuard.Check(command) is CommandGuard.Hit hit) throw new ToolException(Lang.T("guard.blocked", CommandGuard.Describe(hit)));
         var change = new FileChange { Kind = "command", Path = shown, After = command, Shell = !OperatingSystem.IsWindows() ? "bash" : cmd ? "cmd" : "powershell" };
         await Allow(Lang.T("files.confirm.command", shown), change, ct);
         Done(change);
