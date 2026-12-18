@@ -1031,6 +1031,28 @@ class Job:
         self.inputs = []    # eigene Eingabebilder in ComfyUI\input (store_input), nach dem Auftrag geloescht
 
 
+def _free_target(folder, filename):
+    """Zielpfad, der kein fertiges Bild ueberschreibt. ComfyUI zaehlt wieder ab _00001_, seit _cleanup_comfy seinen
+    output-Ordner leert - darum die naechste freie Nummer. Belegt ist ein Name auch, wenn nur ein Zusatzformat
+    (.webp, .ico, _emoji.webp ...) mit demselben Stamm da ist (das PNG wird bei Stickern geloescht)."""
+    stem, ext = os.path.splitext(os.path.basename(filename))
+
+    def taken(s):
+        return any(f == s + ext or (f.startswith(s) and (f[len(s):] in SIBLING_EXTS or f[len(s):] == "_emoji.webp"))
+                   for f in names)
+
+    names = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+    if not taken(stem):
+        return os.path.join(folder, stem + ext)
+    m = re.fullmatch(r"(.*_)(\d+)(_?)", stem)
+    head, n, tail, width = (m.group(1), int(m.group(2)), m.group(3), len(m.group(2))) if m else (stem + "_", 1, "", 5)
+    while True:
+        n += 1
+        s = f"{head}{n:0{width}d}{tail}"
+        if not taken(s):
+            return os.path.join(folder, s + ext)
+
+
 def _cleanup_comfy(prompts, inputs):
     """Nach einem Auftrag die eigenen Dateien bei ComfyUI loeschen: die Ergebnisse in output (der MCP hat sie schon in
     den Bilder-Ordner kopiert) und die Eingabebilder mcp_* in input. Was jemand selbst in ComfyUI erzeugt, bleibt.
@@ -3108,7 +3130,7 @@ def _run_recipe_send(r, args, wf, fname, timeout, started, stat, models, lora_li
             except RuntimeError as e:
                 warn("Datei nicht geladen:", f["filename"], e)
                 continue
-            target = os.path.join(out_dir, f["filename"])
+            target = _free_target(out_dir, f["filename"])
             with open(target, "wb") as fh:
                 fh.write(data)
             saved.append(target)
