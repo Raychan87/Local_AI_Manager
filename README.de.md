@@ -114,6 +114,20 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 
 <img src="docs/images/chat-ask.png" alt="Rückfrage mit Auswahl" width="800">
 
+### Code-Ansicht
+
+Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** oder in der Dateiansicht): Editor wie in VS Code mitten im Chat. Funktioniert offline.
+
+<img src="docs/images/chat-code.png" alt="Code-Ansicht: Editor mit Vorher/Nachher, rechts Dateien und Chat" width="900">
+
+| Was | So |
+|---|---|
+| Aufbau | Editor in der Mitte, Terminal darunter, rechts Dateien und Chat; Trenner ziehbar, **💬 Nur Chat** schließt |
+| Reiter | Vorschau-Reiter wie in VS Code, `*` = ungespeichert, **… weitere** bei vielen; Rechtsklick auf eine Datei → **🗂 Als neuen Reiter öffnen** |
+| Änderungen der KI | Vorher/Nachher im Reiter: **Erlauben** / **Ablehnen** vor dem Schreiben, danach **↶ Alle zurück** oder einzelne Blöcke am Rand |
+| Git | geänderte Datei: Vergleich mit dem letzten Commit; Commit im Verlauf: je Datei ein Reiter |
+| Ansehen | Bilder, PDF, Word, Excel als Reiter; Markdown und AsciiDoc mit **👁 Ansicht** fertig dargestellt |
+
 ### Funktionen
 
 | Funktion         | Kurz                                                                                                                                                              |
@@ -123,7 +137,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Werkzeuge        | Web-Suche (SearXNG des Managers, sonst DuckDuckGo), Webseiten lesen (mit Links und Tabellen, lange Seiten in Teilen, PDFs, Seiten mit JavaScript über Edge/Chromium ohne Fenster), Bilder erzeugen |
 | Browser          | Knopf **Browser**: echtes Browserfenster mit eigenem Profil (Cookies, Anmeldungen) – die KI öffnet, liest, klickt Links, blättert, macht Bildschirmfotos; Tippen und Knöpfe nur nach Bestätigung, Passwörter und Captchas gibst du selbst ein. Werbeblocker uBlock Origin Lite (gegen bösartige Werbung, täglich aktuell; abschaltbar und einstellbar unter **Einstellungen → Browser**). Hinweis beim Start, wenn WebView2 veraltet ist. Windows: WebView2, Linux: Chromium (ungetestet) |
 | Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, Downloads des Browsers nur nach Rückfrage (landen in „Ausgabe“) |
-| Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle; im Dateibereich Ordner/Dateien anlegen, ziehen (auch aus dem Explorer), Markdown in der Ansicht bearbeiten (Haken anklicken)|
+| Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle; im Dateibereich Ordner/Dateien anlegen, ziehen (auch aus dem Explorer), Markdown in der Ansicht bearbeiten (Haken anklicken); im Reiter **Geändert** jeden Arbeitsschritt der KI einzeln **↶ Rückgängig** machen (spätere Änderungen bleiben)|
 | Terminal         | Knopf **⌨ Terminal** oder Pfeil unten (Strg+Ö): echte Konsole wie in VS Code – PowerShell, cmd, Git Bash (Linux: bash), mehrere als Reiter, Farben und Tab-Vervollständigung; Reiter **KI** zeigt die Befehle der KI live und hervorgehoben (Linux ungetestet) |
 | Git              | Reiter **Git**: Änderungen je Datei vormerken, Commit, Fetch/Pull/Push, Historie; Konten je Server (SSH-Schlüssel oder Token im Git Credential Manager)          |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf; Größe: Bilder bis 50 MB, Videos bis 200 MB, sonst bis 1 GB |

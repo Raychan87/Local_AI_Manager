@@ -11,7 +11,8 @@ internal interface IChatHost
     void Post(JsonObject message);
 
     /// <summary>„Speichern unter“-Dialog; null = abgebrochen.</summary>
-    Task<string?> AskSaveFileAsync(string title, string fileName, string extension);
+    /// <summary>„Speichern unter“-Dialog; folder: Startordner (sonst Dokumente bzw. Bilder).</summary>
+    Task<string?> AskSaveFileAsync(string title, string fileName, string extension, string? folder = null);
 
     /// <summary>„Datei öffnen“-Dialog (eine Datei, alle Typen); startFolder = Startordner, falls vorhanden; null = abgebrochen.</summary>
     Task<string?> PickFileAsync(string title, string? startFolder);
@@ -676,6 +677,7 @@ internal sealed class ChatController : IDisposable
                     break;
                 }
                 case "changeGet": PostChange(m!["id"]?.GetValue<string>() ?? ""); break;
+                case "changeRevert": await RevertChangeAsync(m!); break;
                 case "folderList": PostFolder(m!); break;
                 case "fileOpen": PostFile(m!); break;
                 case "fileSave": await SaveFileAsync(m!); break;
@@ -688,6 +690,7 @@ internal sealed class ChatController : IDisposable
                 case "gitState": await PostGitStateAsync(m!); break;
                 case "gitFileDiff": await PostGitFileDiffAsync(m!); break;
                 case "gitShow": await PostGitShowAsync(m!); break;
+                case "gitCommitFiles": await PostGitCommitFilesAsync(m!); break;
                 case "gitStage": case "gitDiscard": case "gitCommit": case "gitRemote": await GitActionAsync(m!, type); break;
                 case "gitTrust": await TrustRepoAsync(m!); break;
                 case "gitAccountSave": await SaveGitAccountAsync(m!); break;
@@ -705,6 +708,7 @@ internal sealed class ChatController : IDisposable
                     break;
                 case "fileAttach": AttachFile(m!); break;
                 case "fileSaveAs": await SaveFileAsAsync(m!); break;
+                case "codeSaveAs": await SaveNewCodeFileAsync(m!); break;
                 case "fileReveal": RevealFile(m!); break;
                 case "fileImage": PostFileImage(m!); break;
                 case "capture": await CaptureAsync(m!); break;
@@ -925,7 +929,7 @@ internal sealed class ChatController : IDisposable
     private static JsonObject ChangeJson(FileChange c, bool full) => new()
     {
         ["id"] = c.Id, ["kind"] = c.Kind, ["path"] = c.Path, ["target"] = c.Target, ["time"] = c.Time.ToString("o"),
-        ["detail"] = c.Detail, ["shell"] = c.Shell,
+        ["detail"] = c.Detail, ["shell"] = c.Shell, ["reverted"] = c.Reverted,
         ["before"] = full ? c.Before : null, ["after"] = full ? c.After : null,
     };
 
@@ -945,11 +949,64 @@ internal sealed class ChatController : IDisposable
 
     private void PostChange(string id)
     {
-        if (chat == null || id.Contains('/') || id.Contains('\\') || id.Contains("..")) return;
-        string file = Path.Combine(ChangesFolder(chat.Id), id + ".json");
-        if (!File.Exists(file)) { Post(ChatRunner.Notice(Lang.T("change.gone"))); return; }
-        FileChange? change = System.Text.Json.JsonSerializer.Deserialize<FileChange>(File.ReadAllText(file));
+        FileChange? change = LoadChange(id);
         if (change != null) Post(new JsonObject { ["type"] = "change", ["change"] = ChangeJson(change, full: true) });
+    }
+
+    /// <summary>Gespeicherte Datei-Aktion des offenen Chats; fehlt sie: Hinweis, null.</summary>
+    private FileChange? LoadChange(string id)
+    {
+        if (chat == null || id.Length == 0 || id.Contains('/') || id.Contains('\\') || id.Contains("..")) return null;
+        string file = Path.Combine(ChangesFolder(chat.Id), id + ".json");
+        if (!File.Exists(file)) { Post(ChatRunner.Notice(Lang.T("change.gone"))); return null; }
+        return System.Text.Json.JsonSerializer.Deserialize<FileChange>(File.ReadAllText(file));
+    }
+
+    /// <summary>
+    /// Arbeitsschritt der KI rückgängig machen (Entscheidung des Nutzers 19.12.2026): apply=false schickt der Oberfläche
+    /// den Stand für die Vorschau (bei „geändert“ rechnet sie die Blöcke dieses Schritts heraus, spätere Änderungen bleiben);
+    /// apply=true führt es aus („text“ = neuer Inhalt bei „geändert“). Befehle, Git, ZIP usw. lassen sich nicht zurücknehmen.
+    /// </summary>
+    private async Task RevertChangeAsync(JsonNode m)
+    {
+        Conversation? c = chat;
+        FileChange? change = LoadChange(m["id"]?.GetValue<string>() ?? "");
+        if (c == null || change == null) return;
+        try
+        {
+            FileTools tools = BrowseTools(m);
+            if (m["apply"]?.GetValue<bool>() != true)
+            {
+                bool exists = tools.UserExists(change.Path);
+                string? current = exists && change.Kind is "write" or "create" ? tools.Open(change.Path).Text : null;
+                Post(new JsonObject
+                {
+                    ["type"] = "changeRevertPreview", ["change"] = ChangeJson(change, full: true), ["exists"] = exists, ["current"] = current,
+                    ["targetExists"] = change.Target != null && tools.UserExists(change.Target),
+                });
+                return;
+            }
+            switch (change.Kind)
+            {
+                case "write": await tools.UserRestoreAsync(change.Path, m["text"]?.GetValue<string>() ?? throw new Exception("text"), createOnly: false); break;
+                case "delete" when change.Before != null: await tools.UserRestoreAsync(change.Path, change.Before, createOnly: true); break;
+                case "create": await tools.UserDeleteAsync(change.Path); break;
+                case "move" when change.Target != null: tools.UserMoveBack(change.Target, change.Path); break;
+                case "folder": tools.UserDeleteEmptyFolder(change.Path); break;
+                default: throw new Exception(Lang.T("change.revert.unsupported"));
+            }
+            change.Reverted = true;
+            File.WriteAllText(Path.Combine(ChangesFolder(c.Id), change.Id + ".json"), System.Text.Json.JsonSerializer.Serialize(change));
+            lock (c)
+            {
+                if (c.Changes.Find(x => x.Id == change.Id) is ChangeSummary s) s.Reverted = true;
+                c.PendingNotes.Add(Lang.T("change." + change.Kind) + ": " + change.Path + (change.Target != null ? " → " + change.Target : "")
+                                   + " (" + change.Time.ToString("HH:mm") + ")");
+            }
+            History.Save(c, touch: false);
+            if (chat == c) Post(new JsonObject { ["type"] = "changeReverted", ["change"] = ChangeJson(change, full: false) });
+        }
+        catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(Lang.T("change.revert.failed", ex.Message))); }
     }
 
     // ------------------------------------------------------------------ Dateibereich (Ordner des Chats, Anhänge)
@@ -1244,6 +1301,31 @@ internal sealed class ChatController : IDisposable
             Post(ChatRunner.Notice(Lang.T("files.saved", target)));
         }
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice("Nicht gespeichert: " + ex.Message)); }
+    }
+
+    /// <summary>
+    /// Leere Seite der Code-Ansicht speichern: „Speichern unter“ im ersten Ordner des Chats mit Vollzugriff (im Projekt: der
+    /// Projektordner). Antwort codeSavedAs mit dem Pfad „Ort/relativ“, wenn die Datei in einem Ort des Chats liegt.
+    /// </summary>
+    private async Task SaveNewCodeFileAsync(JsonNode m)
+    {
+        string tab = m["tab"]?.GetValue<string>() ?? "";
+        var answer = new JsonObject { ["type"] = "codeSavedAs", ["tab"] = tab };
+        try
+        {
+            FileTools tools = BrowseTools(m);
+            var roots = tools.Roots.ToList();
+            string? folder = roots.Where(r => r.Write).Select(r => r.Root).FirstOrDefault() ?? roots.Select(r => r.Root).FirstOrDefault();
+            string name = m["name"]?.GetValue<string>() ?? "";
+            string? target = await host.AskSaveFileAsync(Lang.T("files.saveAs.title"), name, Path.GetExtension(name), folder);
+            if (target == null) { answer["cancelled"] = true; Post(answer); return; }
+            await File.WriteAllTextAsync(target, m["text"]?.GetValue<string>() ?? "", new System.Text.UTF8Encoding(false));
+            answer["full"] = target;
+            answer["name"] = Path.GetFileName(target);
+            answer["path"] = tools.Shown(Path.GetFullPath(target));
+        }
+        catch (Exception ex) { AppLog.Error(ex); answer["error"] = ex.Message; }
+        Post(answer);
     }
 
     /// <summary>„Im Ordner zeigen“ (Dateikarte): Windows markiert die Datei im Explorer, Linux öffnet den Ordner.</summary>
@@ -1730,6 +1812,35 @@ internal sealed class ChatController : IDisposable
         catch (Exception ex) { AppLog.Error(ex); Post(ChatRunner.Notice(ex.Message)); }
     }
 
+    /// <summary>Code-Ansicht: alle Dateien eines Commits mit Vorher/Nachher (je eigener Reiter). Höchstens 40 Dateien.</summary>
+    private async Task PostGitCommitFilesAsync(JsonNode m)
+    {
+        const int maxFiles = 40;
+        string hash = m["hash"]?.GetValue<string>() ?? "";
+        var o = new JsonObject { ["type"] = "gitCommitFiles", ["repo"] = m["repo"]?.GetValue<string>(), ["hash"] = hash, ["subject"] = m["subject"]?.GetValue<string>() };
+        try
+        {
+            string repo = GitRepo(m);
+            var all = await GitClient.CommitFilesAsync(repo, hash, CancellationToken.None);
+            var list = new JsonArray();
+            foreach (var (status, path, oldPath) in all.Take(maxFiles))
+            {
+                string? before = status == 'A' ? null : await GitClient.ContentAtAsync(repo, hash + "^", oldPath ?? path, CancellationToken.None);
+                string? after = status == 'D' ? null : await GitClient.ContentAtAsync(repo, hash, path, CancellationToken.None);
+                bool binary = (status != 'A' && before == null) || (status != 'D' && after == null)
+                              || (before?.Length ?? 0) > FileTools.MaxPreviewChars || (after?.Length ?? 0) > FileTools.MaxPreviewChars;
+                list.Add(new JsonObject
+                {
+                    ["status"] = status.ToString(), ["path"] = path, ["oldPath"] = oldPath, ["binary"] = binary,
+                    ["before"] = binary ? null : before?.Replace("\r\n", "\n"), ["after"] = binary ? null : after?.Replace("\r\n", "\n"),
+                });
+            }
+            o["files"] = list; o["total"] = all.Count;
+        }
+        catch (Exception ex) { AppLog.Error(ex); o["error"] = ex.Message; }
+        Post(o);
+    }
+
     /// <summary>Stagen, Verwerfen, Commit, Fetch/Pull/Push aus dem Reiter „Git“; danach neuer Stand.</summary>
     private async Task GitActionAsync(JsonNode m, string type)
     {
@@ -2010,6 +2121,7 @@ internal sealed class ChatController : IDisposable
             ["changes"] = new JsonArray(chat.Changes.Select(c => (JsonNode)new JsonObject
             {
                 ["id"] = c.Id, ["kind"] = c.Kind, ["path"] = c.Path, ["target"] = c.Target, ["time"] = c.Time.ToString("o"),
+                ["reverted"] = c.Reverted,
             }).ToArray()),
             ["messages"] = new JsonArray(chat.Messages.Select((n, i) => (JsonNode)ChatRunner.ToJson(n, i)).ToArray()),
         });
@@ -2117,6 +2229,11 @@ internal sealed class ChatController : IDisposable
                                                       a["duration"]?.GetValue<double>(),
                                                       a["webm"]?.GetValue<string>() is { Length: > 0 } webm ? Convert.FromBase64String(webm) : null));
                 Message n = await runner.AddUserMessageAsync(chat, m["text"]?.GetValue<string>() ?? "", attachments, running.Token);
+                // Rückgängig gemachte Arbeitsschritte: die KI erfährt es mit dieser Nachricht (Entscheidung des Nutzers 19.12.2026)
+                lock (chat)
+                {
+                    if (chat.PendingNotes.Count > 0) { n.Note = Lang.T("change.revert.note") + "\n" + string.Join("\n", chat.PendingNotes.Select(x => "- " + x)); chat.PendingNotes.Clear(); }
+                }
                 Post(new JsonObject { ["type"] = "user", ["message"] = ChatRunner.ToJson(n, chat.Messages.Count - 1), ["title"] = chat.Title, ["id"] = chat.Id });
                 History.Save(chat);
                 PostChatList();

@@ -65,7 +65,7 @@ const state = {
 };
 /** Dateibereich: gewünscht offen, aufgeklappte Ordner, geöffnete Datei {source, path, editor, dirty, writable}. */
 // fresh: von der KI erzeugte Dateien (im Baum markiert), scrollTo: einmal dorthin rollen
-const files = { wanted: false, expanded: new Set(), open: null, pending: new Map(), fresh: new Set(), scrollTo: null, create: null, drag: null };
+const files = { wanted: (() => { try { return localStorage.getItem("filePanelOpen") === "1"; } catch { return false; } })(), expanded: new Set(), open: null, pending: new Map(), fresh: new Set(), scrollTo: null, create: null, drag: null };
 
 // ------------------------------------------------------------------ Markdown
 
@@ -75,8 +75,9 @@ let mermaidLoading = null;
 function loadMermaid() {
   mermaidLoading ??= new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = "lib/mermaid/mermaid.min.js";
-    s.onload = () => ok(mermaid);
-    s.onerror = () => fail(new Error(T("diagram.notFound")));
+    const restore = hideAmd();   // sonst meldet sich Mermaid beim Monaco-Lader an statt als globale Variable
+    s.onload = () => { restore(); ok(mermaid); };
+    s.onerror = () => { restore(); fail(new Error(T("diagram.notFound"))); };
     document.head.append(s);
   });
   return mermaidLoading;
@@ -1511,6 +1512,7 @@ function showChatList(list) {
   $("#panelEdit").hidden = n.kind === "free";
   $("#panelEdit").title = project ? T("project.edit") : T("area.edit");
   $("#panelEdit").onclick = () => project ? openProject(project) : openArea(area);
+  $("#panelCode").hidden = !project;   // „</> Code“: Code-Ansicht des Projekts (editor.js)
   const back = $("#panelBack");
   back.hidden = !(project && area);
   if (project && area) { back.textContent = "← " + area.name; back.onclick = () => goNav({ kind: "area", id: area.id }); }
@@ -1769,9 +1771,10 @@ function showTab(target) {
   applySidebarCollapsed();
   renderRail();
   // Dateibereich gehört zum Chat
-  $("#filesButton").hidden = target !== "chatView";
+  $("#filesButton").hidden = $("#codeButton").hidden = target !== "chatView";
   $("#filePanel").hidden = target !== "chatView" || !files.wanted;
   if (target === "settingsView") settingsMinWidth();
+  window.codeLayout?.();   // Code-Ansicht nur bei sichtbarem Chat
   fitLayout();
 }
 /** Mindestbreite der Einstellungen: alle Reiter in einer Zeile (hängt von Sprache und Schrift ab), mindestens 760 px. */
@@ -2010,6 +2013,7 @@ function applyTheme() {
   document.documentElement.dataset.shape = look.shape === "square" ? "square" : "round";
   setCodeTheme(dark);
   applyAccent(look.accent);
+  window.codeApplyTheme?.();
   // Diagramme passend zum Design neu zeichnen (nicht die Druckkopie, die bleibt hell)
   if (applyTheme.dark !== undefined && applyTheme.dark !== dark) drawMermaid([...document.querySelectorAll(".mermaid[data-src], .mermaidError[data-src]")].filter((x) => !x.closest("#printArea")), dark);
   applyTheme.dark = dark;
@@ -2797,6 +2801,8 @@ document.addEventListener("click", (e) => { if (!$("#folderPanel").hidden && !e.
 
 // ------------------------------------------------------------------ Rückfragen der KI (Dateien, Befehle)
 
+/** Offene Rückfragen: ID → Antwort-Funktion (für die Karte und den Reiter „Vorschlag“ der Code-Ansicht). */
+const confirmAnswers = new Map();
 function showConfirm(m) {
   $("#welcome")?.remove();
   const card = el("div", "confirmCard"); card.dataset.id = m.id;
@@ -2809,11 +2815,16 @@ function showConfirm(m) {
     bar.append(big, el("span", "spacer"));
   }
   const no = el("button", "btn", T("confirm.deny")), yes = el("button", "btn accent", T("confirm.allow"));
-  const answer = (allow) => { post({ type: "confirmAnswer", id: m.id, allow }); card.remove(); };
+  const answer = (allow) => {
+    if (!confirmAnswers.delete(m.id)) return;   // schon beantwortet (Karte oder Reiter „Vorschlag“)
+    post({ type: "confirmAnswer", id: m.id, allow }); card.remove(); codeConfirmClosed(m.id, allow);
+  };
+  confirmAnswers.set(m.id, answer);
   no.onclick = () => answer(false); yes.onclick = () => answer(true);
   bar.append(no, yes); card.append(bar);
   $("#messages").append(card); scrollDown(true);
   yes.focus();
+  codeProposal(m);   // Code-Ansicht: zusätzlich als Reiter mit Diff (editor.js)
 }
 
 /** Hinweis auf eine veraltete WebView2-Laufzeit (einmal je Start), über der Eingabe, damit ein neuer Chat ihn nicht wegräumt. */
@@ -3076,11 +3087,13 @@ const changeKind = (kind) => CHANGE_ICONS[kind] ? [CHANGE_ICONS[kind], T("change
 
 function setFilePanel(show) {
   files.wanted = show;
-  $("#filePanel").hidden = !show || $("#chatView").hidden;
+  store("filePanelOpen", show ? 1 : 0);   // gemerkt, gilt für Chat und Code-Ansicht
+  $("#filePanel").hidden = (!show && !window.codeActive?.()) || $("#chatView").hidden;
   fitLayout();
   $("#filesButton").classList.toggle("on", show);
   $("#filePanelOpen").hidden = show;
   if (show) refreshFilePanel();
+  window.codeLayout?.();
 }
 $("#filePanelOpen").onclick = () => setFilePanel(true);
 $("#filePanelHandle").onclick = () => setFilePanel(false);
@@ -3136,6 +3149,7 @@ function fitPanel(width) {
  */
 let reportedMinWidth = "";
 function fitLayout() {
+  if (window.codeActive?.()) { codeFit(); return; }
   const panelOpen = !$("#filePanel").hidden;
   if (panelOpen) fitPanel();
   const width = Math.ceil(sidebarWidth() + SIDE_GAP + chatMin() + (panelOpen ? PANEL_MIN + SIDE_GAP : 0)), scale = devicePixelRatio || 1;
@@ -3310,11 +3324,13 @@ function renderGit() {
     const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
     row.title = f.path + (f.oldPath ? " ← " + f.oldPath : "");
     row.append(box, el("span", "gitCode " + cls, code), name, el("span", "muted small gitDir", dir));
-    row.onclick = () => { if (leaveOpenFile()) gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath }); };
+    // Code-Ansicht: Vorher/Nachher im Editor, nicht im Detailfeld (Wunsch des Nutzers 19.12.2026)
+    row.onclick = () => { if (codeActive() || leaveOpenFile()) gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath }); };
     row.oncontextmenu = (ev) => {
       ev.preventDefault();
       showMenu(ev.clientX, ev.clientY, [
         [T("git.ui.showDiff"), () => gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath })],
+        ...(codeActive() ? [[T("codeView.openNewTab"), () => { codeNextGitNewTab(git.repo + "/" + f.path); gitAction("gitFileDiff", { path: f.path, oldPath: f.oldPath }); }]] : []),
         [T("git.ui.openFile"), () => openFolderFile(git.repo + "/" + f.path), f.work === "D" || f.index === "D"],
         null,
         [T("git.ui.discard"), () => { if (confirm(T(f.untracked ? "git.ui.discard.new" : "git.ui.discard.confirm", f.path))) gitAction("gitDiscard", { path: f.path }); }, git.busy],
@@ -3340,12 +3356,13 @@ function renderGit() {
   hist.append(el("div", "gitTitle", T("git.ui.history")));
   if (!s.log?.length) hist.append(el("div", "muted small", T("git.noCommits")));
   for (const c of s.log || []) {
-    const row = el("div", "listRow gitCommit" + (c.unpushed ? " unpushed" : ""));
+    const row = el("div", "listRow gitCommit" + (c.unpushed ? " unpushed" : "") + (codeActive() && code.commit === c.hash ? " active" : ""));
     const when = new Date(c.date);
     row.append(el("span", "gitHash", c.short), el("span", "name", c.subject),
                el("span", "time", isNaN(when) ? "" : when.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "2-digit" })));
     row.title = `${c.hash}\n${c.author} · ${isNaN(when) ? c.date : when.toLocaleString(locale)}${c.unpushed ? "\n" + T("git.ui.unpushed") : ""}`;
-    row.onclick = () => { if (leaveOpenFile()) gitAction("gitShow", { hash: c.hash, subject: c.subject }); };
+    // Code-Ansicht: je Datei des Commits ein Reiter mit Vorher/Nachher
+    row.onclick = () => { if (codeActive()) gitAction("gitCommitFiles", { hash: c.hash, subject: c.subject }); else if (leaveOpenFile()) gitAction("gitShow", { hash: c.hash, subject: c.subject }); };
     hist.append(row);
   }
   z.append(hist);
@@ -3443,6 +3460,8 @@ function treeMenu(ev, e, row) {
   if (!e.path.includes("/")) { showMenu(ev.clientX, ev.clientY, entries); return; }   // der freigegebene Ort selbst: nur Anlegen und Öffnen
   if (e.folder && !e.link) entries.push(null);
   if (!e.folder) {
+    // Code-Ansicht: Datei neben den offenen Reitern öffnen, ohne die Vorschau zu ersetzen (Wunsch des Nutzers 19.12.2026)
+    if (codeActive()) entries.push([T("codeView.openNewTab"), () => codeOpen(e.path, true)], null);
     entries.push(
       [T("files.menu.attach"), () => post(fileMessage("fileAttach", { path: e.path }))],
       [T("files.saveAs"), () => post(fileMessage("fileSaveAs", { path: e.path }))],
@@ -3579,6 +3598,7 @@ function renameTreeEntry(e, row) {
 
 /** Antwort auf Umbenennen, Duplizieren, Löschen: Ordner neu laden; offene Datei und aufgeklappte Ordner ziehen mit. */
 function fileAction(m) {
+  codeFileAction(m);
   if (!m.error && (m.action === "move" && m.newPath !== m.path || m.action === "rename")) {
     const moved = (p) => p === m.path ? m.newPath : p.startsWith(m.path + "/") ? m.newPath + p.slice(m.path.length) : p;
     files.expanded = new Set([...files.expanded].map(moved));
@@ -3678,8 +3698,9 @@ let asciidoctorLoading = null;
 function loadAsciidoctor() {
   asciidoctorLoading ??= new Promise((ok, fail) => {
     const s = document.createElement("script"); s.src = "lib/asciidoctor/asciidoctor.min.js";
-    s.onload = () => { try { ok(window.module$build$asciidoctor_browser.default()); } catch (e) { fail(e); } };
-    s.onerror = () => fail(new Error(T("files.asciidocMissing")));
+    const restore = hideAmd();   // wie bei Mermaid (editor.js)
+    s.onload = () => { restore(); try { ok(window.module$build$asciidoctor_browser.default()); } catch (e) { fail(e); } };
+    s.onerror = () => { restore(); fail(new Error(T("files.asciidocMissing"))); };
     document.head.append(s);
   });
   return asciidoctorLoading;
@@ -3873,6 +3894,7 @@ function showViewer(title, info, content, actions = []) {
 }
 
 function openFolderFile(path) {
+  if (codeActive()) { codeOpen(path); return; }   // Code-Ansicht: Datei als Reiter im Editor
   if (files.open?.source === "folder" && files.open.path === path) return;
   if (!leaveOpenFile()) return;
   post({ type: "fileOpen", path, folders: state.chat.folders });
@@ -3886,6 +3908,7 @@ function openAttachment(a) {
 
 /** Datei aus dem Ordner oder Anhang: ansehen, bei Vollzugriff bearbeiten (Strg+S speichert). */
 function showFile(m) {
+  if (codeTakesFile(m)) return;   // Antwort für die Code-Ansicht (editor.js)
   const external = el("button", "btn flat small", "↗"); external.title = T("files.external");
   // Pfad aus files.open: nach Umbenennen im Baum ist er schon der neue
   external.onclick = () => post({ type: "fileExternal", path: files.open?.path ?? m.path, folders: state.chat.folders });
@@ -3933,6 +3956,12 @@ function showFile(m) {
   const info = m.size + (m.source === "attachment" ? " · " + T("files.attachment") : open.writable ? "" : " · " + T("folders.access.read"));
   let content = open.editor.root;
   const actions = [findButton, edit, cancel, save, external];
+  if (m.source === "folder") {
+    // „</> Code“: dieselbe Datei im Monaco-Editor (Code-Ansicht), Entscheidung des Nutzers 19.12.2026
+    const codeButton = el("button", "btn flat small", T("codeView.open")); codeButton.title = T("codeView.open.title");
+    codeButton.onclick = () => { if (!leaveOpenFile()) return; open.dirty = false; closeViewer(); setCodeMode(true); codeOpen(open.path); };
+    actions.splice(2, 0, codeButton);
+  }
   // CSV/TSV: Tabelle oder Text; Markdown/AsciiDoc: fertige Ansicht oder Text
   const kind = docKind(m.name);
   if (kind) {
@@ -3962,6 +3991,7 @@ function showFile(m) {
 }
 
 function fileSaved(m) {
+  if (codeFileSaved(m)) return;
   const o = files.open;
   if (!o || o.path !== m.path) { if (m.error) toast("Nicht gespeichert: " + m.error, 5000); return; }
   o.saveButton.disabled = !!m.error ? false : true;
@@ -4077,9 +4107,68 @@ function openChange(c) {
     const current = el("button", "btn flat small", T("change.openCurrent")); current.onclick = () => { files.open = null; openFolderFile(c.path); };
     actions.push(current);
   }
+  if (revertible(c)) actions.push(revertButton(c));
   const content = changeView(c, false);
   content.classList.add("changeBody");
-  showViewer(`${icon} ${c.path}`, label + (c.time ? " · " + new Date(c.time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""), content, actions);
+  showViewer(`${icon} ${c.path}`, label + (c.reverted ? " · " + T("change.reverted") : "")
+    + (c.time ? " · " + new Date(c.time).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""), content, actions);
+  markOpenFile();
+}
+
+// ---------------- Rückgängig eines Arbeitsschritts der KI (Entscheidung des Nutzers 19.12.2026): nur dieser Schritt,
+// spätere Änderungen bleiben; erst Vorschau (C# schickt den heutigen Stand), dann ausführen.
+
+const REVERTIBLE = new Set(["write", "create", "delete", "move", "folder"]);
+const revertible = (c) => !c.reverted && REVERTIBLE.has(c.kind);
+
+function revertButton(c, small) {
+  const b = el("button", "btn flat small", small ? "↶" : T("change.revert")); b.title = T("change.revert.title");
+  b.onclick = (ev) => { ev.stopPropagation(); post({ type: "changeRevert", id: c.id, folders: state.chat.folders }); };
+  return b;
+}
+
+/** Vorschau im Dateibereich: was „Rückgängig machen“ tun würde, und ob es geht. */
+function showRevertPreview(m) {
+  const c = m.change;
+  if (!leaveOpenFile()) return;
+  files.open = { source: "change", path: c.id };
+  const box = el("div", "changeBody"), lang = langFor(c.path);
+  const note = (key, ...args) => box.append(el("div", "changeInfo", T(key, ...args)));
+  let send = null;   // Zusatz für „Rückgängig machen“; null = geht nicht
+  if (c.kind === "write") {
+    if (!m.exists) note("change.revert.missing");
+    else if (c.before == null || c.after == null || m.current == null) note("change.revert.noText");
+    else {
+      const r = revertStep(c.before, c.after, m.current);
+      if (r.failed) note("change.revert.failedBlocks", r.failed, r.total);
+      if (r.text === normalizeNewlines(m.current)) note("change.revert.nothing");
+      else { note("change.revert.preview"); box.append(renderDiff(m.current, r.text, lang).element); send = { text: r.text }; }
+    }
+  } else if (c.kind === "create") {
+    if (!m.exists) note("change.revert.missing");
+    else {
+      const same = m.current != null && c.after != null && normalizeNewlines(m.current) === normalizeNewlines(c.after);
+      note(same ? "change.revert.create" : "change.revert.createChanged"); send = {};
+    }
+  } else if (c.kind === "delete") {
+    if (c.before == null) note("change.revert.unsupported");
+    else if (m.exists) note("change.revert.exists");
+    else { note("change.revert.delete"); box.append(renderCode(c.before, lang)); send = {}; }
+  } else if (c.kind === "move") {
+    if (!m.targetExists || m.exists) note("change.revert.moveBlocked", c.target || "", c.path);
+    else { note("change.revert.move", c.target, c.path); send = {}; }
+  } else if (c.kind === "folder") {
+    if (!m.exists) note("change.revert.missing"); else { note("change.revert.folder"); send = {}; }
+  } else note("change.revert.unsupported");
+  const back = el("button", "btn flat small", T("common.cancel"));
+  back.onclick = () => post({ type: "changeGet", id: c.id });
+  const actions = [back];
+  if (send) {
+    const go = el("button", "btn accent small", T("change.revert.apply")); go.title = T("change.revert.title");
+    go.onclick = () => { go.disabled = true; post({ type: "changeRevert", id: c.id, apply: true, ...send, folders: state.chat.folders }); };
+    actions.push(go);
+  }
+  showViewer("↶ " + c.path, T("change.revert.title"), box, actions);
   markOpenFile();
 }
 
@@ -4092,7 +4181,13 @@ function showChangeList() {
     const row = el("div", "listRow"); row.title = label + ": " + c.path + (c.target ? " → " + c.target : "");
     row.append(el("span", "kind", icon), el("span", "name", c.path + (c.target ? " → " + c.target : "")),
                el("span", "time", new Date(c.time).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })));
-    row.onclick = () => post({ type: "changeGet", id: c.id });
+    if (c.reverted) { row.classList.add("reverted"); row.title += " · " + T("change.reverted"); }
+    else if (revertible(c)) row.append(revertButton(c, true));
+    row.onclick = () => {
+      // Code-Ansicht: Vorher/Nachher im Reiter der Datei (Teil C)
+      if (window.codeActive?.() && (c.kind === "write" || c.kind === "create") && !c.reverted) code.pendingChanges.set(c.id, "fresh");
+      post({ type: "changeGet", id: c.id });
+    };
     z.append(row);
   }
 }
@@ -4407,13 +4502,25 @@ bridge.listen((m) => {
     case "folder": showFolder(m); break;
     case "file": showFile(m); break;
     case "fileSaved": fileSaved(m); break;
-    case "change": openChange(m.change); break;
+    case "codeSavedAs": codeSavedAs(m); break;
+    case "change": if (!codeTakesChange(m.change)) openChange(m.change); break;
     case "fileChanged":
       state.chat.changes.push(m.change);
       if (!$("#filePanel").hidden) { showChangeList(); foldersChanged(); }
       // offene Datei hat die KI geändert: neu laden, wenn nichts Ungespeichertes drin ist
       if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; openFolderFile(m.change.path); }
+      codeFileChanged(m.change.path, m.change);
       break;
+    case "changeRevertPreview": showRevertPreview(m); break;
+    case "changeReverted": {
+      const s = state.chat.changes.find((x) => x.id === m.change.id);
+      if (s) s.reverted = true;
+      if (!$("#filePanel").hidden) { showChangeList(); foldersChanged(); }
+      if (files.open?.source === "change" && files.open.path === m.change.id) { files.open = null; post({ type: "changeGet", id: m.change.id }); }
+      else if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; openFolderFile(m.change.path); }
+      codeFileChanged(m.change.path);
+      break;
+    }
     case "chatProject":
       if (m.id === state.chatId) {
         state.chat.projectId = m.projectId || null; state.chat.hub = m.hub; state.chat.hubLocked = !!m.locked; showHub(); refreshFilePanel();
@@ -4425,14 +4532,15 @@ bridge.listen((m) => {
     case "gitState": gitState(m); break;
     case "gitBusy": git.busy = m.busy; renderGit(); break;
     case "gitCommitted": git.message = ""; break;
-    case "gitFileDiff": openChange(m.change); break;
+    case "gitFileDiff": if (!codeGitFile(m.change)) openChange(m.change); break;
+    case "gitCommitFiles": codeCommitFiles(m); break;
     case "gitShow": showGitCommit(m); break;
     case "gitAccounts": gitAccounts(m); break;
     case "guardRules": state.guard = { builtIn: m.builtIn, custom: m.custom }; if ($("#settingsView").hidden) resetGuard(); break;
     case "guardCheck": showGuardCheck(m); break;
     case "engineWarning": showEngineWarning(m); break;
     case "browserCleared": toast(m.ok ? T("browser.cleared") : T("browser.clearFailed")); break;
-    case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); break;
+    case "confirmDone": document.querySelector(`.confirmCard[data-id="${CSS.escape(m.id)}"]`)?.remove(); confirmAnswers.delete(m.id); codeConfirmClosed(m.id); break;
     case "ask": showAsk(m); break;
     case "attachmentsDeleted":   // Anhänge dieses Chats gelöscht: Bilder und Datei-Chips durch „gelöscht“ ersetzen
       if (m.id === state.chatId) {
@@ -4446,6 +4554,7 @@ bridge.listen((m) => {
     case "chats": showChatList(m.list); break;
     case "chat":
       showChat(m);
+      codeChatShown();
       // Knopf „AGENTS.md einrichten/anpassen“: Bitte in den neuen, leeren Chat schreiben und senden
       if (state.pendingSend && !m.messages.length) { input.value = state.pendingSend; state.pendingSend = null; resizeInput(); submit(); }
       break;

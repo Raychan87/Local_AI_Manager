@@ -631,13 +631,21 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .treeChildren { padding-left: 14px; }
 .treeRow.dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accentSoft); }
 .listRow .kind { width: 18px; text-align: center; flex: none; }
+/* Rückgängig je Arbeitsschritt im Reiter „Geändert“: Knopf nur beim Überfahren, Zurückgenommenes durchgestrichen */
+.listRow > .btn { flex: none; padding: 0 6px; visibility: hidden; }
+.listRow:hover > .btn { visibility: visible; }
+.listRow.reverted .name { text-decoration: line-through; color: var(--muted); }
 .filePage > .muted { padding: 6px 8px; }
 #fileViewer { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 0 0 var(--side-R) var(--side-R); }
 #fileViewer[hidden] { display: none; }
-.viewerHead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.viewerHead { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.viewerHead #viewerInfo { margin-left: 4px; }
 #viewerTitle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #viewerInfo { white-space: nowrap; }
-#viewerActions { display: flex; gap: 4px; }
+/* Kopf: [Name Größe] [Knöpfe]; zu schmal → Name allein in Zeile 1, Knöpfe (samt ✕) rechtsbündig darunter, bei Bedarf in Zeile 3 */
+#viewerButtons { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+#viewerActions { display: contents; }
+#viewerActions .btn { white-space: nowrap; }
 #viewerBody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 #viewerBody > .codeView { flex: 1; border: 0; border-radius: 0; max-height: none; }
 #viewerBody > .viewerNote { padding: 12px; }
@@ -708,7 +716,7 @@ select.ctl { display: block; padding: 0 8px; text-overflow: ellipsis; overflow: 
 
 /* Statuszeile unter der Eingabe: live Token/s, geladene Modelle, Dateibereich */
 #statusBar { max-width: 860px; width: calc(100% - 44px); margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 6px; }
-#statusBar #filesButton, #statusBar #termButton { flex: none; font-size: 12px; padding: 2px 10px; }
+#statusBar #filesButton, #statusBar #termButton, #statusBar #codeButton { flex: none; white-space: nowrap; font-size: 12px; padding: 2px 10px; }
 
 /* ---------------- Terminal unten (xterm.js): schwebende Karte wie die Seitenleisten, Höhe ziehbar */
 #termOpen { bottom: 0; border-bottom: 0; border-radius: var(--r) var(--r) 0 0; }
@@ -848,3 +856,75 @@ input[type="number"]:disabled { opacity: .55; cursor: default; }   /* Ports, wen
 .gitSection > .bar { padding: 4px 8px; }
 .gitCommit .gitHash { font: 11.5px var(--mono, ui-monospace, monospace); color: var(--muted); flex: none; }
 .gitCommit.unpushed .gitHash { color: var(--accent); font-weight: 600; }
+
+/* ---------------- Code-Ansicht (editor.js): Raster aus Editor | Griff | Dateibereich über Chat */
+#codeView { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+#codeView[hidden], #codeSideResize, #codeSplit { display: none; }
+/* Reiter rechts der runden Ecke des Editors (die Ecke bleibt rund) */
+#codeHead { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0 calc(var(--side-R) + 2px); margin: 8px 0 0 8px; min-width: 0; }
+#codeTabs { display: flex; gap: 2px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.codeTab { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; flex: 0 1 auto; min-width: 110px; max-width: 220px;
+  border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; cursor: pointer; font-size: 13px; color: var(--muted); }
+.codeTab.active { background: var(--sidebar); color: var(--text); }
+.codeTab .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.codeTab.preview .name { font-style: italic; }   /* Vorschau-Reiter: wird beim nächsten Öffnen ersetzt */
+/* eigene Klasse: „.dot“ ist schon der runde Status-Punkt (Verbindung) */
+.codeTab .unsaved { display: none; color: var(--accent); font-weight: 700; margin-left: -2px; }
+.codeTab.dirty .unsaved { display: inline; }
+.codeTab .close { border: 0; background: none; color: inherit; padding: 0 4px; cursor: pointer; border-radius: 4px; font-size: 11px; }
+.codeTab .close:hover { background: var(--accentSoft); }
+#codeHost, #codeDiffHost, #codeFileHost, #codeEmpty { flex: 1; min-height: 120px; margin: 0 0 8px 8px; border: 1px solid var(--line); border-radius: var(--side-R); overflow: hidden; }
+#codeHost[hidden], #codeDiffHost[hidden], #codeFileHost[hidden], #codeEmpty[hidden] { display: none; }
+/* Dateien ohne Text (Bild, PDF, Dokument, Tabelle) als Reiter: Vorschau über die ganze Fläche, Bild mittig eingepasst */
+#codeFileHost { display: flex; flex-direction: column; background: var(--surface); }
+#codeFileHost .filePreview { flex: 1; min-height: 0; }
+#codeFileHost .filePreview.codeImage { position: relative; }
+#codeFileHost .filePreview.codeImage img { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 24px); max-height: calc(100% - 24px); }
+#codeFileHost .filePreview iframe { min-height: 0; }
+.codeFileInfo { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--line); flex: none; }
+/* Vorher/Nachher der KI: Leiste im Kopf, Kennzeichen „KI“ am Reiter */
+#codeDiffBar { display: flex; align-items: center; gap: 4px; margin-right: 6px; }
+#codeDiffBar[hidden] { display: none; }
+#codeDiffBar { flex: none; }
+/* alle Knöpfe oben im Editor mit Rahmen (Wunsch des Nutzers 19.12.2026) */
+#codeHead .btn.flat { border-color: var(--line); }   /* nie stauchen: sonst liegen ihre Knöpfe unter den nächsten */
+#codeMore { flex: none; white-space: nowrap; }
+#codeHead > .btn, #codeDiffBar > * { flex: none; white-space: nowrap; }   /* Knöpfe nie zweizeilig */
+.codeTab[hidden] { display: none; }
+#codeDiffBar .btn { white-space: nowrap; }
+.codeTab .aiBadge { flex: none; font-size: 10px; font-weight: 600; color: var(--accent); border: 1px solid var(--accentLine); border-radius: 4px; padding: 0 3px; }
+#codeEmpty { display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+body.codeMode #mainRow { display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--codeSide, 520px);
+  grid-template-rows: minmax(160px, var(--codeFiles, 45%)) 6px minmax(0, 1fr); }   /* 160 = CODE_FILES_MIN */
+body.codeMode #codeView { grid-column: 1; grid-row: 1 / 4; }
+body.codeMode #codeView #termPanel { margin: 0 0 8px 8px; }
+body.codeMode #codeSideResize { display: block; grid-column: 2; grid-row: 1 / 4; cursor: col-resize; }
+body.codeMode #filePanel { grid-column: 3; grid-row: 1; width: auto !important; margin: 8px 8px 0 0; min-height: 0; }   /* kein overflow:hidden: die Lasche links (#filePanelHandle) steht über den Rand */
+/* Trenner vor den Dateibereich legen (sonst verdeckt ihn eine übervolle Liste und er lässt sich nicht mehr greifen) */
+body.codeMode #codeSplit { display: block; grid-column: 3; grid-row: 2; cursor: row-resize; position: relative; z-index: 5; }
+/* Hochklappen des Dateibereichs: Knopf in seiner Kopfzeile (nur in der Code-Ansicht), Pfeil als Dreieck */
+#codeFold { display: none; width: 26px; height: 24px; align-items: center; justify-content: center; }
+body.codeMode #codeFold { display: inline-flex; }
+.foldButton::before { content: ""; border: 4px solid transparent; }
+.foldButton.up::before { border-bottom: 5px solid currentColor; border-top-width: 0; }
+.foldButton.down::before { border-top: 5px solid currentColor; border-bottom-width: 0; }
+/* Einklappen der rechten Spalte: Lasche mittig auf dem Griff zwischen Editor und Spalte */
+body.codeMode #codeSideResize { position: relative; z-index: 5; }
+#codeSideClose { left: -4px; }
+#codeSideOpen { right: 0; border-right: 0; border-radius: var(--r) 0 0 var(--r); }
+/* rechte Spalte eingeklappt: nur der Editor */
+body.codeMode.codeSideClosed #mainRow { grid-template-columns: minmax(0, 1fr) 0 0; }
+body.codeMode.codeSideClosed #filePanel, body.codeMode.codeSideClosed #chatView, body.codeMode.codeSideClosed #codeSplit,
+body.codeMode.codeSideClosed #codeSideResize { display: none; }
+body.codeMode.codeSideClosed #codeHost, body.codeMode.codeSideClosed #codeDiffHost, body.codeMode.codeSideClosed #codeFileHost, body.codeMode.codeSideClosed #codeEmpty, body.codeMode.codeSideClosed #codeView #termPanel { margin-right: 8px; }
+/* Dateibereich hochgeklappt: nur seine Reiterzeile */
+body.codeMode.codeFilesFolded #mainRow { grid-template-rows: auto 0 minmax(0, 1fr); }
+body.codeMode.codeFilesFolded #fileLists, body.codeMode.codeFilesFolded #fileSplit, body.codeMode.codeFilesFolded #fileViewer { display: none !important; }
+body.codeMode.codeFilesFolded #codeSplit { display: none; }
+body.codeMode.codeFilesFolded #filePanel .panelHead { border-bottom: 0; }   /* sonst Strich unter den Reitern */
+body.codeMode #chatView { grid-column: 3; grid-row: 3; min-width: 0; }
+body.codeMode #codeSideResize:hover, body.codeMode #codeSplit:hover { background: var(--accentSoft); }
+body.codeMode #filePanelResize, body.codeMode #filePanelHandle, body.codeMode #filePanelClose, body.codeMode #filePanelOpen,
+body.codeMode #filesButton { display: none; }
+body.codeMode #composer .bar.actions { flex-wrap: wrap; }
+#panelCode { font-family: var(--mono, monospace); font-size: 12px; }

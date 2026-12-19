@@ -124,7 +124,7 @@ public partial class MainWindow : Window, IChatHost
         });
     }
 
-    public async Task<string?> AskSaveFileAsync(string title, string fileName, string extension)
+    public async Task<string?> AskSaveFileAsync(string title, string fileName, string extension, string? folder = null)
     {
         string pattern = "*" + extension;
         bool image = FilePreview.IsImage(extension);
@@ -134,7 +134,8 @@ public partial class MainWindow : Window, IChatHost
             Title = title,
             SuggestedFileName = fileName,
             DefaultExtension = extension.Length > 0 ? extension.TrimStart('.') : null,
-            SuggestedStartLocation = await StorageProvider.TryGetWellKnownFolderAsync(image ? WellKnownFolder.Pictures : WellKnownFolder.Documents),
+            SuggestedStartLocation = (folder != null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder) : null)
+                ?? await StorageProvider.TryGetWellKnownFolderAsync(image ? WellKnownFolder.Pictures : WellKnownFolder.Documents),
             FileTypeChoices = extension.Length > 0
                 ? new[] { new FilePickerFileType(Lang.T(image ? "pick.image" : "pick.file") + " (" + pattern + ")") { Patterns = new[] { pattern } }, all }
                 : new[] { all },

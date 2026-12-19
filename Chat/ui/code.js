@@ -107,6 +107,53 @@ function backtrack(trace, n, m) {
   return ops.reverse();
 }
 
+/** Blöcke eines Diffs a → b: {start, end, lines} = Zeilen a[start..end) werden durch lines ersetzt. */
+function diffHunks(a, b) {
+  const hunks = [];
+  let cur = null, next = 0;   // next: nächste Zeile von a
+  for (const o of diffLines(a, b)) {
+    if (o.t === "=") { if (cur) { hunks.push(cur); cur = null; } next = o.a + 1; continue; }
+    if (!cur) cur = { start: next, end: next, lines: [] };
+    if (o.t === "-") { cur.end = o.a + 1; next = o.a + 1; } else cur.lines.push(b[o.b]);
+  }
+  if (cur) hunks.push(cur);
+  return hunks;
+}
+
+/**
+ * Einen Arbeitsschritt (before → after) aus dem heutigen Stand current herausnehmen, spätere Änderungen bleiben (wie
+ * git revert). Ein Block wird nur zurückgesetzt, wenn seine Zeilen unverändert und zusammenhängend in current stehen
+ * (reines Einfügen: auch die Nachbarzeilen). Ergebnis: {text, total, failed}.
+ */
+function revertStep(before, after, current) {
+  before = normalizeNewlines(before); after = normalizeNewlines(after); current = normalizeNewlines(current);
+  const B = before.split("\n"), A = after.split("\n"), C = current.split("\n");
+  const hunks = diffHunks(A, B);   // after → before
+  if (current === after) return { text: before, total: hunks.length, failed: 0 };
+  const map = new Array(A.length + 1).fill(-1);   // Zeile von after → Zeile von current (nur unveränderte)
+  for (const o of diffLines(A, C)) if (o.t === "=") map[o.a] = o.b;
+  map[A.length] = C.length;   // Dateiende als Anker
+  const at = (i) => (i < 0 ? -1 : map[i]);
+  const edits = [];
+  let failed = 0;
+  for (const h of hunks) {
+    let ok, from;
+    if (h.start === h.end) {
+      // reines Einfügen: die Nachbarzeilen müssen in current noch direkt aufeinander folgen
+      from = h.start === 0 ? 0 : at(h.start - 1) + 1;
+      ok = (h.start === 0 || at(h.start - 1) >= 0) && map[h.start] === from;
+    } else {
+      from = map[h.start];
+      ok = from >= 0;
+      for (let i = h.start + 1; ok && i < h.end; i++) ok = map[i] === from + (i - h.start);
+    }
+    if (ok) edits.push({ from, count: h.end - h.start, lines: h.lines }); else failed++;
+  }
+  // von hinten nach vorn, damit die Zeilennummern davor gültig bleiben
+  for (const e of edits.reverse()) C.splice(e.from, e.count, ...e.lines);
+  return { text: C.join("\n"), total: hunks.length, failed };
+}
+
 /** Zeile einer Code-Ansicht: Nummer(n), Zeichen, Inhalt. */
 function codeRow(cls, oldNo, newNo, sign, html) {
   const r = el("div", "codeRow " + cls);

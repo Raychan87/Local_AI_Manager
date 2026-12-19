@@ -124,7 +124,7 @@ internal sealed class MainWindow : Form, IChatHost
         try { web.CoreWebView2.PostWebMessageAsJson(o.ToJsonString().Replace(ChatController.DataUrlPrefix, DataBase, StringComparison.Ordinal)); } catch { }
     }
 
-    public Task<string?> AskSaveFileAsync(string title, string fileName, string extension)
+    public Task<string?> AskSaveFileAsync(string title, string fileName, string extension, string? folder = null)
     {
         bool image = FilePreview.IsImage(extension);
         using var d = new SaveFileDialog
@@ -132,7 +132,8 @@ internal sealed class MainWindow : Form, IChatHost
             Title = title,
             FileName = fileName,
             Filter = extension.Length > 0 ? $"{Lang.T(image ? "pick.image" : "pick.file")} (*{extension})|*{extension}|{Lang.T("pick.allFiles")} (*.*)|*.*" : $"{Lang.T("pick.allFiles")} (*.*)|*.*",
-            InitialDirectory = Environment.GetFolderPath(image ? Environment.SpecialFolder.MyPictures : Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = folder != null && Directory.Exists(folder) ? folder
+                : Environment.GetFolderPath(image ? Environment.SpecialFolder.MyPictures : Environment.SpecialFolder.MyDocuments),
         };
         return Task.FromResult(d.ShowDialog(this) == DialogResult.OK ? d.FileName : null);
     }

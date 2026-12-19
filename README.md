@@ -114,6 +114,20 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 
 <img src="docs/images/chat-ask-en.png" alt="Question with choices" width="800">
 
+### Code view
+
+Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Terminal**, or in the file view): a VS Code style editor inside the chat. Works offline.
+
+<img src="docs/images/chat-code-en.png" alt="Code view: editor with before and after, files and chat on the right" width="900">
+
+| What | How |
+|---|---|
+| Layout | editor in the middle, terminal below, files and chat on the right; draggable splitters, **💬 Chat only** closes it |
+| Tabs | preview tabs as in VS Code, `*` = unsaved, **… more** when there are many; right-click a file → **🗂 Open as new tab** |
+| AI changes | before and after in the tab: **Allow** / **Deny** before writing, afterwards **↶ Undo all** or single blocks in the margin |
+| Git | changed file: compared with the last commit; commit in the history: one tab per file |
+| Viewing | images, PDF, Word, Excel as tabs; Markdown and AsciiDoc rendered with **👁 View** |
+
 ### Features
 
 | Feature            | In short                                                                                                                                                  |
@@ -123,7 +137,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Tools              | web search (the Manager's SearXNG, otherwise DuckDuckGo), read web pages (with links and tables, long pages in parts, PDFs, JavaScript pages via a windowless Edge/Chromium), create images |
 | Browser            | **Browser** button: a real browser window with its own profile (cookies, logins) – the AI opens, reads, follows links, scrolls, takes screenshots; typing and buttons only after confirmation, you enter passwords and captchas yourself. Ad blocker uBlock Origin Lite (against malicious ads, updated daily; can be switched off and configured under **Settings → Browser**). Notice at startup if WebView2 is outdated. Windows: WebView2, Linux: Chromium (untested) |
 | Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, browser downloads only after confirmation (saved to **Output**) |
-| Files              | share folders, read/write with confirmation and diff, terminal commands; in the file panel create folders/files, drag (also from Explorer), edit Markdown in the rendered view (click checkboxes)|
+| Files              | share folders, read/write with confirmation and diff, terminal commands; in the file panel create folders/files, drag (also from Explorer), edit Markdown in the rendered view (click checkboxes); in the **Changed** tab **↶ Undo** any single step of the AI (later changes stay)|
 | Terminal           | **⌨ Terminal** button or the arrow at the bottom (Ctrl+`): a real console as in VS Code – PowerShell, cmd, Git Bash (Linux: bash), several as tabs, colors and tab completion; the **AI** tab shows the AI's commands live and highlighted (Linux untested) |
 | Git                | **Git** tab: stage changes per file, commit, fetch/pull/push, history; accounts per server (SSH key or token in Git Credential Manager)                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request; size: images up to 50 MB, videos up to 200 MB, otherwise up to 1 GB |

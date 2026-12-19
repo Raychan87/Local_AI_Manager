@@ -96,6 +96,8 @@ internal sealed class Message
     public Stats? Stats { get; set; }
     public bool Limit { get; set; }                     // assistant: Antwort nach erreichter Rundengrenze (Knopf „Weiterarbeiten“)
     public bool Error { get; set; }
+    /// <summary>user: Hinweis der App nur für die KI (nicht im Verlauf sichtbar), z. B. was der Nutzer rückgängig gemacht hat.</summary>
+    public string? Note { get; set; }
     /// <summary>Nach dieser Nachricht wurde komprimiert: belegte Token vorher und nachher (Hinweis im Verlauf).</summary>
     public int[]? Compacted { get; set; }
 }
@@ -123,6 +125,8 @@ internal sealed class Conversation
     public GitRights Git { get; set; } = new();
     /// <summary>Datei-Aktionen der KI in diesem Chat (Inhalte in chats/&lt;id&gt;/changes/&lt;Änderung&gt;.json).</summary>
     public List<ChangeSummary> Changes { get; set; } = new();
+    /// <summary>Rückgängig gemachte Arbeitsschritte, die die KI noch nicht erfahren hat (kommen als Hinweis an die nächste Nachricht).</summary>
+    public List<string> PendingNotes { get; set; } = new();
     public List<Message> Messages { get; set; } = new();
 }
 
@@ -149,6 +153,8 @@ internal sealed class ChangeSummary
     public string Path { get; set; } = "";
     public string? Target { get; set; }
     public DateTime Time { get; set; }
+    /// <summary>Vom Nutzer rückgängig gemacht.</summary>
+    public bool Reverted { get; set; }
 }
 
 /// <summary>Eintrag der Chatliste.</summary>

@@ -326,6 +326,32 @@ internal static class GitClient
         return r.Out;
     }
 
+    /// <summary>Dateien eines Commits: Status (A, M, D, R …), Pfad, alter Pfad bei Umbenennung.</summary>
+    public static async Task<List<(char Status, string Path, string? OldPath)>> CommitFilesAsync(string repo, string commit, CancellationToken ct)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(commit, "^[0-9a-fA-F]{4,64}$")) throw new Exception(Lang.T("git.badCommit", commit));
+        GitResult r = await RunAsync(repo, ["diff-tree", "--no-commit-id", "--root", "-r", "-M", "--name-status", "-z", commit], null, false, ct, 60);
+        if (!r.Ok) throw new Exception(r.Message);
+        var list = new List<(char, string, string?)>();
+        string[] parts = r.Out.Split('\0');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string st = parts[i];
+            if (st.Length == 0) continue;
+            char c = st[0];
+            if (c is 'R' or 'C') { if (i + 2 < parts.Length) { list.Add((c, parts[i + 2], parts[i + 1])); i += 2; } }
+            else if (i + 1 < parts.Length) { list.Add((c, parts[i + 1], null)); i++; }
+        }
+        return list;
+    }
+
+    /// <summary>Inhalt einer Datei in einem Stand (z. B. „abc123“ oder „abc123^“); null = gibt es dort nicht (oder binär).</summary>
+    public static async Task<string?> ContentAtAsync(string repo, string rev, string path, CancellationToken ct)
+    {
+        GitResult r = await RunAsync(repo, ["show", rev + ":" + path.Replace('\\', '/')], null, false, ct, 30);
+        return r.Ok && !r.Out.Contains('\0') ? r.Out : null;
+    }
+
     /// <summary>Inhalt einer Datei im letzten Commit; null = gibt es dort nicht (oder binär).</summary>
     public static async Task<string?> HeadContentAsync(string repo, string path, CancellationToken ct)
     {

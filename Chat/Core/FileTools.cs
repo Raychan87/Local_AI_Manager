@@ -75,6 +75,8 @@ internal sealed class FileChange
     public string? Detail { get; set; }
     /// <summary>Befehl: powershell oder bash.</summary>
     public string? Shell { get; set; }
+    /// <summary>Vom Nutzer rückgängig gemacht (Reiter „Geändert“).</summary>
+    public bool Reverted { get; set; }
 }
 
 /// <summary>
@@ -606,6 +608,59 @@ internal sealed class FileTools
     {
         var (_, full, folder) = UserItem(path);
         await Trash.MoveAsync(full, folder);
+    }
+
+    // ---------------- Rückgängig eines Arbeitsschritts der KI (Reiter „Geändert“): Aktion des Nutzers, auch bei „Nur lesen“
+
+    /// <summary>Gibt es die Datei bzw. den Ordner (innerhalb der Orte)?</summary>
+    public bool UserExists(string path)
+    {
+        var (_, full) = Resolve(path, false);
+        return File.Exists(full) || Directory.Exists(full);
+    }
+
+    /// <summary>
+    /// Text in eine Datei schreiben; fehlt sie, wird sie angelegt (createOnly: nur anlegen, nie überschreiben).
+    /// Zeilenenden und Kodierung einer vorhandenen Datei bleiben.
+    /// </summary>
+    public async Task UserRestoreAsync(string path, string content, bool createOnly)
+    {
+        var (g, full) = Resolve(path, false);
+        if (full.Equals(g.Root, PathComparison) || Directory.Exists(full)) throw new ToolException(Lang.T("files.rootChange"));
+        bool exists = File.Exists(full);
+        if (exists && createOnly) throw new ToolException(Lang.T("files.exists", Path.GetFileName(full)));
+        if (!exists)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            await File.WriteAllTextAsync(full, content, new UTF8Encoding(false));
+            return;
+        }
+        string? old = ReadText(full, out _);
+        content = content.Replace("\r\n", "\n");
+        if (old != null && old.Contains("\r\n")) content = content.Replace("\n", "\r\n");
+        await File.WriteAllTextAsync(full, content, DetectEncoding(full));
+    }
+
+    /// <summary>Verschieben zurücknehmen: from (heutiger Ort) zurück nach to; to muss frei sein.</summary>
+    public void UserMoveBack(string from, string to)
+    {
+        var (_, source, folder) = UserItem(from);
+        var (gTo, target) = Resolve(to, false);
+        if (target.Equals(gTo.Root, PathComparison) || File.Exists(target) || Directory.Exists(target))
+            throw new ToolException(Lang.T("files.targetExists", to));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (!folder) File.Move(source, target);
+        else if (Path.GetPathRoot(source)!.Equals(Path.GetPathRoot(target), PathComparison)) Directory.Move(source, target);
+        else { CopyFolder(source, target); Directory.Delete(source, true); }
+    }
+
+    /// <summary>Angelegten Ordner wieder entfernen, nur wenn er leer ist.</summary>
+    public void UserDeleteEmptyFolder(string path)
+    {
+        var (_, full, folder) = UserItem(path);
+        if (!folder) throw new ToolException(Lang.T("files.notFoundAny", path));
+        if (Directory.EnumerateFileSystemEntries(full).Any()) throw new ToolException(Lang.T("change.revert.folderNotEmpty"));
+        Directory.Delete(full);
     }
 
     /// <summary>Pfad für Meldungen: „Ort/relativ“.</summary>

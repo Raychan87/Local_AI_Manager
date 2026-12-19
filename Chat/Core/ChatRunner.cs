@@ -1126,6 +1126,7 @@ internal sealed partial class ChatRunner
             if (n.Role == "user")
             {
                 JsonObject user = UserApiMessage(n, model, o.Images && mcp.Connected);
+                if (n.Note != null) Append(user, n.Note + "\n\n", front: true);
                 if (summary >= 0 && i == summary + 1) Append(user, Lang.T("compact.context", chat.Messages[summary].Text) + "\n\n", front: true);
                 list.Add(user);
             }
