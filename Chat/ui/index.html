@@ -130,12 +130,17 @@
     <section id="imageView" class="view" hidden>
       <!-- links: Prompt-Karten (Kategorien, Suche, Kartenraster) oder die Galerie -->
       <div id="imageLeft">
+        <!-- Kopf als Karte wie Seitenleiste und Dateibereich: Kategorien, Suche -->
+        <div id="cardHead">
         <div id="cardTabs"></div>
         <div id="cardTools" class="bar">
           <input id="cardSearch" type="search" placeholder="Karten suchen – deutsch oder englisch …" data-t-placeholder="ui.cards.search">
           <label class="check small" title="Zeigt die Kategorie NSFW und freizügige Karten. Nur mit Erwachsenen." data-t-title="ui.cards.nsfw.title"><input id="cardNsfw" type="checkbox"><span data-t="ui.cards.nsfw">NSFW zeigen</span></label>
         </div>
+        </div>
         <div id="cardArtNote" hidden></div>
+        <!-- Farben und Muster als eigene Karte zwischen Kopf und Raster: das Raster scrollt darunter -->
+        <div id="cardPaletteBox" hidden></div>
         <div id="cardGrid"></div>
         <div id="gallery" hidden></div>
       </div>
@@ -466,6 +471,7 @@
 <script src="lib/cdn-assets/languages/dos.min.js"></script>
 <script src="lib/cdn-assets/languages/asciidoc.min.js"></script>
 <script src="code.js"></script>
+<script src="lib/lucide/icons.js"></script>
 
 <script src="app.js"></script>
 <script src="cards.js"></script>

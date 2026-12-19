@@ -1336,7 +1336,25 @@ document.addEventListener("keydown", (e) => {
  * Symbolspalte links (☰, Frei, ComfyUI, Projekte ohne Bereich, Bereiche, ＋ Neu) und der Liste des gewählten Ortes rechts.
  * state.nav = { kind: "free" | "area" | "project", id }: was die Liste zeigt und wo „＋ Neuer Chat“ den Chat anlegt.
  */
-const AREA_ICONS = ["🏠", "🛠", "💼", "🎮", "📷", "🌱", "📚", "⭐"], PROJECT_ICONS = ["📁", "🚀", "🌐", "🎮", "📷", "🧩", "🔧", "⭐"];
+// Symbole für Bereiche und Projekte: Linien-Symbole (Lucide, „lucide:<name>“, Wunsch des Nutzers 19.12.2026); ältere Emojis bleiben gültig
+const LINE_ICONS = ["house", "briefcase", "building-2", "user", "users", "folder", "folder-code", "folder-git-2", "code-xml", "braces",
+  "file-code", "terminal", "git-branch", "git-pull-request", "bug", "flask-conical", "package", "container", "layers", "puzzle", "wrench",
+  "settings", "workflow", "database", "server", "cloud", "network", "globe", "monitor", "smartphone", "cpu", "rocket", "book-open",
+  "file-text", "scroll-text", "notebook-pen", "library", "graduation-cap", "brain", "bot", "sparkles", "shield", "lock", "chart-line",
+  "calculator", "shopping-cart", "gamepad-2", "image", "camera", "palette", "pen-tool", "music", "film", "heart", "star", "leaf"].map((n) => "lucide:" + n);
+const AREA_ICONS = ["lucide:house", ...LINE_ICONS.filter((x) => x !== "lucide:house")], PROJECT_ICONS = ["lucide:folder", ...LINE_ICONS.filter((x) => x !== "lucide:folder")];
+const lineIcon = (icon) => typeof icon === "string" && icon.startsWith("lucide:") && typeof LUCIDE !== "undefined" ? LUCIDE[icon.slice(7)] : null;
+/** Symbol als Element: Linien-Symbol (SVG in Textfarbe) oder Emoji/Zeichen. */
+function iconEl(icon) {
+  const svg = lineIcon(icon);
+  if (!svg) return el("span", "textIcon", icon || "");
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "lineIcon"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = svg;
+  return s;
+}
+/** Für reinen Text (Auswahllisten, Menüs, Überschriften): Emoji mit Leerzeichen davor; Linien-Symbole entfallen. */
+const iconText = (icon) => lineIcon(icon) ? "" : icon ? icon + " " : "";
 state.nav = { kind: "free", id: null };
 
 /** Bereiche (areas.json, Reihenfolge wie gespeichert), dazu „Frei“ (Wert anonymous) am Ende. */
@@ -1345,7 +1363,7 @@ const findArea = (hub) => areaList().find((a) => a.id === hub);
 const findProject = (id) => state.projects.find((p) => p.id === id);
 const hubIds = () => [...areaList().map((a) => a.id), "anonymous"];
 const knownHub = (hub) => (findArea(hub) ? hub : "anonymous");
-const hubLabel = (hub) => { const a = findArea(hub); return a ? `${a.icon} ${a.name}` : "💬 " + T("hub.anonymous"); };
+const hubLabel = (hub) => { const a = findArea(hub); return a ? `${iconText(a.icon)}${a.name}` : "💬 " + T("hub.anonymous"); };
 /** Nur lokale KI im Bereich (Frei: alle Modelle). */
 const localOnly = (hub) => { const a = findArea(hub); return !!a && !a.external; };
 /**
@@ -1430,7 +1448,7 @@ function goNav(n) {
 /** Ein Knopf der Symbolspalte: Zeichen, Name klein darunter. */
 function railButton(icon, name, on, click) {
   const b = el("button", "r" + (on ? " on" : "")); b.title = name;
-  b.append(icon, el("small", null, name));
+  b.append(iconEl(icon), el("small", null, name));
   b.onclick = click;
   return b;
 }
@@ -1446,11 +1464,20 @@ function renderRail() {
   const z = $("#railItems"); z.innerHTML = "";
   const comfy = !$("#imageView").hidden, n = state.nav;
   const areaOfNav = n.kind === "area" ? n.id : n.kind === "project" ? findProject(n.id)?.hub : null;
-  const free = railButton("💬", T("hub.anonymous"), !comfy && n.kind === "free", () => goNav({ kind: "free" }));
+  const coding = !comfy && !!window.codeActive?.();
+  const free = railButton("lucide:message-square", T("hub.anonymous"), !comfy && !coding && n.kind === "free", () => {
+    if (window.codeActive?.()) setCodeMode(false);
+    goNav({ kind: "free" });
+  });
   dropTarget(free, (c) => !!c.projectId || chatHub(c) !== "anonymous", (c) => moveChatToHub(c, "anonymous"));
   z.append(free);
   // ComfyUI nur, wenn es den Bild-MCP gibt: heutige Bilder-Ansicht, Liste ausgeblendet
-  if (!state.imagesOff) z.append(railButton("🎨", "ComfyUI", comfy, () => showTab("imageView")));
+  // Code: Code-Ansicht des offenen Chats (wie „</> Code“), Wunsch des Nutzers 19.12.2026
+  z.append(railButton("lucide:code-xml", T("rail.code"), coding, () => {
+    if ($("#chatView").hidden) showTab("chatView");
+    if (!window.codeActive?.()) setCodeMode(true);
+  }));
+  if (!state.imagesOff) z.append(railButton("lucide:palette", "ComfyUI", comfy, () => showTab("imageView")));
   const loose = state.projects.filter((p) => !findArea(p.hub));
   if (loose.length || areaList().length) z.append(el("hr"));
   for (const p of loose) {
@@ -1478,7 +1505,7 @@ function renderRail() {
 
 /** Name des gewählten Ortes (Überschrift der Liste). */
 function navName(n = state.nav) {
-  if (n.kind === "project") { const p = findProject(n.id); return p ? `${p.icon || "📁"} ${p.name}` : ""; }
+  if (n.kind === "project") { const p = findProject(n.id); return p ? `${iconText(p.icon || "📁")}${p.name}` : ""; }
   return hubLabel(n.kind === "area" ? n.id : "anonymous");
 }
 
@@ -1526,7 +1553,7 @@ function showChatList(list) {
       z.append(listSection(T("sidebar.projects"), add));
       const projects = state.projects.filter((p) => p.hub === area.id);
       for (const p of projects) {
-        const e = el("div", "projectEntry"); e.append(el("span", "title", `${p.icon || "📁"} ${p.name}`));
+        const e = el("div", "projectEntry"), title = el("span", "title"); title.append(iconEl(p.icon || "📁"), " " + p.name); e.append(title);
         e.title = p.exists ? p.path : T("project.status.missing") + " " + p.path;
         e.onclick = () => goNav({ kind: "project", id: p.id });
         e.oncontextmenu = (ev) => projectMenu(ev, p);
@@ -1579,10 +1606,10 @@ function moveTargets(c) {
   for (const a of areaList()) {
     if (!here(null, a.id)) entries.push([hubLabel(a.id), () => moveChatToHub(c, a.id)]);
     for (const p of state.projects.filter((x) => x.hub === a.id))
-      if (!here(p.id)) entries.push(["      " + (p.icon || "📁") + " " + p.name, () => moveChatToProject(c, p)]);
+      if (!here(p.id)) entries.push(["      " + iconText(p.icon || "📁") + p.name, () => moveChatToProject(c, p)]);
   }
   for (const p of state.projects.filter((x) => !findArea(x.hub)))
-    if (!here(p.id)) entries.push([(p.icon || "📁") + " " + p.name, () => moveChatToProject(c, p)]);
+    if (!here(p.id)) entries.push([iconText(p.icon || "📁") + p.name, () => moveChatToProject(c, p)]);
   return entries;
 }
 
@@ -1679,7 +1706,8 @@ function iconPicker(box, icons, current) {
   box.innerHTML = "";
   const list = icons.includes(current) ? icons : [current, ...icons];
   for (const x of list) {
-    const b = el("button", x === current ? "on" : "", x); b.type = "button";
+    const b = el("button", x === current ? "on" : ""); b.type = "button"; b.append(iconEl(x));
+    if (lineIcon(x)) b.title = x.slice(7);
     b.onclick = () => { for (const o of box.children) o.classList.toggle("on", o === b); box.dataset.value = x; };
     box.append(b);
   }
@@ -3166,14 +3194,15 @@ function setSidebarCollapsed(collapsed) {
 }
 /** Eingeklappt, wenn gewünscht oder bei ComfyUI (Liste ausgeblendet, Griff weg). */
 function applySidebarCollapsed() {
-  const collapsed = sidebarCollapsed || $("#sidebar").classList.contains("comfy");
+  // ComfyUI: Symbolspalte mit Namen, ohne Chatliste (CSS #sidebar.comfy); ☰ klappt sie wie sonst ein
+  const collapsed = sidebarCollapsed;
   $("#sidebar").classList.toggle("collapsed", collapsed);
   $("#sidebarToggle").title = collapsed ? T("ui.sidebar.expand") : T("ui.sidebar.collapse");
   $("#sidebarHandle").classList.toggle("right", collapsed); $("#sidebarHandle").classList.toggle("left", !collapsed);
   $("#sidebarHandle").title = $("#sidebarToggle").title;
   fitLayout();
 }
-$("#sidebarToggle").onclick = () => { if (!$("#sidebar").classList.contains("comfy")) setSidebarCollapsed(!sidebarCollapsed); };
+$("#sidebarToggle").onclick = () => setSidebarCollapsed(!sidebarCollapsed);
 $("#railSettings").onclick = () => $("#settingsButton").click();
 $("#sidebarHandle").onclick = () => $("#sidebarToggle").click();
 addEventListener("keydown", (e) => {

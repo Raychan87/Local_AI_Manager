@@ -88,10 +88,11 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 
 | Icon | What                                                                      |
 | ---- | ------------------------------------------------------------------------- |
-| 💬 Free | chats without knowledge – the AI knows nothing about you and stores nothing |
-| 🎨 ComfyUI | create images (only when the image MCP is running)                    |
+| Chat | chats without knowledge – the AI knows nothing about you and stores nothing |
+| Code | code view of the open chat (editor, terminal, files) |
+| ComfyUI | create images (only when the image MCP is running)                    |
 | Project | project without an area: folder on the PC with its own `AGENTS.md`    |
-| Area | any number, e.g. 💼 Work, 🏠 Private: knowledge folder, projects, chats   |
+| Area | any number, e.g. Work, Private: knowledge folder, projects, chats; each with its own icon (line icons for code, docs, servers …) |
 | ＋ New | new area or new project                                                |
 
 - **Area:** name, icon, knowledge folder (not set: `hub\<area>` in the data folder), models (**Local AI only** or **Incl. external providers**), memory (**AI suggests, I confirm** or **AI writes itself**)
@@ -145,7 +146,7 @@ Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Termi
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request; size: images up to 50 MB, videos up to 200 MB, otherwise up to 1 GB |
 | Animations         | GIF, animated WebP, MP4, WebM: models with video (🎞) get a video (GIF/WebP converted with ffmpeg, otherwise recorded in the chat), models with image understanding (👁) 12 frames in order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |
-| Areas              | any number, each with knowledge as Markdown with `AGENTS.md`, maintained by the AI; per area local AI only or also external providers; plus “Free” without knowledge |
+| Areas              | any number, each with knowledge as Markdown with `AGENTS.md`, maintained by the AI; per area local AI only or also external providers; plus “Chat” without knowledge |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
 | Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
 | Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Private only                                                |

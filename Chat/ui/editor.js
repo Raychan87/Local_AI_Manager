@@ -108,7 +108,7 @@ function codeLayout() {
   if (on) { $("#filePanel").hidden = false; if (!was) refreshFilePanel(); }
   else if (was) $("#filePanel").hidden = !files.wanted || $("#chatView").hidden;
   $("#panelCode").classList.toggle("on", on); $("#codeButton").classList.toggle("on", on);
-  if (on !== was) { fitLayout(); dispatchEvent(new Event("resize")); }   // Terminal (xterm) passt sich an
+  if (on !== was) { fitLayout(); dispatchEvent(new Event("resize")); renderRail(); }   // Terminal (xterm) passt sich an; Leiste: „Code“ an/aus
 }
 
 /** Breiten im Code-Modus: rechte Spalte einpassen, Mindestbreite des Fensters melden (wie fitLayout). */

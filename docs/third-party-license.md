@@ -16,6 +16,7 @@ Alles, was der Manager erst auf Wunsch von den Anbietern lädt, steht in der let
 | [mermaid](https://github.com/mermaid-js/mermaid) 12.4.0 | Diagramme | MIT, © Knut Sveidqvist (enthält u. a. d3, ISC) |
 | [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 mit @xterm/addon-fit 0.11.0 | Terminal unten im Chat | MIT, © The xterm.js authors, SourceLair, Christopher Jeffrey |
 | [Monaco Editor](https://github.com/microsoft/monaco-editor) 0.58.0 | Code-Ansicht im Chat (Editor mit Reitern) | MIT, © Microsoft Corporation; Fremdteile siehe `ThirdPartyNotices.txt` im Ordner `Chat/ui/lib/monaco` |
+| [Lucide](https://lucide.dev) (lucide-static 1.94.0, Auswahl von 57 Symbolen) | Symbole für Bereiche, Projekte und die linke Leiste im Chat | ISC, © Lucide Icons and Contributors; Teile aus Feather (MIT), siehe `LICENSE.txt` im Ordner `Chat/ui/lib/lucide` |
 
 ### Chat – Windows / Linux
 

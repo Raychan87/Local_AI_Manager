@@ -214,6 +214,7 @@ function showImageLeft() {
   $("#cardTools").hidden = view === "gallery";
   $("#gallery").hidden = view !== "gallery";
   $("#cardGrid").hidden = view === "gallery";
+  if (view === "gallery") $("#cardPaletteBox").hidden = true;
   sceneBox.hidden = !toolHasPrompt();
   showCardTabs();
   showCardNote();
@@ -258,6 +259,7 @@ function showCardNote() {
 
 function showCardGrid() {
   const g = $("#cardGrid"); g.innerHTML = "";
+  $("#cardPaletteBox").innerHTML = ""; $("#cardPaletteBox").hidden = true;
   if (!cards.catalog) return;
   const q = $("#cardSearch").value.trim().toLowerCase();
   if (q) { showSearch(g, q); return; }
@@ -280,8 +282,9 @@ function showCardGrid() {
   showCredit(g);
 }
 
-/** Farb- und Musterkarten, oben im Raster stehend, sobald darunter Karten liegen, die sie annehmen. */
+/** Farb- und Musterkarten in eigener Karte über dem Raster, sobald darin Karten liegen, die sie annehmen. */
 function showPalette(g, categories) {
+  g = $("#cardPaletteBox");
   if (!categories.some((k) => k.groups.some((x) => x.color && (!x.nsfw || nsfwShown())))) return;
   const box = el("div", "cardPalette");
   for (const [kind, title, list] of [["color", T("cards.color"), cards.colors], ["pattern", T("cards.pattern"), cards.patterns]]) {
@@ -300,7 +303,7 @@ function showPalette(g, categories) {
     box.append(row);
   }
   box.append(el("div", "modTarget muted small"));
-  g.append(box);
+  g.append(box); g.hidden = false;
   showMark();
 }
 
@@ -313,9 +316,9 @@ function markedItem() {
 /** Farbpalette auf den Stand bringen: Ziel nennen, dessen Farbe und Muster hervorheben. */
 function showMark() {
   const s = markedItem();
-  for (const t of document.querySelectorAll("#cardGrid .modTarget"))
+  for (const t of document.querySelectorAll("#cardPaletteBox .modTarget"))
     t.textContent = s ? T("cards.mod.target", labelOf(s.tag)) : T("cards.mod.none");
-  for (const b of document.querySelectorAll("#cardGrid .modCard")) b.classList.toggle("on", s?.[b.dataset.kind] === b.dataset.value);
+  for (const b of document.querySelectorAll("#cardPaletteBox .modCard")) b.classList.toggle("on", s?.[b.dataset.kind] === b.dataset.value);
 }
 
 /** Farbe oder Muster auf eine Karte der Szene legen (ohne Angabe: die markierte); dieselbe noch einmal nimmt sie weg. */

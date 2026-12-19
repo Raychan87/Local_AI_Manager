@@ -31,8 +31,13 @@ internal static class Central
     /// <summary>Unbekannter oder gelöschter Bereich, leer = Frei.</summary>
     public static string Normalize(string? hub) => Areas.Find(hub) != null ? hub! : Anonymous;
 
-    /// <summary>Bezeichnung für die Oberfläche und die Skill-Herkunft: Symbol und Name, sonst „Frei“.</summary>
-    public static string Label(string hub) => Areas.Find(hub) is Area a ? $"{a.Icon} {a.Name}".Trim() : Lang.T("hub.anonymous");
+    /// <summary>
+    /// Bezeichnung für die Oberfläche und die Skill-Herkunft: Symbol und Name, sonst „Chat“. Linien-Symbole („lucide:…“)
+    /// entfallen im Text, Emojis stehen davor.
+    /// </summary>
+    public static string Label(string hub) => Areas.Find(hub) is Area a
+        ? (a.Icon.StartsWith("lucide:", StringComparison.Ordinal) ? a.Name : $"{a.Icon} {a.Name}").Trim()
+        : Lang.T("hub.anonymous");
 
     /// <summary>Name des eingebauten Skills zum Einrichten der AGENTS.md (je Sprache).</summary>
     public static string SetupSkillName => Lang.T("skill.agentsSetup.name");

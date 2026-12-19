@@ -44,12 +44,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 17px; line-height: 1.2; color: var(--text); flex: none; }
 #rail .r:hover { background: var(--surface); }
 #rail .r.on { background: var(--surface); border-color: var(--line); }
+/* Linien-Symbole (Lucide): Strich in Textfarbe; in der Leiste aktiv in Akzentfarbe */
+.lineIcon { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.15em; flex: none; }
+#rail .r .lineIcon { width: 20px; height: 20px; display: block; margin: 0 auto 1px; }
+#rail .r.on .lineIcon, .iconPick button.on .lineIcon { color: var(--accent); }
+.projectEntry .title .lineIcon { margin-right: 1px; }
 #rail .r small { display: block; font-size: 10px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 3px; }
 #rail .r.dropTarget { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accentSoft); }
 #rail hr { width: 60%; border: 0; border-top: 1px solid var(--line); margin: 2px auto; flex: none; }
 #railBottom { display: none; flex: 1; min-height: 0; flex-direction: column; align-items: center; gap: 8px; }
 #railTitle { flex: 1; min-height: 0; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; color: var(--muted); font-size: 12.5px; padding: 8px 0; }
+  text-overflow: ellipsis; color: var(--muted); font-size: 14px; padding: 8px 0; }
 #panel { flex: 1; min-width: 0; position: relative; margin: 6px 6px 6px 0; background: var(--surface); border-radius: var(--r); padding: 10px;
   display: flex; flex-direction: column; gap: 8px; }
 #panelHead { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -85,6 +90,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #sidebar.collapsed #rail .r { width: 38px; }
 #sidebar.collapsed #rail .r small, #sidebar.collapsed #panel { display: none; }
 #sidebar.collapsed #railBottom { display: flex; }
+/* ComfyUI (Wunsch des Nutzers 19.12.2026): ausgeklappt nur die Symbolspalte mit Namen, keine Chats; Titel, Status und ⚙ unten */
+#sidebar.comfy:not(.collapsed) { width: 66px !important; }
+#sidebar.comfy #panel { display: none; }
+#sidebar.comfy #railBottom { display: flex; }
 /* Formulare im Mittelbereich (Bereich, Projekt): Karte wie ein Dialog, die Seitenleiste bleibt stehen */
 .formView { overflow-y: auto; padding: 18px 28px; align-items: center; }
 .formCard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 20px 22px; width: min(640px, 100%);
@@ -104,7 +113,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .formCard input:not([type="checkbox"]), .formCard select { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 9px; color: var(--text); }
 .formCard h3 { margin: 10px 0 0; font-size: 15px; }
 .iconPick { display: flex; flex-wrap: wrap; gap: 4px; }
-.iconPick button { font-size: 19px; padding: 4px 8px; background: var(--surface2); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+.iconPick button { font-size: 19px; padding: 4px 8px; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 36px; background: var(--surface2); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
 .iconPick button.on { background: var(--accentDark); border-color: var(--accent); }
 body.resizing { user-select: none; cursor: col-resize; }
 body.resizing.rows { cursor: row-resize; }
@@ -263,7 +272,7 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 
 /* ---------------- Bilder-Reiter */
 #imageView { flex-direction: row; }
-#imageForm { width: 380px; flex: none; padding: 16px 18px; border-left: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+#imageForm { width: 380px; flex: none; padding: 16px 18px; overflow-y: auto; margin: 8px 8px 8px 0; display: flex; flex-direction: column; gap: 10px; }
 #imageForm label, .modal label, .formCard label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 #imageForm input:not([type="checkbox"]), #imageForm select, #imageForm textarea, .modal input, .modal textarea, .modal select, .formCard input, .formCard textarea, .formCard select {
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 9px; color: var(--text); }
@@ -278,19 +287,27 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 #imageDetails pre { white-space: pre-wrap; font-size: 12px; background: var(--code); padding: 8px; border-radius: var(--R); }
 /* Prompt-Karten (cards.js): links Reiter, Suche und Raster, rechts die Szene */
 #imageLeft { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#cardTabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 12px 6px; border-bottom: 1px solid var(--line); }
+/* ComfyUI-Ansicht im Design des Chats: Kopf (Kategorien, Suche) und Formular rechts als Karten wie Seitenleiste und Dateibereich */
+#cardHead, #imageForm { background: var(--sidebar); border: 1px solid var(--line); border-radius: var(--side-R); }
+#cardHead { margin: 8px 8px 0; flex: none; }
+#cardHead:not(:has(> :not([hidden]))) { display: none; }
+#cardTabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; }
+#cardTabs:not([hidden]) + #cardTools:not([hidden]) { border-top: 1px solid var(--line); }
 .cardTab { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 3px 9px; cursor: pointer; color: var(--muted); font-size: 13px; }
 .cardTab:hover { background: var(--surface); color: var(--text); }
 .cardTab.on { color: var(--text); border-color: var(--accentLine); background: var(--accentSoft); }
 .cardTab .icon { font-size: 14px; }
-#cardTools { padding: 8px 12px; }
+#cardTools { padding: 8px 10px; }
 #cardSearch { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 9px; color: var(--text); }
 #cardTools label.check { display: flex; align-items: center; white-space: nowrap; color: var(--muted); cursor: pointer; }
-#cardArtNote { margin: 0 12px 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); font-size: 13px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+#cardArtNote { margin: 8px 8px 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); font-size: 13px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 #cardArtNote .error { color: var(--errorText); }
 .cardProgress { width: 100%; height: 6px; background: var(--surface2); border-radius: var(--rs); overflow: hidden; }
 .cardProgress > div { height: 100%; background: var(--accent); transition: width .2s; }
-#cardGrid { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+/* Raster reicht unter die Karte darüber: Bilder verschwinden direkt unter deren Rand; die Bildlaufleiste beginnt erst darunter */
+#cardGrid { flex: 1; overflow-y: auto; padding: 22px 8px 12px 12px; margin-top: -14px; }
+#cardHead, #cardPaletteBox, #cardArtNote { position: relative; z-index: 2; }
+#cardGrid::-webkit-scrollbar-track { margin-top: 22px; }
 #cardGrid .error { color: var(--errorText); }
 .cardGroupHead { margin: 12px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 #cardGrid > .bar .cardGroupHead { margin: 12px 0 6px; }
@@ -316,7 +333,9 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .card > :last-child { padding-bottom: 6px; }
 .cardCredit { margin: 14px 0 0; }
 /* Farb- und Musterkarten: bleiben beim Scrollen oben stehen */
-.cardPalette { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); margin: 0 -12px; padding: 6px 12px; }
+/* Farb- und Musterkarten: eigene Karte zwischen Kopf und Raster (Wunsch des Nutzers 19.12.2026), das Raster scrollt darunter */
+#cardPaletteBox { flex: none; margin: 8px 8px 0; background: var(--sidebar); border: 1px solid var(--line); border-radius: var(--side-R); padding: 8px 10px 4px; }
+#cardPaletteBox .modTarget { margin-bottom: 4px; }
 .modRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
 .modTitle { font-size: 12.5px; font-weight: 600; color: var(--muted); min-width: 48px; }
 .modCard { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 1px 6px; font-size: 11.5px; color: var(--text); cursor: pointer; }
@@ -465,7 +484,16 @@ figure .imageInfo { margin: 2px 0 0; font-size: 11px; }
 .modelTable select, .modelTable input[type="text"] { padding: 3px 6px !important; }
 .modelTable input[type="text"] { width: 90px; }
 .dialogButtons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
-::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--rs); } ::-webkit-scrollbar-track { background: transparent; }
+/* Bildlaufleisten: Griff überall in der Akzentfarbe, damit man ihn findet (Wunsch des Nutzers 19.12.2026) – auch Monaco und Terminal */
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: var(--rs); } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+.xterm .scrollbar > .slider { background: var(--accent) !important; border-radius: var(--rs); }
+.xterm .scrollbar > .slider:hover, .xterm .scrollbar > .slider.active { background: var(--accentLine) !important; }
+/* Code-Editor (Wunsch des Nutzers 19.12.2026): Maus im Editor → dezent; Maus über der Leiste oder Ziehen → leuchtet in der
+   Akzentfarbe; Maus außerhalb → ausgeblendet (Monaco) */
+.monaco-scrollable-element > .scrollbar > .slider { background: color-mix(in srgb, var(--accent) 35%, transparent) !important; border-radius: var(--rs); }
+.monaco-scrollable-element > .scrollbar:hover > .slider, .monaco-scrollable-element > .scrollbar > .slider.active { background: var(--accent) !important; }
+.monaco-editor .minimap-slider, .monaco-editor .minimap-slider .minimap-slider-horizontal { background: var(--accentSoft) !important; }
 
 /* ---------------- Projekte (Seitenleiste) */
 /* Chatliste: Abschnitte Projekte, Work, Privat, Anonym (mit +/− aufklappbar), darin nach Datum */

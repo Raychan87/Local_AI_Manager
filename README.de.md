@@ -88,10 +88,11 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 
 | Symbol | Was                                                                    |
 | ------ | ---------------------------------------------------------------------- |
-| 💬 Frei | Chats ohne Wissen – die KI weiß nichts über dich und speichert nichts |
-| 🎨 ComfyUI | Bilder erzeugen (nur wenn der Bild-MCP läuft)                       |
+| Chat | Chats ohne Wissen – die KI weiß nichts über dich und speichert nichts |
+| Code | Code-Ansicht des offenen Chats (Editor, Terminal, Dateien)              |
+| ComfyUI | Bilder erzeugen (nur wenn der Bild-MCP läuft)                       |
 | Projekt | Projekt ohne Bereich: Ordner auf dem PC mit eigener `AGENTS.md`       |
-| Bereich | beliebig viele, z. B. 💼 Work, 🏠 Privat: Wissensordner, Projekte, Chats |
+| Bereich | beliebig viele, z. B. Work, Privat: Wissensordner, Projekte, Chats; je eigenes Symbol (Linien-Symbole für Code, Doku, Server …) |
 | ＋ Neu  | neuer Bereich oder neues Projekt                                       |
 
 - **Bereich:** Name, Symbol, Ordner für das Wissen (ohne Angabe `hub\<Bereich>` im Datenordner), Modelle (**Nur lokale KI** oder **Inkl. externe Anbieter**), Gedächtnis (**KI schlägt vor, ich bestätige** oder **KI schreibt selbst**)
@@ -145,7 +146,7 @@ Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** ode
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf; Größe: Bilder bis 50 MB, Videos bis 200 MB, sonst bis 1 GB |
 | Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen ein Video (GIF/WebP umgewandelt mit ffmpeg, sonst im Chat aufgenommen), Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |
-| Bereiche         | beliebig viele, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; je Bereich nur lokale KI oder auch externe Anbieter; dazu „Frei“ ohne Wissen |
+| Bereiche         | beliebig viele, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; je Bereich nur lokale KI oder auch externe Anbieter; dazu „Chat“ ohne Wissen |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln; löschen nur aus der Liste oder samt Chats (der Ordner bleibt immer)                            |
 | Titel            | Die KI gibt jedem Chat nach der ersten Antwort einen passenden Titel (selbst umbenannte bleiben)                                                                  |
 | Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein, nur Work oder nur Privat                                                          |
