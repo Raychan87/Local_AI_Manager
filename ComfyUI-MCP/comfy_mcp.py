@@ -60,6 +60,7 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -242,6 +243,8 @@ FORMAT_ALIAS = {"quadrat": "square", "quadratisch": "square", "1:1": "square",
 # ---------------------------------------------------------------- HTTP
 
 def http(method, path, body=None, timeout=60, raw=False, data=None, ctype=None):
+    if method == "POST" and path == "/prompt" and isinstance(body, dict):
+        _make_room(body.get("prompt") or {})
     url = COMFY + path
     headers = {}
     if body is not None:
@@ -3018,6 +3021,150 @@ def _comfy_loaded():
         return any(str(m.get("model", "")).startswith("comfyui") and m.get("state") == "ready" for m in running)
     except Exception:
         return False
+
+
+# ---------------------------------------------------------------- Platz im Grafikspeicher (Kapazitaets-Router)
+# Der Local AI Manager laesst llama-swap mehrere Modelle zugleich im VRAM halten (Entscheidung des Nutzers 19.12.2026);
+# ComfyUI bleibt dabei geladen. Vor einem Bildauftrag: reicht der Platz nicht, die Textmodelle auf der Grafikkarte
+# (metadata gpu_mb) entladen - erst, wenn sie gerade keine Anfrage beantworten (llama-swap bricht sie sonst ab).
+
+MODEL_EXT = (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin", ".gguf")
+_model_sizes = {}
+
+
+def _swap_get(path, timeout=5):
+    req = urllib.request.Request(SWAP_URL + path, headers={"Authorization": "Bearer " + KEY} if KEY else {})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _workflow_need_mb(wf):
+    """Bedarf eines Workflows: Groesse aller Modelldateien darin plus 1,5 GB zum Rechnen; None = unbekannt."""
+    names = {v for n in wf.values() if isinstance(n, dict) for v in (n.get("inputs") or {}).values()
+             if isinstance(v, str) and v.lower().endswith(MODEL_EXT)}
+    if not names:
+        return 1500
+    root = os.path.join(COMFY_DIR, "models")
+    if not os.path.isdir(root):
+        return None
+    if any(os.path.basename(x.replace("\\", "/")) not in _model_sizes for x in names):
+        for d, _, files in os.walk(root, followlinks=True):
+            for f in files:
+                try:
+                    _model_sizes[f] = os.path.getsize(os.path.join(d, f))
+                except OSError:
+                    pass
+    total = 0
+    for x in names:
+        size = _model_sizes.get(os.path.basename(x.replace("\\", "/")))
+        if size is None:
+            return None
+        total += size
+    return total // (1 << 20) + 1500
+
+
+def _inflight(model_id):
+    """Laufende Anfragen an ein Modell laut llama-swap (/api/events, erste Momentaufnahme "inflight")."""
+    req = urllib.request.Request(SWAP_URL + "/api/events", headers={"Authorization": "Bearer " + KEY} if KEY else {})
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        for _ in range(200):
+            line = resp.readline().decode("utf-8", "replace")
+            if not line:
+                break
+            if not line.startswith("data:"):
+                continue
+            ev = json.loads(line[5:])
+            if ev.get("type") == "inflight":
+                data = json.loads(ev.get("data") or "{}")
+                return sum(1 for r in data.get("requests") or [] if r.get("model") == model_id)
+    return 0
+
+
+def _gpu_free_mb():
+    """Freier VRAM der ganzen Karte plus das, was ComfyUI selbst reserviert hat (das steht seinem Auftrag zur Verfuegung).
+    ComfyUIs "vram_free" taugt dafuer nicht: unter Windows sieht es die Textmodelle nicht."""
+    dev = (http("GET", "/system_stats", timeout=60).get("devices") or [{}])[0]
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return int(out.stdout.split()[0]) + (dev.get("torch_vram_total", 0) >> 20)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return dev.get("vram_free", 0) >> 20
+
+
+RAM_RESERVE_MB = 4096
+
+
+def _ram_free_mb():
+    """Freier Arbeitsspeicher in MB; 0 = unbekannt."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                    (n, ctypes.c_ulonglong) for n in ("total", "avail", "page", "avail_page", "virt", "avail_virt", "ext")]
+
+            s = Status()
+            s.length = ctypes.sizeof(s)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+            return s.avail >> 20
+        with open("/proc/meminfo", encoding="ascii") as f:
+            return next(int(line.split()[1]) >> 10 for line in f if line.startswith("MemAvailable:"))
+    except (OSError, ValueError, StopIteration):
+        return 0
+
+
+def _fits_beside(need):
+    """Textmodell trotz vollem VRAM geladen lassen? Ja, wenn der freie RAM fuer die Modelldateien des Auftrags plus
+    Reserve reicht: ComfyUI lagert dann in den RAM aus, das ist schneller als entladen und neu laden (Entscheidung des
+    Nutzers 19.12.2026 nach Messung)."""
+    return need is not None and _ram_free_mb() >= need - 1500 + RAM_RESERVE_MB
+
+
+def _make_room(wf):
+    if ROUTE == "direct":
+        return
+    try:
+        listed = _swap_get("/v1/models").get("data") or []
+        gpu = {}
+        for m in listed:
+            meta = m.get("meta") or {}
+            mb = (meta.get("llamaswap") or meta).get("gpu_mb")
+            if mb:
+                gpu[m.get("id")] = int(mb)
+        if not gpu:
+            return   # Gruppen-Betrieb: llama-swap tauscht beim Laden von ComfyUI selbst
+        running = [m.get("model") for m in _swap_get("/running").get("running") or []
+                   if m.get("model") in gpu and m.get("state") in ("ready", "starting")]
+        if not running:
+            return
+        need = _workflow_need_mb(wf)
+        free = _gpu_free_mb()
+        if need is not None and free < need and _fits_beside(need):
+            log(f"Grafikspeicher: {', '.join(running)} bleibt geladen, ComfyUI lagert in den RAM aus (frei {_ram_free_mb()} MB)")
+            return
+        for mid in sorted(running, key=lambda i: -gpu[i]):
+            if need is not None and free >= need:
+                return
+            waited = False
+            while _inflight(mid):
+                if not waited:
+                    log(f"Grafikspeicher: warte, bis {mid} seine Antwort fertig hat")
+                    waited = True
+                time.sleep(2)
+            log(f"Grafikspeicher: entlade {mid} ({gpu[mid]} MB) fuer den Bildauftrag (Bedarf {need or '?'} MB, frei {free} MB)")
+            req = urllib.request.Request(SWAP_URL + "/api/models/unload/" + urllib.parse.quote(mid, safe=""), data=b"",
+                                         method="POST", headers={"Authorization": "Bearer " + KEY} if KEY else {})
+            urllib.request.urlopen(req, timeout=60).read()
+            for _ in range(20):   # bis der Speicher wirklich frei ist
+                time.sleep(0.5)
+                now = _gpu_free_mb()
+                if now >= free + gpu[mid] * 0.8:
+                    break
+            free = now
+    except Exception as e:   # im Zweifel den Auftrag trotzdem senden (ComfyUI lagert notfalls selbst aus)
+        warn("Platz im Grafikspeicher nicht geprueft:", e)
 
 
 def export_workflows(refresh=False):

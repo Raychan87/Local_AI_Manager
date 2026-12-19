@@ -87,7 +87,7 @@ internal static class ConfigFile
     }
 
     /// <summary>Bereich des Abschnitts groups: (Start, Ende exklusiv) oder (-1, -1).</summary>
-    private static (int From, int Until) GroupRange(IReadOnlyList<string> lines)
+    internal static (int From, int Until) GroupRange(IReadOnlyList<string> lines)
     {
         int src = -1;
         for (int i = 0; i < lines.Count; i++) if (lines[i].StartsWith("groups:", StringComparison.Ordinal)) { src = i; break; }
@@ -100,7 +100,7 @@ internal static class ConfigFile
     /// <summary>Gruppe (gpu, cpu, …), in der das Modell steht, oder null.</summary>
     public static string? GroupOf(string id) => GroupOf(File.ReadAllLines(Paths.SwapConfig), id);
 
-    private static string? GroupOf(IReadOnlyList<string> lines, string id)
+    internal static string? GroupOf(IReadOnlyList<string> lines, string id)
     {
         var (src, until) = GroupRange(lines);
         string? current = null;

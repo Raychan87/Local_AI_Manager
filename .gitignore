@@ -89,6 +89,8 @@
 /Config/llama-swap/*
 !/Config/llama-swap/config.vorlage.yaml
 !/Config/llama-swap/config.vorlage.linux.yaml
+# Tor vor GPU-Modellen (Kapazitäts-Router, GpuRouter.cs)
+!/Config/llama-swap/gpu-gate.py
 # Messwerte von „Testen“ (Modelle-Fenster) – gehören zum eigenen PC
 /Config/model-tests.json
 

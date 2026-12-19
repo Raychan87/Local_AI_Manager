@@ -523,7 +523,8 @@ internal sealed class ManagerController : IDisposable
         if (!await Swap.RunningAsync()) { host.Hint(Lang.T("manager.comfyNeedsServices"), HintKind.Warning); return false; }
         List<RunningModel> current = await Swap.CurrentAsync() ?? new();
         if (current.FirstOrDefault(m => m.Id == "comfyui_auto") is { Ready: true }) return true;
-        RunningModel? other = current.FirstOrDefault(m => m.Id != "comfyui_auto" && !Persistent(m.Id));
+        // Kapazitäts-Router: ComfyUI passt neben die Modelle (Leerlauf ~200 MB), daher keine Frage
+        RunningModel? other = GpuRouter.Active ? null : current.FirstOrDefault(m => m.Id != "comfyui_auto" && !Persistent(m.Id));
         if (other != null && !await host.AskAsync("Local AI Manager", Lang.T("manager.comfyReplace", other.DisplayName)))
             return false;
         comfyLoading = true;

@@ -20,7 +20,8 @@ internal sealed record RunningModel(string Id, string Status, string? Proxy, str
     public string StatusText => Status switch
     {
         "ready" => Lang.T("status.ready"),
-        "starting" => StrataPhase.Of(Cmd) ?? Lang.T("status.loading"),   // Strata: Update laden / Tuning statt nur „lädt“
+        // Strata: Update laden / Tuning statt nur „lädt“; Tor des Kapazitäts-Routers: wartet, bis ComfyUI fertig ist
+        "starting" => StrataPhase.Of(Cmd) ?? GpuRouter.PhaseOf(Id) ?? Lang.T("status.loading"),
         "stopping" => Lang.T("status.stopping"),
         "stopped" => Lang.T("status.stopped"),
         "shutdown" => Lang.T("status.shutDown"),

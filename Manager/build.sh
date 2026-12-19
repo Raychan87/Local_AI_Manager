@@ -49,6 +49,7 @@ install -m 644 Assets/local-ai-manager.png "$ROOT/usr/share/icons/hicolor/256x25
 TEMPLATE="$ROOT/opt/$PACKAGE/template"
 install -D -m 644 "$REPO/Config/llama-swap/config.vorlage.linux.yaml" "$TEMPLATE/Config/llama-swap/config.vorlage.linux.yaml"
 install -D -m 755 "$REPO/Config/Strata/strata-serve.sh" "$TEMPLATE/Config/Strata/strata-serve.sh"
+install -D -m 644 "$REPO/Config/llama-swap/gpu-gate.py" "$TEMPLATE/Config/llama-swap/gpu-gate.py"
 install -D -m 644 "$REPO/Config/TabbyAPI/tabby-serve.py" "$TEMPLATE/Config/TabbyAPI/tabby-serve.py"
 
 # Abhängigkeiten der .NET-Laufzeit (ICU je nach Ubuntu-/Debian-Version) und von Avalonia unter X11;

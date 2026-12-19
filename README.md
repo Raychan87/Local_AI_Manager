@@ -48,6 +48,7 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 - Capabilities at a glance: **Image**, **Video**, **Audio**, tools, thinking – "Video" according to Hugging Face (tags, chat template) or guessed from the mmproj file (Qwen-VL, GLM-4V, InternVL, MiniCPM-V, Gemma 4), llama.cpp gets ffmpeg for it; "Audio" according to the mmproj file (the chat does not send audio yet)
 - Choose the **mode**: VRAM only · RAM + VRAM · CPU only, rated green/yellow/red
 - **Test** measures VRAM, RAM and speed (8k prompt; fast models also 12k + 1k answer) for every mode
+- **Several models at once** in VRAM (NVIDIA): a model is only unloaded when a new one no longer fits; ComfyUI stays loaded (~200 MB) and frees its image models only when needed, after the running image – *new, not tested yet*
 - **Request parameters** (temperature, thinking …) and **aliases** (the same model with other settings)
 
 ### ComfyUI

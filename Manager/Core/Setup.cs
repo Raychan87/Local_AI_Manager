@@ -223,22 +223,23 @@ internal static class Setup
 
         try
         {
-            if (insert.Count == 0)
+            var body = new List<string>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                body.Add(lines[i]);
+                if (insert.TryGetValue(i, out string? extra)) body.Add(extra);
+            }
+            try { body = GpuRouter.Apply(body); }
+            catch (Exception ex) { ManagerLog.Write("Kapazitäts-Router nicht eingetragen: " + ex.Message); }   // dann wie bisher mit groups
+            if (insert.Count == 0 && !GpuRouter.Active)
             {
                 if (File.Exists(SwapActive)) File.Delete(SwapActive);
                 return Paths.SwapConfig;
             }
-            var disabled = new List<string>
-            {
-                "# AUTOMATISCH ERZEUGT vom Local AI Manager - nicht bearbeiten, Änderungen in config.yaml machen.",
-                "# Ausgeblendet, weil ein Teil oder eine Modelldatei fehlt: " + string.Join(", ", hidden),
-            };
-            for (int i = 0; i < lines.Length; i++)
-            {
-                disabled.Add(lines[i]);
-                if (insert.TryGetValue(i, out string? extra)) disabled.Add(extra);
-            }
-            File.WriteAllLines(SwapActive, disabled, new UTF8Encoding(false));
+            var header = new List<string> { "# AUTOMATISCH ERZEUGT vom Local AI Manager - nicht bearbeiten, Änderungen in config.yaml machen." };
+            if (insert.Count > 0) header.Add("# Ausgeblendet, weil ein Teil oder eine Modelldatei fehlt: " + string.Join(", ", hidden));
+            if (GpuRouter.Active) header.Add("# Gruppen durch den Kapazitäts-Router ersetzt (mehrere Modelle zugleich im Grafikspeicher), siehe GpuRouter.cs.");
+            File.WriteAllLines(SwapActive, header.Concat(body), new UTF8Encoding(false));
             return SwapActive;
         }
         catch { return Paths.SwapConfig; }

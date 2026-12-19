@@ -22,6 +22,7 @@
     <EmbeddedResource Include="../../Config/Strata/strata-serve.ps1" LogicalName="template/Config/Strata/strata-serve.ps1" />
     <EmbeddedResource Include="../../Config/Strata/strata-serve.sh" LogicalName="template/Config/Strata/strata-serve.sh" />
     <EmbeddedResource Include="../../Config/TabbyAPI/tabby-serve.py" LogicalName="template/Config/TabbyAPI/tabby-serve.py" />
+    <EmbeddedResource Include="../../Config/llama-swap/gpu-gate.py" LogicalName="template/Config/llama-swap/gpu-gate.py" />
   </ItemGroup>
 
   <!-- Bild-MCP (ComfyUI-MCP) eingebaut, damit die exe allein alle Fixes mitbringt. Nur was Git verfolgt, also genau der

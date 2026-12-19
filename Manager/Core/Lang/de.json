@@ -1346,6 +1346,7 @@
   "status.llamaSwapReturnsNo": "llama-swap liefert keine Token-Werte (/api/metrics/activity fehlt)",
   "status.loaded": "geladen",
   "status.loading": "lädt …",
+  "status.waitingForComfy": "wartet, bis ComfyUI fertig ist …",
   "status.menu": "☰ Menü",
   "status.model": "Modell:  ",
   "status.modelLoaded": "{0} geladen",

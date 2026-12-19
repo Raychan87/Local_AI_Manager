@@ -48,6 +48,7 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 - Fähigkeiten auf einen Blick: **Bild**, **Video**, **Ton**, Werkzeuge, Denken – „Video“ laut Hugging Face (Tags, Chat-Vorlage) oder geschätzt an der mmproj-Datei (Qwen-VL, GLM-4V, InternVL, MiniCPM-V, Gemma 4), llama.cpp bekommt dafür ffmpeg; „Ton“ laut mmproj-Datei (der Chat sendet noch keinen Ton)
 - **Betriebsart** wählbar: nur VRAM · RAM + VRAM · nur CPU, mit grün/gelb/rot-Bewertung
 - **„Testen“** misst VRAM, RAM und Tempo (8k Prompt, schnelle Modelle zusätzlich 12k + 1k Antwort) für jede Betriebsart
+- **Mehrere Modelle zugleich** im VRAM (NVIDIA): entladen wird erst, wenn ein neues Modell nicht mehr passt; ComfyUI bleibt geladen (~200 MB) und gibt seine Bildmodelle nur bei Bedarf frei, nach dem laufenden Bild – *neu, noch ungetestet*
 - **Anfrage-Parameter** (Temperatur, Denken …) und **Aliase** (dasselbe Modell mit anderen Einstellungen)
 
 ### ComfyUI
