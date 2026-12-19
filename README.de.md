@@ -117,7 +117,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 
 ### Code-Ansicht
 
-Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** oder in der Dateiansicht): Editor wie in VS Code mitten im Chat. Funktioniert offline.
+**Code** in der linken Leiste oder Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** oder in der Dateiansicht): Editor wie in VS Code mitten im Chat. Funktioniert offline.
 
 <img src="docs/images/chat-code.png" alt="Code-Ansicht: Editor mit Vorher/Nachher, rechts Dateien und Chat" width="900">
 
@@ -149,7 +149,7 @@ Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** ode
 | Bereiche         | beliebig viele, je Wissen als Markdown mit `AGENTS.md`, von der KI gepflegt; je Bereich nur lokale KI oder auch externe Anbieter; dazu „Chat“ ohne Wissen |
 | Projekte         | Ordner mit eigener `AGENTS.md`, Chats und Ordner-Freigaben bündeln; löschen nur aus der Liste oder samt Chats (der Ordner bleibt immer)                            |
 | Titel            | Die KI gibt jedem Chat nach der ersten Antwort einen passenden Titel (selbst umbenannte bleiben)                                                                  |
-| Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein, nur Work oder nur Privat                                                          |
+| Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein oder je Bereich                                                          |
 | Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus; eigenes Modell (auch externer Anbieter) unter **Einstellungen → Sub-Agent** |
 | Rückfragen       | bis zu 4 Fragen mit Auswahl, Empfehlung und eigener Antwort                                                                                                       |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |
@@ -157,7 +157,7 @@ Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** ode
 
 ## Bilder-Generator
 
-Der Reiter **Bilder** im Chat: Prompt per Klick zusammenstellen, kein Englisch nötig.
+**ComfyUI** in der linken Leiste: Prompt per Klick zusammenstellen, kein Englisch nötig.
 
 <img src="docs/images/image-generator.png" alt="Bilder-Generator mit Prompt-Karten" width="900">
 

@@ -117,7 +117,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 
 ### Code view
 
-Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Terminal**, or in the file view): a VS Code style editor inside the chat. Works offline.
+**Code** in the left rail or button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Terminal**, or in the file view): a VS Code style editor inside the chat. Works offline.
 
 <img src="docs/images/chat-code-en.png" alt="Code view: editor with before and after, files and chat on the right" width="900">
 
@@ -149,7 +149,7 @@ Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Termi
 | Areas              | any number, each with knowledge as Markdown with `AGENTS.md`, maintained by the AI; per area local AI only or also external providers; plus “Chat” without knowledge |
 | Projects           | folders with their own `AGENTS.md`, bundle chats and folder shares; remove from the list only or delete with their chats (the folder always stays)        |
 | Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
-| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general, Work only or Private only                                                |
+| Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general or per area                                                |
 | Helper             | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Settings → Sub-agent** |
 | Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
@@ -157,7 +157,7 @@ Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Termi
 
 ## Image generator
 
-The **Images** tab in the chat: build the prompt with a few clicks, no prompt writing needed.
+**ComfyUI** in the left rail: build the prompt with a few clicks, no prompt writing needed.
 
 <img src="docs/images/image-generator-en.png" alt="Image generator with prompt cards" width="900">
 
