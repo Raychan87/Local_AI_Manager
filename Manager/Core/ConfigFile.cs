@@ -241,7 +241,8 @@ internal static class ConfigFile
 
     /// <summary>
     /// Jedes Modell heißt „[Engine] …“ – „[llama.cpp] “, „[Strata] “, „[exllamav3] “, „[FLM-NPU] “ oder „[FLM-GPU] “ –, damit man
-    /// im Manager, im Chat und in VS Code sofort sieht, woher es kommt. Fehlende oder alte Vorsätze („[NPU] “) werden ersetzt.
+    /// im Manager, im Chat und in VS Code sofort sieht, woher es kommt; llama.cpp dazu „[CPU] “ bzw. „[GPU] “ nach dem cmd.
+    /// Fehlende oder alte Vorsätze („[NPU] “) werden ersetzt.
     /// Gibt die Zahl der geänderten Namen zurück.
     /// </summary>
     public static int AdjustPrefixes()
@@ -259,7 +260,7 @@ internal static class ConfigFile
             int nameRow = -1;
             for (int i = k + 1; i < end; i++) if (Regex.IsMatch(lines[i], @"^    name:")) { nameRow = i; break; }
             string old = nameRow >= 0 ? ModelBlock.ReadName(lines.GetRange(k, end - k)) : id;
-            string updated = ModelBlock.WithPrefix(kind, old);
+            string updated = ModelBlock.WithPrefix(kind, old, kind == "llama.cpp" ? ModelBlock.RunsOnCpu(lines.GetRange(k, end - k)) : null);
             if (nameRow >= 0 && updated == old) continue;
             string line = "    name: " + LlamaSettings.YamlText(updated);
             if (nameRow >= 0) lines[nameRow] = line; else lines.Insert(k + 1, line);

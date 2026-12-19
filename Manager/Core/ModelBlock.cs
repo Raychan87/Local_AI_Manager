@@ -24,12 +24,32 @@ internal static class ModelBlock
         _ => null,
     };
 
-    /// <summary>Name ohne Präfix: entfernt „[Strata] “, „[llama.cpp] “, „[exllamav3] “, „[FLM-NPU] “, „[FLM-GPU] “, „[Basalt] “ bzw. das alte „[NPU] “.</summary>
+    /// <summary>
+    /// Name ohne Präfix: entfernt „[Strata] “, „[llama.cpp] “, „[exllamav3] “, „[FLM-NPU] “, „[FLM-GPU] “, „[Basalt] “ bzw. das
+    /// alte „[NPU] “, dazu den Ort „[CPU] “/„[GPU] “ dahinter (nur llama.cpp).
+    /// </summary>
     public static string WithoutPrefix(string name) =>
-        Regex.Replace(name.Trim(), @"^\[(?:Strata|llama\.cpp|exllamav3|FLM-NPU|FLM-GPU|Basalt|NPU)\]\s*", "", RegexOptions.IgnoreCase).Trim();
+        Regex.Replace(name.Trim(), @"^\[(?:Strata|llama\.cpp|exllamav3|FLM-NPU|FLM-GPU|Basalt|NPU)\]\s*(?:\[(?:CPU|GPU)\]\s*)?", "", RegexOptions.IgnoreCase).Trim();
 
-    /// <summary>Name mit dem Präfix der Engine (aus einem Namen mit oder ohne Präfix).</summary>
-    public static string WithPrefix(string kind, string name) => Prefix(kind) is string p ? p + WithoutPrefix(name) : name.Trim();
+    /// <summary>
+    /// Name mit dem Präfix der Engine (aus einem Namen mit oder ohne Präfix). llama.cpp bekommt dahinter den Ort, z. B.
+    /// „[llama.cpp] [CPU] …“ (Wunsch des Nutzers 19.12.2026; „Gemischt“ zählt als GPU). Ohne <paramref name="cpu"/> bleibt
+    /// ein vorhandener Ort stehen.
+    /// </summary>
+    public static string WithPrefix(string kind, string name, bool? cpu = null)
+    {
+        if (Prefix(kind) is not string p) return name.Trim();
+        if (kind == "llama.cpp")
+        {
+            cpu ??= Regex.Match(name.Trim(), @"^(?:\[llama\.cpp\]\s*)?\[(CPU|GPU)\]", RegexOptions.IgnoreCase) is { Success: true } m
+                ? m.Groups[1].Value.Equals("CPU", StringComparison.OrdinalIgnoreCase) : null;
+            if (cpu != null) p += cpu.Value ? "[CPU] " : "[GPU] ";
+        }
+        return p + WithoutPrefix(name);
+    }
+
+    /// <summary>llama.cpp-Block läuft nur auf der CPU (cmd mit „--device none“, so schreibt es die Platzierung „CPU“).</summary>
+    public static bool RunsOnCpu(IReadOnlyList<string> block) => block.Any(z => z.Contains("--device none", StringComparison.Ordinal));
 
     // ------------------------------------------------------------------ name, ttl, metadata.vision
 

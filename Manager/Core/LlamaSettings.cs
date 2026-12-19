@@ -237,7 +237,7 @@ internal sealed class LlamaSettings
         else { b.InsertRange(1, cmd); }
 
         // name, ttl, metadata.vision, filters.setParams
-        ModelBlock.SetCommon(b, Name, Ttl, VisionMeta, VisionMeta && VideoMeta, AudioMeta);
+        ModelBlock.SetCommon(b, ModelBlock.WithPrefix("llama.cpp", Name, Placement == Placement.Cpu), Ttl, VisionMeta, VisionMeta && VideoMeta, AudioMeta);
         ModelBlock.SetParams(b, Params);
         return b;
     }
