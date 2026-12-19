@@ -67,6 +67,10 @@ internal sealed class Settings
     public bool HelperEnabled { get; set; } = true;
     /// <summary>Modell des Helfers (Sub-Agent), auch eines externen Anbieters; leer = wie der Chat.</summary>
     public string HelperModel { get; set; } = "";
+    /// <summary>Vervollständigung im Code-Editor: Modell (auch extern); leer = aus.</summary>
+    public string CodeCompletionModel { get; set; } = "";
+    /// <summary>Wann die Vervollständigung von selbst kommt: "all" (nach Tipp-Pause), "comments" (nur nach Kommentarzeichen), "manual" (nur Alt+\).</summary>
+    public string CodeCompletionTrigger { get; set; } = "all";
     /// <summary>Beim Komprimieren wörtlich behalten: Anteil des Kontexts in Prozent (10–50).</summary>
     public int CompactKeepPercent { get; set; } = 20;
     /// <summary>Zuletzt gemeldete Kontextgröße je lokalem Modell (für die Anzeige, solange es nicht geladen ist).</summary>

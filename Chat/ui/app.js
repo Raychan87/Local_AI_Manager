@@ -4444,7 +4444,8 @@ bridge.listen((m) => {
       $("#toggleWeb").classList.toggle("on", m.settings.webTools);
       $("#toggleBrowser").classList.toggle("on", !!m.settings.browserTools);
       $("#toggleImages").classList.toggle("on", m.settings.imageTools);
-      $("#toggleHelper").classList.toggle("on", m.settings.helper !== false); break;
+      $("#toggleHelper").classList.toggle("on", m.settings.helper !== false);
+      completeLabel(); break;
     case "localPorts":   // Ports des Managers auf diesem PC (für die ausgegrauten Felder)
       state.localPorts = { swap: m.swap, mcp: m.mcp, search: m.search };
       if ($("#settingsSwapPort").disabled) { $("#settingsSwapPort").value = m.swap; $("#settingsMcpPort").value = m.mcp; $("#settingsSearchPort").value = m.search; }
@@ -4503,6 +4504,7 @@ bridge.listen((m) => {
     case "file": showFile(m); break;
     case "fileSaved": fileSaved(m); break;
     case "codeSavedAs": codeSavedAs(m); break;
+    case "codeCompletion": completeAnswer(m); break;
     case "change": if (!codeTakesChange(m.change)) openChange(m.change); break;
     case "fileChanged":
       state.chat.changes.push(m.change);

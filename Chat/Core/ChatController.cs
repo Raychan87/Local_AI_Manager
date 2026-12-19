@@ -66,6 +66,8 @@ internal sealed class ChatController : IDisposable
     private readonly IChatHost host;
     private readonly Settings settings;
     private readonly LlmClient llm = new();
+    private CodeCompletion? codeCompletion;
+    private CodeCompletion Completion => codeCompletion ??= new CodeCompletion(llm);
     private readonly McpClient mcp = new();
     private List<ModelInfo> models = new();
     /// <summary>Offene Rückfragen an den Nutzer (Datei-Werkzeuge, Befehle): ID → Antwort.</summary>
@@ -378,6 +380,7 @@ internal sealed class ChatController : IDisposable
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
                             ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
                             ["helperModel"] = settings.HelperModel, ["compactKeep"] = settings.CompactKeepPercent, ["ffmpeg"] = AnimationVideo.Available,
+                            ["codeCompletionModel"] = settings.CodeCompletionModel, ["codeCompletionTrigger"] = settings.CodeCompletionTrigger,
                         },
                     });
                     // Hinweis auf eine veraltete Browser-Engine (nur Windows, einmal je Start)
@@ -709,6 +712,14 @@ internal sealed class ChatController : IDisposable
                 case "fileAttach": AttachFile(m!); break;
                 case "fileSaveAs": await SaveFileAsAsync(m!); break;
                 case "codeSaveAs": await SaveNewCodeFileAsync(m!); break;
+                case "codeComplete": _ = CodeCompleteAsync(m!); break;   // nicht abwarten: Weitertippen bricht sie ab
+                case "codeCompleteStop": Completion.Stop(m!["id"]?.GetValue<int>()); break;
+                case "codeCompleteSettings":
+                    if (m!["model"] is JsonValue ccm && ccm.TryGetValue(out string? completionModel)) settings.CodeCompletionModel = completionModel ?? "";
+                    if (m["trigger"]?.GetValue<string>() is "all" or "comments" or "manual") settings.CodeCompletionTrigger = m["trigger"]!.GetValue<string>();
+                    if (settings.CodeCompletionModel.Length == 0) Completion.Stop();
+                    settings.Save();
+                    break;
                 case "fileReveal": RevealFile(m!); break;
                 case "fileImage": PostFileImage(m!); break;
                 case "capture": await CaptureAsync(m!); break;
@@ -765,6 +776,38 @@ internal sealed class ChatController : IDisposable
         {
             AppLog.Crash($"Fehler bei der Nachricht „{type}“ der Oberfläche", ex);   // Programmfehler: mit Stack-Trace
             Post(new JsonObject { ["type"] = "error", ["text"] = ex.Message });
+        }
+    }
+
+    // ------------------------------------------------------------------ Vervollständigung im Code-Editor
+
+    /// <summary>
+    /// Vorschlag für die Schreibmarke (Nachricht „codeComplete“ der Oberfläche). Antwort „codeCompletion“ mit derselben id:
+    /// text und way (infill | chat) bzw. error; abgebrochen: leerer text.
+    /// </summary>
+    private async Task CodeCompleteAsync(JsonNode m)
+    {
+        int id = m["id"]?.GetValue<int>() ?? 0;
+        string model = m["model"]?.GetValue<string>() ?? "";
+        if (model.Length == 0) return;
+        var extra = (m["extra"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Select(x => new CodeCompletion.Extra(x["path"]?.GetValue<string>() ?? "", x["text"]?.GetValue<string>() ?? ""))
+            .Where(x => x.Text.Length > 0).ToList();
+        CodeCompletion.Comment? comment = m["comment"] is JsonObject c
+            ? new CodeCompletion.Comment(c["kind"]?.GetValue<string>() ?? "block", c["marker"]?.GetValue<string>() ?? "",
+                                         c["code"]?.GetValue<string>() ?? "", c["examples"]?.GetValue<string>() ?? "")
+            : null;
+        try
+        {
+            CodeCompletion.Result? r = await Completion.CompleteAsync(id, model, m["path"]?.GetValue<string>() ?? "",
+                m["language"]?.GetValue<string>() ?? "", m["prefix"]?.GetValue<string>() ?? "", m["suffix"]?.GetValue<string>() ?? "", extra, comment);
+            // abgebrochen: leere Antwort, damit die Oberfläche nicht weiter wartet
+            Post(new JsonObject { ["type"] = "codeCompletion", ["id"] = id, ["text"] = r?.Text ?? "", ["way"] = r?.Way });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Info($"Vervollständigung mit {model}: {ex.Message.ReplaceLineEndings(" ")}");
+            Post(new JsonObject { ["type"] = "codeCompletion", ["id"] = id, ["error"] = ex.Message });
         }
     }
 

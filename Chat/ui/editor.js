@@ -377,6 +377,7 @@ async function codeEditorReady() {
     });
     code.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => codeSave());
     code.editor.onDidChangeModelContent(codeContentChanged);
+    completeSetup(monaco, code.editor);
   }
   return monaco;
 }
@@ -407,6 +408,7 @@ async function codeShowModel(t) {
   if (t.view) code.editor.restoreViewState(t.view);
   code.editor.focus();
   renderCodeTabs();
+  codeStatusUpdate();
 }
 
 /**
@@ -563,6 +565,7 @@ async function codeDiffReady() {
     const modified = code.diff.getModifiedEditor();
     modified.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => codeSave());
     modified.onDidChangeModelContent(codeContentChanged);
+    completeSetup(monaco, modified);
   }
   return monaco;
 }
@@ -575,6 +578,7 @@ async function codeShowDiff(t) {
   code.diff.getModifiedEditor().updateOptions({ readOnly: t.writable === false });
   code.diff.getModifiedEditor().focus();
   renderCodeTabs();
+  codeStatusUpdate();
 }
 
 /** Editor, in dem gerade getippt wird (bei Diff: die rechte Seite). */
@@ -751,4 +755,277 @@ function codeCloseCommit() {
   for (const t of s.tabs.filter((x) => x.commit)) codeDropTab(t);
   code.commit = null;
   if (typeof renderGit === "function") renderGit();
+}
+
+// ---------------- Statusleiste und Vervollständigung (FIM, Entscheidungen des Nutzers 19.12.2026)
+// Statusleiste unter dem Editor: Zeile/Spalte, Sprache, rechts „✦ Modell“ (Menü: Aus, Modelle lokal und extern,
+// „automatisch“). Automatisch nach einer Tipp-Pause als grauer Text, Tab übernimmt, Esc verwirft; Alt+\ sofort.
+// Kontext: Text vor/nach der Schreibmarke (begrenzt) und Auszüge der anderen offenen Reiter. Den Weg (/infill oder
+// Chat-Endpunkt) wählt der C#-Teil (CodeCompletion.cs).
+
+const COMPLETE_PAUSE = 500, COMPLETE_PREFIX = 3000, COMPLETE_SUFFIX = 1000, COMPLETE_EXTRA = 1000, COMPLETE_EXTRA_TABS = 3;
+const completion = { nextId: 1, waiting: new Map(), busy: 0, error: "", setUp: false };
+
+/** Zeile/Spalte und Sprache des Editors, in dem getippt wird. */
+function codeStatusUpdate() {
+  const e = codeCurrentEditor(), m = e?.getModel(), p = e?.getPosition();
+  const shown = m && !($("#codeHost").hidden && $("#codeDiffHost").hidden);
+  $("#codeStatusPos").textContent = shown && p ? T("codeStatus.position", p.lineNumber, p.column) : "";
+  const lang = shown ? window.monaco?.languages.getLanguages().find((l) => l.id === m.getLanguageId()) : null;
+  $("#codeStatusLang").textContent = lang ? (lang.aliases?.[0] || lang.id) : "";
+  completeLabel();
+}
+
+/** Knopf rechts: Modell der Vervollständigung bzw. „aus“; Punkt = läuft, rot = Fehler (Text im Tooltip). */
+function completeLabel() {
+  const b = $("#codeCompleteButton"), id = state.settings?.codeCompletionModel || "";
+  if (!b) return;
+  const m = (state.models || []).find((x) => x.id === id);
+  const name = (m?.label || m?.name || id).replace(/^\[[^\]]*\]\s*/, "");
+  b.textContent = "✦ " + (id ? name : T("codeComplete.off"));
+  b.classList.toggle("off", !id);
+  b.classList.toggle("busy", completion.busy > 0);
+  b.classList.toggle("error", !!completion.error && !completion.busy);
+  b.title = completion.error ? T("codeComplete.error", completion.error) : T("codeComplete.button.title");
+}
+
+/** Wann von selbst: "all" (Tipp-Pause), "comments" (nur nach Kommentarzeichen), "manual" (nur Alt+\). */
+const completeTrigger = () => state.settings?.codeCompletionTrigger || "all";
+
+function completeSave(model, trigger) {
+  state.settings.codeCompletionModel = model; state.settings.codeCompletionTrigger = trigger;
+  completion.error = "";
+  post({ type: "codeCompleteSettings", model, trigger });
+  completeLabel();
+}
+
+/** Menü über dem Knopf: Aus, Modelle (Anbieter dahinter), Auslöser dreistufig, Kurzhilfe. */
+$("#codeCompleteButton").onclick = (e) => {
+  e.stopPropagation();   // sonst schließt der Klick auf das Dokument das Menü sofort wieder
+  const id = state.settings?.codeCompletionModel || "", trigger = completeTrigger();
+  const mark = (on) => (on ? "● " : "○ ");
+  const entries = [[mark(!id) + T("codeComplete.menu.off"), () => completeSave("", trigger)], null];
+  for (const m of (state.models || []).filter((x) => x.id !== "comfyui_auto"))
+    entries.push([mark(m.id === id) + (m.label || m.name) + (m.provider ? "  · " + m.provider : ""), () => completeSave(m.id, trigger)]);
+  if (id && !(state.models || []).some((m) => m.id === id)) entries.push([mark(true) + T("model.unavailable", id), () => {}, true]);
+  entries.push(null);
+  for (const [value, key] of [["all", "triggerAll"], ["comments", "triggerComments"], ["manual", "triggerManual"]])
+    entries.push([(trigger === value ? "☑ " : "☐ ") + T("codeComplete.menu." + key), () => completeSave(id, value)]);
+  entries.push([T("codeComplete.menu.hint"), () => {}, true]);
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(r.left, r.top, entries);
+  const menu = $("#contextMenu");   // über dem Knopf öffnen, rechtsbündig
+  menu.style.left = Math.max(8, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8)) + "px";
+  menu.style.top = Math.max(8, r.top - menu.offsetHeight - 4) + "px";
+};
+
+/** Einmal je Editor: Statusleiste mitführen, Alt+\; einmal insgesamt: Anbieter der Inline-Vorschläge. */
+function completeSetup(monaco, editor) {
+  editor.onDidChangeCursorPosition(() => codeStatusUpdate());
+  editor.onDidFocusEditorText(() => codeStatusUpdate());
+  editor.updateOptions({ inlineSuggest: { enabled: true } });
+  editor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.Backslash, () => {
+    if (!state.settings?.codeCompletionModel) { toast(T("codeComplete.noModel")); return; }
+    editor.trigger("completion", "editor.action.inlineSuggest.trigger", {});
+  });
+  if (completion.setUp) return;
+  completion.setUp = true;
+  monaco.languages.registerInlineCompletionsProvider("*", {
+    provideInlineCompletions: completeProvide,
+    disposeInlineCompletions() {},   // Monaco 0.58 (ältere Versionen: freeInlineCompletions)
+    freeInlineCompletions() {},
+  });
+}
+
+/** Andere offene Reiter als Zusatzwissen: Anfang jeder Datei, höchstens drei. */
+function completeExtra(model) {
+  return (codeSession()?.tabs || []).filter((t) => t.model && t.model !== model && !t.model.isDisposed?.())
+    .slice(0, COMPLETE_EXTRA_TABS).map((t) => ({ path: t.path || t.name || "", text: t.model.getValue().slice(0, COMPLETE_EXTRA) }));
+}
+
+/** Monaco fragt nach Vorschlägen (Automatic = beim Tippen, Explicit = Alt+\). */
+async function completeProvide(model, position, context, token) {
+  const id = state.settings?.codeCompletionModel || "", trigger = completeTrigger();
+  const explicit = context.triggerKind === 1;
+  if (!id || (!explicit && trigger === "manual")) return { items: [] };
+  const e = codeCurrentEditor();
+  if (!e || e.getModel() !== model || e.getOption(window.monaco.editor.EditorOption.readOnly)) return { items: [] };
+  const comment = completeCommentContext(model, position);
+  if (!explicit && trigger === "comments" && !comment) return { items: [] };
+  if (!explicit) {   // Tipp-Pause abwarten; tippt der Nutzer weiter, bricht Monaco ab (token)
+    await new Promise((ok) => setTimeout(ok, COMPLETE_PAUSE));
+    if (token.isCancellationRequested) return { items: [] };
+  }
+  const full = model.getFullModelRange();
+  const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
+  const after = model.getValueInRange({ startLineNumber: position.lineNumber, startColumn: position.column, endLineNumber: full.endLineNumber, endColumn: full.endColumn });
+  const tab = codeSession()?.active;
+  const requestId = completion.nextId++;
+  const answer = new Promise((ok) => completion.waiting.set(requestId, ok));
+  const stop = token.onCancellationRequested(() => {
+    if (!completion.waiting.has(requestId)) return;
+    completeDone(requestId, null);
+    post({ type: "codeCompleteStop", id: requestId });
+  });
+  completion.busy++; completeLabel();
+  post({ type: "codeComplete", id: requestId, model: id, path: tab?.path || tab?.name || "", language: model.getLanguageId(),
+         prefix: before.slice(-COMPLETE_PREFIX), suffix: after.slice(0, COMPLETE_SUFFIX), extra: comment ? [] : completeExtra(model),
+         comment: comment && { kind: comment.kind, marker: comment.marker.m, code: comment.code, examples: completeCommentExamples(model, position.lineNumber) } });
+  const m = await answer;
+  stop.dispose();
+  if (!m || token.isCancellationRequested || !m.text) return { items: [] };
+  const insertText = comment ? completeCommentText(comment, m.text) : m.text;
+  if (!insertText.trim()) return { items: [] };
+  return { items: [{ insertText, range: new window.monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column) }] };
+}
+
+// ---------------- Kommentare (Entscheidungen des Nutzers 19.12.2026)
+// Steht an der Schreibmarke nur ein Kommentarzeichen (Rest der Zeile leer), schreibt die KI den Kommentar:
+//   Code davor in der Zeile → kurzer Kommentar zu dieser Zeile
+//   Zeichen allein in der Zeile → ein Satz zur Funktion bzw. zum Block darunter
+//   Doku-Zeichen (/// in C#, /** in JS/Java …, """ in Python) → Doku-Kommentar im Stil der Sprache
+// Sprache des Kommentars: wie die vorhandenen Kommentare der Datei (als Beispiele mitgeschickt).
+
+const COMMENT_BLOCK_LINES = 80, COMMENT_BLOCK_CHARS = 4000, COMMENT_EXAMPLES = 6;
+/** Kommentarzeichen je Monaco-Sprache; längste zuerst. doc = Doku-Kommentar, close = schließendes Gegenstück. */
+const COMMENT_MARKERS = (() => {
+  const map = {};
+  const add = (langs, list) => { for (const l of langs) map[l] = [...(map[l] || []), ...list]; };
+  const cLike = ["javascript", "typescript", "csharp", "c", "cpp", "java", "go", "rust", "kotlin", "swift", "php", "scss", "less",
+                 "dart", "fsharp", "scala", "objective-c", "solidity", "groovy"];
+  add(cLike, [{ m: "//" }, { m: "/*", close: " */" }]);
+  add(["csharp", "fsharp", "rust"], [{ m: "///", doc: true }]);
+  add(["javascript", "typescript", "java", "kotlin", "php", "scala", "swift", "c", "cpp", "dart", "groovy", "objective-c"],
+      [{ m: "/**", doc: true, close: "*/" }]);
+  add(["python", "shell", "powershell", "yaml", "ruby", "perl", "r", "dockerfile", "julia", "elixir", "coffeescript", "tcl", "ini"], [{ m: "#" }]);
+  add(["python"], [{ m: '"""', doc: true, close: '"""' }]);
+  add(["sql", "mysql", "pgsql", "lua"], [{ m: "--" }]);
+  add(["vb"], [{ m: "'" }]);
+  add(["ini", "clojure", "scheme"], [{ m: ";" }]);
+  add(["bat"], [{ m: "::" }, { m: "REM" }]);
+  add(["html", "xml", "markdown", "razor"], [{ m: "<!--", close: " -->" }]);
+  add(["css"], [{ m: "/*", close: " */" }]);
+  for (const l in map) map[l].sort((a, b) => b.m.length - a.m.length);
+  return map;
+})();
+
+const indentOf = (s) => s.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+
+/** Kommentar-Fall an der Schreibmarke oder null (dann normale Vervollständigung). */
+function completeCommentContext(model, position) {
+  const markers = COMMENT_MARKERS[model.getLanguageId()];
+  if (!markers) return null;
+  const text = model.getLineContent(position.lineNumber);
+  const before = text.slice(0, position.column - 1), after = text.slice(position.column - 1).trim();
+  const trimmed = before.trimEnd();
+  const marker = markers.find((x) => trimmed.endsWith(x.m));
+  if (!marker) return null;
+  if (after && !(marker.close && after === marker.close.trim())) return null;   // nur ein selbst geschlossenes */ o. Ä. darf folgen
+  const code = trimmed.slice(0, -marker.m.length);
+  if (code.trim()) {
+    if (marker.doc || markers.some((x) => code.includes(x.m))) return null;   // schon ein Kommentar in der Zeile
+    const quotes = (code.match(/["'`]/g) || []).length;
+    if (quotes % 2) return null;   // Zeichen steht in einer Zeichenkette (z. B. "http://")
+    return { kind: "line", marker, code: code.trim(), before, after };
+  }
+  const block = marker.m === '"""' ? completeEnclosingBlock(model, position.lineNumber) : completeBlockBelow(model, position.lineNumber);
+  if (!block) return null;
+  return { kind: marker.doc ? "doc" : "block", marker, code: block, before, after, indent: before.match(/^\s*/)[0] };
+}
+
+/**
+ * Funktion bzw. Block unter der Zeile: mit geschweiften Klammern bis zur schließenden; Zeile mit „:“ am Ende (Python)
+ * samt tiefer eingerückten Zeilen; sonst die Anweisung (mit tiefer eingerückten Folgezeilen).
+ */
+function completeBlockBelow(model, line) {
+  const count = model.getLineCount();
+  let start = line + 1;
+  while (start <= count && !model.getLineContent(start).trim()) start++;
+  if (start > count) return null;
+  const first = model.getLineContent(start), base = indentOf(first);
+  const byIndent = /:\s*$/.test(first);
+  const lines = [];
+  let depth = 0, opened = false;
+  for (let n = start; n <= count && lines.length < COMMENT_BLOCK_LINES; n++) {
+    const t = model.getLineContent(n);
+    if (n > start) {
+      if (byIndent) { if (t.trim() && indentOf(t) <= base) break; }
+      else if (!opened) {   // Anweisung ohne Klammer bisher: weiter nur bei „{“ oder tiefer eingerückter Fortsetzung
+        if (t.trim() && !/^\s*[{.)]/.test(t) && indentOf(t) <= base) break;
+      }
+    }
+    lines.push(t);
+    for (const ch of t.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "")) {   // Klammern in Zeichenketten zählen nicht
+      if (ch === "{") { depth++; opened = true; } else if (ch === "}") depth--;
+    }
+    if (!byIndent && opened && depth <= 0) break;
+    if (!byIndent && !opened && /;\s*$/.test(t)) break;
+  }
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.join("\n").slice(0, COMMENT_BLOCK_CHARS);
+}
+
+/** Python-Docstring: die umgebende Funktion bzw. Klasse (Kopfzeile darüber, weniger eingerückt, samt Rumpf). */
+function completeEnclosingBlock(model, line) {
+  const own = indentOf(model.getLineContent(line));
+  let head = line - 1;
+  while (head >= 1 && !(model.getLineContent(head).trim() && indentOf(model.getLineContent(head)) < own)) head--;
+  if (head < 1 || !/:\s*$/.test(model.getLineContent(head))) return null;
+  const base = indentOf(model.getLineContent(head)), lines = [model.getLineContent(head)];
+  for (let n = head + 1; n <= model.getLineCount() && lines.length < COMMENT_BLOCK_LINES; n++) {
+    const t = model.getLineContent(n);
+    if (t.trim() && indentOf(t) <= base) break;
+    if (n !== line) lines.push(t);
+  }
+  return lines.join("\n").slice(0, COMMENT_BLOCK_CHARS);
+}
+
+/** Vorhandene Kommentare der Datei (ohne die aktuelle Zeile): die KI übernimmt deren Sprache. */
+function completeCommentExamples(model, skip) {
+  const markers = (COMMENT_MARKERS[model.getLanguageId()] || []).filter((x) => !x.doc);
+  const found = [];
+  for (let n = 1; n <= model.getLineCount() && found.length < COMMENT_EXAMPLES; n++) {
+    if (n === skip) continue;
+    const t = model.getLineContent(n);
+    for (const x of markers) {
+      const i = t.indexOf(x.m);
+      if (i < 0) continue;
+      const rest = t.slice(i + x.m.length).trim();
+      if ((rest.match(/\p{L}/gu) || []).length >= 8) { found.push(rest.slice(0, 120)); break; }
+    }
+  }
+  return found.join("\n");
+}
+
+/** Antwort der KI in Text zum Einfügen an der Schreibmarke umwandeln. */
+function completeCommentText(c, text) {
+  if (c.kind !== "doc") {
+    const space = /\s$/.test(c.before) ? "" : " ";
+    return space + text.trim() + (c.marker.close && !c.after ? c.marker.close : "");
+  }
+  // Doku-Kommentar: das schon getippte Zeichen weglassen, ein vorhandenes Gegenstück (*/ bzw. """) nicht doppeln, einrücken
+  let t = text.trim();
+  if (t.startsWith(c.marker.m)) t = t.slice(c.marker.m.length);
+  const close = c.marker.close?.trim();
+  if (close && c.after === close && t.trimEnd().endsWith(close)) t = t.trimEnd().slice(0, -close.length).trimEnd();
+  const lines = t.split("\n");
+  return lines[0].trimEnd() + lines.slice(1).map((l) => "\n" + c.indent + l.trimEnd()).join("");
+}
+
+/** Antwort des C#-Teils zuordnen (veraltete ids: Anfrage schon verworfen). */
+function completeDone(id, m) {
+  const ok = completion.waiting.get(id);
+  if (!ok) return;
+  completion.waiting.delete(id);
+  completion.busy = Math.max(0, completion.busy - 1);
+  ok(m);
+  completeLabel();
+}
+
+function completeAnswer(m) {
+  if (m.error) {
+    if (m.error !== completion.error) toast(T("codeComplete.error", m.error), 5000);   // gleicher Fehler nur einmal
+    completion.error = m.error;
+  } else completion.error = "";
+  completeDone(m.id, m.error ? null : m);
 }

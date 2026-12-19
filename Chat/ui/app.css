@@ -876,6 +876,13 @@ input[type="number"]:disabled { opacity: .55; cursor: default; }   /* Ports, wen
 #codeHost, #codeDiffHost, #codeFileHost, #codeEmpty { flex: 1; min-height: 120px; margin: 0 0 8px 8px; border: 1px solid var(--line); border-radius: var(--side-R); overflow: hidden; }
 #codeHost[hidden], #codeDiffHost[hidden], #codeFileHost[hidden], #codeEmpty[hidden] { display: none; }
 /* Dateien ohne Text (Bild, PDF, Dokument, Tabelle) als Reiter: Vorschau über die ganze Fläche, Bild mittig eingepasst */
+#codeStatus { display: flex; align-items: center; gap: 14px; margin: -6px 0 6px 8px; padding: 0 2px 0 8px; min-height: 24px; font-size: 12px; color: var(--muted); }
+#codeStatus .spacer { flex: 1; }
+#codeStatus .btn.small { font-size: 12px; padding: 1px 8px; }
+#codeCompleteButton.off { opacity: .7; }
+#codeCompleteButton.busy::after { content: " ●"; color: var(--accent); animation: codeBusy 1s ease-in-out infinite; }
+#codeCompleteButton.error::after { content: " ●"; color: var(--red); }
+@keyframes codeBusy { 50% { opacity: .2; } }
 #codeFileHost { display: flex; flex-direction: column; background: var(--surface); }
 #codeFileHost .filePreview { flex: 1; min-height: 0; }
 #codeFileHost .filePreview.codeImage { position: relative; }
@@ -916,7 +923,7 @@ body.codeMode #codeSideResize { position: relative; z-index: 5; }
 body.codeMode.codeSideClosed #mainRow { grid-template-columns: minmax(0, 1fr) 0 0; }
 body.codeMode.codeSideClosed #filePanel, body.codeMode.codeSideClosed #chatView, body.codeMode.codeSideClosed #codeSplit,
 body.codeMode.codeSideClosed #codeSideResize { display: none; }
-body.codeMode.codeSideClosed #codeHost, body.codeMode.codeSideClosed #codeDiffHost, body.codeMode.codeSideClosed #codeFileHost, body.codeMode.codeSideClosed #codeEmpty, body.codeMode.codeSideClosed #codeView #termPanel { margin-right: 8px; }
+body.codeMode.codeSideClosed #codeHost, body.codeMode.codeSideClosed #codeDiffHost, body.codeMode.codeSideClosed #codeFileHost, body.codeMode.codeSideClosed #codeEmpty, body.codeMode.codeSideClosed #codeStatus, body.codeMode.codeSideClosed #codeView #termPanel { margin-right: 8px; }
 /* Dateibereich hochgeklappt: nur seine Reiterzeile */
 body.codeMode.codeFilesFolded #mainRow { grid-template-rows: auto 0 minmax(0, 1fr); }
 body.codeMode.codeFilesFolded #fileLists, body.codeMode.codeFilesFolded #fileSplit, body.codeMode.codeFilesFolded #fileViewer { display: none !important; }

@@ -127,6 +127,8 @@ Button **</> Code** (in a project next to ⚙, at the bottom next to **⌨ Termi
 | AI changes | before and after in the tab: **Allow** / **Deny** before writing, afterwards **↶ Undo all** or single blocks in the margin |
 | Git | changed file: compared with the last commit; commit in the history: one tab per file |
 | Viewing | images, PDF, Word, Excel as tabs; Markdown and AsciiDoc rendered with **👁 View** |
+| Completion | status bar bottom right **✦**: choose a model (local or external provider). Grey suggestion after a typing pause, **Tab** accepts, **Esc** dismisses, **Alt+\\** right away. Local models with FIM tokens (e.g. Qwen Coder) use `/infill`, all others the chat endpoint |
+| Comments | type a comment marker (`//`, `#` …) and wait: after code the AI explains that line, alone on a line the function below; doc markers (`///`, `/**`, `"""`) give a full doc comment. Same language as the other comments in the file. The **✦** menu also offers **Automatically: comments only** |
 
 ### Features
 

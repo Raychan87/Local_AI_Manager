@@ -127,6 +127,8 @@ Knopf **</> Code** (in einem Projekt neben ⚙, unten neben **⌨ Terminal** ode
 | Änderungen der KI | Vorher/Nachher im Reiter: **Erlauben** / **Ablehnen** vor dem Schreiben, danach **↶ Alle zurück** oder einzelne Blöcke am Rand |
 | Git | geänderte Datei: Vergleich mit dem letzten Commit; Commit im Verlauf: je Datei ein Reiter |
 | Ansehen | Bilder, PDF, Word, Excel als Reiter; Markdown und AsciiDoc mit **👁 Ansicht** fertig dargestellt |
+| Vervollständigung | Statusleiste unten rechts **✦**: Modell wählen (lokal oder externer Anbieter). Grauer Vorschlag nach einer Tipp-Pause, **Tab** übernimmt, **Esc** verwirft, **Alt+\\** sofort. Lokale Modelle mit FIM-Token (z. B. Qwen Coder) nutzen `/infill`, alle anderen den Chat-Endpunkt |
+| Kommentare | Kommentarzeichen tippen (`//`, `#` …) und kurz warten: hinter Code erklärt die KI diese Zeile, allein in der Zeile die Funktion darunter; Doku-Zeichen (`///`, `/**`, `"""`) ergeben einen ganzen Doku-Kommentar. Sprache wie die übrigen Kommentare der Datei. Im **✦**-Menü auch **Automatisch: nur Kommentare** |
 
 ### Funktionen
 

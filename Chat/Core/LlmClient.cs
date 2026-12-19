@@ -244,6 +244,28 @@ internal sealed class LlmClient : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Chat-Anfrage ohne Protokoll-Eintrag: für die Vervollständigung im Editor, die bei jeder Tipp-Pause läuft.
+    /// Fehler kommen als LlmException wie bei <see cref="StreamAsync"/>.
+    /// </summary>
+    public Task<ResponseResult> QuietAsync(JsonObject request, CancellationToken ct) => StreamCoreAsync(request, _ => { }, _ => { }, ct, null);
+
+    /// <summary>
+    /// Fill-in-the-Middle über llama-swap (/infill von llama.cpp; llama-swap wählt das Modell über „model“).
+    /// Ergebnis: der eingefügte Text. Fehler: LlmException mit Status (501 = Modell ohne FIM-Token, 404 = kein llama.cpp).
+    /// </summary>
+    public async Task<string> InfillAsync(JsonObject request, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/infill")
+        {
+            Content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        using HttpResponseMessage r = await http.SendAsync(req, ct);
+        string body = await r.Content.ReadAsStringAsync(ct);
+        if (!r.IsSuccessStatusCode) throw new LlmException((int)r.StatusCode, Truncate(body));
+        return JsonNode.Parse(body)?["content"]?.GetValue<string>() ?? "";
+    }
+
     private static double? Number(JsonNode? n) => n is JsonValue v && v.TryGetValue(out double d) ? d : null;
     private static string Truncate(string s) => s.Length > 600 ? s[..600] + " …" : s;
 }
