@@ -157,7 +157,7 @@ internal static class GpuRouter
                 return (int)((est.Gpu >> 20) * 1.1);
             }
             if (Basalt.IsBlock(b) && Basalt.FileOf(b) is string pack && File.Exists(Basalt.Full(pack)))
-                return (int)((new FileInfo(Basalt.Full(pack)).Length >> 20) * 1.1) + 500;
+                return (int)((Basalt.SizeOf(pack) >> 20) * 1.1) + 500;
         }
         catch { }
         return null;

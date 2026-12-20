@@ -17,12 +17,22 @@ internal sealed record BasaltFamily(string Id, string Name, string Type, int Max
     public bool Video => Input.Contains("video", StringComparer.OrdinalIgnoreCase);
 }
 
-/// <summary>Eine .basalt-Datei in einem Repo auf Hugging Face (Variante einer Familie, z. B. NVFP4 oder MXFP8).</summary>
-internal sealed record BasaltPack(BasaltFamily Family, string Repo, string Path, long Size)
+/// <summary>
+/// Ein Pack in einem Repo auf Hugging Face (Variante einer Familie, z. B. NVFP4 oder MXFP8). Große Packs bestehen aus
+/// mehreren Teilen (NAME-01.basalt, NAME-02.basalt …): geladen werden alle, gestartet wird Teil 1.
+/// </summary>
+internal sealed record BasaltPack(BasaltFamily Family, string Repo, IReadOnlyList<string> Parts, long Size)
 {
+    public string Path => Parts[0];
     public string FileName => System.IO.Path.GetFileName(Path);
-    /// <summary>Ablage unter Data\Models\basalt: „&lt;Repo-Name&gt;/&lt;Datei&gt;“.</summary>
-    public string Target => Repo.Split('/')[^1] + "/" + FileName;
+    /// <summary>Anzeige: mehrteilig als „NAME-01…02.basalt“.</summary>
+    public string Label => Parts.Count > 1
+        ? Regex.Replace(FileName, @"-01\.basalt$", $"-01…{Parts.Count:00}.basalt", RegexOptions.IgnoreCase) : FileName;
+    /// <summary>Ablage unter Data\Models\basalt: „&lt;Repo-Name&gt;/&lt;Datei&gt;“ (Teil 1).</summary>
+    public string Target => TargetOf(Path);
+    public string TargetOf(string part) => Repo.Split('/')[^1] + "/" + System.IO.Path.GetFileName(part);
+    /// <summary>Alle Teile liegen im Modellordner.</summary>
+    public bool Present => Parts.All(p => File.Exists(Basalt.Full(TargetOf(p))));
 }
 
 /// <summary>
@@ -142,15 +152,20 @@ internal static class Basalt
     public static List<BasaltFamily>? Catalog { get; private set; }
 
     /// <summary>
-    /// Katalog aus Tools\basalt\docs\models\models.json (kommt mit dem Release); fehlt die Datei, dieselbe Datei aus dem
-    /// Zweig main auf GitHub.
+    /// Katalog docs/models/models.json aus dem Zweig main auf GitHub (neue Modelle kommen dort vor dem nächsten Release
+    /// hinzu); ohne Internet die Datei aus Tools\basalt (kommt mit dem Release).
     /// </summary>
     public static async Task<List<BasaltFamily>> ReadCatalogAsync(CancellationToken ct = default)
     {
         string file = Path.Combine(Folder, "docs", "models", "models.json");
-        string json = File.Exists(file)
-            ? await File.ReadAllTextAsync(file, ct)
-            : await LlamaModels.Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/docs/models/models.json", ct);
+        string json;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(15));
+            json = await LlamaModels.Http.GetStringAsync($"https://raw.githubusercontent.com/{Repo}/main/docs/models/models.json", cts.Token);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested && File.Exists(file)) { json = await File.ReadAllTextAsync(file, ct); }
         var list = new List<BasaltFamily>();
         using JsonDocument doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         if (Json.Field(doc.RootElement, "models") is JsonElement arr && arr.ValueKind == JsonValueKind.Array)
@@ -177,10 +192,29 @@ internal static class Basalt
             ?? Catalog.FirstOrDefault(f => f.Repo != null && string.Equals(f.Repo.Split('/')[^1], folder, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>.basalt-Dateien im Repo der Familie.</summary>
+    /// <summary>
+    /// Packs der Familie: aus dem Repo laut Katalog und aus weiteren Basalt-Repos desselben Anbieters, deren Name mit der ID
+    /// der Familie beginnt (z. B. „DeepSeek-V4.1-Flash-1214-Basalt“, noch nicht im Katalog).
+    /// </summary>
     public static async Task<List<BasaltPack>> PacksAsync(BasaltFamily f, CancellationToken ct)
     {
-        if (f.Repo is not string repo) return new();
+        var packs = new List<BasaltPack>();
+        if (f.Repo is string repo)
+        {
+            List<(string Path, long Size)> files = await RepoFilesAsync(repo, ct);
+            // Repo mit mehreren Familien: nur die Dateien, deren Name mit der ID dieser Familie beginnt (falls es solche gibt)
+            var own = files.Where(x => Path.GetFileName(x.Path).StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            packs.AddRange(Group(f, repo, own.Count > 0 ? own : files));
+        }
+        foreach (string extra in await MoreReposAsync(f, ct))
+            try { packs.AddRange(Group(f, extra, await RepoFilesAsync(extra, ct))); }
+            catch (Exception) when (!ct.IsCancellationRequested) { }   // Zusatz-Repo nicht lesbar: nur dieses weglassen
+        return packs.OrderBy(p => p.Size).ToList();
+    }
+
+    /// <summary>.basalt-Dateien eines Repos mit Größe.</summary>
+    private static async Task<List<(string Path, long Size)>> RepoFilesAsync(string repo, CancellationToken ct)
+    {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage r = await LlamaModels.Http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true", cts.Token);
@@ -188,22 +222,73 @@ internal static class Basalt
         if ((int)r.StatusCode == 404) throw new Exception(Lang.T("models.repo0NotFound", repo));
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token));
-        var packs = new List<BasaltPack>();
+        var files = new List<(string Path, long Size)>();
         foreach (JsonElement e in doc.RootElement.EnumerateArray())
         {
             string? path = Json.Text(e, "path");
             if (Json.Text(e, "type") != "file" || path == null || !path.EndsWith(".basalt", StringComparison.OrdinalIgnoreCase)) continue;
             double size = (Json.Field(e, "lfs") is JsonElement lfs ? Json.Number(lfs, "size") : null) ?? Json.Number(e, "size") ?? 0;
-            packs.Add(new BasaltPack(f, repo, path, (long)size));
+            files.Add((path, (long)size));
         }
-        // Repo mit mehreren Familien: nur die Dateien, deren Name mit der ID dieser Familie beginnt (falls es solche gibt)
-        var own = packs.Where(p => p.FileName.StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).ToList();
-        return (own.Count > 0 ? own : packs).OrderBy(p => p.Size).ToList();
+        return files;
     }
 
-    /// <summary>Pack nach Data\Models\basalt\&lt;Repo&gt;\ laden (erst als .part, gleiche Größe wird übersprungen).</summary>
+    /// <summary>Teile NAME-01.basalt, NAME-02.basalt … zu einem Pack zusammenfassen; übrige Dateien je ein Pack.</summary>
+    private static List<BasaltPack> Group(BasaltFamily f, string repo, List<(string Path, long Size)> files)
+    {
+        var packs = new List<BasaltPack>();
+        var grouped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string Path, long Size) first in files.Where(x => x.Path.EndsWith("-01.basalt", StringComparison.OrdinalIgnoreCase)))
+        {
+            string stem = first.Path[..^"01.basalt".Length];
+            var parts = new List<(string Path, long Size)> { first };
+            for (int i = 2; files.FirstOrDefault(x => string.Equals(x.Path, $"{stem}{i:00}.basalt", StringComparison.OrdinalIgnoreCase))
+                             is { Path: not null } next; i++)
+                parts.Add(next);
+            if (parts.Count < 2) continue;
+            grouped.UnionWith(parts.Select(p => p.Path));
+            packs.Add(new BasaltPack(f, repo, parts.Select(p => p.Path).ToList(), parts.Sum(p => p.Size)));
+        }
+        packs.AddRange(files.Where(x => !grouped.Contains(x.Path)).Select(x => new BasaltPack(f, repo, new[] { x.Path }, x.Size)));
+        return packs;
+    }
+
+    /// <summary>
+    /// Weitere Basalt-Repos (Bibliothek „basalt“ auf Hugging Face) des Anbieters der Katalog-Packs, deren Name mit
+    /// „&lt;ID der Familie&gt;-“ beginnt. Repos anderer Familien (laut Katalog oder mit längerer passender ID) zählen nicht.
+    /// Fehler beim Suchen: leere Liste (das Repo laut Katalog reicht dann).
+    /// </summary>
+    private static async Task<List<string>> MoreReposAsync(BasaltFamily f, CancellationToken ct)
+    {
+        List<BasaltFamily> catalog = Catalog ?? new();
+        string? owner = f.Repo?.Split('/')[0]
+            ?? catalog.Select(c => c.Repo?.Split('/')[0]).OfType<string>().GroupBy(o => o).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+        if (owner == null) return new();
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            string url = $"https://huggingface.co/api/models?author={Uri.EscapeDataString(owner)}&filter=basalt&search={Uri.EscapeDataString(f.Id)}&limit=100";
+            using JsonDocument doc = JsonDocument.Parse(await LlamaModels.Http.GetStringAsync(url, cts.Token));
+            var known = catalog.Select(c => c.Repo).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var longer = catalog.Where(c => c.Id.Length > f.Id.Length && c.Id.StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id).ToList();
+            var repos = new List<string>();
+            foreach (JsonElement e in doc.RootElement.EnumerateArray())
+            {
+                if (Json.Text(e, "id") is not string id || known.Contains(id)) continue;
+                string name = id.Split('/')[^1];
+                if (!name.StartsWith(f.Id + "-", StringComparison.OrdinalIgnoreCase)) continue;
+                if (longer.Any(l => name.StartsWith(l + "-", StringComparison.OrdinalIgnoreCase))) continue;
+                repos.Add(id);
+            }
+            return repos;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return new(); }
+    }
+
+    /// <summary>Pack (alle Teile) nach Data\Models\basalt\&lt;Repo&gt;\ laden (erst als .part, gleiche Größe wird übersprungen).</summary>
     public static Task LoadAsync(BasaltPack p, IProgress<(string Text, double Share)> progress, CancellationToken ct) =>
-        LlamaModels.LoadAsync(p.Repo, new[] { p.Path }, _ => Paths.Native(p.Target), progress, ct, folder: ModelFolder);
+        LlamaModels.LoadAsync(p.Repo, p.Parts, part => Paths.Native(p.TargetOf(part)), progress, ct, folder: ModelFolder);
 
     /// <summary>Passt das Pack in diesen PC? Basalt legt Experten von MoE-Modellen selbst in den RAM; Werte sind Schätzungen aus der Dateigröße.</summary>
     public static (Fitness Fit, string Short, string Text) Fit(long size, bool expertsInRam, GpuInfo? gpu)
@@ -224,11 +309,40 @@ internal static class Basalt
     public static string Rel(string fullPath) => Path.GetRelativePath(ModelFolder, fullPath).Replace('\\', '/');
     public static string Full(string rel) => Path.Combine(ModelFolder, Paths.Native(rel));
 
-    /// <summary>.basalt-Dateien im Modellordner (auch in Unterordnern), relativ und mit /.</summary>
+    /// <summary>
+    /// .basalt-Dateien im Modellordner (auch in Unterordnern), relativ und mit /. Teile 2, 3 … eines mehrteiligen Packs
+    /// fehlen (sie gehören zu Teil 1, siehe <see cref="PartsOf"/>).
+    /// </summary>
     public static List<string> AllFiles() =>
         Directory.Exists(ModelFolder)
-            ? Directory.GetFiles(ModelFolder, "*.basalt", SearchOption.AllDirectories).Select(Rel).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            ? Directory.GetFiles(ModelFolder, "*.basalt", SearchOption.AllDirectories).Where(f => !IsFollowPart(f))
+                       .Select(Rel).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             : new();
+
+    /// <summary>NAME-02.basalt (oder höher) neben einem NAME-01.basalt.</summary>
+    private static bool IsFollowPart(string full) =>
+        Regex.Match(full, @"^(.*)-(\d{2})\.basalt$", RegexOptions.IgnoreCase) is { Success: true } m
+        && int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) >= 2 && File.Exists(m.Groups[1].Value + "-01.basalt");
+
+    /// <summary>Volle Pfade aller vorhandenen Teile eines Packs (Teil 1 und folgende NAME-02.basalt …); sonst nur die Datei.</summary>
+    public static List<string> PartsOf(string rel)
+    {
+        string full = Full(rel);
+        var parts = new List<string> { full };
+        if (!full.EndsWith("-01.basalt", StringComparison.OrdinalIgnoreCase)) return parts;
+        string stem = full[..^"01.basalt".Length];
+        for (int i = 2; File.Exists($"{stem}{i:00}.basalt"); i++) parts.Add($"{stem}{i:00}.basalt");
+        return parts;
+    }
+
+    /// <summary>Größe aller Teile in Byte (fehlende zählen 0).</summary>
+    public static long SizeOf(string rel) => PartsOf(rel).Sum(p => File.Exists(p) ? new FileInfo(p).Length : 0);
+
+    /// <summary>Pack samt aller Teile löschen.</summary>
+    public static void DeleteFiles(string rel)
+    {
+        foreach (string p in PartsOf(rel)) File.Delete(p);
+    }
 
     /// <summary>„… serve --model Data/Models/basalt/a/b.basalt“; Gruppe 1 = Pfad.</summary>
     private const string ModelPattern = @"--model\s+""?([^""\s]+\.basalt)";
@@ -456,6 +570,8 @@ internal static class Basalt
         "ernie55" => (new[] { "low", "medium", "high" }, "high"),
         "glm5next" or "glm5-next" => (new[] { "low", "high", "max" }, "max"),
         "hy4flash" or "hy_v4_flash" => (new[] { "high", "max" }, null),
+        "mistral5" => (new[] { "low", "high", "max" }, "high"),          // serve/models/mistral5.py: EFFORTS, Standard high
+        "museglimmer" => (new[] { "low", "medium", "high", "max" }, null), // serve/models/museglimmer.py: max = xhigh der Vorlage
         "gemma4" => (Array.Empty<string>(), null),
         _ => null,
     };

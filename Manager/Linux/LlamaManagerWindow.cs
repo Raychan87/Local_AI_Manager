@@ -571,7 +571,7 @@ internal sealed partial class LlamaManagerWindow : Window
             case Engine.Basalt:
                 var packs = Basalt.Unused().Select(f => new BasaltFileItem
                 {
-                    File = f, Size = new FileInfo(Basalt.Full(f)).Length, Family = Basalt.FamilyOf(f),
+                    File = f, Size = Basalt.SizeOf(f), Family = Basalt.FamilyOf(f),
                 }).ToList();
                 Group(Lang.T("models.groupGpu"), WithAliases(gpuList));
                 Group(Lang.T("basalt.groupNotAdded"), packs);

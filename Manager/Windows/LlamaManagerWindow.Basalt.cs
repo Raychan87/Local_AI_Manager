@@ -177,7 +177,7 @@ internal sealed partial class LlamaManagerWindow
         infoSection.Visible = infoTable.Visible = true;
         InfoRow(Lang.T("basalt.file"), file);
         string full = Basalt.Full(file);
-        if (File.Exists(full)) InfoRow(Lang.T("models.download"), Gb(new FileInfo(full).Length));
+        if (File.Exists(full)) InfoRow(Lang.T("models.download"), Gb(Basalt.SizeOf(file)));
         if (f == null)
         {
             InfoRow(Lang.T("models.details"), Basalt.Catalog == null ? Lang.T("models.beingReadReadAgain") : Lang.T("basalt.notInCatalog"));
@@ -199,7 +199,7 @@ internal sealed partial class LlamaManagerWindow
         string text = Lang.T("basalt.memoryText");
         string full = file.Length > 0 ? Basalt.Full(file) : "";
         if (full.Length > 0 && File.Exists(full))
-            text += "\n\n" + Basalt.Fit(new FileInfo(full).Length, CurrentBasaltFamily?.ExpertsInRam == true, gpu).Text;
+            text += "\n\n" + Basalt.Fit(Basalt.SizeOf(file), CurrentBasaltFamily?.ExpertsInRam == true, gpu).Text;
         if (MeasuredNow() is { Vram: long v } && v > 0) text += Lang.T("basalt.measured", v / 1073741824.0);
         vramText.Text = text;
     }
@@ -265,7 +265,7 @@ internal sealed partial class LlamaManagerWindow
             if (MessageBox.Show(this, Lang.T("basalt.deleteFile", f.File, Gb(f.Size)), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
-                File.Delete(Basalt.Full(f.File));
+                Basalt.DeleteFiles(f.File);
                 DeleteEmptyFolder(Path.GetDirectoryName(Basalt.Full(f.File)));
                 current = null;
                 changed = false;
@@ -287,7 +287,7 @@ internal sealed partial class LlamaManagerWindow
             && !ConfigFile.Models().Any(o => !ids.Contains(o.Id) && o.Kind == Basalt.Kind && ConfigFile.Block(o.Id) is { } ob
                                              && string.Equals(Basalt.FileOf(string.Join("\n", ob)), file, StringComparison.OrdinalIgnoreCase));
         DialogResult answer = MessageBox.Show(this, Lang.T("models.reallyRemove01", mp.Name, m.Id) +
-                (canDelete ? Lang.T("basalt.alsoDeleteFile", file, Gb(new FileInfo(Basalt.Full(file!)).Length)) : ""),
+                (canDelete ? Lang.T("basalt.alsoDeleteFile", file, Gb(Basalt.SizeOf(file!))) : ""),
                 Text, canDelete ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
         if (answer is DialogResult.Cancel or DialogResult.None) return;
         bool deleteFile = canDelete && answer == DialogResult.Yes;
@@ -303,7 +303,7 @@ internal sealed partial class LlamaManagerWindow
             bool restarted = await RestartAsync(now: deleteFile);
             if (deleteFile)
             {
-                File.Delete(Basalt.Full(file!));
+                Basalt.DeleteFiles(file!);
                 DeleteEmptyFolder(Path.GetDirectoryName(Basalt.Full(file!)));
             }
             await LoadListAsync();
@@ -444,11 +444,10 @@ internal sealed partial class LlamaManagerWindow
         else hfLink.Visible = false;
         hfVariants.Items.Clear();
         CheckHfButton();
-        if (f.Repo == null) { HfReport(Lang.T("basalt.noPackText"), ThemeColors.Yellow); return; }
         basaltPacksCts?.Cancel();
         basaltPacksCts = new CancellationTokenSource();
         CancellationToken ct = basaltPacksCts.Token;
-        HfReport(Lang.T("basalt.readingFiles", f.Repo), ThemeColors.Yellow);
+        HfReport(Lang.T("basalt.readingFiles", f.Repo ?? f.Id), ThemeColors.Yellow);
         try
         {
             List<BasaltPack> packs = await Basalt.PacksAsync(f, ct);
@@ -456,7 +455,8 @@ internal sealed partial class LlamaManagerWindow
             hfVariants.BeginUpdate();
             foreach (BasaltPack p in packs) hfVariants.Items.Add(p);
             hfVariants.EndUpdate();
-            HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? ThemeColors.Red : ThemeColors.Dimmed);
+            if (packs.Count == 0 && f.Repo == null) HfReport(Lang.T("basalt.noPackText"), ThemeColors.Yellow);
+            else HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? ThemeColors.Red : ThemeColors.Dimmed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!IsDisposed) HfReport(ex.Message, ThemeColors.Red); }
@@ -471,8 +471,8 @@ internal sealed partial class LlamaManagerWindow
         Skin.FillItem(g, r, this, selected, ThemeColors.Surface);
         var tf = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
         r.Width = Math.Min(r.Width, hfVariants.ClientSize.Width - r.X);
-        bool have = File.Exists(Basalt.Full(v.Target));
-        TextRenderer.DrawText(g, v.FileName + (have ? Lang.T("models.loadedCheck") : ""), Font, new Rectangle(r.X + S(10), r.Y, r.Width - S(380), r.Height),
+        bool have = v.Present;
+        TextRenderer.DrawText(g, v.Label + (have ? Lang.T("models.loadedCheck") : ""), Font, new Rectangle(r.X + S(10), r.Y, r.Width - S(380), r.Height),
                               have ? ThemeColors.Green : ThemeColors.Text, tf);
         TextRenderer.DrawText(g, "↓ " + Gb(v.Size), Font, new Rectangle(r.Right - S(370), r.Y, S(90), r.Height), ThemeColors.Dimmed, tf | TextFormatFlags.Right);
         (Fitness fit, string mark, _) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, gpu);
@@ -483,7 +483,7 @@ internal sealed partial class LlamaManagerWindow
     {
         if (download != null || hfVariants.SelectedItem is not BasaltPack v) return;
         (Fitness fit, _, string text) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, gpu);
-        HfReport($"{v.FileName} · {Lang.T("models.download2")}{Gb(v.Size)} · {text}", fit == Fitness.Bad ? ThemeColors.Red : ThemeColors.Dimmed);
+        HfReport($"{v.Label} · {Lang.T("models.download2")}{Gb(v.Size)} · {text}", fit == Fitness.Bad ? ThemeColors.Red : ThemeColors.Dimmed);
     }
 
     /// <summary>Gewählte .basalt-Datei laden (falls nötig) und als Modell eintragen.</summary>

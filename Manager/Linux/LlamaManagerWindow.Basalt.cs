@@ -174,7 +174,7 @@ internal sealed partial class LlamaManagerWindow
         infoSection.IsVisible = infoTable.IsVisible = true;
         InfoRow(Lang.T("basalt.file"), file);
         string full = Basalt.Full(file);
-        if (File.Exists(full)) InfoRow(Lang.T("models.download"), Gb(new FileInfo(full).Length));
+        if (File.Exists(full)) InfoRow(Lang.T("models.download"), Gb(Basalt.SizeOf(file)));
         if (f == null)
         {
             InfoRow(Lang.T("models.details"), Basalt.Catalog == null ? Lang.T("models.beingReadReadAgain") : Lang.T("basalt.notInCatalog"));
@@ -196,7 +196,7 @@ internal sealed partial class LlamaManagerWindow
         string text = Lang.T("basalt.memoryText");
         string full = file.Length > 0 ? Basalt.Full(file) : "";
         if (full.Length > 0 && File.Exists(full))
-            text += "\n\n" + Basalt.Fit(new FileInfo(full).Length, CurrentBasaltFamily?.ExpertsInRam == true, gpu).Text;
+            text += "\n\n" + Basalt.Fit(Basalt.SizeOf(file), CurrentBasaltFamily?.ExpertsInRam == true, gpu).Text;
         if (MeasuredNow() is { Vram: long v } && v > 0) text += Lang.T("basalt.measured", v / 1073741824.0);
         vramText.Text = text;
     }
@@ -262,7 +262,7 @@ internal sealed partial class LlamaManagerWindow
             if (!await YesNo(Lang.T("basalt.deleteFile", f.File, Gb(f.Size)), HintKind.Warning)) return;
             try
             {
-                File.Delete(Basalt.Full(f.File));
+                Basalt.DeleteFiles(f.File);
                 DeleteEmptyFolder(Path.GetDirectoryName(Basalt.Full(f.File)));
                 current = null;
                 changed = false;
@@ -284,7 +284,7 @@ internal sealed partial class LlamaManagerWindow
             && !ConfigFile.Models().Any(o => !ids.Contains(o.Id) && o.Kind == Basalt.Kind && ConfigFile.Block(o.Id) is { } ob
                                              && string.Equals(Basalt.FileOf(string.Join("\n", ob)), file, StringComparison.OrdinalIgnoreCase));
         if (!await YesNo(Lang.T("models.reallyRemove01", mp.Name, m.Id), HintKind.Warning)) return;
-        bool deleteFile = canDelete && await YesNo(Lang.T("basalt.deleteFile", file, Gb(new FileInfo(Basalt.Full(file!)).Length)), HintKind.Warning);
+        bool deleteFile = canDelete && await YesNo(Lang.T("basalt.deleteFile", file, Gb(Basalt.SizeOf(file!))), HintKind.Warning);
         remove.IsEnabled = false;
         try
         {
@@ -297,7 +297,7 @@ internal sealed partial class LlamaManagerWindow
             bool restarted = await RestartAsync(now: deleteFile);
             if (deleteFile)
             {
-                File.Delete(Basalt.Full(file!));
+                Basalt.DeleteFiles(file!);
                 DeleteEmptyFolder(Path.GetDirectoryName(Basalt.Full(file!)));
             }
             await LoadListAsync();
@@ -432,18 +432,18 @@ internal sealed partial class LlamaManagerWindow
         hfVariants.Items.Clear();
         ResetScroll(hfVariants);
         CheckHfButton();
-        if (f.Repo == null) { HfReport(Lang.T("basalt.noPackText"), K.Yellow); return; }
         basaltPacksCts?.Cancel();
         basaltPacksCts = new CancellationTokenSource();
         CancellationToken ct = basaltPacksCts.Token;
-        HfReport(Lang.T("basalt.readingFiles", f.Repo), K.Yellow);
+        HfReport(Lang.T("basalt.readingFiles", f.Repo ?? f.Id), K.Yellow);
         try
         {
             List<BasaltPack> packs = await Basalt.PacksAsync(f, ct);
             if (closed || ct.IsCancellationRequested || !ReferenceEquals(Selected(hfResults), f)) return;
             GpuInfo? card = gpu;
             foreach (BasaltPack p in packs) { BasaltPack v = p; hfVariants.Items.Add(Row(v, 30, (g, r) => DrawBasaltVariant(g, r, v, card))); }
-            HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? K.Red : K.Dimmed);
+            if (packs.Count == 0 && f.Repo == null) HfReport(Lang.T("basalt.noPackText"), K.Yellow);
+            else HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? K.Red : K.Dimmed);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!closed) HfReport(ex.Message, K.Red); }
@@ -452,8 +452,8 @@ internal sealed partial class LlamaManagerWindow
 
     private static void DrawBasaltVariant(DrawingContext g, Rect r, BasaltPack v, GpuInfo? card)
     {
-        bool have = File.Exists(Basalt.Full(v.Target));
-        Draw.Text(g, v.FileName + (have ? Lang.T("models.loadedCheck") : ""), new Rect(10, 0, r.Width - 380, r.Height), have ? K.Green : K.Text, vcenter: true);
+        bool have = v.Present;
+        Draw.Text(g, v.Label + (have ? Lang.T("models.loadedCheck") : ""), new Rect(10, 0, r.Width - 380, r.Height), have ? K.Green : K.Text, vcenter: true);
         Draw.Text(g, "↓ " + Gb(v.Size), new Rect(r.Width - 370, 0, 90, r.Height), K.Dimmed, right: true, vcenter: true);
         (Fitness fit, string mark, _) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, card);
         Draw.Text(g, mark, new Rect(r.Width - 270, 0, 260, r.Height), PlacementSwitch.ColorOf(fit), right: true, vcenter: true);
@@ -463,7 +463,7 @@ internal sealed partial class LlamaManagerWindow
     {
         if (download != null || Selected(hfVariants) is not BasaltPack v) return;
         (Fitness fit, _, string text) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, gpu);
-        HfReport($"{v.FileName} · {Lang.T("models.download2")}{Gb(v.Size)} · {text}", fit == Fitness.Bad ? K.Red : K.Dimmed);
+        HfReport($"{v.Label} · {Lang.T("models.download2")}{Gb(v.Size)} · {text}", fit == Fitness.Bad ? K.Red : K.Dimmed);
     }
 
     /// <summary>Gewählte .basalt-Datei laden (falls nötig) und als Modell eintragen.</summary>
