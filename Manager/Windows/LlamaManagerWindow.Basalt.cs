@@ -509,7 +509,7 @@ internal sealed partial class LlamaManagerWindow
         try
         {
             await Basalt.LoadAsync(v, progress, download.Token);
-            string id = Basalt.AddEntry(v.Target, v.Family.Name, 1800, false, null);
+            string id = Basalt.AddEntry(v.Target, v.Family.Name, 1800, v.Family.Vision, null);
             download.Dispose();
             download = null;
             HfReport(Lang.T("models.added"), ThemeColors.Yellow);
