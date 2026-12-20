@@ -237,7 +237,9 @@ internal sealed partial class ChatRunner
         JsonArray tools = Tools(o, sub: false);
         await PrepareVideosAsync(chat, model, ct);
         int dropped = 0;
-        for (int round = 0; round < MaxRounds + jobs.Count; round++)   // jeder Bericht eines Sub-Agenten darf eine Runde mehr kosten
+        int blocked = 0;   // gesperrte Wiederholungen (Schleifenschutz) in dieser Antwort
+        bool loop = false;
+        for (int round = 0; round < MaxRounds + jobs.Count && !loop; round++)   // jeder Bericht eines Sub-Agenten darf eine Runde mehr kosten
         {
             // inzwischen fertige Sub-Agenten: Bericht vor der nächsten Anfrage in den Verlauf
             await DeliverReportsAsync(chat, wait: false, ct);
@@ -256,6 +258,7 @@ internal sealed partial class ChatRunner
                 dropped = left;
                 post(Notice(Lang.T("chat.contextDropped", left, model.Name, Providers.ShortContext(model.Context ?? 0))));
             }
+            AddEmptyTurn(messages, model);
             Message answer = await StreamAnswerAsync(chat, model, messages, tools.Count > 0 ? tools : null, ct);
             if (answer.ToolCalls.Count == 0)
             {
@@ -268,21 +271,29 @@ internal sealed partial class ChatRunner
             foreach (ToolCall a in answer.ToolCalls)
             {
                 post(new JsonObject { ["type"] = "toolStart", ["id"] = a.Id, ["name"] = a.Name, ["arguments"] = a.Arguments });
-                Message toolResult = IsRepeatedCall(chat, a) is Message repeated ? repeated
-                    : await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct, model.Video);
+                Message? repeated = IsRepeatedCall(chat, a);
+                if (repeated != null) blocked++;
+                Message toolResult = repeated ?? await RunToolAsync(Path.Combine("chats", chat.Id, "images"), a, o, sub: false, ct, model.Video);
                 chat.Messages.Add(toolResult);
                 post(new JsonObject { ["type"] = "toolEnd", ["message"] = ToJson(toolResult, chat.Messages.Count - 1) });
                 History.Save(chat);
             }
+            // Das Modell übergeht den Hinweis des Schleifenschutzes: Werkzeuge entziehen, statt bis zur Rundengrenze weiterzulaufen
+            if (blocked >= MaxIgnoredBlocks)
+            {
+                loop = true;
+                AppLog.Info($"Schleife: {blocked} gesperrte Wiederholungen, Antwort ohne Werkzeuge.");
+                post(Notice(Lang.T("chat.loop.notice")));
+            }
         }
-        // Grenze erreicht: ohne Werkzeuge mit dem bisher Gefundenen antworten (sonst endet die Runde ohne Antwort);
-        // die Antwort trägt Limit, die Oberfläche zeigt darunter „Weiterarbeiten“
+        // Grenze erreicht oder Schleife erkannt: ohne Werkzeuge mit dem bisher Gefundenen antworten (sonst endet die Runde ohne
+        // Antwort); die Antwort trägt Limit, die Oberfläche zeigt darunter „Weiterarbeiten“
         await DeliverReportsAsync(chat, wait: false, ct);
         JsonArray final = ApiMessages(chat, model, o);
         final.Add(new JsonObject
         {
             ["role"] = "user",
-            ["content"] = Lang.T("chat.limit.instruction", MaxRounds),
+            ["content"] = loop ? Lang.T("chat.loop.instruction") : Lang.T("chat.limit.instruction", MaxRounds),
         });
         if (model.Context is int room && Used(chat, model, final, new JsonArray()) > room - Math.Clamp(room / 4, 1024, 8192))
             FitToContext(final, model, new JsonArray());
@@ -388,6 +399,9 @@ internal sealed partial class ChatRunner
 
     /// <summary>Ab dem wievielten gleichen Aufruf (Name und Argumente) seit der letzten Nachricht des Nutzers nicht mehr ausgeführt wird.</summary>
     private const int MaxSameCalls = 3;
+
+    /// <summary>Wie oft das Modell gesperrte Wiederholungen machen darf, bevor es ohne Werkzeuge antworten muss.</summary>
+    private const int MaxIgnoredBlocks = 2;
 
     /// <summary>
     /// Schleifenschutz: Hat das Modell denselben Aufruf seit der letzten Nachricht des Nutzers schon <see cref="MaxSameCalls"/> − 1 Mal
@@ -1039,6 +1053,7 @@ internal sealed partial class ChatRunner
             Progress(round == 0 ? Lang.T("helper.working") : Lang.T("helper.thinking"));
             var send = (JsonArray)messages.DeepClone();
             FitToContext(send, model, tools);
+            AddEmptyTurn(send, model);
             var request = new JsonObject { ["model"] = model.Id, ["messages"] = send };
             if (tools.Count > 0) request["tools"] = tools.DeepClone();
             ResponseResult result;
@@ -1055,6 +1070,7 @@ internal sealed partial class ChatRunner
             {
                 ["id"] = a.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = a.Name, ["arguments"] = a.Arguments },
             }).ToArray());
+            if (SendsThinking(model) && result.Thinking.Length > 0) answer["reasoning_content"] = result.Thinking.ToString();
             messages.Add(answer);
             foreach (ToolCall a in result.ToolCalls)
             {
@@ -1135,6 +1151,7 @@ internal sealed partial class ChatRunner
                 var calls = n.ToolCalls.Where(a => answered.Contains(a.Id)).ToList();
                 if (calls.Count == 0 && n.Text.Length == 0) continue;
                 var m = new JsonObject { ["role"] = "assistant", ["content"] = n.Text };
+                if (SendsThinking(model) && !string.IsNullOrEmpty(n.Thinking)) m["reasoning_content"] = n.Thinking;
                 if (calls.Count > 0)
                     m["tool_calls"] = new JsonArray(calls.Select(a => (JsonNode)new JsonObject
                     {
@@ -1156,6 +1173,21 @@ internal sealed partial class ChatRunner
         }
         Flush();
         return list;
+    }
+
+    /// <summary>Denktext nur an lokale Modelle: externe Anbieter erwarten andere Felder oder lehnen unbekannte ab.</summary>
+    private bool SendsThinking(ModelInfo model) => settings.SendThinking && !model.External;
+
+    /// <summary>
+    /// Qwen4 hört nach einigen Werkzeug-Runden auf nachzudenken und wiederholt dann Aufrufe (Basalt #3174). Eine leere
+    /// Nutzer-Nachricht nach dem Werkzeug-Ergebnis holt das Denken zurück. Sie geht nur mit der Anfrage, nicht in den Verlauf.
+    /// </summary>
+    private void AddEmptyTurn(JsonArray messages, ModelInfo model)
+    {
+        if (!settings.Qwen4EmptyTurn || model.External || messages.Count == 0) return;
+        if (!(model.Id + " " + model.Name).Contains("qwen4", StringComparison.OrdinalIgnoreCase)) return;
+        if (messages[^1]?["role"]?.GetValue<string>() != "tool") return;
+        messages.Add(new JsonObject { ["role"] = "user", ["content"] = "" });
     }
 
     /// <summary>Geschätzte Token je angehängtem Bild (je nach Modell etwa 250–1500).</summary>

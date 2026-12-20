@@ -430,8 +430,9 @@ function outputCards(list) {
   return box;
 }
 
-/** Dateien im Dateibereich zeigen: Bereich auf, Reiter „Ordner“, Ordner aufklappen, Dateien markieren; open = die erste öffnen. */
-function revealFiles(paths, open = false) {
+/** Dateien im Dateibereich zeigen: Bereich auf, Reiter „Ordner“, Ordner aufklappen, Dateien markieren; open = die erste öffnen.
+ *  auto = von der KI ausgelöst: ein ausgeblendeter Bereich bleibt zu, die Dateien sind beim nächsten Öffnen markiert. */
+function revealFiles(paths, open = false, auto = false) {
   if (!paths.length) return;
   for (const path of paths) {
     files.fresh.add(path);
@@ -439,6 +440,7 @@ function revealFiles(paths, open = false) {
     for (let i = 1; i < parts.length; i++) files.expanded.add(parts.slice(0, i).join("/"));
   }
   files.scrollTo = paths[paths.length - 1];
+  if (auto && !files.wanted) return;
   showFilePage("fileTree");
   if (!files.wanted || $("#filePanel").hidden) setFilePanel(true);   // lädt den Baum neu
   else loadFolder("", $("#fileTree"));
@@ -1984,6 +1986,8 @@ function openSettings() {
   $("#settingsKey").value = ""; $("#settingsKey").placeholder = e.keySet ? T("settings.key.saved") : T("settings.key.placeholder");
   $("#settingsDeleteKey").checked = false;
   $("#settingsAdBlock").checked = e.adBlock !== false;
+  $("#settingsSendThinking").checked = e.sendThinking !== false;
+  $("#settingsQwen4EmptyTurn").checked = e.qwen4EmptyTurn !== false;
   fillHelperModels(e.helperModel || "");
   $("#settingsCompactKeep").value = e.compactKeep || 20;
   showCompactKeep();
@@ -2090,9 +2094,10 @@ $("#settingsSave").onclick = () => {
     mcpPort: portsLocked ? state.ownPorts.mcp : Number($("#settingsMcpPort").value) || 9294,
     searchPort: portsLocked ? state.ownPorts.search : Number($("#settingsSearchPort").value) || 9296, key: $("#settingsKey").value.trim(), deleteKey: $("#settingsDeleteKey").checked,
     sharedSkillsFolder: $("#settingsSharedSkillsFolder").value.trim(), theme: look.theme, shape: look.shape, accent: look.accent, adBlock: $("#settingsAdBlock").checked,
+    sendThinking: $("#settingsSendThinking").checked, qwen4EmptyTurn: $("#settingsQwen4EmptyTurn").checked,
     helperModel: $("#settingsHelperModel").value, compactKeep: Number($("#settingsCompactKeep").value), language: $("#settingsLanguage").value };
   Object.assign(e, guardRules());
-  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel, compactKeep: e.compactKeep });
+  Object.assign(state.settings, { server: e.server, swapPort: e.swapPort, mcpPort: e.mcpPort, searchPort: e.searchPort, keySet: state.settings.keySet || !!e.key, adBlock: e.adBlock, helperModel: e.helperModel, compactKeep: e.compactKeep, sendThinking: e.sendThinking, qwen4EmptyTurn: e.qwen4EmptyTurn });
   // gleich übernehmen; die Bestätigung (und andere Programme) kommt über {type:"appearance"}
   if (state.appearance) Object.assign(state.appearance, { theme: e.theme, shape: e.shape, accent: e.accent });
   state.preview = null; applyTheme();
@@ -2144,7 +2149,7 @@ function renderGuard() {
         const row = el("label", "guardRule" + (r.enabled ? "" : " off")); row.title = r.pattern;
         const on = el("input"); on.type = "checkbox"; on.checked = r.enabled;
         on.onchange = () => { r.enabled = on.checked; row.classList.toggle("off", !on.checked); sync(); testGuard(); };
-        row.append(on, el("span", null, r.text));
+        row.append(on, el("span", null, T("guard.rule." + r.id)));   // in der aktuellen Sprache (C# schickt nur beim Start)
         z.append(row);
         // außerhalb des Labels, damit Markieren das Kästchen nicht umschaltet
         if (guardPatterns) z.append(el("code", "guardPattern", r.pattern));
@@ -2186,7 +2191,7 @@ $("#guardTestInput").oninput = testGuard;
 function showGuardCheck(m) {
   if (m.command !== $("#guardTestInput").value) return;   // veraltete Antwort
   const r = $("#guardTestResult");
-  r.textContent = m.blocked ? T("settings.security.blocked", m.text) : T("settings.security.allowed");
+  r.textContent = m.blocked ? T("settings.security.blocked", m.builtIn ? T("guard.rule." + m.id) : m.text) : T("settings.security.allowed");
   r.className = "small " + (m.blocked ? "error" : "ok");
 }
 
@@ -3914,7 +3919,9 @@ function closeViewerForChatSwitch() { if (files.open && !files.open.dirty) close
 
 /** Ansicht füllen: Titel, Info, Knöpfe, Inhalt. */
 function showViewer(title, info, content, actions = []) {
-  if (!files.wanted) setFilePanel(true);
+  // quiet: Neuladen nach einer Änderung der KI – ein ausgeblendeter Bereich bleibt zu
+  if (!files.wanted && !files.quiet) setFilePanel(true);
+  files.quiet = false;
   $("#viewerTitle").textContent = title; $("#viewerTitle").title = title;
   $("#viewerInfo").textContent = info || "";
   const a = $("#viewerActions"); a.innerHTML = ""; a.append(...actions);
@@ -4539,7 +4546,7 @@ bridge.listen((m) => {
       state.chat.changes.push(m.change);
       if (!$("#filePanel").hidden) { showChangeList(); foldersChanged(); }
       // offene Datei hat die KI geändert: neu laden, wenn nichts Ungespeichertes drin ist
-      if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; openFolderFile(m.change.path); }
+      if (files.open?.source === "folder" && files.open.path === m.change.path && !files.open.dirty) { files.open = null; files.quiet = true; openFolderFile(m.change.path); }
       codeFileChanged(m.change.path, m.change);
       break;
     case "changeRevertPreview": showRevertPreview(m); break;
@@ -4612,7 +4619,7 @@ bridge.listen((m) => {
       document.querySelector(`.toolProgress[data-id="${CSS.escape(m.message.toolCallId || "")}"]`)?.remove();
       showToolResult(m.message); scrollDown();
       // erzeugte Datei: Karte kommt ans Ende der Runde, der Dateibereich zeigt sie sofort
-      if (m.message.files?.length) { collectFiles(m.message.files); revealFiles(m.message.files.map((f) => f.path)); }
+      if (m.message.files?.length) { collectFiles(m.message.files); revealFiles(m.message.files.map((f) => f.path), false, true); }
       if (m.message.images?.length) pcImagesChanged();   // neues Bild liegt auch im Bilder-Ordner von ComfyUI
       break;
     case "done":

@@ -65,6 +65,10 @@ internal sealed class Settings
     public bool WebToolsEnabled { get; set; } = true;
     /// <summary>Vorgabe für neue Chats: Sub-Agent „Helfer“ (nur lesen, Web und Dateien) darf beauftragt werden.</summary>
     public bool HelperEnabled { get; set; } = true;
+    /// <summary>Lokale Modelle: früheren Denktext mit dem Verlauf zurückschicken (sonst sehen sie leere Denkblöcke).</summary>
+    public bool SendThinking { get; set; } = true;
+    /// <summary>Lokales Qwen4: nach Werkzeug-Ergebnissen eine leere Nutzer-Nachricht anhängen, damit es wieder nachdenkt.</summary>
+    public bool Qwen4EmptyTurn { get; set; } = true;
     /// <summary>Modell des Helfers (Sub-Agent), auch eines externen Anbieters; leer = wie der Chat.</summary>
     public string HelperModel { get; set; } = "";
     /// <summary>Vervollständigung im Code-Editor: Modell (auch extern); leer = aus.</summary>

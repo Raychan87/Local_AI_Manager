@@ -152,6 +152,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Titles             | the AI names each chat after the first answer (titles you renamed yourself stay)                                                                         |
 | Skills             | open format (`SKILL.md`), as in Claude Code, Codex and Cursor; general or per area                                                |
 | Helper             | sub-agent in the background (read only): researches, searches folders, evaluates long documents; own model (also an external provider) under **Settings → Sub-agent** |
+| Tool loops         | if the AI repeats the same call, it answers without tools; local models get their thinking back, Qwen4 an empty message (**Settings → Local AI Manager**, can be turned off) |
 | Questions          | up to 4 questions with choices, a recommendation and a custom answer                                                                                      |
 | External providers | also OpenRouter, Ollama, LM Studio and others                                                                                                             |
 | Network            | also runs alone on a laptop (just the one exe)                                                                                                            |

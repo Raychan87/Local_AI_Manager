@@ -218,7 +218,7 @@
     <h2 data-t="ui.settings">Einstellungen</h2>
     <!-- Reiter; alle Seiten liegen übereinander, so ist das Fenster so hoch wie die höchste (kein Springen beim Wechsel) -->
     <nav id="settingsTabs">
-      <button data-t="settings.tab.connection" class="tab active" data-page="settingsConnection">Verbindung</button>
+      <button data-t="settings.tab.connection" class="tab active" data-page="settingsConnection">Local AI Manager</button>
       <button data-t="settings.tab.providers" class="tab" data-page="settingsProviders">Anbieter</button>
       <button data-t="settings.tab.skills" class="tab" data-page="settingsSkills">Skills</button>
       <button data-t="settings.tab.folders" class="tab" data-page="settingsFolders">Ordner</button>
@@ -239,6 +239,9 @@
         </div>
         <label><span data-t="settings.apiKey">API-Key (LLAMA_SWAP_KEY)</span><input id="settingsKey" type="password" autocomplete="off"></label>
         <label class="small"><span><input id="settingsDeleteKey" type="checkbox"><span data-t="settings.deleteKey"> gespeicherten Key löschen (dann gilt die Umgebungsvariable LLAMA_SWAP_KEY)</span></span></label>
+        <label data-t="settings.toolThinking">Denken bei Werkzeug-Aufrufen (nur lokale Modelle)</label>
+        <label class="small"><span><input id="settingsSendThinking" type="checkbox"><span data-t="settings.toolThinking.send"> Früheren Denktext mitschicken (braucht etwas mehr Kontext)</span></span></label>
+        <label class="small"><span><input id="settingsQwen4EmptyTurn" type="checkbox"><span data-t="settings.toolThinking.qwen4"> Qwen4: nach Werkzeug-Ergebnissen eine leere Nachricht anhängen (gegen Wiederholungen)</span></span></label>
       </section>
       <section id="settingsProviders" class="settingsPage">
         <p data-t="settings.providers.hint" class="muted small">Neben dem Local AI Manager lassen sich Modelle anderer Dienste mit OpenAI-kompatibler Schnittstelle einbinden (z. B. Blablador, OpenRouter, Ollama, LM Studio). Sie erscheinen in der Modellauswahl unter dem Namen des Anbieters. Änderungen an Anbietern gelten sofort (ohne „Speichern &amp; verbinden“), auch für Local AI Translate.</p>

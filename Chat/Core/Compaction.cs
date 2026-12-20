@@ -67,7 +67,8 @@ internal sealed partial class ChatRunner
     {
         if (n.Role == "user")
             return model != null ? Estimate(UserApiMessage(n, model, imageTools: false)) : Estimate(n.Text.Length);
-        int tokens = Estimate(Math.Min(n.Text.Length, 20000) + n.ToolCalls.Sum(a => a.Arguments.Length));
+        // Denktext zählt mit, er geht bei lokalen Modellen mit dem Verlauf zurück
+        int tokens = Estimate(Math.Min(n.Text.Length, 20000) + (n.Thinking?.Length ?? 0) + n.ToolCalls.Sum(a => a.Arguments.Length));
         return tokens + n.Views.Count * ImageTokens;
     }
 

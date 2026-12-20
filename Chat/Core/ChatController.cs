@@ -379,6 +379,7 @@ internal sealed class ChatController : IDisposable
                             ["keySet"] = settings.Key.Length > 0,
                             ["imageTools"] = settings.ImageToolsEnabled, ["webTools"] = settings.WebToolsEnabled, ["browserTools"] = settings.BrowserToolsEnabled,
                             ["helper"] = settings.HelperEnabled, ["adBlock"] = settings.AdBlockEnabled,
+                            ["sendThinking"] = settings.SendThinking, ["qwen4EmptyTurn"] = settings.Qwen4EmptyTurn,
                             ["helperModel"] = settings.HelperModel, ["compactKeep"] = settings.CompactKeepPercent, ["ffmpeg"] = AnimationVideo.Available,
                             ["codeCompletionModel"] = settings.CodeCompletionModel, ["codeCompletionTrigger"] = settings.CodeCompletionTrigger,
                         },
@@ -437,6 +438,8 @@ internal sealed class ChatController : IDisposable
                     if (m["sharedSkillsFolder"] is JsonValue sf && sf.TryGetValue(out string? shared)) settings.SharedSkillsFolder = (shared ?? "").Trim();
                     if (m["helperModel"] is JsonValue hm && hm.TryGetValue(out string? helperModel)) settings.HelperModel = helperModel ?? "";
                     if (m["compactKeep"] is JsonValue ck && ck.TryGetValue(out int keep)) settings.CompactKeepPercent = Math.Clamp(keep, 10, 50);
+                    if (m["sendThinking"]?.GetValue<bool>() is bool sendThinking) settings.SendThinking = sendThinking;
+                    if (m["qwen4EmptyTurn"]?.GetValue<bool>() is bool emptyTurn) settings.Qwen4EmptyTurn = emptyTurn;
                     if (m["adBlock"]?.GetValue<bool>() is bool adBlock && adBlock != settings.AdBlockEnabled)
                     {
                         settings.AdBlockEnabled = adBlock;

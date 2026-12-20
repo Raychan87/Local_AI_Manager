@@ -152,6 +152,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Titel            | Die KI gibt jedem Chat nach der ersten Antwort einen passenden Titel (selbst umbenannte bleiben)                                                                  |
 | Skills           | offenes Format (`SKILL.md`), wie bei Claude Code, Codex und Cursor; allgemein oder je Bereich                                                          |
 | Helfer           | Sub-Agent im Hintergrund (nur lesen): recherchiert, durchsucht Ordner, wertet lange Dokumente aus; eigenes Modell (auch externer Anbieter) unter **Einstellungen → Sub-Agent** |
+| Werkzeug-Schleifen | wiederholt die KI denselben Aufruf, antwortet sie ohne Werkzeuge; lokale Modelle bekommen ihren Denktext zurück, Qwen4 eine leere Nachricht (**Einstellungen → Local AI Manager**, abschaltbar) |
 | Rückfragen       | bis zu 4 Fragen mit Auswahl, Empfehlung und eigener Antwort                                                                                                       |
 | Externe Anbieter | zusätzlich OpenRouter, Ollama, LM Studio u. a.                                                                                                                   |
 | Netz             | läuft auch allein auf dem Notebook (nur die eine exe)                                                                                                            |

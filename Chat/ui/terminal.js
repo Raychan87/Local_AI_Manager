@@ -205,15 +205,12 @@ function termHighlight(command) {
   return out;
 }
 
+// Die Leiste bleibt, wie der Nutzer sie gestellt hat: ausgeblendet läuft der Reiter „KI“ unsichtbar mit
 function termAi(m) {
   let t = termById("ai");
-  if (!t) {
-    if ($("#termPanel").hidden) { $("#termPanel").hidden = false; $("#termOpen").hidden = true; $("#termButton").classList.add("on"); }
-    t = termCreate("ai");
-  }
+  if (!t) t = termCreate("ai");
   if (m.event === "start") {
     termMark(t);
-    if ($("#termPanel").hidden) { $("#termPanel").hidden = false; $("#termOpen").hidden = true; $("#termButton").classList.add("on"); }
     if (term.active !== "ai") termSelect("ai", false); else termFit(false);
     t.xt.write(`${TERM_HL.dim}── ${m.shell} · ${m.folder}${TERM_HL.off}\r\n\x1b[1;35m❯${TERM_HL.off} ${termHighlight(m.command)}\r\n`);
   } else if (m.event === "output") t.xt.write(m.text.replace(/\r?\n/g, "\r\n") + "\r\n");
