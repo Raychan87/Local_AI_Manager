@@ -55,8 +55,8 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf „→ … (Downgrade)“: alte Version zurückspielen.</summary>
     public event Action<Tool>? RollbackClicked;
     private readonly List<(Rectangle Field, Tool W, ToolAction A)> updateFields = new();
-    private readonly List<Rectangle> releaseFields = new();   // Texte der eigenen Programme: Klick öffnet die Release-Seite
-    private bool overRelease;
+    private readonly List<Rectangle> releaseFields = new();   // Namen der eigenen Programme: Klick öffnet die Release-Seite
+    private int overRelease = -1;   // Index des Namens unter der Maus (Unterstrich wie bei den Werkzeugen), -1 = keiner
     private readonly ToolTip tip = new();
     private (Tool W, ToolAction A)? hover;
     private bool overImages;
@@ -65,11 +65,11 @@ internal sealed class StatusWindow : Form
     /// <summary>Klick auf „jetzt neu starten“: vorgemerkten Neustart von llama-swap sofort ausführen.</summary>
     public event Action? RestartSwapClicked;
     private Rectangle restartLink;   // Feld von „jetzt neu starten“ (leer = nicht gezeigt)
-    private Rectangle programUpdateLink;   // Feld von „Aktualisieren“ unter den eigenen Programmen
+    private readonly List<(Rectangle Field, string Key)> programUpdateFields = new();   // „→ … (Update)“ je eigenem Programm
     private bool overRestart;
 
-    /// <summary>Klick auf „Aktualisieren“ unter den eigenen Programmen.</summary>
-    public event Action? ProgramUpdateClicked;
+    /// <summary>Klick auf „→ … (Update)“ eines eigenen Programms (Schlüssel manager, chat, translate).</summary>
+    public event Action<string>? ProgramUpdateClicked;
 
     /// <summary>Klick auf "Laden" bzw. "Entladen" mit der Modell-ID.</summary>
     public event Action<string>? LoadClicked;
@@ -256,7 +256,7 @@ internal sealed class StatusWindow : Form
         width = ClientSize.Width;
         y = S(12);
         restartLink = Rectangle.Empty;
-        programUpdateLink = Rectangle.Empty;
+        programUpdateFields.Clear();
 
         Header();
         Models();
@@ -640,25 +640,26 @@ internal sealed class StatusWindow : Form
     }
 
     /// <summary>
-    /// Eigene Programme (Manager, Chat, Translate) über den Werkzeugen: installierte Version, bei neuer Version im Release
-    /// „→ Version (Release)“. Ein Klick auf die Zeile öffnet die Release-Seite auf GitHub.
+    /// Eigene Programme (Manager, Chat, Translate) über den Werkzeugen, bedient wie diese: installierte Version, bei neuer
+    /// Version im Release „→ Version (Update)“ – Klick aktualisiert dieses Programm; Klick auf den Namen öffnet die Release-Seite.
     /// </summary>
     private void ProgramVersions()
     {
         if (z.Programs.Count == 0 && z.ProgramsError == null) return;
         int h = TextRenderer.MeasureText("Ag", fText).Height + S(2);
+        bool idle = z.ProgramUpdateText == null;
         foreach (ProgramRow p in z.Programs)
         {
             int rightX = width - S(16);
             if (p.Newer != null)
             {
-                string t = "→ " + p.Newer + " (Release)";
+                string t = "→ " + p.Newer + " (Update)";
                 Size gr = TextRenderer.MeasureText(t, fText);
                 var f = new Rectangle(rightX - gr.Width, y, gr.Width, h);
                 TextRenderer.DrawText(g!, t, fText, f, ThemeColors.Red, AlignRight);
                 using (var pen = new Pen(ThemeColors.Red, 1))
                     g!.DrawLine(pen, f.Left, f.Bottom - S(3), f.Right, f.Bottom - S(3));
-                releaseFields.Add(f);
+                if (idle) programUpdateFields.Add((f, p.Key));
                 rightX -= gr.Width + S(10);
             }
             string inst = p.Installed ?? "?";
@@ -667,23 +668,16 @@ internal sealed class StatusWindow : Form
             TextRenderer.DrawText(g!, inst, fText, versionField,
                                   p.Newer == null && z.ProgramsError == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, p.Name, fText, new Rectangle(S(16), y, rightX - S(26), h), ThemeColors.Text, AlignLeft);
-            // nur die Texte (Name, Version, „→ … (Release)“) öffnen GitHub, nicht der leere Raum dazwischen (Nutzer 12.12.2026)
-            releaseFields.Add(new Rectangle(S(16), y, Math.Min(TextRenderer.MeasureText(p.Name, fText).Width, rightX - S(26)), h));
-            releaseFields.Add(versionField);
+            // wie bei den Werkzeugen: der Name öffnet GitHub (Release-Seite), unterstrichen nur unter der Maus
+            var nameField = new Rectangle(S(16), y, Math.Min(TextRenderer.MeasureText(p.Name, fText).Width, rightX - S(26)), h);
+            if (overRelease == releaseFields.Count)
+                using (var pen = new Pen(ThemeColors.Text, 1))
+                    g!.DrawLine(pen, nameField.Left, nameField.Bottom - S(3), nameField.Right, nameField.Bottom - S(3));
+            releaseFields.Add(nameField);
             y += h;
         }
         if (z.ProgramsError != null) TextLine(z.ProgramsError, null, ThemeColors.Dimmed, fSmall);
         if (z.ProgramUpdateText != null) TextLine(z.ProgramUpdateText, null, ThemeColors.Yellow, fSmall);
-        else if (z.Programs.Any(p => p.Newer != null))
-        {
-            string link = Lang.T("status.updatePrograms");
-            Size gl = TextRenderer.MeasureText(link, fText);
-            programUpdateLink = new Rectangle(width - S(16) - gl.Width, y, gl.Width, h);
-            TextRenderer.DrawText(g!, link, fText, programUpdateLink, ThemeColors.Yellow, AlignRight);
-            using (var pen = new Pen(ThemeColors.Yellow, 1))
-                g!.DrawLine(pen, programUpdateLink.Left, programUpdateLink.Bottom - S(3), programUpdateLink.Right, programUpdateLink.Bottom - S(3));
-            y += h;
-        }
         y += S(6);   // Abstand zu den Werkzeugen
     }
 
@@ -692,12 +686,15 @@ internal sealed class StatusWindow : Form
         base.OnMouseMove(e);
         var hit = updateFields.Where(f => f.Field.Contains(e.Location)).Select(f => ((Tool, ToolAction)?)(f.W, f.A)).FirstOrDefault();
         bool onRestart = restartLink.Contains(e.Location);
-        bool onRelease = hit == null && releaseFields.Any(f => f.Contains(e.Location));
-        Cursor = hit != null || onRestart || onRelease || programUpdateLink.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
-        if (onRelease != overRelease)
+        int release = hit == null ? releaseFields.FindIndex(f => f.Contains(e.Location)) : -1;
+        bool onRelease = release >= 0;
+        Cursor = hit != null || onRestart || onRelease || programUpdateFields.Any(f => f.Field.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+        if (release != overRelease)
         {
-            overRelease = onRelease;
-            tip.SetToolTip(this, onRelease ? Lang.T("status.openTheLatestRelease") : null);
+            bool tipChanged = onRelease != overRelease >= 0;
+            overRelease = release;
+            Invalidate();   // Unterstrich am Namen ein- bzw. ausblenden
+            if (tipChanged) tip.SetToolTip(this, onRelease ? Lang.T("status.openTheLatestRelease") : null);
         }
         if (onRelease) return;
         if (onRestart != overRestart)
@@ -736,8 +733,9 @@ internal sealed class StatusWindow : Form
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        if (hover?.A == ToolAction.OpenRepo) Invalidate();   // Unterstrich am Namen ausblenden
+        if (hover?.A == ToolAction.OpenRepo || overRelease >= 0) Invalidate();   // Unterstrich am Namen ausblenden
         hover = null;
+        overRelease = -1;
     }
 
     protected override void OnMouseClick(MouseEventArgs e)
@@ -745,7 +743,8 @@ internal sealed class StatusWindow : Form
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (restartLink.Contains(e.Location)) { RestartSwapClicked?.Invoke(); return; }
-        if (programUpdateLink.Contains(e.Location)) { ProgramUpdateClicked?.Invoke(); return; }
+        foreach (var (field, key) in programUpdateFields)
+            if (field.Contains(e.Location)) { ProgramUpdateClicked?.Invoke(key); return; }
         if (releaseFields.Any(f => f.Contains(e.Location)))
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleaseUrl) { UseShellExecute = true }); }

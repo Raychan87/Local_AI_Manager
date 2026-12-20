@@ -857,7 +857,8 @@ internal sealed class ManagerController : IDisposable
     /// Knopf „Aktualisieren“ (nur Windows): alle veralteten eigenen Programme laden und tauschen. Läuft Chat oder Translate,
     /// wird gefragt, geschlossen und danach neu gestartet. true = der Manager selbst wurde getauscht und muss neu starten.
     /// </summary>
-    public async Task<bool> UpdateProgramsAsync()
+    /// <param name="only">Nur dieses Programm (manager, chat, translate), wie „→ … (Update)“ bei den Werkzeugen; null = alle.</param>
+    public async Task<bool> UpdateProgramsAsync(string? only = null)
     {
         if (programsUpdating) return false;
         programsUpdating = true;
@@ -867,6 +868,7 @@ internal sealed class ManagerController : IDisposable
         {
             if (Updater.Running != null) { host.Hint(Lang.T("update.programBusy"), HintKind.Info); return false; }
             List<ProgramAsset> list = await Updater.FindProgramUpdatesAsync();
+            if (only != null) list = list.Where(a => a.Key.Equals(only, StringComparison.OrdinalIgnoreCase)).ToList();
             if (list.Count == 0) { host.Hint(Lang.T("update.programNone"), HintKind.Info); return false; }
             bool self = list.Any(a => a.Key == "manager");
             var open = list.Where(a => a.Key != "manager" && Updater.RunningProgram(a.Exe).Count > 0).ToList();

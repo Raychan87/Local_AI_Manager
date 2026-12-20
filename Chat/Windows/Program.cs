@@ -13,6 +13,9 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // ssh fragt die Passphrase eines Git-Schlüssels ab (SSH_ASKPASS): ausgeben und sofort beenden, ohne Fenster
+        if (SshPassphrase.TryAnswerAskpass()) return;
+
         // --data <Ordner>: eigener Datenordner (Verläufe, Einstellungen, Oberfläche) – z. B. für Tests oder Bildschirmfotos
         int i = Array.IndexOf(args, "--data");
         bool customData = i >= 0 && i + 1 < args.Length;

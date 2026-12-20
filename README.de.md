@@ -22,7 +22,7 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 
 ✅ läuft · 🧪 gebaut, noch ungetestet
 
-Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local AI Manager 1.0.0“). Gibt es im Release eine neue Version, zeigt der Manager das für alle drei im Statusfenster unter **Versionen**; ein Klick öffnet das Release. Unter Windows tauscht **Aktualisieren** die veralteten Programme selbst (nur auf Klick).
+Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local AI Manager 1.0.0“). Gibt es im Release eine neue Version, zeigt der Manager das für alle drei im Statusfenster unter **Versionen**; ein Klick auf den Namen öffnet das Release. Unter Windows tauscht ein Klick auf **→ … (Update)** das Programm selbst aus, wie bei den Werkzeugen (nur auf Klick).
 
 ## Local AI Manager
 
@@ -143,7 +143,7 @@ Dein Wissen liegt als Markdown in einem Ordner. Die KI liest und pflegt ihn selb
 | Schutz           | Gegen versteckte Anweisungen auf Webseiten: Keys und Passwörter als [GEHEIM] geschwärzt, nichts Geheimes geht nach draußen, Web-Inhalte gelten nur als Daten, Downloads des Browsers nur nach Rückfrage (landen in „Ausgabe“) |
 | Dateien          | Ordner freigeben, lesen/schreiben mit Rückfrage und Diff, Terminal-Befehle; im Dateibereich Ordner/Dateien anlegen, ziehen (auch aus dem Explorer), Markdown in der Ansicht bearbeiten (Haken anklicken); im Reiter **Geändert** jeden Arbeitsschritt der KI einzeln **↶ Rückgängig** machen (spätere Änderungen bleiben)|
 | Terminal         | Knopf **⌨ Terminal** oder Pfeil unten (Strg+Ö): echte Konsole wie in VS Code – PowerShell, cmd, Git Bash (Linux: bash), mehrere als Reiter, Farben und Tab-Vervollständigung; Reiter **KI** zeigt die Befehle der KI live und hervorgehoben (Linux ungetestet) |
-| Git              | Reiter **Git**: Änderungen je Datei vormerken, Commit, Fetch/Pull/Push, Historie; Konten je Server (SSH-Schlüssel oder Token im Git Credential Manager)          |
+| Git              | Reiter **Git**: Änderungen je Datei vormerken, Commit, Fetch/Pull/Push, Historie; Konten je Server (SSH-Schlüssel, auch mit Passphrase, oder Token im Git Credential Manager)          |
 | Dokumente        | PDF, Word, Excel, PowerPoint, OpenDocument: Text spaltentreu, Tabellen, Seiten und Grafiken als Bild (bei Modellen mit Bildverständnis); Anhänge löschen auf Zuruf; Größe: Bilder bis 50 MB, Videos bis 200 MB, sonst bis 1 GB |
 | Animationen      | GIF, animiertes WebP, MP4, WebM: Modelle mit Video (🎞) bekommen ein Video (GIF/WebP umgewandelt mit ffmpeg, sonst im Chat aufgenommen), Modelle mit Bildverständnis (👁) 12 Einzelbilder in zeitlicher Reihenfolge |
 | Dateien erzeugen | Word, Excel (rechnende Zahlen) und PDF aus Text und Tabellen; jede Datei als Karte im Chat (Öffnen, Speichern unter, Im Ordner zeigen); Ablage im Ordner „Ausgabe“ des Chats, wird mit dem Chat gelöscht |

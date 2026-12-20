@@ -1686,6 +1686,32 @@ function askDelete(title, text, name, done) {
   $("#deleteDialog").hidden = false; input.focus();
 }
 $("#deleteCancel").onclick = () => $("#deleteDialog").hidden = true;
+
+// ---------------- Passphrase eines SSH-Schlüssels (Git-Konto) – C# fragt vor fetch/pull/push
+const sshAsk = { queue: [], current: null };
+function askSshPassphrase(m) {
+  sshAsk.queue.push(m);
+  if (!sshAsk.current) nextSshPassphrase();
+}
+function nextSshPassphrase() {
+  sshAsk.current = sshAsk.queue.shift() || null;
+  if (!sshAsk.current) { $("#sshDialog").hidden = true; return; }
+  $("#sshText").textContent = T("git.ssh.text", sshAsk.current.key.split(/[\\/]/).pop());
+  $("#sshPassphrase").value = "";
+  $("#sshDialog").hidden = false; $("#sshPassphrase").focus();
+}
+function answerSshPassphrase(passphrase) {
+  if (!sshAsk.current) return;
+  post({ type: "sshPassphraseAnswer", id: sshAsk.current.id, passphrase });
+  $("#sshPassphrase").value = "";
+  nextSshPassphrase();
+}
+$("#sshOk").onclick = () => answerSshPassphrase($("#sshPassphrase").value || null);
+$("#sshCancel").onclick = () => answerSshPassphrase(null);
+$("#sshPassphrase").onkeydown = (e) => {
+  if (e.key === "Enter") { e.preventDefault(); answerSshPassphrase($("#sshPassphrase").value || null); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); answerSshPassphrase(null); }
+};
 function deleteProject(p) {
   const n = (state.chatList || []).filter((c) => c.projectId === p.id).length;
   askDelete(T("project.delete.title", p.name), T("project.delete.text", n, p.path), p.name, () => {
@@ -4566,6 +4592,7 @@ bridge.listen((m) => {
       }
       break;
     case "toast": toast(m.text, m.error ? 6000 : 2600); break;
+    case "sshPassphrase": askSshPassphrase(m); break;
     case "gitRepos": gitRepos(m); break;
     case "gitState": gitState(m); break;
     case "gitBusy": git.busy = m.busy; renderGit(); break;

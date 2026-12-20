@@ -1512,7 +1512,6 @@
   "update.echoFastflowlmNeedsThe": "echo 'FastFlowLM braucht den NPU-Treiber (amdxdna) und XRT aus der Paketquelle ppa:lemonade-team/stable.'\n",
   "update.echoFlmValidateEcho": "echo; flm validate || echo 'flm validate meldet ein Problem – evtl. erst nach einem Neustart in Ordnung.'",
   "update.echoRNechoError": "echo.\r\necho Fehler beim Installieren - neuer Versuch in 5 Sekunden (%tries% von 3 fehlgeschlagen) ...\r\n",
-  "status.updatePrograms": "Aktualisieren",
   "update.programAsk": "Neue Versionen installieren?\n\n{0}",
   "update.programAskClose": "{0} wird dafür geschlossen und danach neu gestartet.",
   "update.programAskManager": "Der Manager startet danach neu. Modelle werden dabei entladen.",

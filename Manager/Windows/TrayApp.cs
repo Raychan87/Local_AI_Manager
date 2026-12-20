@@ -225,7 +225,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
             window.DeleteOldClicked += w => _ = controller.DeleteOldAsync(w);
             window.RollbackClicked += w => _ = controller.RollbackAsync(w);
             window.RestartSwapClicked += () => _ = controller.RestartSwapNowAsync();
-            window.ProgramUpdateClicked += () => _ = UpdateProgramsAsync();
+            window.ProgramUpdateClicked += key => _ = UpdateProgramsAsync(key);
         }
         if (!window.Visible)
         {
@@ -417,11 +417,11 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         Exit();
     }
 
-    private async Task UpdateProgramsAsync()
+    private async Task UpdateProgramsAsync(string key)
     {
         // Pfad vor dem Tausch merken: danach heißt die laufende exe *.old
         string exe = Path.Combine(Paths.Root, "Local_AI_Manager.exe");
-        if (await controller.UpdateProgramsAsync()) await RestartAsync(exe);
+        if (await controller.UpdateProgramsAsync(key)) await RestartAsync(exe);
     }
 
     /// <summary>Neu starten (nach dem Sprachwechsel): wie Beenden, danach eine neue Instanz mit --restart,

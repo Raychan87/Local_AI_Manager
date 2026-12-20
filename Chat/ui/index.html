@@ -403,6 +403,20 @@
 
 <!-- Rückfrage „Projekt löschen“: Chats behalten oder samt Chats löschen; Projektordner und freigegebene Ordner bleiben immer -->
 <!-- Bereich bzw. Projekt löschen: Bestätigung durch Eintippen des Namens (Nutzer 18.12.2026) -->
+<div id="sshDialog" class="modal" hidden>
+  <div class="modalContent">
+    <h2 data-t="git.ssh.title">Passphrase des SSH-Schlüssels</h2>
+    <p id="sshText"></p>
+    <label><span data-t="git.ssh.label">Passphrase</span><input id="sshPassphrase" type="password" autocomplete="off"></label>
+    <p data-t="git.ssh.hint" class="muted small">Bleibt nur im Speicher, bis der Chat beendet wird.</p>
+    <div class="bar">
+      <span class="spacer"></span>
+      <button data-t="common.cancel" id="sshCancel" class="btn flat">Abbrechen</button>
+      <button data-t="git.ssh.ok" id="sshOk" class="btn accent">Weiter</button>
+    </div>
+  </div>
+</div>
+
 <div id="deleteDialog" class="modal" hidden>
   <div class="modalContent">
     <h2 id="deleteTitle"></h2>

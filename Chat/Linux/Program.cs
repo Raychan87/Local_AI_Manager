@@ -7,6 +7,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // ssh fragt die Passphrase eines Git-Schlüssels ab (SSH_ASKPASS): ausgeben und sofort beenden, ohne Fenster
+        if (SshPassphrase.TryAnswerAskpass()) return Environment.ExitCode;
+
         // Alles in ~/.config/Local_AI/Chat (Einstellungen, Verläufe, Bilder, Oberfläche, Browser-Cache) – Standardwerte aus Settings
 
         // --data <Ordner>: eigener Ordner für alles (Verläufe, Einstellungen, Oberfläche) – z. B. für Tests oder Bildschirmfotos

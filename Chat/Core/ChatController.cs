@@ -74,6 +74,8 @@ internal sealed class ChatController : IDisposable
     private readonly Dictionary<string, TaskCompletionSource<bool>> confirmations = new();
     /// <summary>Offene Rückfragen mit Auswahl (ask_user): ID → Antworten je Frage, null = übersprungen.</summary>
     private readonly Dictionary<string, TaskCompletionSource<JsonArray?>> questions = new();
+    /// <summary>Offene Abfragen der SSH-Passphrase (Id → Antwort, null = abgebrochen).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<string?>> passphrases = new();
     /// <summary>Letzter Abruf der externen Anbieter (alle Modelle samt Erkennung, Fehler).</summary>
     private List<ProviderResult> providerResults = new();
     private bool providersLoaded;
@@ -91,6 +93,7 @@ internal sealed class ChatController : IDisposable
         this.settings = settings;
         CommandGuard.Settings = settings;
         GitClient.TrustedRepos = settings.TrustedRepos;
+        SshPassphrase.Ask = AskPassphraseAsync;
         browser =new BrowserTools(host.OpenBrowserAsync, () => settings.AdBlockEnabled);
         terminals = new TerminalManager(Post);
         // Gemeinsames Aussehen aller Local-AI-Programme; ändert es ein anderes Programm, zieht der Chat sofort nach
@@ -693,6 +696,10 @@ internal sealed class ChatController : IDisposable
                 case "fileDuplicate": UserFileAction(m!, "duplicate"); break;
                 case "fileDelete": await DeleteUserFileAsync(m!); break;
                 case "gitRepos": PostGitRepos(m!); break;
+                case "sshPassphraseAnswer":
+                    if (passphrases.TryRemove(m!["id"]?.GetValue<string>() ?? "", out var passphraseWait))
+                        passphraseWait.TrySetResult(m["passphrase"]?.GetValue<string>());
+                    break;
                 case "gitState": await PostGitStateAsync(m!); break;
                 case "gitFileDiff": await PostGitFileDiffAsync(m!); break;
                 case "gitShow": await PostGitShowAsync(m!); break;
@@ -1940,6 +1947,17 @@ internal sealed class ChatController : IDisposable
         catch (Exception ex) { AppLog.Error(ex); Post(new JsonObject { ["type"] = "toast", ["error"] = true, ["text"] = ex.Message }); }
         finally { Post(new JsonObject { ["type"] = "gitBusy", ["busy"] = false, ["action"] = action }); }
         await PostGitStateAsync(m);
+    }
+
+    /// <summary>Passphrase eines SSH-Schlüssels in der Oberfläche abfragen (Fenster mit Passwortfeld); null = abgebrochen.</summary>
+    private async Task<string?> AskPassphraseAsync(string keyPath)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        passphrases[id] = answer;
+        Post(new JsonObject { ["type"] = "sshPassphrase", ["id"] = id, ["key"] = keyPath });
+        try { return await answer.Task.WaitAsync(TimeSpan.FromMinutes(10)); }
+        catch (TimeoutException) { passphrases.TryRemove(id, out _); return null; }
     }
 
     private void PostLocations() => Post(new JsonObject

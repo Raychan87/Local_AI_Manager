@@ -22,7 +22,7 @@ and on the **NPU of AMD Ryzen AI** (FastFlowLM). The manager detects the hardwar
 
 ✅ works · 🧪 built, not tested yet
 
-Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0"). When a release has a newer version, the Manager shows it for all three in the status window under **Versions**; a click opens the release. On Windows, **Update** replaces outdated programs itself (only on click).
+Every program has its own version number, shown in the window title (e.g. "Local AI Manager 1.0.0"). When a release has a newer version, the Manager shows it for all three in the status window under **Versions**; a click on the name opens the release. On Windows, a click on **→ … (Update)** replaces that program itself, as with the tools (only on click).
 
 ## Local AI Manager
 
@@ -143,7 +143,7 @@ Your knowledge lives as Markdown in a folder. The AI reads and maintains it itse
 | Protection         | Against hidden instructions on web pages: keys and passwords redacted as [SECRET], nothing secret leaves the PC, web content counts as data only, browser downloads only after confirmation (saved to **Output**) |
 | Files              | share folders, read/write with confirmation and diff, terminal commands; in the file panel create folders/files, drag (also from Explorer), edit Markdown in the rendered view (click checkboxes); in the **Changed** tab **↶ Undo** any single step of the AI (later changes stay)|
 | Terminal           | **⌨ Terminal** button or the arrow at the bottom (Ctrl+`): a real console as in VS Code – PowerShell, cmd, Git Bash (Linux: bash), several as tabs, colors and tab completion; the **AI** tab shows the AI's commands live and highlighted (Linux untested) |
-| Git                | **Git** tab: stage changes per file, commit, fetch/pull/push, history; accounts per server (SSH key or token in Git Credential Manager)                   |
+| Git                | **Git** tab: stage changes per file, commit, fetch/pull/push, history; accounts per server (SSH key, also with passphrase, or token in Git Credential Manager)                   |
 | Documents          | PDF, Word, Excel, PowerPoint, OpenDocument: layout-preserving text, tables, pages and charts as images (with vision models); attachments deleted on request; size: images up to 50 MB, videos up to 200 MB, otherwise up to 1 GB |
 | Animations         | GIF, animated WebP, MP4, WebM: models with video (🎞) get a video (GIF/WebP converted with ffmpeg, otherwise recorded in the chat), models with image understanding (👁) 12 frames in order |
 | Creating files     | Word, Excel (real numbers) and PDF from text and tables; each file as a card in the chat (**Open**, **Save as**, **Show in folder**); stored in the chat's **Output** folder, deleted with the chat |

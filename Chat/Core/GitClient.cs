@@ -113,13 +113,20 @@ internal static class GitClient
             if (account.AuthorName.Trim().Length > 0) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("user.name=" + account.AuthorName.Trim()); }
             if (account.Email.Trim().Length > 0) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("user.email=" + account.Email.Trim()); }
             if (account.UserName.Trim().Length > 0) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("credential.username=" + account.UserName.Trim()); }
-            if (account.SshKey.Trim().Length > 0)
-                psi.Environment["GIT_SSH_COMMAND"] = $"ssh -i \"{account.SshKey.Trim().Replace('\\', '/')}\" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new";
         }
         foreach (string a in args) psi.ArgumentList.Add(a);
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         psi.Environment["LC_ALL"] = "C";   // Meldungen englisch und gleichbleibend (zum Auswerten)
         if (!interactive) { psi.Environment["GCM_INTERACTIVE"] = "never"; psi.Environment["GIT_ASKPASS"] = ""; psi.Environment["SSH_ASKPASS"] = ""; }
+        string key = account?.SshKey.Trim() ?? "";
+        if (key.Length > 0)
+        {
+            // Schlüssel mit Passphrase: ssh holt sie per Askpass vom Chat (BatchMode würde das verbieten); sonst nie fragen
+            string ask = SshPassphrase.Apply(psi, key)
+                ? "-o BatchMode=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o NumberOfPasswordPrompts=1"
+                : "-o BatchMode=yes";
+            psi.Environment["GIT_SSH_COMMAND"] = $"ssh -i \"{key.Replace('\\', '/')}\" -o IdentitiesOnly=yes {ask} -o StrictHostKeyChecking=accept-new";
+        }
 
         using var p = new Process { StartInfo = psi };
         try { p.Start(); }
@@ -406,18 +413,32 @@ internal static class GitClient
     }
 
     public static Task<GitResult> FetchAsync(string repo, GitAccount? account, bool interactive, CancellationToken ct) =>
-        RunAsync(repo, ["fetch", "--prune"], account, interactive, ct, 300);
+        RemoteAsync(repo, ["fetch", "--prune"], account, interactive, ct);
 
     /// <summary>Nur vorspulen (fast-forward): keine Merge-Commits, keine Konflikte im Chat.</summary>
     public static Task<GitResult> PullAsync(string repo, GitAccount? account, bool interactive, CancellationToken ct) =>
-        RunAsync(repo, ["pull", "--ff-only"], account, interactive, ct, 300);
+        RemoteAsync(repo, ["pull", "--ff-only"], account, interactive, ct);
 
     /// <summary>Push; ohne Upstream mit -u auf origin (gleicher Branch-Name).</summary>
     public static async Task<GitResult> PushAsync(string repo, GitAccount? account, bool interactive, CancellationToken ct)
     {
         GitStatus s = await StatusAsync(repo, ct);
         return s.Upstream != null
-            ? await RunAsync(repo, ["push"], account, interactive, ct, 300)
-            : await RunAsync(repo, ["push", "-u", "origin", "HEAD"], account, interactive, ct, 300);
+            ? await RemoteAsync(repo, ["push"], account, interactive, ct)
+            : await RemoteAsync(repo, ["push", "-u", "origin", "HEAD"], account, interactive, ct);
+    }
+
+    /// <summary>Befehl mit Verbindung zum Server: vorher die Passphrase des SSH-Schlüssels sichern, bei Ablehnung vergessen.</summary>
+    private static async Task<GitResult> RemoteAsync(string repo, string[] args, GitAccount? account, bool interactive, CancellationToken ct)
+    {
+        if (await SshPassphrase.EnsureAsync(account) is string problem) return new GitResult(1, "", problem);
+        GitResult r = await RunAsync(repo, args, account, interactive, ct, 300);
+        if (!r.Ok && account?.SshKey.Trim() is { Length: > 0 } key && r.Err.Contains("Permission denied (publickey)", StringComparison.Ordinal)
+            && SshPassphrase.IsEncrypted(key))
+        {
+            SshPassphrase.Forget(key);
+            return new GitResult(r.Code, r.Out, r.Err.TrimEnd() + "\n" + Lang.T("git.ssh.rejected"));
+        }
+        return r;
     }
 }
