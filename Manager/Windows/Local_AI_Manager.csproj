@@ -20,6 +20,13 @@
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Fuchs (AssistantWindow.cs): Animationen als PNG-Bögen, 1x für 100 % und 2x für höhere Bildschirmskalierung -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\Assistant\animations.json" LogicalName="Assistant/animations.json" />
+    <EmbeddedResource Include="..\Assistant\1x\*.png" LogicalName="Assistant/1x/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Assistant\2x\*.png" LogicalName="Assistant/2x/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Core\Local_AI_Manager.Core.csproj" />
   </ItemGroup>

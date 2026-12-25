@@ -629,6 +629,7 @@ internal sealed class ManagerController : IDisposable
             z.SearchRunning = SearXng.Running;
             z.SearchReady = SearXng.Ready;
             z.SearchError = SearXng.Error;
+            z.LastSearch = SearXng.LastSearch;
             z.Hidden = SwapClient.Hidden;
 
             (z.RamUsedGb, z.RamTotalGb) = SystemInfo.Ram();

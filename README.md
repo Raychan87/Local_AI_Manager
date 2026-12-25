@@ -30,6 +30,8 @@ Sets everything up and keeps it current. One click on the tray icon shows what t
 
 <img src="docs/images/manager-status-en.png" alt="Status window" width="460">
 
+On Windows a small **fox** shows the same: it sits on the status window, on the taskbar or freely on the desktop, paints while images are made, types during answers and reports errors and new updates in a speech bubble. Drag to move it; what it does on standby is set in **Settings → Fox**; to turn it off: tray menu → **Show the fox** – *new, not tested yet*
+
 ### Models
 
 <img src="docs/images/manager-models-en.png" alt="Models window" width="900">

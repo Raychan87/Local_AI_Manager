@@ -30,6 +30,8 @@ Richtet alles ein und hält es aktuell. Ein Klick auf das Tray-Symbol zeigt, was
 
 <img src="docs/images/manager-status.png" alt="Statusfenster" width="460">
 
+Unter Windows zeigt ein kleiner **Fuchs** dasselbe: Er sitzt auf dem Statusfenster, auf der Taskleiste oder frei auf dem Desktop, malt bei Bildern, tippt bei Antworten und meldet Fehler und neue Updates in einer Sprechblase. Ziehen verschiebt ihn; was er im Standby tut, steht unter **Einstellungen → Fuchs**; aus: Tray-Menü → **Fuchs anzeigen** – *neu, noch ungetestet*
+
 ### Modelle
 
 <img src="docs/images/manager-models.png" alt="Fenster Modelle" width="900">

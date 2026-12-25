@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Local_AI_Manager;
 
@@ -54,6 +55,9 @@ internal sealed class SearXng : IDisposable
     public bool Running => process is { HasExited: false };
     public bool Ready { get; private set; }
     public string? Error { get; private set; }
+    /// <summary>Zeitpunkt der letzten Suchanfrage (das Startskript meldet jede mit <see cref="SearchMark"/>).</summary>
+    public DateTime LastSearch { get; private set; }
+    private const string SearchMark = "@local-ai-search";
 
     /// <summary>Jeden Takt: starten bzw. stoppen und prüfen, ob der Dienst antwortet; nach einem Absturz neu starten.</summary>
     public async Task SyncAsync(bool wanted)
@@ -131,6 +135,7 @@ internal sealed class SearXng : IDisposable
             DataReceivedEventHandler write = (_, e) =>
             {
                 if (e.Data == null) return;
+                if (e.Data == SearchMark) { LastSearch = DateTime.Now; return; }   // nur Meldung, nicht ins Protokoll
                 lock (logLock) { try { log?.WriteLine(e.Data); } catch { } }
             };
             p.OutputDataReceived += write;
@@ -182,7 +187,7 @@ internal sealed class SearXng : IDisposable
     /// <summary>Startskript immer neu schreiben; Einstellungen nur, wenn sie fehlen (geheimer Schlüssel bleibt).</summary>
     private static void WriteFiles()
     {
-        File.WriteAllText(ServeFile, ServeScript, new UTF8Encoding(false));
+        File.WriteAllText(ServeFile, ServeScript.Replace("{unauthorized}", JsonSerializer.Serialize(Lang.T("update.apiKeyMissingOr"))), new UTF8Encoding(false));
         if (File.Exists(SettingsFile)) return;
         string secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         File.WriteAllText(SettingsFile, SettingsTemplate.Replace("{secret}", secret), new UTF8Encoding(false));
@@ -239,7 +244,9 @@ internal sealed class SearXng : IDisposable
                     kind, _, value = (environ.get("HTTP_AUTHORIZATION") or "").strip().partition(" ")
                     if not KEY or kind.lower() != "bearer" or not hmac.compare_digest(value.strip().encode("utf-8"), KEY):
                         start_response("401 Unauthorized", [("Content-Type", "text/plain; charset=utf-8")])
-                        return [Lang.T("update.apiKeyMissingOr").encode("utf-8")]
+                        return [{unauthorized}.encode("utf-8")]
+                if environ.get("PATH_INFO") == "/search":
+                    print("@local-ai-search", flush=True)   # nur dass gesucht wird, nicht wonach (Anzeige im Manager)
                 return inner(environ, start_response)
             return wsgi
 

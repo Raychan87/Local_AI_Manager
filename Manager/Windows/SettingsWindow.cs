@@ -6,11 +6,12 @@ namespace Local_AI_Manager;
 ///                      Verknüpfung auf dem Desktop
 ///   Zugangsschlüssel – Civitai (CIVITAI_TOKEN) und Hugging Face (HF_TOKEN) setzen, LLAMA_SWAP_KEY anzeigen/kopieren
 ///   Ports            – Ports von llama-swap, Bild-MCP und SearXNG (ports.json, gemeinsam mit Chat und Translate)
+///   Fuchs            – anzeigen, was er im Standby tut, wie oft und wann er schläft
 /// Ein „Speichern“ unten gilt für alle Reiter; die Desktop-Verknüpfung wirkt sofort.
 /// </summary>
 internal sealed class SettingsWindow : WindowBase
 {
-    private static readonly string[] TabNames = { Lang.T("settings.general"), Lang.T("settings.accessKeys"), "Ports" };
+    private static readonly string[] TabNames = { Lang.T("settings.general"), Lang.T("settings.accessKeys"), "Ports", Lang.T("settings.fox") };
     private static readonly string[] ThemeNames = { Lang.T("settings.likeSystem"), Lang.T("settings.light"), Lang.T("settings.dark") };   // Reihenfolge wie AppTheme
     private static readonly string[] ShapeNames = { Lang.T("settings.round"), Lang.T("settings.square") };   // Reihenfolge wie AppShape
 
@@ -18,7 +19,9 @@ internal sealed class SettingsWindow : WindowBase
     private readonly List<Panel> pages = new();
     private readonly ComboBox theme, shape, language;
     private readonly AccentPicker accent;
-    private readonly CheckBox autostart;
+    private readonly CheckBox autostart, assistant, foxOnlyStatus;
+    private readonly ComboBox foxPose, foxPace, foxSleep;
+    private readonly List<(string Game, CheckBox Box)> foxGames = new();
     private readonly List<(string Name, TextBox Field)> keyFields = new();
     private readonly NumberBox swapPort, mcpPort, searchPort;
     private readonly Func<int, int, int, Task<string?>>? changePorts;
@@ -27,7 +30,7 @@ internal sealed class SettingsWindow : WindowBase
 
     /// <param name="changePorts">Neue Ports übernehmen (llama-swap und Bild-MCP neu starten); Fehlertext oder null.
     /// null (z. B. aus dem Civitai-Fenster): Ports nur anzeigen.</param>
-    /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports.</param>
+    /// <param name="startTab">Reiter beim Öffnen: 0 = Allgemein, 1 = Zugangsschlüssel, 2 = Ports, 3 = Fuchs.</param>
     public SettingsWindow(Icon icon, string swapKey, Func<int, int, int, Task<string?>>? changePorts = null, int startTab = 0)
         : base(Lang.T("settings.localAiManagerSettings"), icon)
     {
@@ -112,6 +115,35 @@ internal sealed class SettingsWindow : WindowBase
             Lang.T("settings.onTheNewPorts"), width));
         ports.Controls.Add(HintLabel(Lang.T("settings.chatAndTranslateOn") +
             Lang.T("settings.menuVsCodeConfiguration"), width));
+
+        // ---------------- Reiter „Fuchs“
+        var fox = NewPage();
+        assistant = new CheckBox { Text = Lang.T("settings.showFox"), AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
+        fox.Controls.Add(Section(Lang.T("settings.fox")));
+        fox.Controls.Add(assistant);
+        foxOnlyStatus = new CheckBox { Text = Lang.T("settings.fox.onlyStatus"), AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
+        fox.Controls.Add(foxOnlyStatus);
+        fox.Controls.Add(HintLabel(Lang.T("settings.fox.hint"), width));
+
+        foxPose = Dropdown(S(300), AssistantIdle.PoseChoices.Select(p => Lang.T("settings.fox.pose." + p)).ToArray());   // Reihenfolge wie PoseChoices
+        foxPace = Dropdown(S(300), Enum.GetValues<AssistantPace>().Select(p => Lang.T("settings.fox.pace." + p.ToString().ToLowerInvariant())).ToArray());   // Reihenfolge wie AssistantPace
+        foxSleep = Dropdown(S(300), AssistantIdle.SleepChoices.Select(m => m == 0 ? Lang.T("settings.fox.sleep.never") : Lang.T("settings.fox.sleep.after", m)).ToArray());
+        int foxCaption = new[] { Lang.T("settings.fox.pose"), Lang.T("settings.fox.pace"), Lang.T("settings.fox.sleep") }.Max(t => TextRenderer.MeasureText(t, Font).Width) + S(12);
+        Label FoxCaption(string text) => new() { Text = text, AutoSize = false, Width = foxCaption, Height = S(32), TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty };
+        fox.Controls.Add(Section(Lang.T("settings.fox.idle")));
+        fox.Controls.Add(TextLine(FoxCaption(Lang.T("settings.fox.pose")), foxPose));
+        fox.Controls.Add(HintLabel(Lang.T("settings.fox.idle.hint"), width));
+        foreach (string game in AssistantIdle.AllGames)
+        {
+            var box = new CheckBox { Text = Lang.T("settings.fox.game." + game), AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
+            foxGames.Add((game, box));
+            fox.Controls.Add(box);
+        }
+
+        fox.Controls.Add(Section(Lang.T("settings.fox.times")));
+        fox.Controls.Add(TextLine(FoxCaption(Lang.T("settings.fox.pace")), foxPace));
+        fox.Controls.Add(TextLine(FoxCaption(Lang.T("settings.fox.sleep")), foxSleep));
+        fox.Controls.Add(HintLabel(Lang.T("settings.fox.sleep.hint"), width));
 
         // ---------------- Reiterleiste oben
         var tabBar = new TableLayoutPanel
@@ -241,6 +273,14 @@ internal sealed class SettingsWindow : WindowBase
         accent.Selected = Appearance.Accent;
         language.SelectedIndex = Math.Max(0, Lang.Choices.ToList().FindIndex(c => c.Value == Lang.Setting));
         autostart.Checked = Autostart.Active;
+        assistant.Checked = AssistantSettings.Enabled;
+        AssistantIdle idle = AssistantSettings.Idle;
+        foreach (var (game, box) in foxGames) box.Checked = idle.Games.Contains(game);
+        foxOnlyStatus.Checked = AssistantSettings.OnlyWithStatus;
+        foxPose.SelectedIndex = Array.IndexOf(AssistantIdle.PoseChoices, idle.Pose);
+        foxPace.SelectedIndex = (int)idle.Pace;
+        int sleep = Array.IndexOf(AssistantIdle.SleepChoices, idle.SleepMinutes);
+        foxSleep.SelectedIndex = sleep >= 0 ? sleep : Array.IndexOf(AssistantIdle.SleepChoices, AssistantIdle.Default.SleepMinutes);
         foreach (var (name, field) in keyFields) field.Text = AccessKeys.Read(name) ?? "";
         swapPort.Value = LocalPorts.Swap;
         mcpPort.Value = LocalPorts.Mcp;
@@ -261,6 +301,15 @@ internal sealed class SettingsWindow : WindowBase
             if (autostart.Checked != Autostart.Active) Autostart.Set(autostart.Checked);
         }
         catch (Exception ex) { problems.Add(Lang.T("settings.autostart") + ex.Message); }
+        try
+        {
+            AssistantSettings.Idle = new AssistantIdle(foxGames.Where(g => g.Box.Checked).Select(g => g.Game).ToArray(),
+                (AssistantPace)Math.Max(0, foxPace.SelectedIndex), AssistantIdle.SleepChoices[Math.Max(0, foxSleep.SelectedIndex)],
+                AssistantIdle.PoseChoices[Math.Max(0, foxPose.SelectedIndex)]);
+            AssistantSettings.OnlyWithStatus = foxOnlyStatus.Checked;
+            AssistantSettings.Enabled = assistant.Checked;
+        }
+        catch (Exception ex) { problems.Add(Lang.T("settings.fox") + ": " + ex.Message); }
         try
         {
             foreach (var (name, field) in keyFields) AccessKeys.Set(name, field.Text);

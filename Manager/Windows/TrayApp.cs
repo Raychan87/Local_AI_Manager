@@ -10,7 +10,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
 {
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu;
-    private readonly ToolStripMenuItem startItem, stopItem;
+    private readonly ToolStripMenuItem startItem, stopItem, assistantItem;
     private readonly ToolStripMenuItem[] comfyItems;   // nur mit ComfyUI wählbar
     private readonly System.Windows.Forms.Timer tick;
     private readonly ManagerController controller;
@@ -20,6 +20,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
     private readonly RegisteredWaitHandle waitForShow;
 
     private StatusWindow? window;
+    private AssistantWindow? assistant;   // Fuchs, null = ausgeschaltet
     private Led? currentLed;
 
     public TrayApp(EventWaitHandle show, string? newKey = null)
@@ -68,6 +69,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         menu.Items.Add(Item(Lang.T("tray.copyApiKey"), (_, _) => CopyKey()));
         menu.Items.Add(Item(Lang.T("tray.vsCodeConfig"), (_, _) => OpenVsCode()));
         menu.Items.Add(Item(Lang.T("tray.checkForUpdates"), async (_, _) => await controller.CheckUpdatesAsync()));
+        assistantItem = Item(Lang.T("tray.showFox"), (_, _) => ToggleAssistant());
+        menu.Items.Add(assistantItem);
         menu.Items.Add(Item(Lang.T("tray.settings"), (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(Lang.T("tray.quitAiIsStopped"), async (_, _) => await ExitAsync()));
@@ -75,7 +78,11 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         startItem.ToolTipText = Lang.T("tray.startLlamaSwapThe");
         stopItem.ToolTipText = Lang.T("tray.stopLlamaSwapAll");
         menu.ShowItemToolTips = true;
-        menu.Opening += (_, _) => UpdateServiceItems(SwapClient.ProcessRunning());
+        menu.Opening += (_, _) =>
+        {
+            UpdateServiceItems(SwapClient.ProcessRunning());
+            assistantItem.Checked = AssistantSettings.Enabled;
+        };
 
         tray = new NotifyIcon
         {
@@ -98,6 +105,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         // Aussehen geändert (hier, in Chat oder Translate): Ereignis kommt aus einem anderen Thread
         Appearance.Changed += OnAppearanceChanged;
+        AssistantSettings.Changed += ApplyAssistant;
+        ApplyAssistant();
 
         // Eigene ComfyUI-Knoten verknüpfen (auch nach Verschieben/Kopieren des Local_AI-Ordners)
         controller.CheckCustomNodes();
@@ -192,6 +201,7 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         }
         tray.Text = z.ShortText();
         UpdateServiceItems(z.SwapRunning || z.SwapStarting);
+        assistant?.Update(z);
         if (window is { IsDisposed: false })
         {
             if (z.ModelList != null) window.SetModels(z.ModelList);
@@ -238,11 +248,40 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         _ = RefreshDisplayAsync();
     }
 
+    // ------------------------------------------------------------------ Fuchs
+
+    /// <summary>Fuchs nach der Einstellung zeigen oder entfernen.</summary>
+    private void ApplyAssistant()
+    {
+        if (!AssistantSettings.Enabled)
+        {
+            assistant?.Dispose();
+            assistant = null;
+            return;
+        }
+        if (assistant != null) return;
+        try
+        {
+            assistant = new AssistantWindow(menu, basis, () => window);
+            assistant.Clicked += ToggleWindow;
+        }
+        catch (Exception ex) { ManagerLog.Write("Fuchs startet nicht: " + ex); }   // Beiwerk: der Manager läuft auch ohne ihn
+    }
+
+    private void ToggleAssistant()
+    {
+        try { AssistantSettings.Enabled = !AssistantSettings.Enabled; }
+        catch (Exception ex) { Hint(Lang.T("settings.notEverythingSaved") + ex.Message, HintKind.Error); }
+    }
+
     // ------------------------------------------------------------------ Meldungen (IManagerHost)
 
-    public void Hint(string text, HintKind kind) =>
+    public void Hint(string text, HintKind kind)
+    {
+        if (kind == HintKind.Error) assistant?.ReportError(text);
         tray.ShowBalloonTip(3000, "Local AI Manager", text,
                             kind switch { HintKind.Error => ToolTipIcon.Error, HintKind.Warning => ToolTipIcon.Warning, _ => ToolTipIcon.Info });
+    }
 
     public Task<bool> AskAsync(string title, string text) =>
         Task.FromResult(MessageBox.Show(text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
@@ -412,6 +451,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         tick.Stop();
         tray.Text = Lang.T("tray.localAiManagerShutting");
         tray.Icon = ledIcons[Led.Yellow];
+        assistant?.Dispose();
+        assistant = null;
         window?.Hide();
         await controller.ShutdownAsync();
         Exit();
@@ -432,6 +473,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         tray.Text = Lang.T("tray.localAiManagerShutting");
         tray.Icon = ledIcons[Led.Yellow];
         settingsWindow?.Close();
+        assistant?.Dispose();
+        assistant = null;
         window?.Hide();
         await controller.ShutdownAsync();
         try { Process.Start(new ProcessStartInfo(exe ?? Environment.ProcessPath!, "--restart") { UseShellExecute = false }); }
@@ -447,6 +490,8 @@ internal sealed class TrayApp : ApplicationContext, IManagerHost
         Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         Appearance.Changed -= OnAppearanceChanged;
+        AssistantSettings.Changed -= ApplyAssistant;
+        assistant?.Dispose();   // vor dem Statusfenster, auf dem er sitzen kann
         tick.Stop();
         waitForShow.Unregister(null);
         controller.Dispose();
