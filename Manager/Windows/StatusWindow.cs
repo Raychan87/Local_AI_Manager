@@ -560,6 +560,8 @@ internal sealed class StatusWindow : Form
                 // fehlendes optionales Werkzeug: Akzentfarbe (kein Fehler); Pflicht-Werkzeug und Update rot
                 actions.Add((missing ? Lang.T("status.install") : "→ " + v.IsNew + " (Update)", fText,
                              missing && !Updater.Required(v.Tool) ? ThemeColors.Accent : ThemeColors.Red, ToolAction.Update, true));
+            else if (v.RestOnly)   // Programm aktuell, Engines (Strata) bzw. Pakete (ComfyUI) nicht: Klick startet das Update noch einmal
+                actions.Add(("→ " + v.RestName + " (Update)", fText, ThemeColors.Red, ToolAction.Update, true));
             // „→ Version (Downgrade)“ (grau), wenn sich die alte Version zurückspielen lässt
             if (!running && Updater.RollbackSource(v.Tool) != null)
                 actions.Add(("→ " + (v.Previous != null ? Updater.ShortVersion(v.Previous) : Lang.T("status.oldVersion")) + " (Downgrade)", fText, ThemeColors.Dimmed, ToolAction.Rollback, true));
@@ -622,7 +624,7 @@ internal sealed class StatusWindow : Form
             int versionRight = two ? (int)plan.Right : lineRight;
             TextRenderer.DrawText(g!, inst, fText, new Rectangle(versionRight - gi.Width, y, gi.Width, h),
                                   missing ? (Updater.Required(v.Tool) ? ThemeColors.Red : ThemeColors.Dimmed)
-                                        : v.IsNew == null ? ThemeColors.Green : ThemeColors.Text, AlignRight);
+                                        : v.IsNew == null && !v.RestOnly ? ThemeColors.Green : ThemeColors.Text, AlignRight);
             TextRenderer.DrawText(g!, v.Name, fText, new Rectangle(S(16), y, S(110), h), ThemeColors.Text, AlignLeft);
             int nameWidth = TextRenderer.MeasureText(v.Name, fText).Width;
             var nameField = new Rectangle(S(16), y, nameWidth, h);
@@ -723,6 +725,7 @@ internal sealed class StatusWindow : Form
                     ToolAction.Uninstall => Updater.ToolName(w) + Lang.T("status.uninstallDots"),
                     ToolAction.DeleteOld => Lang.T("status.deleteOldVersionsOf") + Updater.ToolName(w) + Lang.T("status.text"),
                     ToolAction.Rollback => RollbackTip(w),
+                    ToolAction.Update when z.Versions.FirstOrDefault(x => x.Tool == w) is { RestOnly: true, Rest.Details: { Length: > 0 } details } => details,
                     ToolAction.OpenRepo => Lang.T("status.openTheGithubPage") + Updater.ToolName(w) + Lang.T("status.text2"),
                     _ => null,
                 }

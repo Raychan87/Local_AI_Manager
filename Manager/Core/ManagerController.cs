@@ -936,8 +936,14 @@ internal sealed class ManagerController : IDisposable
         string text = updated
             ? Lang.T("manager.askInstall", name, v?.IsNew ?? "", Updater.Description(w))
               + (w is Tool.ComfyUI or Tool.Strata or Tool.ExLlama or Tool.Flm or Tool.Basalt ? Lang.T("manager.nNllamaSwapIs") : "")
+            : v is { RestOnly: true, Tool: Tool.ComfyUI }
+              ? Lang.T("manager.askComfyPackages", v.Installed, v.Rest!.Details)
+                + Lang.T("manager.comfyuiIsUnloadedFor") + Lang.T("manager.keepWindowOpen")
+            : v is { RestOnly: true }
+              ? (v.Rest!.Details.Length > 0 ? Lang.T("manager.askStrataEngines", v.Rest.Details) : Lang.T("manager.askStrataRetry"))
+                + Lang.T("manager.strataIsStoppedFor")
             : Lang.T("manager.askUpdate", name, v?.Installed ?? "?", v?.IsNew ?? Lang.T("manager.newestVersion"))
-              + (w == Tool.ComfyUI ? Lang.T("manager.comfyuiIsUnloadedFor")
+              + (w == Tool.ComfyUI ? Lang.T("manager.comfyuiIsUnloadedFor") + Lang.T("manager.keepWindowOpen")
                  : w == Tool.Strata ? Lang.T("manager.strataIsStoppedFor")
                  : w == Tool.ExLlama ? Lang.T("manager.allModelsAreUnloaded")
                  : w == Tool.Ffmpeg ? Lang.T("manager.theOldVersionIs")
@@ -972,6 +978,9 @@ internal sealed class ManagerController : IDisposable
             await host.MessageAsync("Local AI Manager", Lang.T(updated ? "manager.installFailed" : "manager.updateFailed", name, error),
                                     HintKind.Error);
         await Updater.CheckAsync();
+        // „strata update“ kann ohne Fehler enden und die Engines trotzdem alt lassen (z. B. Rückfrage im Fenster verneint)
+        if (w == Tool.Strata && error == null && Updater.Lines.FirstOrDefault(x => x.Tool == w) is { RestOnly: true })
+            host.Hint(Lang.T("manager.strataEnginesStillOld"), HintKind.Warning);
         await host.RefreshDisplayAsync();
     }
 

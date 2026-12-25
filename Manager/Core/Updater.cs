@@ -10,7 +10,20 @@ namespace Local_AI_Manager;
 internal enum Tool { LlamaSwap, LlamaCpp, ComfyUI, Ffmpeg, Strata, ExLlama, Flm, SearXng, Basalt }
 
 /// <summary>Previous = Version der alten Version (…_alt), die sich zurückspielen lässt; null = keine bzw. unbekannt.</summary>
-internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error, string? Previous = null);
+/// <summary>
+/// Teile, die ein Update zurückgelassen hat, obwohl das Programm selbst schon neu ist (Strata: Engines, ComfyUI: Python-Pakete).
+/// Details: je Zeile „Name: alt → neu“; leer = das letzte Update ist gescheitert und der Stand unbekannt.
+/// </summary>
+internal sealed record UpdateRest(string Details);
+
+internal sealed record VersionRow(Tool Tool, string Name, string? Installed, string? IsNew, string? Error, string? Previous = null, UpdateRest? Rest = null)
+{
+    /// <summary>Das Programm selbst ist aktuell, nur der Rest ist es nicht (ein normales Update nimmt ihn sonst mit).</summary>
+    public bool RestOnly => Installed != null && IsNew == null && Rest != null;
+
+    /// <summary>Text des Links: „Engines“ bzw. „Pakete“.</summary>
+    public string RestName => Lang.T(Tool == Tool.Strata ? "status.strataEngines" : "status.comfyPackages");
+}
 
 /// <summary>
 /// Versionen von llama-swap, llama.cpp, ComfyUI, ffmpeg, Strata, exllamav3 und FastFlowLM ermitteln, mit GitHub vergleichen, aktualisieren –
@@ -172,6 +185,8 @@ internal sealed partial class Updater : IDisposable
                 string want = (await LlamaVariantAsync()).Key;
                 if (InstalledLlamaVariant() is string have && have != want) llamaWanted = want;
             }
+            // Strata-Engines nebenher prüfen (dauert einige Sekunden)
+            Task<(UpdateRest? Engines, string? Error)>? engineCheck = Exists(Tool.Strata) ? CheckStrataEnginesAsync() : null;
             foreach (var (w, name, repo) in Items)
             {
                 if (!Shown(w)) continue;
@@ -209,7 +224,14 @@ internal sealed partial class Updater : IDisposable
                     if (w == Tool.LlamaCpp && tag != null && llamaWanted != null) updated = $"{tag} {VariantLabel(llamaWanted)}";
                 }
                 catch (Exception ex) { error ??= "GitHub: " + ex.Message; }
-                state[w] = new VersionRow(w, name, inst, updated, error, previous);
+                UpdateRest? rest = null;
+                if (w == Tool.Strata && engineCheck != null)
+                {
+                    (rest, string? engineError) = await engineCheck;
+                    error ??= engineError;
+                }
+                if (w == Tool.ComfyUI && inst != null) rest = CheckComfyPackages();
+                state[w] = new VersionRow(w, name, inst, updated, error, previous, rest);
                 // Ergebnis ins Protokoll: mit Fehler sofort (z. B. GitHub antwortet nicht), sonst nur als Vorgeschichte im Speicher
                 (error != null ? (Action<string>)ManagerLog.Write : ManagerLog.Info)($"Versionen: {name} installiert {inst ?? "–"}, GitHub {latest ?? "–"}" +
                                  (updated != null ? $" → Update {updated}" : "") + (error != null ? Lang.T("update.error0", error) : ""));
@@ -572,8 +594,9 @@ internal sealed partial class Updater : IDisposable
         ProgressInfo = Lang.T("update.updatingComfyuiConsoleWindow");
         // Stabile Version (letzter Release-Tag), danach fehlende Python-Pakete nachinstallieren
         int code = await VisibleAsync("cmd.exe",
-            "/c title ComfyUI-Update && update_comfyui_stable.bat nopause && " +
+            $"/c title ComfyUI-Update - {Lang.T("update.doNotCloseWindow")} && update_comfyui_stable.bat nopause && " +
             "..\\python_embeded\\python.exe -s -m pip install -r ..\\ComfyUI\\requirements.txt", upd);
+        if (code == WindowClosed) throw new Exception(Lang.T("update.comfyWindowClosed"));
         if (code != 0) throw new Exception(Lang.T("update.updateScriptEndedWith", code));
         await RecipeNodesAsync();   // fehlende Zusatzknoten und Pakete nachholen (ältere Installationen)
     }
@@ -585,6 +608,7 @@ internal sealed partial class Updater : IDisposable
         else await Task.Run(() => Platform.StopStrata(30000));
         ProgressInfo = OperatingSystem.IsWindows() ? Lang.T("update.updatingStrataConsoleWindow") : Lang.T("update.updatingStrataTerminalWindow");
         int code = await Platform.TerminalAsync("strata update", "Strata-Update", Paths.Root, Paths.Log("strata-update.log"));
+        strataUpdateFailed = code != 0;
         if (code != 0) throw new Exception(Lang.T("update.strataUpdateEndedWith", code));
     }
 
@@ -680,11 +704,12 @@ internal sealed partial class Updater : IDisposable
     {
         ProgressInfo = Lang.T("update.installingPythonPackagesFor");
         int code = OperatingSystem.IsWindows()
-            ? await VisibleAsync("cmd.exe", "/c title ComfyUI-Pakete && python_embeded\\python.exe -s -m pip install matplotlib && " +
+            ? await VisibleAsync("cmd.exe", $"/c title ComfyUI-Pakete - {Lang.T("update.doNotCloseWindow")} && python_embeded\\python.exe -s -m pip install matplotlib && " +
                                  "python_embeded\\python.exe -s -m pip install --no-deps " + DetectPackages, Paths.ComfyUI)
             : await Platform.TerminalAsync("set -e\nvenv/bin/python -m pip install matplotlib\n" +
                                            "venv/bin/python -m pip install --no-deps " + DetectPackages,
                                            "ComfyUI-Pakete", Paths.ComfyUI, Paths.Log("comfyui-packages.log"));
+        if (code == WindowClosed) throw new Exception(Lang.T("update.comfyWindowClosed"));
         if (code != 0) throw new Exception(Lang.T("update.pythonPackagesForThe", code));
     }
 

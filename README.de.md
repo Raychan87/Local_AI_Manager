@@ -22,7 +22,7 @@ und auf der **NPU von AMD Ryzen AI** (FastFlowLM). Der Manager erkennt die Hardw
 
 ✅ läuft · 🧪 gebaut, noch ungetestet
 
-Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local AI Manager 1.0.0“). Gibt es im Release eine neue Version, zeigt der Manager das für alle drei im Statusfenster unter **Versionen**; ein Klick auf den Namen öffnet das Release. Unter Windows tauscht ein Klick auf **→ … (Update)** das Programm selbst aus, wie bei den Werkzeugen (nur auf Klick).
+Jedes Programm hat eine eigene Versionsnummer, sie steht im Fenstertitel (z. B. „Local AI Manager 1.0.0“). Gibt es im Release eine neue Version, zeigt der Manager das für alle drei im Statusfenster unter **Versionen**; ein Klick auf den Namen öffnet das Release. Unter Windows tauscht ein Klick auf **→ … (Update)** das Programm selbst aus, wie bei den Werkzeugen (nur auf Klick). Er zeigt auch, wenn ein Update unvollständig blieb: bei Strata **→ Engines (Update)**, bei ComfyUI **→ Pakete (Update)**.
 
 ## Local AI Manager
 
