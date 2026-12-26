@@ -280,12 +280,14 @@ function codeOpen(path, newTab) {
 /**
  * Leere Seite („Unbenannt-1“), Wunsch des Nutzers 19.12.2026: ohne offene Datei immer eine (auto = als Vorschau, die die
  * nächste geöffnete Datei ersetzt), sonst über ＋. Speichern fragt nach Ort und Namen (Start im Projektordner).
+ * Im Namen steht die kleinste freie Nummer; die Kennung (path) zählt weiter und bleibt eindeutig.
  */
 let codeUntitledCount = 0;
 function codeNewPage(auto) {
   const s = codeSession(); if (!s) return;
-  const n = ++codeUntitledCount;
-  const t = { path: "untitled:" + n, name: T("codeView.untitled", n), untitled: true, writable: true, preview: !!auto, model: null };
+  let n = 1;
+  while (s.tabs.some((x) => x.untitled && x.number === n)) n++;
+  const t = { path: "untitled:" + ++codeUntitledCount, number: n, name: T("codeView.untitled", n), untitled: true, writable: true, preview: !!auto, model: null };
   s.tabs.push(t);
   codeActivate(t);
   codeEditorReady().then((monaco) => {

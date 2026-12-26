@@ -309,7 +309,13 @@ internal sealed partial class Updater
         try
         {
             var link = new FileInfo(p);
-            if (link.LinkTarget != null) { File.Delete(p); return null; }   // Verknüpfung: nur sie selbst
+            if (link.LinkTarget != null)   // Verknüpfung: nur sie selbst, nie ihr Ziel
+            {
+                // Windows: Verknüpfung auf einen Ordner (Junction) lässt sich nur als Ordner entfernen
+                if (OperatingSystem.IsWindows() && link.Attributes.HasFlag(FileAttributes.Directory)) Directory.Delete(p, false);
+                else File.Delete(p);
+                return null;
+            }
             if (File.Exists(p)) { File.SetAttributes(p, FileAttributes.Normal); File.Delete(p); return null; }
             if (!Directory.Exists(p)) return null;
             try { Directory.Delete(p, true); }

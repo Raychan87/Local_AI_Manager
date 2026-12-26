@@ -83,7 +83,8 @@ or extra. **+ LoRA file …** sets up a character from your own LoRA; the script
 | EXL3 models | `~/Local_AI/Data/Models/exl3/` | **Models** window → exllamav3 |
 | Strata models | Strata launcher | save a preset, the manager adds it |
 | NPU models | **Models …** → tab **FastFlowLM** (or menu → **NPU models (FastFlowLM) …**) | "+ Load model …" shows the FastFlowLM catalog; pick a size, "Download & add". The manager adds the model to llama-swap as "[FLM-NPU] …", reachable through the same API as every model. Name, context, unload time and request parameters can be set there; "Test" measures the speed. |
-| Basalt models | **Models …** → tab **Basalt** (NVIDIA Blackwell only) | "+ Load model …" shows the Basalt catalog; pick a family and a .basalt file, download. The file is then stored in `Data/Models/basalt`, the manager adds it to llama-swap as "[Basalt] …". Name, image, context and unload time can be set there – *not tested yet* |
+| Basalt models | **Models …** → tab **Basalt** (NVIDIA Blackwell only) | "+ Load model …" searches Hugging Face for Basalt repos from all providers (or by address); pick a repo, a .basalt file and the context – the list shows up to which context each file fits –, download. The file is then stored in `Data/Models/basalt`, the manager adds it to llama-swap as "[Basalt] …". Name, image, context and unload time can be set there – *not tested yet* |
+| LoRA for a GGUF model | **Models …** → tab *llama.cpp* → row **LoRA** | **search …** lists LoRAs (GGUF) for the base model and whether they fit; "Download as separate entry" leaves the original unchanged. Stored in `Data/Models/llama.cpp/lora` |
 | Image models | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | **ComfyUI** window → Models (sources in `ComfyUI-MCP/models.json`) |
 
 Deleted files go to the trash via `gio trash`.

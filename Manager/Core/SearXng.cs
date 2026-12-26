@@ -188,9 +188,17 @@ internal sealed class SearXng : IDisposable
     private static void WriteFiles()
     {
         File.WriteAllText(ServeFile, ServeScript.Replace("{unauthorized}", JsonSerializer.Serialize(Lang.T("update.apiKeyMissingOr"))), new UTF8Encoding(false));
-        if (File.Exists(SettingsFile)) return;
+        string name = JsonSerializer.Serialize(Lang.T("update.localAiSearch"));
+        if (File.Exists(SettingsFile))
+        {
+            // frühere Versionen schrieben hier Programmcode statt des Namens
+            const string wrong = "instance_name: Lang.T(\"update.localAiSearch\")";
+            string old = File.ReadAllText(SettingsFile);
+            if (old.Contains(wrong)) File.WriteAllText(SettingsFile, old.Replace(wrong, "instance_name: " + name), new UTF8Encoding(false));
+            return;
+        }
         string secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        File.WriteAllText(SettingsFile, SettingsTemplate.Replace("{secret}", secret), new UTF8Encoding(false));
+        File.WriteAllText(SettingsFile, SettingsTemplate.Replace("{secret}", secret).Replace("{name}", name), new UTF8Encoding(false));
     }
 
     // Einstellungen für den Chat: JSON-Ausgabe an, ohne Begrenzer (nur eigene Geräte), ohne Valkey, ohne Bild-Proxy
@@ -198,7 +206,7 @@ internal sealed class SearXng : IDisposable
         # Vom Local AI Manager angelegt. Änderungen bleiben bei Updates erhalten; zum Zurücksetzen die Datei löschen.
         use_default_settings: true
         general:
-          instance_name: Lang.T("update.localAiSearch")
+          instance_name: {name}
         server:
           secret_key: "{secret}"
           limiter: false

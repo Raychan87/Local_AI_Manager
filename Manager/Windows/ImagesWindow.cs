@@ -1047,7 +1047,7 @@ internal sealed partial class ImagesWindow : WindowBase
             y += blockH;
             var header = At(b, new Label
             {
-                Text = $"{l.Family}   {(l.Exists ? "✓" : "✗ fehlt:")} {l.FileName}", AutoSize = false, AutoEllipsis = true, UseMnemonic = false,
+                Text = $"{l.Family}   {(l.Exists ? "✓" : "✗ " + Lang.T("images.missing") + ":")} {l.FileName}", AutoSize = false, AutoEllipsis = true, UseMnemonic = false,
                 ForeColor = l.Exists ? ThemeColors.Text : ThemeColors.Red, Font = new Font(Font, FontStyle.Bold),
             }, 0, 4, w - 170, 22);
             tips.SetToolTip(header, header.Text);

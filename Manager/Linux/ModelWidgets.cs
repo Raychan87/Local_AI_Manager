@@ -259,7 +259,7 @@ internal sealed class MemoryBar : Control
         var vram = s == null ? Array.Empty<(string, long, IBrush)>() : new (string Name, long Bytes, IBrush Color)[]
         {
             (Lang.T("models.weights"), s.Weights, Ui.Brush(K.Purple)), (Lang.T("models.context"), s.Context, Ui.Brush(K.Blue)),
-            (Lang.T("models.buffer"), s.Buffer, Ui.Brush(K.Yellow)), (Lang.T("models.image"), s.Image, Ui.Brush(K.Green)),
+            (Lang.T("models.buffer"), s.Buffer, Ui.Brush(K.Yellow)), (Lang.T(s.WithLora ? "lora.imageAndLora" : "models.image"), s.Image, Ui.Brush(K.Green)),
         };
         long gpuUse = s?.Gpu ?? 0;
         Row(0, "VRAM", vram, gpuUse, gpuTotal, gpuTotal > 0 ? gpuTotal - LlamaModels.Reserve : 0, measuredGpu,
@@ -298,7 +298,7 @@ internal sealed class MemoryBar : Control
             Dot(Ui.Brush(K.Purple), Lang.T("models.weights"), s.Weights);
             Dot(Ui.Brush(K.Blue), Lang.T("models.context"), s.Context);
             Dot(Ui.Brush(K.Yellow), Lang.T("models.buffer"), s.Buffer);
-            if (s.Image > 0) Dot(Ui.Brush(K.Green), Lang.T("models.image"), s.Image);
+            if (s.Image > 0) Dot(Ui.Brush(K.Green), Lang.T(s.WithLora ? "lora.imageAndLora" : "models.image"), s.Image);
             ly += lineH;
             Lead("RAM");
             Dot(Ui.Brush(K.Purple), Lang.T("models.weights"), s.WeightsRam);

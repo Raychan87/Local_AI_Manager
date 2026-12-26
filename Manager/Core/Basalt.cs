@@ -18,19 +18,34 @@ internal sealed record BasaltFamily(string Id, string Name, string Type, int Max
 }
 
 /// <summary>
-/// Ein Pack in einem Repo auf Hugging Face (Variante einer Familie, z. B. NVFP4 oder MXFP8). Große Packs bestehen aus
-/// mehreren Teilen (NAME-01.basalt, NAME-02.basalt …): geladen werden alle, gestartet wird Teil 1.
+/// Ein Pack in einem Repo auf Hugging Face (Quantisierung, z. B. NVFP4 oder STQ). Große Packs bestehen aus mehreren Teilen
+/// (NAME-01.basalt, NAME-02.basalt …): geladen werden alle, gestartet wird Teil 1. Family = null: nicht im Katalog von Basalt.
 /// </summary>
-internal sealed record BasaltPack(BasaltFamily Family, string Repo, IReadOnlyList<string> Parts, long Size)
+internal sealed record BasaltPack(BasaltFamily? Family, string Repo, IReadOnlyList<string> Parts, long Size)
 {
+    /// <summary>Namen der Abschnitte aus dem Dateikopf; null = nicht gelesen.</summary>
+    public IReadOnlyCollection<string>? Sections { get; init; }
+    /// <summary>
+    /// Versteht Bilder? Meist steht der Bild-Encoder im Abschnitt „vision/mmproj“. Bei Familien, die ihn bei den Textgewichten
+    /// ablegen, und ohne Dateikopf gilt der Katalog; null = unbekannt.
+    /// </summary>
+    public bool? Image => Sections?.Contains("vision/mmproj") == true ? true
+        : Family == null || Sections == null || Basalt.ImageInText(Family) ? Family?.Vision : false;
+    public bool ExpertsInRam => Family?.ExpertsInRam ?? Sections?.Contains("experts") == true;
+    /// <summary>Name für den Eintrag: Familie bei Packs aus dem Katalog, sonst der Dateiname (sagt, welche Fassung es ist).</summary>
+    public string EntryName => Family != null && Basalt.InCatalog(Repo) ? Family.Name
+        : Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(FileName), Parts.Count > 1 ? "-01$" : "$^", "");
     public string Path => Parts[0];
     public string FileName => System.IO.Path.GetFileName(Path);
     /// <summary>Anzeige: mehrteilig als „NAME-01…02.basalt“.</summary>
     public string Label => Parts.Count > 1
         ? Regex.Replace(FileName, @"-01\.basalt$", $"-01…{Parts.Count:00}.basalt", RegexOptions.IgnoreCase) : FileName;
-    /// <summary>Ablage unter Data\Models\basalt: „&lt;Repo-Name&gt;/&lt;Datei&gt;“ (Teil 1).</summary>
+    /// <summary>
+    /// Ablage unter Data\Models\basalt (Teil 1): „&lt;Repo-Name&gt;/&lt;Datei&gt;“ für die Packs von Basalt selbst, sonst
+    /// „&lt;Anbieter&gt;/&lt;Repo-Name&gt;/&lt;Datei&gt;“ – verschiedene Anbieter nutzen gleiche Repo-Namen.
+    /// </summary>
     public string Target => TargetOf(Path);
-    public string TargetOf(string part) => Repo.Split('/')[^1] + "/" + System.IO.Path.GetFileName(part);
+    public string TargetOf(string part) => (Basalt.IsOwn(Repo) ? Repo.Split('/')[^1] : Repo) + "/" + System.IO.Path.GetFileName(part);
     /// <summary>Alle Teile liegen im Modellordner.</summary>
     public bool Present => Parts.All(p => File.Exists(Basalt.Full(TargetOf(p))));
 }
@@ -41,6 +56,10 @@ internal sealed record BasaltPack(BasaltFamily Family, string Repo, IReadOnlyLis
 /// </summary>
 internal sealed record BasaltPackInfo(string? Arch, string? Protocol, string? Template, Dictionary<string, string> Sampling)
 {
+    /// <summary>Enthält einen Bild-Encoder (ohne ihn startet Basalt mit --vision nicht); null = Datei nicht lesbar.</summary>
+    public bool? Vision { get; init; }
+    /// <summary>MoE-Modell (Abschnitt „experts“).</summary>
+    public bool Experts { get; init; }
     public static readonly BasaltPackInfo Empty = new(null, null, null, new());
 }
 
@@ -55,13 +74,15 @@ internal static class Basalt
     // Markierung bleibt wörtlich (der Manager findet daran seinen Abschnitt in vorhandenen config.yaml)
     public const string Marker = "  # --- vom Local AI Manager hinzugefügt (Basalt-Modelle) – darf angepasst werden ---";
     public const string Repo = "jesdga95/basalt";
+    /// <summary>Konto von Basalt auf Hugging Face.</summary>
+    private const string Owner = "jesdga";
     public const string Kind = "Basalt";
 
     /// <summary>Standard von Basalt für --max-context.</summary>
     public const int DefaultContext = 8192;
 
     /// <summary>Wählbare Kontextlängen in k (1024 Token).</summary>
-    public static readonly int[] ContextSteps = { 16, 32, 64, 128, 256, 512, 1024 };
+    public static readonly int[] ContextSteps = { 16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 1024 };
 
     // ------------------------------------------------------------------ Pfade
 
@@ -181,35 +202,100 @@ internal static class Basalt
         return list;
     }
 
-    /// <summary>Familie zu einer Datei (Name beginnt mit der ID der Familie, z. B. „Qwen4-35B-A3B-NVFP4.basalt“).</summary>
-    public static BasaltFamily? FamilyOf(string? file)
+    /// <summary>Katalog lesen, falls noch nicht geschehen. Ohne ihn geht es weiter, nur Familie und Kontextlänge fehlen dann.</summary>
+    public static async Task EnsureCatalogAsync(CancellationToken ct)
     {
-        if (file == null || Catalog == null) return null;
-        string name = Path.GetFileName(file);
-        string folder = Path.GetFileName(Path.GetDirectoryName(Paths.Native(file)) ?? "");
-        // erst nach dem Dateinamen (mehrere Familien teilen sich ein Repo, z. B. Gemma 4), sonst nach dem Ordner = Repo-Name
-        return Catalog.Where(f => name.StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).OrderByDescending(f => f.Id.Length).FirstOrDefault()
-            ?? Catalog.FirstOrDefault(f => f.Repo != null && string.Equals(f.Repo.Split('/')[^1], folder, StringComparison.OrdinalIgnoreCase));
+        if (Catalog != null) return;
+        try { await ReadCatalogAsync(ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested) { ManagerLog.Write("Basalt-Katalog nicht lesbar: " + ex.Message); }
     }
 
     /// <summary>
-    /// Packs der Familie: aus dem Repo laut Katalog und aus weiteren Basalt-Repos desselben Anbieters, deren Name mit der ID
-    /// der Familie beginnt (z. B. „DeepSeek-V4.1-Flash-1214-Basalt“, noch nicht im Katalog).
+    /// Familie zu einer Datei: ID der Familie im Dateinamen („Qwen4-35B-A3B-NVFP4.basalt“), sonst Ordner = Repo laut Katalog,
+    /// sonst ID im Ordnernamen („Swift-Qwen4-35B-A3B-Basalt“ von anderen Anbietern).
     /// </summary>
-    public static async Task<List<BasaltPack>> PacksAsync(BasaltFamily f, CancellationToken ct)
+    public static BasaltFamily? FamilyOf(string? file)
     {
-        var packs = new List<BasaltPack>();
-        if (f.Repo is string repo)
+        if (file == null) return null;
+        string folder = Path.GetFileName(Path.GetDirectoryName(Paths.Native(file)) ?? "");
+        return FamilyIn(Path.GetFileName(file)) ?? FamilyOfRepo(folder);
+    }
+
+    /// <summary>Familie zu einem Repo („Anbieter/Name“ oder nur der Name); null = nicht im Katalog.</summary>
+    public static BasaltFamily? FamilyOfRepo(string repo)
+    {
+        string name = repo.Split('/')[^1];
+        return Catalog?.FirstOrDefault(f => f.Repo != null && string.Equals(f.Repo.Split('/')[^1], name, StringComparison.OrdinalIgnoreCase))
+            ?? FamilyIn(name);
+    }
+
+    /// <summary>Familie, deren ID im Namen vorkommt (die längste).</summary>
+    private static BasaltFamily? FamilyIn(string name) =>
+        Catalog?.Where(f => name.Contains(f.Id, StringComparison.OrdinalIgnoreCase)).OrderByDescending(f => f.Id.Length).FirstOrDefault();
+
+    /// <summary>Steht das Repo im Katalog von Basalt?</summary>
+    public static bool InCatalog(string repo) => Catalog?.Any(f => string.Equals(f.Repo, repo, StringComparison.OrdinalIgnoreCase)) == true;
+
+    /// <summary>Repo von Basalt selbst oder aus dem Katalog (liegt ohne Anbieter-Ordner).</summary>
+    public static bool IsOwn(string repo) => repo.StartsWith(Owner + "/", StringComparison.OrdinalIgnoreCase) || InCatalog(repo);
+
+    /// <summary>Repo einer Datei: aus dem Anbieter-Ordner, sonst laut Katalog bzw. von Basalt selbst; null = unbekannt.</summary>
+    public static string? RepoOf(string? file)
+    {
+        string[] p = file?.Split('/') ?? Array.Empty<string>();
+        if (p.Length == 3) return p[0] + "/" + p[1];
+        if (p.Length != 2) return FamilyOf(file)?.Repo;
+        return Catalog?.Select(f => f.Repo).FirstOrDefault(r => r != null && r.EndsWith("/" + p[0], StringComparison.OrdinalIgnoreCase))
+            ?? (p[0].EndsWith("-Basalt", StringComparison.OrdinalIgnoreCase) ? Owner + "/" + p[0] : FamilyOf(file)?.Repo);
+    }
+
+    /// <summary>Familien, deren Bild-Encoder bei den Textgewichten liegt (Basalt: vision_layers_key in serve/models/*.py).</summary>
+    public static bool ImageInText(BasaltFamily f) =>
+        f.Id.StartsWith("Mistral-5", StringComparison.OrdinalIgnoreCase) || f.Id.StartsWith("Muse-Glimmer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Packs eines Repos, nach Größe. Dazu wird von jedem nur der Dateikopf (64 KiB) gelesen: er nennt die Abschnitte, also ob
+    /// ein Bild-Encoder und Experten dabei sind.
+    /// </summary>
+    public static async Task<List<BasaltPack>> PacksAsync(string repo, CancellationToken ct)
+    {
+        await EnsureCatalogAsync(ct);
+        List<BasaltPack> packs = Group(repo, await RepoFilesAsync(repo, ct));
+        using var limit = new SemaphoreSlim(8);
+        BasaltPack[] read = await Task.WhenAll(packs.Select(async p =>
         {
-            List<(string Path, long Size)> files = await RepoFilesAsync(repo, ct);
-            // Repo mit mehreren Familien: nur die Dateien, deren Name mit der ID dieser Familie beginnt (falls es solche gibt)
-            var own = files.Where(x => Path.GetFileName(x.Path).StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).ToList();
-            packs.AddRange(Group(f, repo, own.Count > 0 ? own : files));
-        }
-        foreach (string extra in await MoreReposAsync(f, ct))
-            try { packs.AddRange(Group(f, extra, await RepoFilesAsync(extra, ct))); }
-            catch (Exception) when (!ct.IsCancellationRequested) { }   // Zusatz-Repo nicht lesbar: nur dieses weglassen
-        return packs.OrderBy(p => p.Size).ToList();
+            await limit.WaitAsync(ct);
+            try { return p with { Sections = (await RemoteSectionsAsync(repo, p.Path, ct))?.Keys }; }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                ManagerLog.Write($"Basalt-Dateikopf nicht gelesen ({repo}/{p.Path}): {ex.Message}");
+                return p;
+            }
+            finally { limit.Release(); }
+        }));
+        return read.OrderBy(p => p.Size).ToList();
+    }
+
+    /// <summary>Abschnitte einer .basalt-Datei auf Hugging Face, ohne sie zu laden.</summary>
+    private static async Task<Dictionary<string, (long Offset, long Size, int Part)>?> RemoteSectionsAsync(string repo, string path, CancellationToken ct) =>
+        ParseSections(await RemoteBytesAsync(repo, path, 0, HeadBytes, ct));
+
+    /// <summary>Stück einer Datei auf Hugging Face (genau count Bytes, sonst Fehler).</summary>
+    internal static async Task<byte[]> RemoteBytesAsync(string repo, string path, long offset, int count, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(count > HeadBytes ? 120 : 20));
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"https://huggingface.co/{repo}/resolve/main/{string.Join('/', path.Split('/').Select(Uri.EscapeDataString))}");
+        request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(offset, offset + count - 1);
+        using HttpResponseMessage r = await LlamaModels.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        r.EnsureSuccessStatusCode();
+        // 200 statt 206: der Server schickt die ganze Datei von vorn, das Stück wäre falsch
+        if (offset > 0 && r.StatusCode != System.Net.HttpStatusCode.PartialContent) throw new IOException("Range nicht unterstützt");
+        await using Stream s = await r.Content.ReadAsStreamAsync(cts.Token);
+        var bytes = new byte[count];
+        await s.ReadExactlyAsync(bytes, cts.Token);
+        return bytes;
     }
 
     /// <summary>.basalt-Dateien eines Repos mit Größe.</summary>
@@ -234,8 +320,9 @@ internal static class Basalt
     }
 
     /// <summary>Teile NAME-01.basalt, NAME-02.basalt … zu einem Pack zusammenfassen; übrige Dateien je ein Pack.</summary>
-    private static List<BasaltPack> Group(BasaltFamily f, string repo, List<(string Path, long Size)> files)
+    private static List<BasaltPack> Group(string repo, List<(string Path, long Size)> files)
     {
+        BasaltFamily? FamilyFor(string path) => FamilyOf(repo + "/" + Path.GetFileName(path));
         var packs = new List<BasaltPack>();
         var grouped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach ((string Path, long Size) first in files.Where(x => x.Path.EndsWith("-01.basalt", StringComparison.OrdinalIgnoreCase)))
@@ -247,43 +334,10 @@ internal static class Basalt
                 parts.Add(next);
             if (parts.Count < 2) continue;
             grouped.UnionWith(parts.Select(p => p.Path));
-            packs.Add(new BasaltPack(f, repo, parts.Select(p => p.Path).ToList(), parts.Sum(p => p.Size)));
+            packs.Add(new BasaltPack(FamilyFor(first.Path), repo, parts.Select(p => p.Path).ToList(), parts.Sum(p => p.Size)));
         }
-        packs.AddRange(files.Where(x => !grouped.Contains(x.Path)).Select(x => new BasaltPack(f, repo, new[] { x.Path }, x.Size)));
+        packs.AddRange(files.Where(x => !grouped.Contains(x.Path)).Select(x => new BasaltPack(FamilyFor(x.Path), repo, new[] { x.Path }, x.Size)));
         return packs;
-    }
-
-    /// <summary>
-    /// Weitere Basalt-Repos (Bibliothek „basalt“ auf Hugging Face) des Anbieters der Katalog-Packs, deren Name mit
-    /// „&lt;ID der Familie&gt;-“ beginnt. Repos anderer Familien (laut Katalog oder mit längerer passender ID) zählen nicht.
-    /// Fehler beim Suchen: leere Liste (das Repo laut Katalog reicht dann).
-    /// </summary>
-    private static async Task<List<string>> MoreReposAsync(BasaltFamily f, CancellationToken ct)
-    {
-        List<BasaltFamily> catalog = Catalog ?? new();
-        string? owner = f.Repo?.Split('/')[0]
-            ?? catalog.Select(c => c.Repo?.Split('/')[0]).OfType<string>().GroupBy(o => o).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
-        if (owner == null) return new();
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(20));
-            string url = $"https://huggingface.co/api/models?author={Uri.EscapeDataString(owner)}&filter=basalt&search={Uri.EscapeDataString(f.Id)}&limit=100";
-            using JsonDocument doc = JsonDocument.Parse(await LlamaModels.Http.GetStringAsync(url, cts.Token));
-            var known = catalog.Select(c => c.Repo).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var longer = catalog.Where(c => c.Id.Length > f.Id.Length && c.Id.StartsWith(f.Id, StringComparison.OrdinalIgnoreCase)).Select(c => c.Id).ToList();
-            var repos = new List<string>();
-            foreach (JsonElement e in doc.RootElement.EnumerateArray())
-            {
-                if (Json.Text(e, "id") is not string id || known.Contains(id)) continue;
-                string name = id.Split('/')[^1];
-                if (!name.StartsWith(f.Id + "-", StringComparison.OrdinalIgnoreCase)) continue;
-                if (longer.Any(l => name.StartsWith(l + "-", StringComparison.OrdinalIgnoreCase))) continue;
-                repos.Add(id);
-            }
-            return repos;
-        }
-        catch (Exception) when (!ct.IsCancellationRequested) { return new(); }
     }
 
     /// <summary>Pack (alle Teile) nach Data\Models\basalt\&lt;Repo&gt;\ laden (erst als .part, gleiche Größe wird übersprungen).</summary>
@@ -298,8 +352,17 @@ internal static class Basalt
         long ram = Math.Max(0, (long)((ramGb - 8) * 1073741824));
         string gb(long b) => (b / 1073741824.0).ToString("0.0", CultureInfo.CurrentCulture) + " GB";
         if (vram <= 0) return (Fitness.Unknown, "", Lang.T("basalt.fitUnknown"));
+        if (!expertsInRam)
+        {
+            // Neben der Datei braucht Basalt Platz für Puffer, Reserve und Kontext, dazu kommt der Desktop. Grenzen aus Basalts
+            // Speicherplan (--gpu-plan) für Muse Glimmer 1.5 auf 16 GB: 5,0 GB Rest = 128k Kontext, 3,5 GB = 49k, 2,1 GB = startet nicht.
+            double rest = (vram - size) / 1073741824.0;
+            if (rest >= 4.5) return (Fitness.Good, "✓ " + Lang.T("fit.good"), Lang.T("basalt.fitVram", gb(size), gb(vram)));
+            if (rest >= 2.8) return (Fitness.Tight, Lang.T("basalt.fitTightShort"), Lang.T("basalt.fitTight", gb(size), gb(vram)));
+            return (Fitness.Bad, Lang.T("models.tooLarge2"), Lang.T("basalt.fitTooLargeDense", gb(size), gb(vram)));
+        }
         if (size <= vram * 0.85) return (Fitness.Good, "✓ " + Lang.T("fit.good"), Lang.T("basalt.fitVram", gb(size), gb(vram)));
-        if (expertsInRam && size <= vram * 0.85 + ram) return (Fitness.Tight, Lang.T("basalt.fitRamShort"), Lang.T("basalt.fitRam", gb(size), gb(vram), gb(ram)));
+        if (size <= vram * 0.85 + ram) return (Fitness.Tight, Lang.T("basalt.fitRamShort"), Lang.T("basalt.fitRam", gb(size), gb(vram), gb(ram)));
         return (Fitness.Bad, Lang.T("models.tooLarge2"), Lang.T("basalt.fitTooLarge", gb(size), gb(vram), gb(ram)));
     }
 
@@ -474,7 +537,8 @@ internal static class Basalt
 
     // Kopf laut Basalt (tools/model_file.py): 64 KiB; 64 Byte Kopf (Magic „BASALTMF“, Version, Anzahl Abschnitte …),
     // dann je Abschnitt 128 Byte (Name 64, Offset 8, Größe 8, SHA-256 32, Teil 1, Rest 15)
-    private const int HeadBytes = 64 << 10, HeadSize = 64, EntrySize = 128;
+    internal const int HeadBytes = 64 << 10;
+    private const int HeadSize = 64, EntrySize = 128;
 
     private static readonly Dictionary<string, (DateTime Time, long Size, BasaltPackInfo Info)> packCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -499,14 +563,12 @@ internal static class Basalt
         catch { return BasaltPackInfo.Empty; }
     }
 
-    private static BasaltPackInfo ReadPackFile(string full)
+    /// <summary>Abschnitte aus dem Dateikopf; null = keine .basalt-Datei.</summary>
+    internal static Dictionary<string, (long Offset, long Size, int Part)>? ParseSections(byte[] head)
     {
-        var head = new byte[HeadBytes];
-        using (FileStream f = File.OpenRead(full))
-            if (f.ReadAtLeast(head, HeadBytes, false) < HeadBytes) return BasaltPackInfo.Empty;
-        if (Encoding.ASCII.GetString(head, 0, 8) != "BASALTMF") return BasaltPackInfo.Empty;
+        if (Encoding.ASCII.GetString(head, 0, 8) != "BASALTMF") return null;
         int n = (int)BitConverter.ToUInt32(head, 12);
-        if (n <= 0 || HeadSize + n * EntrySize > HeadBytes) return BasaltPackInfo.Empty;
+        if (n <= 0 || HeadSize + n * EntrySize > HeadBytes) return null;
         var sections = new Dictionary<string, (long Offset, long Size, int Part)>();
         for (int i = 0; i < n; i++)
         {
@@ -514,6 +576,15 @@ internal static class Basalt
             string name = Encoding.UTF8.GetString(head, at, 64).TrimEnd('\0');
             sections[name] = ((long)BitConverter.ToUInt64(head, at + 64), (long)BitConverter.ToUInt64(head, at + 72), head[at + 112]);
         }
+        return sections;
+    }
+
+    private static BasaltPackInfo ReadPackFile(string full)
+    {
+        var head = new byte[HeadBytes];
+        using (FileStream f = File.OpenRead(full))
+            if (f.ReadAtLeast(head, HeadBytes, false) < HeadBytes) return BasaltPackInfo.Empty;
+        if (ParseSections(head) is not { } sections) return BasaltPackInfo.Empty;
 
         // Teil 2, 3 … liegen neben Teil 1: NAME-01.basalt → NAME-02.basalt
         byte[]? Read(string name, long max)
@@ -527,6 +598,7 @@ internal static class Basalt
         }
 
         string? arch = null, protocol = null, template = null;
+        bool? vision = sections.ContainsKey("vision/mmproj") ? true : null;
         var sampling = new Dictionary<string, string>();
         if (Read("meta", 256L << 20) is byte[] meta)
         {
@@ -550,9 +622,12 @@ internal static class Basalt
                         if (SamplingDefaults.Text(v) is string text) sampling[api] = text;
                     }
                 }
+            // wie Basalt (serve/engine/modelfile.py): diese beiden legen den Bild-Encoder bei den Textgewichten ab
+            vision ??= arch is "mistral5" or "museglimmer" && Json.Field(doc.RootElement, "gguf_kv") is JsonElement k2
+                       && Json.Number(k2, arch + ".vision.block_count") > 0;
         }
         if (Read("tokenizer/chat_template.jinja", 4 << 20) is byte[] t) template = Encoding.UTF8.GetString(t);
-        return new BasaltPackInfo(arch, protocol, template, sampling);
+        return new BasaltPackInfo(arch, protocol, template, sampling) { Vision = vision, Experts = sections.ContainsKey("experts") };
     }
 
     // ------------------------------------------------------------------ Denken
@@ -595,7 +670,7 @@ internal static class Basalt
 
     // ------------------------------------------------------------------ Hilfen
 
-    private static async Task<(int Code, string Text)> RunAsync(string exe, string arguments, int ms)
+    internal static async Task<(int Code, string Text)> RunAsync(string exe, string arguments, int ms)
     {
         var psi = new ProcessStartInfo(exe, arguments)
         {

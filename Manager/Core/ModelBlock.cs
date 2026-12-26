@@ -108,7 +108,7 @@ internal static class ModelBlock
     }
 
     public static string ReadName(IReadOnlyList<string> block) =>
-        Regex.Match(string.Join("\n", block), @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? Unquote(Regex.Replace(n.Groups[1].Value, @"\s+#.*$", "")) : "";
+        Regex.Match(string.Join("\n", block), @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? ReadScalar(n.Groups[1].Value) : "";
 
     public static int ReadTtl(IReadOnlyList<string> block) =>
         Regex.Match(string.Join("\n", block), @"(?m)^    ttl:\s*(-?\d+)") is { Success: true } t ? int.Parse(t.Groups[1].Value) : 0;
@@ -147,10 +147,22 @@ internal static class ModelBlock
         }
     }
 
+    /// <summary>
+    /// Einzelnen YAML-Text lesen: Anführungszeichen auflösen, Kommentar dahinter weglassen. Ein # innerhalb der
+    /// Anführungszeichen gehört zum Text („"[llama.cpp] Foo #2"   # Kommentar“ → „[llama.cpp] Foo #2“).
+    /// </summary>
+    public static string ReadScalar(string raw)
+    {
+        string s = raw.Trim();
+        Match quoted = Regex.Match(s, "^(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^']|'')*')\\s*(?:\\s#.*)?$");
+        return quoted.Success ? Unquote(quoted.Groups[1].Value) : Regex.Replace(s, @"(^|\s+)#.*$", "");
+    }
+
     private static string Unquote(string s)
     {
         s = s.Trim();
-        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"') return s[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
+        // in einem Durchgang auflösen, sonst würde aus \\" fälschlich \"
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"') return Regex.Replace(s[1..^1], @"\\([\\""])", "$1");
         if (s.Length >= 2 && s[0] == '\'' && s[^1] == '\'') return s[1..^1].Replace("''", "'");
         return s;
     }
@@ -170,27 +182,68 @@ internal static class ModelBlock
         int s = FindIndex(block, f + 1, @"^      setParams:\s*(#.*)?$", fEnd);
         if (s < 0) return list;
         int sEnd = SectionEnd(block, s, 6);
-        string? parent = null;
-        for (int i = s + 1; i < sEnd; i++)
+        var lines = Enumerable.Range(s + 1, sEnd - s - 1).Select(i => block[i])
+                              .Where(z => z.Trim().Length > 0 && !z.TrimStart().StartsWith('#')).ToList();
+        foreach (var (key, value, below) in Entries(lines))
         {
-            string z = block[i];
-            if (z.Trim().Length == 0 || z.TrimStart().StartsWith('#')) continue;
-            Match m = Regex.Match(z, @"^(\s+)(""[^""]+""|'[^']+'|[^\s:#][^:]*?):\s*(.*?)\s*$");
-            if (!m.Success) continue;
-            int indent = m.Groups[1].Length;
-            string key = Unquote(m.Groups[2].Value);
-            string value = StripComment(m.Groups[3].Value);
-            if (indent <= 8)
-            {
-                if (value.Length == 0) { parent = key; continue; }
-                parent = null;
-                list.Add(new(key, Unquote(value)));
-            }
-            else if (parent != null && value.Length > 0)
-                list.Add(new(parent + "." + key, Unquote(value)));
+            if (value.Length > 0) { list.Add(new(key, Unquote(value))); continue; }
+            if (below.Count == 0) continue;
+            // Liste („stop:“ mit „- …“) oder tiefer Verschachteltes: als JSON in einer Zeile, sonst ginge es beim Speichern verloren
+            if (IsItem(below[0])) { list.Add(new(key, Flow(below))); continue; }
+            foreach (var (inner, innerValue, deeper) in Entries(below))
+                if (innerValue.Length > 0) list.Add(new(key + "." + inner, Unquote(innerValue)));
+                else if (deeper.Count > 0) list.Add(new(key + "." + inner, Flow(deeper)));
         }
         return list;
     }
+
+    private static readonly Regex KeyLine = new(@"^\s*(""[^""]+""|'[^']+'|[^\s:#][^:]*?):(?:\s+(.*?))?\s*$");
+
+    private static bool IsItem(string line) => Regex.IsMatch(line, @"^\s*-(\s|$)");
+
+    /// <summary>Schlüssel einer Ebene: Wert in derselben Zeile (ohne Kommentar) und die Zeilen darunter (tiefer eingerückt bzw. Listenpunkte).</summary>
+    private static List<(string Key, string Value, List<string> Below)> Entries(List<string> lines)
+    {
+        var entries = new List<(string, string, List<string>)>();
+        int indent = lines.Count > 0 ? Indent(lines[0]) : 0;
+        for (int i = 0; i < lines.Count;)
+        {
+            string line = lines[i++];
+            var below = new List<string>();
+            while (i < lines.Count && (Indent(lines[i]) > indent || Indent(lines[i]) == indent && IsItem(lines[i]))) below.Add(lines[i++]);
+            Match m = KeyLine.Match(line);
+            if (m.Success) entries.Add((Unquote(m.Groups[1].Value), StripComment(m.Groups[2].Value), below));
+        }
+        return entries;
+    }
+
+    /// <summary>Eingerückte Liste bzw. eingerücktes Objekt als JSON in einer Zeile, z. B. ["END", "STOP"].</summary>
+    private static string Flow(List<string> lines)
+    {
+        if (!IsItem(lines[0]))
+            return "{" + string.Join(", ", Entries(lines).Select(e => JsonText(e.Key) + ": "
+                + (e.Value.Length > 0 ? FlowScalar(e.Value) : e.Below.Count > 0 ? Flow(e.Below) : "null"))) + "}";
+        int indent = Indent(lines[0]);
+        var items = new List<string>();
+        for (int i = 0; i < lines.Count;)
+        {
+            // „- “ durch Leerzeichen ersetzen: der Rest der Zeile steht dann auf der Ebene der folgenden Zeilen
+            string first = new string(' ', indent + 1) + lines[i++][(indent + 1)..];
+            var item = new List<string>();
+            if (StripComment(first.Trim()).Length > 0) item.Add(first);
+            while (i < lines.Count && Indent(lines[i]) > indent) item.Add(lines[i++]);
+            if (item.Count == 0) items.Add("null");
+            else if (IsItem(item[0]) || item[0].TrimStart()[0] is not ('"' or '\'' or '[' or '{') && KeyLine.IsMatch(item[0])
+                     || Regex.IsMatch(item[0], @"^\s*(""[^""]*""|'[^']*'):(\s|$)")) items.Add(Flow(item));
+            else items.Add(FlowScalar(StripComment(item[0].Trim())));
+        }
+        return "[" + string.Join(", ", items) + "]";
+    }
+
+    /// <summary>Text in Anführungszeichen immer als Text („"5"“ bleibt Text), sonst wie <see cref="YamlValue"/>.</summary>
+    private static string FlowScalar(string value) => value[0] is '"' or '\'' ? JsonText(Unquote(value)) : YamlValue(value);
+
+    private static string JsonText(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     /// <summary>Kommentar am Zeilenende entfernen (nicht innerhalb von Anführungszeichen).</summary>
     private static string StripComment(string v)

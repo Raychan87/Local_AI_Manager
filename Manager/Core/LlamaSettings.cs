@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -14,6 +15,9 @@ internal sealed class LlamaSettings
     public string ProgramName = "${llama}";
     public string ModelPath = "";       // wie in cmd, z. B. ${modelle}/x.gguf
     public string? MmprojPath;
+    /// <summary>LoRA (--lora bzw. --lora-scaled) und ihre Stärke, 1 = voll. Mehrere LoRAs: die weiteren bleiben in More.</summary>
+    public string? LoraPath;
+    public double LoraScale = 1;
     public Placement Placement = Placement.Gpu;
     public int GpuLayers = 99;        // nur bei Gemischt
     public int CpuMoe;                   // Experten der ersten N Schichten im RAM (MoE)
@@ -50,7 +54,7 @@ internal sealed class LlamaSettings
         Placement.Gpu => "GPU",
         Placement.Mixed => Lang.T("models.gpu0Layers", GpuLayers),
         _ => "CPU",
-    } + $" · {Context / 1024}k" + (CacheK != "f16" ? $" · KV {CacheK}" : "");
+    } + $" · {Context / 1024}k" + (CacheK != "f16" ? $" · KV {CacheK}" : "") + (LoraPath != null ? " · LoRA" : "");
 
     // ------------------------------------------------------------------ Pfade
 
@@ -64,6 +68,45 @@ internal sealed class LlamaSettings
     public string ModelFile => Resolve(ModelPath);
     public string? MmprojFile => MmprojPath == null ? null : Resolve(MmprojPath);
 
+    public string? LoraFile => LoraPath == null ? null : Resolve(LoraPath);
+
+    /// <summary>Größe von mmproj und LoRA in Byte: beide liegen zusätzlich zum Modell im Speicher.</summary>
+    public long ExtraSize => new[] { MmprojFile, LoraFile }.Sum(f => f != null && File.Exists(f) ? new FileInfo(f).Length : 0);
+
+    /// <summary>
+    /// Pfad für --lora-scaled. Der Schalter trennt am Doppelpunkt und lehnt „C:/…“ ab: dann relativ zum Hauptordner (dort läuft
+    /// llama-swap). null = geht nicht (anderes Laufwerk), die Stärke lässt sich dann nicht einstellen.
+    /// </summary>
+    public string? ScaledLoraPath()
+    {
+        if (LoraPath == null) return null;
+        if (!LoraPath.Replace("${modelle}", LlamaModels.MacroInConfig() ?? LlamaModels.MacroValue).Contains(':')) return LoraPath;
+        string rel = Path.GetRelativePath(Paths.Root, LoraFile!).Replace('\\', '/');
+        return rel.Contains(':') ? null : rel;
+    }
+
+    public bool FullLora => Math.Abs(LoraScale - 1) < 0.001;
+
+    /// <summary>--lora DATEI bzw. --lora-scaled DATEI:STÄRKE übernehmen; false = mehrere Dateien oder nicht lesbar.</summary>
+    private bool ReadLora(string value, bool scaled)
+    {
+        if (LoraPath != null || value.Length == 0 || value.Contains(',')) return false;
+        double scale = 1;
+        if (scaled)
+        {
+            int colon = value.LastIndexOf(':');
+            if (colon <= 0 || !double.TryParse(value[(colon + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out scale)) return false;
+            value = value[..colon];
+        }
+        // relativ geschriebene Pfade (siehe ScaledLoraPath) wieder auf den Modellordner beziehen
+        string full = Resolve(value);
+        if (!value.StartsWith("${modelle}", StringComparison.Ordinal)
+            && full.StartsWith(Path.GetFullPath(LlamaModels.ModelFolder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            value = "${modelle}/" + LlamaModels.Rel(full);
+        (LoraPath, LoraScale) = (value, scale);
+        return true;
+    }
+
     // ------------------------------------------------------------------ Lesen
 
     /// <summary>Block eines Modells (Zeilen ab "  id:") auswerten.</summary>
@@ -71,7 +114,7 @@ internal sealed class LlamaSettings
     {
         var e = new LlamaSettings();
         string b = string.Join("\n", block);
-        e.Name = Regex.Match(b, @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? YamlValue(n.Groups[1].Value) : "";
+        e.Name = Regex.Match(b, @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? ModelBlock.ReadScalar(n.Groups[1].Value) : "";
         if (Regex.Match(b, @"(?m)^    ttl:\s*(-?\d+)") is { Success: true } t) e.Ttl = int.Parse(t.Groups[1].Value);
         else e.Ttl = 0;
         e.VisionMeta = Regex.IsMatch(b, @"(?m)^      vision:\s*true");
@@ -118,8 +161,12 @@ internal sealed class LlamaSettings
             int? Number() { string? v = ValueOf(); return int.TryParse(Without(v ?? ""), out int z) ? z : null; }
             switch (w)
             {
-                case "-m": case "--model": ModelPath = ValueOf() ?? ""; break;
-                case "-mm": case "--mmproj": MmprojPath = ValueOf(); break;
+                case "-m": case "--model": ModelPath = Without(ValueOf() ?? ""); break;
+                case "-mm": case "--mmproj": MmprojPath = ValueOf() is string mm ? Without(mm) : null; break;
+                case "--lora": case "--lora-scaled":
+                    string? lora = ValueOf();
+                    if (!ReadLora(Without(lora ?? ""), w == "--lora-scaled")) { More.Add(w); if (lora != null) More.Add(lora); }
+                    break;
                 case "-ngl": case "--n-gpu-layers": case "--gpu-layers":
                     string? v = ValueOf();
                     ngl = v is "auto" or "all" ? 999 : int.TryParse(v, out int z) ? z : 999;
@@ -145,8 +192,15 @@ internal sealed class LlamaSettings
         }
         if (!faSeen) FlashAttn = "auto";
         if (noDevice || ngl == 0) Placement = Placement.Cpu;
-        else if (ngl is null or >= 99) Placement = Placement.Gpu;
+        else if (ngl is null or >= 99 && !(ngl < LayerCount())) Placement = Placement.Gpu;   // 99 = alle, außer das Modell hat mehr
         else { Placement = Placement.Mixed; GpuLayers = ngl.Value; }
+    }
+
+    /// <summary>Schichten des Modells laut GGUF-Kopf (wird gemerkt); 0 = Datei fehlt oder nicht lesbar.</summary>
+    private int LayerCount()
+    {
+        try { return ModelPath.Length > 0 && File.Exists(ModelFile) ? Gguf.Read(ModelFile)?.Layers ?? 0 : 0; }
+        catch { return 0; }
     }
 
     /// <summary>Wörter wie in einer Befehlszeile; Anführungszeichen bleiben erhalten (werden so zurückgeschrieben).</summary>
@@ -166,15 +220,9 @@ internal sealed class LlamaSettings
     }
 
     private static string Without(string s) => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
+    /// <summary>Pfad mit Leerzeichen in Anführungszeichen, sonst unverändert (die Felder selbst stehen ohne).</summary>
+    private static string Quoted(string path) => path.Any(char.IsWhiteSpace) && !path.StartsWith('"') ? "\"" + path + "\"" : path;
     private static int Indent(string z) => z.Length - z.TrimStart(' ').Length;
-
-    private static string YamlValue(string s)
-    {
-        s = Regex.Replace(s, @"\s+#.*$", "");
-        if (s.Length >= 2 && (s[0] == '"' && s[^1] == '"')) return s[1..^1].Replace("\\\"", "\"");
-        if (s.Length >= 2 && (s[0] == '\'' && s[^1] == '\'')) return s[1..^1].Replace("''", "'");
-        return s;
-    }
 
     public static string YamlText(string s) =>
         Regex.IsMatch(s, @"^[\s\-?:,\[\]{}#&*!|>'""%@`]|: | #|\s$") ? "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : s;
@@ -184,12 +232,15 @@ internal sealed class LlamaSettings
     /// <summary>Die Zeilen unter "cmd: |" (ohne Einrückung). In "cmd: |" ist "#" kein Kommentar – also keine Kommentare.</summary>
     public List<string> CmdLines()
     {
-        var z = new List<string> { ProgramName, "-m " + ModelPath };
-        if (MmprojPath != null) z.Add("--mmproj " + MmprojPath);
+        var z = new List<string> { ProgramName, "-m " + Quoted(ModelPath) };
+        if (MmprojPath != null) z.Add("--mmproj " + Quoted(MmprojPath));
+        if (LoraPath != null)
+            z.Add(!FullLora && ScaledLoraPath() is string sp
+                ? "--lora-scaled " + Quoted(sp + ":" + LoraScale.ToString("0.###", CultureInfo.InvariantCulture)) : "--lora " + Quoted(LoraPath));
         string fa = FlashAttn is "on" or "off" ? $" -fa {FlashAttn}" : "";
         z.Add(Placement switch
         {
-            Placement.Gpu => "-ngl 99" + fa,
+            Placement.Gpu => (LayerCount() >= 99 ? "-ngl 999" : "-ngl 99") + fa,
             Placement.Mixed => $"-ngl {GpuLayers}" + fa,
             _ => "--device none -ngl 0",
         });
@@ -209,7 +260,7 @@ internal sealed class LlamaSettings
         }
         if (textLine.Length > 0) z.Add(textLine.ToString());
         // Videos: llama.cpp zerlegt sie mit ffmpeg/ffprobe (nur mit mmproj; fehlt ffmpeg, bleibt der Schalter weg)
-        if (VideoMeta && MmprojPath != null && FfmpegDir() is string dir) z.Add("--video-ffmpeg-dir " + (dir.Contains(' ') ? $"\"{dir}\"" : dir));
+        if (VideoMeta && MmprojPath != null && FfmpegDir() is string dir) z.Add("--video-ffmpeg-dir " + Quoted(dir));
         return z;
     }
 

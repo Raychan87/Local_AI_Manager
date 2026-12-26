@@ -34,7 +34,7 @@ internal sealed class GitTools
     public static bool Handles(string name) => name.StartsWith("git_", StringComparison.Ordinal);
 
     /// <summary>Werkzeuge, die etwas nach außen schicken bzw. dauerhaft festhalten (Geheimnis-Sperre wie bei Befehlen).</summary>
-    public static bool SendsOut(string name) => name is "git_commit" or "git_push";
+    public static bool SendsOut(string name) => name is "git_commit" or "git_push" or "git_remote";
 
     private Dictionary<string, string>? repos;
 

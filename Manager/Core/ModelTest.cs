@@ -102,7 +102,14 @@ internal static class ModelTest
         Directory.CreateDirectory(Path.GetDirectoryName(LogFile)!);
         using var log = new StreamWriter(LogFile, false, new UTF8Encoding(false)) { AutoFlush = true };
         object logLock = new();
-        void Log(string? line) { if (line != null) lock (logLock) log.WriteLine(line); }
+        string? loadError = null;   // Basalt: „… did not load: <Grund>“; /health meldet danach trotzdem 200, dann endet der Server
+        void Log(string? line)
+        {
+            if (line == null) return;
+            if (LoadError(line) is string reason) Volatile.Write(ref loadError, reason);
+            lock (logLock) log.WriteLine(line);
+        }
+        void ThrowIfNotLoaded() { if (Volatile.Read(ref loadError) is string reason) throw new Exception(Lang.T("test.didNotLoad", reason)); }
         Log($"{DateTime.Now:dd.MM.yyyy HH:mm:ss}  Test {req.Mode}: {cmd}");
 
         var psi = new ProcessStartInfo(exe)
@@ -134,6 +141,7 @@ internal static class ModelTest
             for (bool ready = false; !ready;)
             {
                 ct.ThrowIfCancellationRequested();
+                ThrowIfNotLoaded();
                 if (proc.HasExited && req.Kind != "Strata")   // Strata: das Skript bleibt offen; ein Ende heißt Fehler
                     throw new Exception(Lang.T("test.theServerStoppedCode", proc.ExitCode));
                 if (proc.HasExited) throw new Exception(Lang.T("test.strataCouldNotBe"));
@@ -166,6 +174,7 @@ internal static class ModelTest
 
             // ---- Speicher nach dem Laden (kurz warten, bis alles zugeteilt ist)
             await Task.Delay(2000, ct);
+            ThrowIfNotLoaded();
             GpuInfo? gpuAfter = await SystemInfo.GpuAsync();
             (double ramAfter, _) = SystemInfo.Ram();
             double vram = gpuBefore != null && gpuAfter != null ? Math.Max(0, (gpuAfter.VramUsedMb - gpuBefore.VramUsedMb) / 1024.0) : 0;
@@ -289,7 +298,11 @@ internal static class ModelTest
         var clock = Stopwatch.StartNew();
         using HttpResponseMessage r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!r.IsSuccessStatusCode)
-            throw new Exception(Lang.T("test.theServerAnswersWith", (int)r.StatusCode) + Shorten(await r.Content.ReadAsStringAsync(ct)));
+        {
+            string answer = await r.Content.ReadAsStringAsync(ct);
+            ManagerLog.Event($"Modelltest, Antwort {(int)r.StatusCode}: {answer}");
+            throw new Exception(ServerError((int)r.StatusCode, answer));
+        }
         using var reader = new StreamReader(await r.Content.ReadAsStreamAsync(ct));
         double? first = null;
         int chunks = 0, promptTokens = 0, genTokens = 0;
@@ -334,6 +347,32 @@ internal static class ModelTest
     private static bool Text(JsonNode? n) => n is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrEmpty(s);
     private static int? Int(JsonNode? n) => n is JsonValue v && v.TryGetValue(out double d) ? (int)d : null;
     private static double? Num(JsonNode? n) => n is JsonValue v && v.TryGetValue(out double d) ? d : null;
+    /// <summary>Fehlerantwort lesbar: Text aus error.message; zu wenig Speicher für den Kontext (Basalt) in eigenen Worten.</summary>
+    internal static string ServerError(int status, string answer)
+    {
+        string text = answer;
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(answer);
+            if (Json.Field(doc.RootElement, "error") is JsonElement e && e.ValueKind == JsonValueKind.Object && Json.Text(e, "message") is string message) text = message;
+        }
+        catch (JsonException) { }   // kein JSON: Text zeigen, wie er ist
+        return ContextError(text) ?? Lang.T("test.theServerAnswersWith", status) + Shorten(text);
+    }
+
+    /// <summary>Grund aus der Serverzeile „[server] error: NAME did not load: GRUND“ (Basalt); null = andere Zeile.</summary>
+    internal static string? LoadError(string line) =>
+        Regex.Match(line, @"^\[server\] error: .*?did not load: (.+)$") is { Success: true } m ? ContextError(m.Groups[1].Value) ?? Shorten(m.Groups[1].Value) : null;
+
+    /// <summary>Basalt: zu wenig VRAM für den Kontext, in eigenen Worten; null = andere Meldung.</summary>
+    private static string? ContextError(string text)
+    {
+        Match m = Regex.Match(text, @"--max-context (\d+) needs (\d+) MiB, (\d+) MiB available");
+        if (!m.Success) return null;
+        string gb(int group) => (long.Parse(m.Groups[group].Value) / 1024.0).ToString("0.0", CultureInfo.CurrentCulture) + " GB";
+        return Lang.T("test.contextTooLarge", long.Parse(m.Groups[1].Value) / 1024 + "k", gb(2), gb(3));
+    }
+
     private static string Shorten(string s) => s.Length > 300 ? s[..300] + " …" : s;
 }
 

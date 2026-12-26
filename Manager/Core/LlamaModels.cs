@@ -114,10 +114,10 @@ internal static class LlamaModels
         }
     }
 
-    /// <summary>"unsloth/Qwen3-8B-GGUF" oder eine huggingface.co-Adresse → "besitzer/repo".</summary>
+    /// <summary>"unsloth/Qwen3-8B-GGUF" oder eine Adresse (huggingface.co, hf.co) → "besitzer/repo".</summary>
     public static string? RepoFrom(string input)
     {
-        Match m = Regex.Match(input.Trim(), @"(?:huggingface\.co/)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)");
+        Match m = Regex.Match(input.Trim(), @"(?:(?:www\.)?(?:huggingface\.co|hf\.co)/)?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)");
         return m.Success ? m.Groups[1].Value.TrimEnd('.') : null;
     }
 
@@ -203,14 +203,18 @@ internal static class LlamaModels
         }
     }
 
-    /// <summary>GGUF-Dateien, die config.yaml schon nutzt (-m / --mmproj), relativ zum Modellordner.</summary>
+    /// <summary>Pfade hinter -m/--model, -mm/--mmproj und --lora/--lora-scaled (dort mit „:Stärke“) in einem cmd, auch in Anführungszeichen (dann mit Leerzeichen); Rückgabe ohne Anführungszeichen.</summary>
+    public static List<string> GgufPaths(string text) =>
+        Regex.Matches(text, @"(?<!\S)(?:-m|--model|-mm|--mmproj|--lora|--lora-scaled)\s+(?:""([^""\r\n]+?\.gguf)(?::[^""\r\n]*)?""|([^\s""]+\.gguf))")
+             .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToList();
+
+    /// <summary>GGUF-Dateien, die config.yaml schon nutzt (-m / --mmproj / --lora), relativ zum Modellordner.</summary>
     public static HashSet<string> Used()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (Match m in Regex.Matches(File.ReadAllText(Paths.SwapConfig), @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)"))
-                names.Add(RelOfCmd(m.Groups[1].Value));
+            foreach (string path in GgufPaths(File.ReadAllText(Paths.SwapConfig))) names.Add(RelOfCmd(path));
         }
         catch { }
         return names;
@@ -222,13 +226,13 @@ internal static class LlamaModels
             ? Directory.GetFiles(ModelFolder, "*.gguf", SearchOption.AllDirectories).Select(Rel).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             : new();
 
-    /// <summary>GGUF-Dateien im Modellordner, die noch kein Modell nutzt (Zusatzteile und mmproj nicht einzeln).</summary>
+    /// <summary>GGUF-Dateien im Modellordner, die noch kein Modell nutzt (Zusatzteile, mmproj und LoRAs nicht einzeln).</summary>
     public static List<string> Unused()
     {
         HashSet<string> used = Used();
         return AllFiles()
             .Where(f => !used.Contains(f) && !Path.GetFileName(f).Contains("mmproj", StringComparison.OrdinalIgnoreCase)
-                        && !Regex.IsMatch(f, @"-(?!00001)\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase))
+                        && !Regex.IsMatch(f, @"-(?!00001)\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase) && !Lora.IsLora(f))
             .ToList();
     }
 

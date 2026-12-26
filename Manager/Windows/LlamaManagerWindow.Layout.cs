@@ -297,15 +297,31 @@ internal sealed partial class LlamaManagerWindow
         mmprojLoad.Visible = false;
         tips.SetToolTip(mmprojLoad, Lang.T("models.loadTheMatchingMmproj"));
 
-        // Zeile 5: Entladen nach
-        int y5 = y4 + GRowH;
+        // Zeile 5: LoRA (Datei, Stärke, Suche)
+        int yLora = y4 + GRowH;
+        string loraTip = Lang.T("lora.tip");
+        Caption(f, "LoRA", 14, yLora, loraTip);
+        lora = At(f, Dropdown(0), GField, yLora, 220);
+        lora.DropDownWidth = S(560);
+        lora.FormattingEnabled = true;
+        lora.Format += (_, e) => { if (e.ListItem is string file) e.Value = Lora.ItemText(file); };
+        tips.SetToolTip(lora, loraTip);
+        loraStrength = At(f, Number(-500, 500), GField + 228, yLora, 56, 32);
+        tips.SetToolTip(loraStrength, Lang.T("lora.strengthTip"));
+        loraPercent = Hint(f, "%", GField + 288, yLora, 20);
+        loraFind = At(f, MakeButton(Lang.T("lora.find"), ThemeColors.Surface), GField + 314, yLora);
+        FieldHeight(loraFind);
+        tips.SetToolTip(loraFind, Lang.T("lora.findTip"));
+
+        // Zeile 6: Entladen nach
+        int y5 = yLora + GRowH;
         string ttlTip = Lang.T("models.afterThisManyMinutes2");
         Caption(f, Lang.T("models.unloadAfter"), 14, y5, ttlTip);
         ttl = At(f, Number(0, 10000), GField, y5, 64, 32);
         tips.SetToolTip(ttl, ttlTip);
         Hint(f, Lang.T("models.minWithoutRequest0"), GField + 72, y5, 220);
 
-        // Zeile 6: Startparameter (mehrzeilig, bricht um) + „+“
+        // Zeile 7: Startparameter (mehrzeilig, bricht um) + „+“
         int y6 = y5 + GRowH;
         string moreTip = Lang.T("models.moreStartParametersFor") +
                                Lang.T("models.allOptionsToolsLlama");

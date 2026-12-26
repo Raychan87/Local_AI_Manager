@@ -160,8 +160,6 @@ internal static class Setup
         catch { return Paths.SwapConfig; }
 
         bool strata = StrataPresent(), comfy = ComfyPresent(), llama = LlamaCppPresent(), tabby = TabbyPresent(), flm = Flm.Present(), basalt = Basalt.Present();
-        string? models2 = lines.Select(z => Regex.Match(z, "^\\s+\"?modelle\"?\\s*:\\s*(.+?)\\s*$"))
-                                .FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim('"');
         var insert = new SortedDictionary<int, string>();   // Zeilenindex -> eingerückte Zeile "unlisted: true"
 
         int start = Array.FindIndex(lines, z => z.StartsWith("models:", StringComparison.Ordinal));
@@ -205,10 +203,9 @@ internal static class Setup
             else if (ExLlama.IsBlock(b) && ExLlama.Folder(b) is string folder && !File.Exists(Path.Combine(Paths.Exl3Models, folder, "config.json")))
                 reason = Lang.T("setup.modelFolderMissing") + folder;
             else
-                foreach (Match m in Regex.Matches(b, "-m\\s+(\\S+\\.gguf)"))
+                foreach (string path in LlamaModels.GgufPaths(b))   // Modell, mmproj und LoRA: ohne eine davon startet llama-server nicht
                 {
-                    string p = m.Groups[1].Value.Replace("${modelle}", models2 ?? LlamaModels.MacroValue);
-                    if (!Path.IsPathRooted(p)) p = Path.Combine(Paths.Root, p);
+                    string p = LlamaSettings.Resolve(path);
                     if (!File.Exists(p)) { reason = Lang.T("setup.modelFileMissing") + Path.GetFileName(p); break; }
                 }
 
@@ -288,7 +285,29 @@ internal static class Setup
 
     private static void SaveSettings(JsonObject o)
     {
-        try { File.WriteAllText(SettingsFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); }
-        catch { }
+        try
+        {
+            KeepDamagedSettings();
+            // erst daneben schreiben, dann tauschen: ein Absturz beim Schreiben lässt die alte Datei heil
+            string tmp = SettingsFile + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
+            File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, SettingsFile, true);
+        }
+        catch (Exception ex) { ManagerLog.Write("manager.json nicht gespeichert: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Unlesbare manager.json vor dem Überschreiben als manager.json.defekt aufheben und melden, statt ihre Einstellungen
+    /// still zu verlieren. Ist die Datei nur gesperrt, wirft das Lesen – dann wird nichts überschrieben.
+    /// </summary>
+    private static void KeepDamagedSettings()
+    {
+        if (!File.Exists(SettingsFile)) return;
+        string text = File.ReadAllText(SettingsFile);
+        try { if (JsonNode.Parse(text) is JsonObject) return; }
+        catch (JsonException) { }
+        File.Copy(SettingsFile, SettingsFile + ".defekt", true);
+        ManagerLog.Write("manager.json war beschädigt – alter Inhalt in manager.json.defekt, Einstellungen beginnen neu");
     }
 }

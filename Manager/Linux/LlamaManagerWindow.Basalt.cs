@@ -18,7 +18,6 @@ internal sealed partial class LlamaManagerWindow
     private bool hfBasalt;
     /// <summary>Kontext im Formular; null = Standard von Basalt (8192).</summary>
     private int? basaltContext;
-    private CancellationTokenSource? basaltPacksCts;
 
     private bool IsBasaltCurrent => current is BasaltFileItem || current is ModelItem { IsBasalt: true };
 
@@ -68,14 +67,15 @@ internal sealed partial class LlamaManagerWindow
 
         AddChip(Chip("Blackwell", K.Blue, Lang.T("basalt.chipTip")));
         AddChip(Chip("Text", K.Text));
-        AddChip(fam?.Vision == true ? Chip(Lang.T("models.image2"), K.Green, Lang.T("basalt.imageTip")) : Chip(Lang.T("models.noImage"), K.Dimmed));
+        AddChip((CurrentBasaltPack.Vision ?? fam?.Vision) == true ? Chip(Lang.T("models.image2"), K.Green, Lang.T("basalt.imageTip")) : Chip(Lang.T("models.noImage"), K.Dimmed));
         if (fam?.Video == true) AddBasaltVideoChip();
         if (fam?.Type is { Length: > 0 } type) AddChip(Chip(type.ToUpperInvariant(), K.Text));
         if (fam?.ExpertsInRam == true) AddChip(Chip(Lang.T("basalt.expertsInRam"), K.Blue, Lang.T("basalt.expertsInRamTip")));
         if (fam?.MaxContext > 0) AddChip(Chip(Lang.T("models.contextK", fam.MaxContext / 1024), K.Dimmed, Lang.T("basalt.maxContextTip")));
-        if (fam?.Pack is string url)
+        if (Basalt.RepoOf(file) is string repo)
         {
-            sourceLink.Content = NoKeys("Hugging Face: " + url.Replace("https://huggingface.co/", ""));
+            string url = "https://huggingface.co/" + repo;
+            sourceLink.Content = NoKeys("Hugging Face: " + repo);
             sourceLink.Tag = url;
             sourceLink.IsVisible = true;
         }
@@ -196,7 +196,7 @@ internal sealed partial class LlamaManagerWindow
         string text = Lang.T("basalt.memoryText");
         string full = file.Length > 0 ? Basalt.Full(file) : "";
         if (full.Length > 0 && File.Exists(full))
-            text += "\n\n" + Basalt.Fit(Basalt.SizeOf(file), CurrentBasaltFamily?.ExpertsInRam == true, gpu).Text;
+            text += "\n\n" + Basalt.Fit(Basalt.SizeOf(file), CurrentBasaltFamily?.ExpertsInRam ?? CurrentBasaltPack.Experts, gpu).Text;
         if (MeasuredNow() is { Vram: long v } && v > 0) text += Lang.T("basalt.measured", v / 1073741824.0);
         vramText.Text = text;
     }
@@ -309,13 +309,16 @@ internal sealed partial class LlamaManagerWindow
         finally { remove.IsEnabled = true; }
     }
 
-    /// <summary>Leeren Unterordner von Data/Models/basalt entfernen (nicht den Modellordner selbst).</summary>
+    /// <summary>Leere Unterordner von Data/Models/basalt entfernen (auch den des Anbieters, nicht den Modellordner selbst).</summary>
     private static void DeleteEmptyFolder(string? dir)
     {
         try
         {
-            if (dir != null && !Flm.SamePath(dir, Basalt.ModelFolder) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            while (dir != null && !Flm.SamePath(dir, Basalt.ModelFolder) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            {
                 Directory.Delete(dir);
+                dir = Path.GetDirectoryName(dir);
+            }
         }
         catch { }
     }
@@ -326,14 +329,14 @@ internal sealed partial class LlamaManagerWindow
         try
         {
             await Basalt.ReadCatalogAsync();
-            if (hfBasalt && hf.IsVisible) FillBasaltFamilies((hfSearch.Text ?? "").Trim());
+            if (hfBasalt && hf.IsVisible) await HfSearchAsync();
             else await LoadListAsync();
         }
         catch (Exception ex) { Status("Basalt: " + ex.Message, K.Red); }
         finally { if (!closed) leftB.IsEnabled = true; }
     }
 
-    // ================================================================== Seite „Modell laden“ (Katalog)
+    // ================================================================== Seite „Modell laden“ (Hugging Face)
 
     private void PrepareBasalt()
     {
@@ -356,113 +359,139 @@ internal sealed partial class LlamaManagerWindow
         }
         hfHeading.Text = Lang.T("basalt.loadHeading");
         hfDescription.Text = Lang.T("basalt.loadDescription", Basalt.ModelFolder);
-        hfSearch.PlaceholderText = Lang.T("models.filterEGQwen");
-        hfSort.IsVisible = hfFilterLine.IsVisible = false;
-        hfSettingsLine.IsVisible = false;
+        hfSearch.PlaceholderText = Lang.T("basalt.searchHint");
+        hfSort.IsVisible = hfFilterLine.IsVisible = hfOnlyVideo.IsVisible = true;
+        hfOnlyAudio.IsVisible = false;   // Basalt: kein Ton
+        hfSettingsLine.IsVisible = true;
+        for (int i = 0; i < hfSettingsLine.Children.Count; i++) hfSettingsLine.Children[i].IsVisible = i >= 4;   // nur der Kontext; Aufteilung und Bild regelt Basalt
+        FillBasaltContext(0);
         hfVariantsTitle.Text = Lang.T("basalt.variants");
         hfVariantsHint.Text = Lang.T("basalt.variantsHint");
-        if (Basalt.Catalog != null && hfResults.Items.Count == 0) FillBasaltFamilies((hfSearch.Text ?? "").Trim());
         CheckHfButton();
     }
 
-    private async Task LoadBasaltCatalogAsync()
+    // ---------------- Speicherplan je Datei (Kontextwahl)
+    private readonly Dictionary<BasaltPack, BasaltPlan?> basaltPlans = new(ReferenceEqualityComparer.Instance);   // null = kein Plan möglich
+    private readonly HashSet<BasaltPack> basaltPlanning = new(ReferenceEqualityComparer.Instance);
+
+    private (Fitness Fit, string Short, string Text) BasaltFit(BasaltPack v) =>
+        basaltPlanning.Contains(v) ? (Fitness.Unknown, Lang.T("basalt.planning"), Lang.T("basalt.planning"))
+        : BasaltPlanner.Fit(v, gpu, basaltPlans.GetValueOrDefault(v), HfContextValue);
+
+    /// <summary>Kontext unter der Dateiliste: Stufen bis zum Höchstwert der Familie (0 = unbekannt).</summary>
+    private void FillBasaltContext(int max)
     {
-        HfReport(Lang.T("basalt.readingCatalog"), K.Yellow);
-        try
+        string? old = hfContext.SelectedItem as string;
+        hfContext.Items.Clear();
+        foreach (int k in Basalt.ContextSteps.Prepend(Basalt.DefaultContext / 1024).Where(k => max <= 0 || k * 1024 <= max)) hfContext.Items.Add(k + "k");
+        hfContext.SelectedItem = old != null && hfContext.Items.Contains(old) ? old : hfContext.Items.Contains("32k") ? "32k" : hfContext.Items[^1];
+    }
+
+    /// <summary>Größte Datei, die beim gewählten Kontext in den VRAM passt, sonst die größte für VRAM + RAM.</summary>
+    private BasaltPack? BestBasalt(List<BasaltPack> packs) =>
+        packs.LastOrDefault(p => BasaltFit(p).Fit == Fitness.Good) ?? packs.LastOrDefault(p => BasaltFit(p).Fit == Fitness.Tight);
+
+    /// <summary>Speicherplan für die Dateien des Repos holen, die größten zuerst; die Liste zeigt jedes Ergebnis sofort.</summary>
+    private async Task PlanBasaltAsync(IEnumerable<BasaltPack> packs, CancellationToken ct)
+    {
+        List<BasaltPack> todo = packs.Where(p => !basaltPlans.ContainsKey(p) && !basaltPlanning.Contains(p) && BasaltPlanner.Possible(p, gpu)).ToList();
+        foreach (BasaltPack p in todo) basaltPlanning.Add(p);
+        Redraw(hfVariants);
+        await Task.WhenAll(todo.Select(async p =>
         {
-            await Basalt.ReadCatalogAsync();
-            if (!closed && hfBasalt) FillBasaltFamilies((hfSearch.Text ?? "").Trim());
-        }
-        catch (Exception ex) { HfReport(Lang.T("models.catalogNotReadable") + ex.Message, K.Red); }
+            BasaltPlan? plan = null;
+            try { plan = await BasaltPlanner.PlanAsync(p, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { ManagerLog.Write($"Basalt-Plan ({p.Repo}/{p.Path}): {ex.Message}"); }
+            catch (Exception) { }   // anderes Repo gewählt
+            basaltPlanning.Remove(p);
+            if (closed || ct.IsCancellationRequested) return;
+            basaltPlans[p] = plan;
+            Redraw(hfVariants);
+            if (ReferenceEquals(Selected(hfVariants), p)) BasaltVariantChanged();
+        }));
     }
 
-    private void FillBasaltFamilies(string filter)
-    {
-        List<BasaltFamily> all = Basalt.Catalog ?? new();
-        var families = all.Where(f => filter.Length == 0 || f.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                                      || f.Id.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
-        string? keep = (Selected(hfResults) as BasaltFamily)?.Id;
-        hfResults.Items.Clear();
-        ResetScroll(hfResults);
-        foreach (BasaltFamily f in families) { BasaltFamily fam = f; hfResults.Items.Add(Row(fam, 44, (g, r) => DrawBasaltFamily(g, r, fam))); }
-        int index = families.FindIndex(f => f.Id == keep);
-        if (index >= 0) hfResults.SelectedIndex = index;
-        else
-        {
-            hfVariants.Items.Clear();
-            ClearHfChips();
-            hfTitle.Text = hfInfo.Text = "";
-            hfLink.IsVisible = false;
-        }
-        HfReport(all.Count == 0 ? Lang.T("models.theCatalogIsEmpty")
-                 : families.Count == 0 ? Lang.T("images.nothingFound")
-                 : Lang.T("basalt.families", families.Count),
-                 families.Count == 0 ? K.Red : K.Dimmed);
-        CheckHfButton();
-    }
-
-    private static void DrawBasaltFamily(DrawingContext g, Rect r, BasaltFamily f)
-    {
-        Draw.Text(g, f.Name, new Rect(10, 4, r.Width - 20, 20), K.Text, bold: true);
-        var parts = new List<string> { f.Type.ToUpperInvariant(), Lang.T("models.contextK", f.MaxContext / 1024) };
-        if (f.Vision) parts.Add(Lang.T("models.image"));
-        if (f.Video) parts.Add(Lang.T("basalt.video"));
-        if (f.ExpertsInRam) parts.Add(Lang.T("basalt.expertsInRam"));
-        if (f.Repo == null) parts.Add(Lang.T("basalt.noPack"));
-        Draw.Text(g, string.Join("   ·   ", parts.Where(x => x.Length > 0)), new Rect(10, 23, r.Width - 20, 18), K.Dimmed, Draw.Small);
-    }
-
-    private async Task ShowBasaltFamilyAsync(BasaltFamily f)
+    /// <summary>Repo anzeigen wie bei llama.cpp: Angaben, Fähigkeiten und die .basalt-Dateien mit Größe und „passt“.</summary>
+    private async Task ShowBasaltRepoAsync(HfModel selection)
     {
         if (download != null) return;
-        hfTitle.Text = f.Name;
-        ClearHfChips();
-        AddHfChip(Chip("Blackwell", K.Blue));
-        if (f.Vision) AddHfChip(Chip(Lang.T("models.image2"), K.Green));
-        if (f.Video) AddHfChip(Chip(Lang.T("basalt.video"), K.Green, Lang.T("basalt.videoCatalogTip")));
-        if (f.ExpertsInRam) AddHfChip(Chip(Lang.T("basalt.expertsInRam"), K.Text));
-        hfInfo.Text = Lang.T("basalt.familyInfo", f.MaxContext / 1024);
-        if (f.Pack != null)
-        {
-            hfLink.Content = NoKeys("Hugging Face: " + f.Pack.Replace("https://huggingface.co/", ""));
-            hfLink.Tag = f.Pack;
-            hfLink.IsVisible = true;
-        }
-        else hfLink.IsVisible = false;
+        hfCts?.Cancel();
+        hfCts = new CancellationTokenSource();
+        CancellationToken ct = hfCts.Token;
         hfVariants.Items.Clear();
         ResetScroll(hfVariants);
+        ClearHfChips();
+        hfTitle.Text = selection.Id;
+        hfInfo.Text = "";
+        hfLink.Tag = "https://huggingface.co/" + selection.Id;
+        hfLink.Content = Lang.T("models.openOnHuggingFace");
+        hfLink.IsVisible = true;
         CheckHfButton();
-        basaltPacksCts?.Cancel();
-        basaltPacksCts = new CancellationTokenSource();
-        CancellationToken ct = basaltPacksCts.Token;
-        HfReport(Lang.T("basalt.readingFiles", f.Repo ?? f.Id), K.Yellow);
+        HfReport(Lang.T("models.loadingDetailsAndFile"), K.Yellow);
         try
         {
-            List<BasaltPack> packs = await Basalt.PacksAsync(f, ct);
-            if (closed || ct.IsCancellationRequested || !ReferenceEquals(Selected(hfResults), f)) return;
-            GpuInfo? card = gpu;
-            foreach (BasaltPack p in packs) { BasaltPack v = p; hfVariants.Items.Add(Row(v, 30, (g, r) => DrawBasaltVariant(g, r, v, card))); }
-            if (packs.Count == 0 && f.Repo == null) HfReport(Lang.T("basalt.noPackText"), K.Yellow);
-            else HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? K.Red : K.Dimmed);
+            Task<HfModel> infoT = HuggingFace.InfoAsync(selection.Id, ct);
+            Task<List<BasaltPack>> packsT = Basalt.PacksAsync(selection.Id, ct);
+            HfModel m;
+            try { m = await infoT; } catch (Exception ex) when (ex is not OperationCanceledException) { m = selection; }   // Dateien reichen zum Laden
+            List<BasaltPack> packs = await packsT;
+            if (closed || ct.IsCancellationRequested) return;
+
+            BasaltFamily? fam = packs.Select(p => p.Family).FirstOrDefault(x => x != null) ?? Basalt.FamilyOfRepo(m.Id);
+            AddHfChip(Chip("Blackwell", K.Blue, Lang.T("basalt.chipTip")));
+            AddHfChip(Chip("Text", K.Text));
+            bool image = packs.Any(p => p.Image == true);
+            // weder Dateikopf noch Katalog sagen etwas: Angabe des Repos zeigen, nach dem Laden entscheidet die Datei
+            if (!image && packs.All(p => p.Image == null)) image = m.Image;
+            AddHfChip(image ? Chip(Lang.T("models.image2"), K.Green, Lang.T("basalt.imageTip")) : Chip(Lang.T("models.noImage"), K.Dimmed));
+            if (image && fam?.Video == true) AddHfChip(Chip(Lang.T("basalt.video"), K.Green, Lang.T("basalt.videoCatalogTip")));
+            if (packs.Any(p => p.ExpertsInRam)) AddHfChip(Chip(Lang.T("basalt.expertsInRam"), K.Text, Lang.T("basalt.expertsInRamTip")));
+            if (fam?.MaxContext > 0) AddHfChip(Chip(Lang.T("models.contextK", fam.MaxContext / 1024), K.Dimmed, Lang.T("basalt.maxContextTip")));
+            if (fam == null) AddHfChip(Chip(Lang.T("basalt.notInCatalog"), K.Yellow));
+
+            var info = new List<string>();
+            if (m.Base != null) info.Add(Lang.T("models.baseModel") + m.Base);
+            if (m.License != null) info.Add(Lang.T("images.license2") + m.License);
+            if (m.MarkChanged is DateTime d) info.Add(Lang.T("models.updatedOn") + d.ToString("dd.MM.yyyy"));
+            if (m.Downloads > 0) info.Add("↓ " + Lang.T("models.downloads30Days", HuggingFace.Number(m.Downloads)));
+            if (m.Likes > 0) info.Add($"♥ {HuggingFace.Number(m.Likes)}");
+            if (m.Locked) info.Add(Lang.T("models.accessOnlyAfterLogin"));
+            hfInfo.Text = string.Join("   ·   ", info);
+
+            foreach (BasaltPack p in packs) { BasaltPack v = p; hfVariants.Items.Add(Row(v, 30, (g, r) => DrawBasaltVariant(g, r, v))); }
+            HfReport(packs.Count == 0 ? Lang.T("basalt.noFiles") : Lang.T("basalt.filesFound", packs.Count), packs.Count == 0 ? K.Red : K.Dimmed);
+            FillBasaltContext(fam?.MaxContext ?? 0);
+            basaltPlans.Clear();
+            BasaltPack? top = BestBasalt(packs);
+            if (top != null) hfVariants.SelectedIndex = packs.IndexOf(top);
+            CheckHfButton();
+            // je Datei etwa 10 MB: höchstens 12 von selbst, weitere beim Anklicken
+            await PlanBasaltAsync(packs.Where(p => BasaltPlanner.Possible(p, gpu)).TakeLast(12), ct);
+            if (closed || ct.IsCancellationRequested || download != null) return;
+            if (ReferenceEquals(Selected(hfVariants), top) && BestBasalt(packs) is BasaltPack best) hfVariants.SelectedIndex = packs.IndexOf(best);   // nur, wenn nichts anderes gewählt wurde
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (!closed) HfReport(ex.Message, K.Red); }
+        catch (Exception ex) { if (!closed && !ct.IsCancellationRequested) HfReport(ex.Message, K.Red); }
         CheckHfButton();
     }
 
-    private static void DrawBasaltVariant(DrawingContext g, Rect r, BasaltPack v, GpuInfo? card)
+    private void DrawBasaltVariant(DrawingContext g, Rect r, BasaltPack v)
     {
         bool have = v.Present;
         Draw.Text(g, v.Label + (have ? Lang.T("models.loadedCheck") : ""), new Rect(10, 0, r.Width - 380, r.Height), have ? K.Green : K.Text, vcenter: true);
         Draw.Text(g, "↓ " + Gb(v.Size), new Rect(r.Width - 370, 0, 90, r.Height), K.Dimmed, right: true, vcenter: true);
-        (Fitness fit, string mark, _) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, card);
+        (Fitness fit, string mark, _) = BasaltFit(v);
         Draw.Text(g, mark, new Rect(r.Width - 270, 0, 260, r.Height), PlacementSwitch.ColorOf(fit), right: true, vcenter: true);
     }
 
     private void BasaltVariantChanged()
     {
         if (download != null || Selected(hfVariants) is not BasaltPack v) return;
-        (Fitness fit, _, string text) = Basalt.Fit(v.Size, v.Family.ExpertsInRam, gpu);
+        if (hfCts is { IsCancellationRequested: false } running && !basaltPlans.ContainsKey(v) && !basaltPlanning.Contains(v) && BasaltPlanner.Possible(v, gpu))
+        {
+            _ = PlanBasaltAsync(new[] { v }, running.Token);
+        }
+        (Fitness fit, _, string text) = BasaltFit(v);
         HfReport($"{v.Label} · {Lang.T("models.download2")}{Gb(v.Size)} · {text}", fit == Fitness.Bad ? K.Red : K.Dimmed);
     }
 
@@ -483,10 +512,12 @@ internal sealed partial class LlamaManagerWindow
             HfReport(x.Text, K.Yellow);
             if (x.Share >= 0) hfProgress.Value = Math.Clamp((int)(x.Share * 1000), 0, 1000);
         });
+        int context = HfContextValue;   // vor dem Download merken
         try
         {
             await Basalt.LoadAsync(v, progress, download.Token);
-            string id = Basalt.AddEntry(v.Target, v.Family.Name, 1800, v.Family.Vision, null);
+            string id = Basalt.AddEntry(v.Target, v.EntryName, 1800, Basalt.ReadPack(v.Target).Vision ?? v.Image ?? false,
+                                        context > Basalt.DefaultContext ? context : null);
             download.Dispose();
             download = null;
             HfReport(Lang.T("models.added"), K.Yellow);

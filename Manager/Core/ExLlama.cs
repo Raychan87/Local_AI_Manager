@@ -70,7 +70,7 @@ internal sealed class ExlSettings
     {
         var e = new ExlSettings { CacheMode = "FP16" };   // ohne Angabe nimmt TabbyAPI FP16
         string b = string.Join("\n", block);
-        e.Name = Regex.Match(b, @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? Unquote(Regex.Replace(n.Groups[1].Value, @"\s+#.*$", "")) : "";
+        e.Name = Regex.Match(b, @"(?m)^    name:\s*(.+?)\s*$") is { Success: true } n ? ModelBlock.ReadScalar(n.Groups[1].Value) : "";
         e.Ttl = Regex.Match(b, @"(?m)^    ttl:\s*(-?\d+)") is { Success: true } t ? int.Parse(t.Groups[1].Value) : 0;
         e.Params = ModelBlock.ReadParams(block);
         List<string> w = LlamaSettings.Words(LlamaSettings.CmdText(block));
@@ -119,6 +119,8 @@ internal sealed class ExlSettings
     {
         var helper = new LlamaSettings { Name = Name, Ttl = Ttl, VisionMeta = Vision, Params = Params };
         List<string> b = helper.ApplyBlock(old);   // name, ttl, metadata.vision wie bei llama.cpp
+        // der Helfer setzt den Vorsatz von llama.cpp: durch „[exllamav3] “ ersetzen
+        b[b.FindIndex(1, z => z.StartsWith("    name:", StringComparison.Ordinal))] = "    name: " + LlamaSettings.YamlText(ModelBlock.WithPrefix("exllamav3", Name));
         // cmd ersetzen (ApplyBlock oben hat llama.cpp-Zeilen geschrieben)
         int src = b.FindIndex(1, z => Regex.IsMatch(z, @"^    cmd:"));
         int until = src + 1;

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -267,15 +268,28 @@ internal sealed partial class LlamaManagerWindow
         mmprojLoad.IsVisible = false;
         Tip(mmprojLoad, Lang.T("models.loadTheMatchingMmproj"));
 
-        // Zeile 5: Entladen nach
-        int y5 = y4 + GRowH;
+        // Zeile 5: LoRA (Datei, Stärke, Suche)
+        int yLora = y4 + GRowH;
+        string loraTip = Lang.T("lora.tip");
+        Caption(f, "LoRA", 14, yLora, loraTip);
+        lora = At(f, Dropdown(220), GField, yLora);
+        lora.ItemTemplate = new FuncDataTemplate<string>((file, _) => new TextBlock { Text = Lora.ItemText(file ?? ""), TextTrimming = TextTrimming.CharacterEllipsis });
+        Tip(lora, loraTip);
+        loraStrength = At(f, Number(-500, 500), GField + 228, yLora, 56, 32);
+        Tip(loraStrength, Lang.T("lora.strengthTip"));
+        loraPercent = Hint(f, "%", GField + 288, yLora, 20);
+        loraFind = At(f, MakeButton(Lang.T("lora.find")), GField + 314, yLora, 0, 32);
+        Tip(loraFind, Lang.T("lora.findTip"));
+
+        // Zeile 6: Entladen nach
+        int y5 = yLora + GRowH;
         string ttlTip = Lang.T("models.afterThisManyMinutes2");
         Caption(f, Lang.T("models.unloadAfter"), 14, y5, ttlTip);
         ttl = At(f, Number(0, 10000), GField, y5, 64, 32);
         Tip(ttl, ttlTip);
         Hint(f, Lang.T("models.minWithoutRequest0"), GField + 72, y5, 220);
 
-        // Zeile 6: Startparameter (mehrzeilig, bricht um) + „+“
+        // Zeile 7: Startparameter (mehrzeilig, bricht um) + „+“
         int y6 = y5 + GRowH;
         string moreTip = Lang.T("models.moreStartParametersFor") +
                                Lang.T("models.allOptionsToolsLlama2");

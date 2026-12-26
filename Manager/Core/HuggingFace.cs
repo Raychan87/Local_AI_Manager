@@ -15,13 +15,15 @@ internal sealed class HfModel
     public bool Locked;
     public double Trending;
     public List<string> Tags = new();
+    /// <summary>Nur bei der Basalt-Suche: Familie laut Katalog von Basalt (viele Repos tragen keine Tags für Bild und Video).</summary>
+    public BasaltFamily? Family;
 
     /// <summary>Versteht Bilder laut Aufgabe/Tags (die mmproj-Datei entscheidet am Ende).</summary>
     public bool Image => PipelineTask is "image-text-to-text" or "visual-question-answering" or "any-to-any" or "video-text-to-text"
-                        || Tags.Any(t => t is "vision" or "multimodal" or "image-text-to-text");
+                        || Tags.Any(t => t is "vision" or "multimodal" or "image-text-to-text") || Family?.Vision == true;
     /// <summary>Versteht Videos laut Aufgabe/Tags oder Video-Platzhalter der Chat-Vorlage (GGUF-Repos tragen den Tag meist
     /// nicht); sonst bekommt das Modell im Chat 12 Einzelbilder.</summary>
-    public bool Video => PipelineTask is "video-text-to-text" || Tags.Any(t => t is "video" or "video-text-to-text")
+    public bool Video => PipelineTask is "video-text-to-text" || Tags.Any(t => t is "video" or "video-text-to-text") || Family?.Video == true
                          || Template != null && VideoToken.IsMatch(Template);
     /// <summary>Kann das Modell Ton haben? Nur eine Vorauswahl – Vorlagen nennen Audio auch ohne Ton-Encoder (Gemma 4 26B).
     /// Ohne Aufgabe und Vorlage weiß man nichts.</summary>
@@ -39,6 +41,8 @@ internal sealed class HfModel
     /// <summary>Erste mmproj-Datei im Repo (nur bei der gefilterten Suche abgefragt).</summary>
     public string? MmprojFile;
     public bool HasMmproj => MmprojFile != null;
+    /// <summary>Enthält .basalt-Dateien (nur gefüllt, wenn die Dateiliste mit abgefragt wurde).</summary>
+    public bool HasBasalt;
     public bool Tools => Template != null && Regex.IsMatch(Template, @"\btools\b");
     public bool Thinking => Template != null && Regex.IsMatch(Template, @"<think>|enable_thinking|reasoning_content", RegexOptions.IgnoreCase);
 
@@ -61,14 +65,26 @@ internal static class HuggingFace
 
     private static HttpClient Http => LlamaModels.Http;
 
-    /// <summary>Repos suchen (filter: gguf oder exl3); sortierung: downloads, likes, lastModified, trendingScore.
+    /// <summary>Repos suchen (filter: gguf, exl3 oder basalt); sortierung: downloads, likes, lastModified, trendingScore.
     /// Ohne Suchtext: alle Repos des Filters, nur nach der Sortierung (z. B. die meisten Trends).</summary>
     public static async Task<List<HfModel>> SearchAsync(string text, string sorting, CancellationToken ct, string filter = "gguf",
                                                         bool image = false, bool video = false, bool audio = false)
     {
         string search = text.Trim().Length > 0 ? $"search={Uri.EscapeDataString(text.Trim())}&" : "";
         string url = $"https://huggingface.co/api/models?{search}filter={filter}&sort={sorting}&direction=-1{Fields}";
-        if (!image && !video && !audio) return await QueryAsync(url + "&limit=40", ct);
+        bool basalt = filter == "basalt";
+        if (basalt) await Basalt.EnsureCatalogAsync(ct);
+        async Task<List<HfModel>> Query(string address)
+        {
+            List<HfModel> found = await QueryAsync(address, ct);
+            if (!basalt) return found;
+            // Das Kennzeichen vergibt jeder selbst (auch für GGUF-, LoRA- oder MLX-Repos): nur zeigen, was .basalt-Dateien hat
+            found.RemoveAll(m => !m.HasBasalt);
+            foreach (HfModel m in found) m.Family = Basalt.FamilyOfRepo(m.Id);
+            return found;
+        }
+        if (!image && !video && !audio)
+            return basalt ? (await Query(url + "&limit=100&expand[]=siblings")).Take(40).ToList() : await Query(url + "&limit=40");
 
         // Filter „Bild“ / „Video“ / „Ton“ (eins davon genügt). Hugging Face kennt kein Oder: je Kennzeichen eine Abfrage,
         // dazu eine ohne Kennzeichen (viele GGUF-Repos haben keins). Bei GGUF zählt nur, wo die mmproj-Datei dabei ist –
@@ -78,11 +94,11 @@ internal static class HuggingFace
         if (image) tags.Add("image-text-to-text");
         if (video) tags.AddRange(new[] { "image-text-to-text", "any-to-any", "video-text-to-text", "video" });
         if (audio) tags.AddRange(new[] { "image-text-to-text", "any-to-any", "audio-text-to-text", "audio" });
-        string more = "&limit=100&expand[]=trendingScore" + (gguf ? "&expand[]=siblings" : "");
+        string more = "&limit=100&expand[]=trendingScore" + (gguf || basalt ? "&expand[]=siblings" : "");
         var urls = tags.Distinct().Select(t => $"{url}&filter={t}{more}").Append(url + more);
-        List<HfModel>[] found = await Task.WhenAll(urls.Select(u => QueryAsync(u, ct)));
+        List<HfModel>[] lists = await Task.WhenAll(urls.Select(Query));
         bool Matches(HfModel m) => (image && m.Image) || (video && m.Video);
-        IEnumerable<HfModel> all = found.SelectMany(x => x).DistinctBy(m => m.Id)
+        IEnumerable<HfModel> all = lists.SelectMany(x => x).DistinctBy(m => m.Id)
             .Where(m => (!gguf || m.HasMmproj) && (Matches(m) || (audio && m.AudioCandidate)));
         all = sorting switch   // zusammengeführte Listen neu sortieren
         {
@@ -128,7 +144,7 @@ internal static class HuggingFace
         m.MmprojImage = found.Image;
     }
 
-    private static async Task<List<HfModel>> QueryAsync(string url, CancellationToken ct)
+    public static async Task<List<HfModel>> QueryAsync(string url, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
@@ -194,9 +210,12 @@ internal static class HuggingFace
         m.Locked = gated != null && gated != "false";
         m.Trending = Json.Number(e, "trendingScore") ?? 0;
         if (Json.Field(e, "siblings") is JsonElement files && files.ValueKind == JsonValueKind.Array)
-            m.MmprojFile = files.EnumerateArray().Select(f => Json.Text(f, "rfilename")).FirstOrDefault(name => name != null
-                && name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+        {
+            List<string> names = files.EnumerateArray().Select(f => Json.Text(f, "rfilename")).OfType<string>().ToList();
+            m.MmprojFile = names.FirstOrDefault(name => name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                 && Path.GetFileName(name).Contains("mmproj", StringComparison.OrdinalIgnoreCase));
+            m.HasBasalt = names.Any(name => name.EndsWith(".basalt", StringComparison.OrdinalIgnoreCase));
+        }
         if (Json.Field(e, "cardData") is JsonElement card)
         {
             m.License = Json.Text(card, "license_name") ?? Json.Text(card, "license");
@@ -241,5 +260,5 @@ internal static class HuggingFace
         return await Task.Run(() => Gguf.Parse(buffered, partSize, total), cts.Token);
     }
 
-    public static string Number(long n) => n >= 1_000_000 ? $"{n / 1e6:0.#} Mio" : n >= 1000 ? $"{n / 1e3:0.#}k" : n.ToString();
+    public static string Number(long n) => n >= 1_000_000 ? $"{n / 1e6:0.#} " + Lang.T("models.million") : n >= 1000 ? $"{n / 1e3:0.#}k" : n.ToString();
 }

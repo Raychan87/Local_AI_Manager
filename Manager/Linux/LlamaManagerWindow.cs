@@ -51,7 +51,6 @@ internal sealed partial class LlamaManagerWindow : Window
         /// <summary>ID des Grundmodells, wenn dieser Eintrag ein Alias ist.</summary>
         public string? AliasOf;
         public GgufInfo? Info, MmprojInfo;
-        public long MmprojSize;
         public bool FileMissing, MmprojMissing;
         public bool IsLlama => Model.Kind == "llama.cpp" && E != null;
         // exllamav3: Einstellungen, config.json und Größe der Gewichte
@@ -311,6 +310,9 @@ internal sealed partial class LlamaManagerWindow : Window
         tune.Click += async (_, _) => await TuneAsync();
         fit.Click += (_, _) => Fit();
         mmprojLoad.Click += async (_, _) => await LoadMmprojLaterAsync();
+        loraFind.Click += async (_, _) => await FindLoraAsync();
+        lora.SelectionChanged += (_, _) => FormChanged();
+        loraStrength.ValueChanged += (_, _) => FormChanged();
         sourceLink.Click += (_, _) => { if (sourceLink.Tag is string u) Open(u); };
 
         hfSearchButton.Click += async (_, _) => await HfSearchAsync();
@@ -318,17 +320,17 @@ internal sealed partial class LlamaManagerWindow : Window
         hfResults.SelectionChanged += async (_, _) =>
         {
             if (Selected(hfResults) is not HfModel m) return;
-            if (hfExl) await ShowHfExlRepoAsync(m); else await ShowHfRepoAsync(m);
+            if (hfBasalt) await ShowBasaltRepoAsync(m); else if (hfExl) await ShowHfExlRepoAsync(m); else await ShowHfRepoAsync(m);
         };
-        hfResults.SelectionChanged += async (_, _) =>
+        hfResults.SelectionChanged += (_, _) =>
         {
             if (Selected(hfResults) is FlmFamily f) ShowFlmFamily(f);
-            else if (Selected(hfResults) is BasaltFamily bfam) await ShowBasaltFamilyAsync(bfam);
         };
         hfVariants.SelectionChanged += (_, _) => CheckHfButton();
         foreach (ComboBox c in new[] { hfPlacement, hfContext, hfMmproj }) c.SelectionChanged += (_, _) => Redraw(hfVariants);
         hfVariants.SelectionChanged += (_, _) => HfVariantChanged();
         hfPlacement.SelectionChanged += (_, _) => HfVariantChanged();
+        hfContext.SelectionChanged += (_, _) => { if (hfBasalt) BasaltVariantChanged(); };
         hfLoad.Click += async (_, _) => await HfDownloadAsync();
         hfCancel.Click += (_, _) => { if (download != null) download.Cancel(); else if (current != null) Display(current); };
         hfLink.Click += (_, _) => { if (hfLink.Tag is string u) Open(u); };
@@ -376,7 +378,7 @@ internal sealed partial class LlamaManagerWindow : Window
         if (CurrentInfo is GgufInfo info)
         {
             (double _, double ramTotal) = SystemInfo.Ram();
-            LlamaSettings ideal = LlamaModels.Check(edited, info, MmprojSize(edited), Budget, LlamaModels.RamBudget(ramTotal))[mode].Ideal;
+            LlamaSettings ideal = LlamaModels.Check(edited, info, edited.ExtraSize, Budget, LlamaModels.RamBudget(ramTotal))[mode].Ideal;
             filling = true;
             try
             {
@@ -505,7 +507,7 @@ internal sealed partial class LlamaManagerWindow : Window
                 if (p.E.MmprojFile is string mm)
                 {
                     p.MmprojMissing = !File.Exists(mm);
-                    if (!p.MmprojMissing) { p.MmprojInfo = Gguf.Read(mm); p.MmprojSize = new FileInfo(mm).Length; }
+                    if (!p.MmprojMissing) { p.MmprojInfo = Gguf.Read(mm); }
                 }
                 (p.E.Placement == Placement.Cpu ? cpuList : gpuList).Add(p);
             }
@@ -619,7 +621,7 @@ internal sealed partial class LlamaManagerWindow : Window
                 { rightText = $"{tr.VramGb:0.0} GB · {tr.GenTps:0} t/s"; rightColor = K.Text; }
                 else if (p.Info != null && p.E.Placement != Placement.Cpu)
                 {
-                    Estimate s = EstimateUsage(p.Info, p.E, p.MmprojSize);
+                    Estimate s = EstimateUsage(p.Info, p.E, p.E.ExtraSize);
                     rightText = "≈ " + Gb(s.Gpu);
                     rightColor = Rating(s.Gpu).Color;
                 }
@@ -840,7 +842,7 @@ internal sealed partial class LlamaManagerWindow : Window
                 string? matching = LlamaModels.MatchingMmproj(d.FileName);
                 edited = LlamaModels.Defaults(d.FileName, matching, true, 32768);
                 if (info?.ContextTrained is > 0 and < 32768) edited.Context = info.ContextTrained;
-                if (info != null && Budget > 0) Fit(edited, info, MmprojSize(edited));
+                if (info != null && Budget > 0) Fit(edited, info, edited.ExtraSize);
                 title.Text = ModelBlock.WithoutPrefix(edited.Name);
                 idField.Text = Lang.T("models.assignedWhenAdding") + ConfigFile.FreeId(LlamaModels.SuggestId(d.FileName), ConfigFile.ModelIds(File.ReadAllLines(Paths.SwapConfig))) + ")";
                 subtitle.Text = Lang.T("models.01NotIn", d.FileName, Gb(d.Size));
@@ -1048,6 +1050,7 @@ internal sealed partial class LlamaManagerWindow : Window
         mmproj.SelectedItem = currentMm ?? Lang.T("models.noneTextOnly");
         FitWidth(mmproj, 300);
         Move(mmprojLoad, GField + mmproj.Width + 8);
+        FillLora(e);
         AdjustVisibility();
     }
 
@@ -1091,6 +1094,7 @@ internal sealed partial class LlamaManagerWindow : Window
         e.MmprojPath = mmproj.SelectedIndex <= 0 ? null
             : mmprojOutside is { } outside && Equals(mmproj.SelectedItem, outside.Item) ? outside.Path
             : "${modelle}/" + mmproj.SelectedItem;
+        ReadLora(e);
         GgufInfo? mmInfo = e.MmprojFile is string mf && File.Exists(mf) ? Gguf.Read(mf) : null;
         e.VisionMeta = e.MmprojPath != null && (mmInfo == null || mmInfo.HasImage);
         // Video: bei gleicher mmproj wie gespeichert bleibt es; neue mmproj → aus ihrem Projektor geschätzt
@@ -1126,11 +1130,9 @@ internal sealed partial class LlamaManagerWindow : Window
 
     private GgufInfo? CurrentInfo => current switch { ModelItem m => m.Info, FileItem d => d.Info, _ => null };
 
-    private static long MmprojSize(LlamaSettings e) =>
-        e.MmprojFile is string f && File.Exists(f) ? new FileInfo(f).Length : 0;
-
     private static Estimate EstimateUsage(GgufInfo info, LlamaSettings e, long mmproj) =>
-        VramEstimate.Calculate(info, e.Context, Ngl(e), e.CpuMoe, e.CacheK, e.CacheV, e.FlashAttn != "off", mmproj, e.Placement == Placement.Cpu);
+        VramEstimate.Calculate(info, e.Context, Ngl(e), e.CpuMoe, e.CacheK, e.CacheV, e.FlashAttn != "off", mmproj, e.Placement == Placement.Cpu)
+            with { WithLora = e.LoraPath != null };
 
     private static string CmdKey(LlamaSettings e) => string.Join(" ", e.CmdLines());
 
@@ -1163,7 +1165,7 @@ internal sealed partial class LlamaManagerWindow : Window
             fit.IsVisible = false;
             return;
         }
-        long mm = MmprojSize(e);
+        long mm = e.ExtraSize;
         Estimate s = EstimateUsage(info, e, mm);
         bar.Set(s, total, measVram, ramBytes, ramFree, measRam);
         placement.SetChecks(LlamaModels.Check(e, info, mm, Budget, LlamaModels.RamBudget(ramTotal)));
@@ -1199,6 +1201,7 @@ internal sealed partial class LlamaManagerWindow : Window
         mmprojLoad.IsVisible = false;
         if (current is ModelItem { FileMissing: true }) { w.Add(Lang.T("models.theModelFileIs", e.ModelFile)); color = K.Red; }
         if (e.MmprojFile is string mf && !File.Exists(mf)) { w.Add(Lang.T("models.theMmprojFileIs", Path.GetFileName(mf))); color = K.Red; }
+        if (LoraWarning(e) is string loraText) { w.Add(loraText); color = K.Red; }
         if (current is ModelItem mp && mp.E != null && mp.E.VisionMeta && mp.E.MmprojPath == null && !changed)
         {
             w.Add(Lang.T("models.markedAsImageCapable2"));
@@ -1250,7 +1253,7 @@ internal sealed partial class LlamaManagerWindow : Window
     {
         if (IsExlCurrent) { FitExl(); return; }
         if (edited == null || CurrentInfo is not GgufInfo info) return;
-        Fit(edited, info, MmprojSize(edited));
+        Fit(edited, info, edited.ExtraSize);
         filling = true;
         try { FillForm(edited, info); } finally { filling = false; }
         FormChanged();
@@ -1436,6 +1439,12 @@ internal sealed partial class LlamaManagerWindow : Window
             if (current != null) Display(current);
             return;
         }
+        if (Lora.IsLora(f))
+        {
+            Status(Lang.T("lora.fileIsLora", f), K.Green);
+            if (current != null) Display(current);
+            return;
+        }
         await LoadListAsync(selectedFile: f);
     }
 
@@ -1493,14 +1502,13 @@ internal sealed partial class LlamaManagerWindow : Window
         lastSelection = -1;
         hfSearch.Focus();
         if (hfFlm && Flm.Catalog == null) _ = LoadFlmCatalogAsync();
-        if (hfBasalt && Basalt.Catalog == null) _ = LoadBasaltCatalogAsync();
+        if (hfBasalt && hfResults.Items.Count == 0) _ = HfSearchAsync();
     }
 
     private async Task HfSearchAsync()
     {
         string t = (hfSearch.Text ?? "").Trim();
         if (hfFlm) { FillFlmFamilies(t); return; }
-        if (hfBasalt) { FillBasaltFamilies(t); return; }
         // leer: alle Repos, sortiert wie in der Auswahl (Downloads, Likes, Neueste, Trends)
         hfCts?.Cancel();
         hfCts = new CancellationTokenSource();
@@ -1517,9 +1525,9 @@ internal sealed partial class LlamaManagerWindow : Window
             }
             HfReport(Lang.T("models.searching"), K.Yellow);
             string sort = hfSort.SelectedIndex switch { 1 => "likes", 2 => "lastModified", 3 => "trendingScore", _ => "downloads" };
-            List<HfModel> found = await HuggingFace.SearchAsync(t, sort, ct, hfExl ? "exl3" : "gguf",
+            List<HfModel> found = await HuggingFace.SearchAsync(t, sort, ct, hfBasalt ? "basalt" : hfExl ? "exl3" : "gguf",
                                                              hfOnlyImage.IsChecked == true, !hfExl && hfOnlyVideo.IsChecked == true,
-                                                             !hfExl && hfOnlyAudio.IsChecked == true);
+                                                             !hfExl && !hfBasalt && hfOnlyAudio.IsChecked == true);
             if (ct.IsCancellationRequested) return;
             foreach (HfModel m in found) AddHfResult(m);
             HfReport(found.Count == 0 ? Lang.T("images.nothingFound") : Lang.T("models.0ReposPickOne", found.Count), found.Count == 0 ? K.Red : K.Dimmed);
@@ -1533,7 +1541,7 @@ internal sealed partial class LlamaManagerWindow : Window
     private static void DrawHfResult(DrawingContext g, Rect r, HfModel m)
     {
         string kind = m.HasAudio == true && m.MmprojImage == false ? Lang.T("models.audioText")
-                      : m.PipelineTask == null ? "" : !m.Image ? m.TaskText : m.Video ? Lang.T("models.imageVideoText") : Lang.T("models.imageText");
+                      : m.PipelineTask == null && m.Family?.Vision != true ? "" : !m.Image ? m.TaskText : m.Video ? Lang.T("models.imageVideoText") : Lang.T("models.imageText");
         if (m.HasAudio == true && m.MmprojImage != false) kind = (kind.Length > 0 ? kind + " + " : "") + Lang.T("models.audio");
         Draw.Text(g, m.Id, new Rect(10, 4, r.Width - 210, 20), K.Text, bold: true);
         if (kind.Length > 0)
@@ -1541,6 +1549,7 @@ internal sealed partial class LlamaManagerWindow : Window
         var parts = new List<string>();
         if (m.Parameter > 0) parts.Add(Gguf.ParameterText(m.Parameter) + Lang.T("models.parametersSuffix"));
         if (m.Architecture != null) parts.Add(m.Architecture);
+        else if (m.Family != null) parts.Add(m.Family.Name);
         if (m.Downloads > 0) parts.Add("↓ " + HuggingFace.Number(m.Downloads));
         if (m.Likes > 0) parts.Add("♥ " + HuggingFace.Number(m.Likes));
         if (m.MarkChanged is DateTime d) parts.Add(d.ToString("dd.MM.yyyy"));
@@ -1591,7 +1600,7 @@ internal sealed partial class LlamaManagerWindow : Window
             if (m.Base != null) info.Add(Lang.T("models.baseModel") + m.Base);
             if (m.License != null) info.Add(Lang.T("images.license2") + m.License);
             if (m.MarkChanged is DateTime d) info.Add(Lang.T("models.updatedOn") + d.ToString("dd.MM.yyyy"));
-            if (m.Downloads > 0) info.Add($"↓ {HuggingFace.Number(m.Downloads)} Downloads (30 Tage)");
+            if (m.Downloads > 0) info.Add("↓ " + Lang.T("models.downloads30Days", HuggingFace.Number(m.Downloads)));
             if (m.Likes > 0) info.Add($"♥ {HuggingFace.Number(m.Likes)}");
             if (m.Locked) info.Add(Lang.T("models.accessOnlyAfterLogin"));
             hfInfo.Text = string.Join("   ·   ", info);
@@ -1792,13 +1801,13 @@ internal sealed partial class LlamaManagerWindow : Window
             GgufInfo? info = Gguf.Read(LlamaModels.Full(file));
             bool hybrid = false;
             if (info != null && mode == 1
-                && LlamaModels.Check(e, info, MmprojSize(e), Budget, LlamaModels.RamBudget(SystemInfo.Ram().Total))[1] is { Fit: not (Fitness.Bad or Fitness.Unknown) } h)
+                && LlamaModels.Check(e, info, e.ExtraSize, Budget, LlamaModels.RamBudget(SystemInfo.Ram().Total))[1] is { Fit: not (Fitness.Bad or Fitness.Unknown) } h)
             {
                 // RAM + VRAM gewählt: ideale Aufteilung übernehmen (MoE: wenige Experten im RAM, sonst Schichten aufteilen)
                 e = h.Ideal;
                 hybrid = true;
             }
-            else if (info != null && mode != 2) Fit(e, info, MmprojSize(e));
+            else if (info != null && mode != 2) Fit(e, info, e.ExtraSize);
             string id = LlamaModels.AddEntry(LlamaModels.SuggestId(file), e, file, repo);
             download.Dispose();
             download = null;

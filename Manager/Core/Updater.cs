@@ -178,7 +178,7 @@ internal sealed partial class Updater : IDisposable
         try
         {
             bool fromCache = !force && CacheFresh;   // GitHub nicht fragen, gemerkte Versionen zeigen
-            bool limited = false;
+            bool limited = false, offline = false;
             string? llamaWanted = null;   // llama.cpp: passende Variante (CUDA/Vulkan/CPU), falls eine andere installiert ist
             if (Exists(Tool.LlamaCpp))
             {
@@ -223,7 +223,13 @@ internal sealed partial class Updater : IDisposable
                     // andere Variante nötig (z. B. CUDA installiert, aber nur AMD-Grafik da): als Update anbieten
                     if (w == Tool.LlamaCpp && tag != null && llamaWanted != null) updated = $"{tag} {VariantLabel(llamaWanted)}";
                 }
-                catch (Exception ex) { error ??= "GitHub: " + ex.Message; }
+                catch (Exception ex)
+                {
+                    error ??= "GitHub: " + ex.Message;
+                    // nicht erreichbar oder Störung (kein 404): Ergebnis zählt nicht als geprüft
+                    offline |= ex is TaskCanceledException
+                               || ex is HttpRequestException h && (h.StatusCode == null || (int)h.StatusCode >= 500);
+                }
                 UpdateRest? rest = null;
                 if (w == Tool.Strata && engineCheck != null)
                 {
@@ -237,7 +243,11 @@ internal sealed partial class Updater : IDisposable
                                  (updated != null ? $" → Update {updated}" : "") + (error != null ? Lang.T("update.error0", error) : ""));
             }
             limited |= !await CheckProgramsAsync(fromCache);   // eigene Programme (Manager, Chat, Translate)
-            if (!fromCache && !limited) { cache.Checked = DateTime.Now; RecheckAt = null; }
+            if (!fromCache && !limited)
+            {
+                if (!offline) cache.Checked = DateTime.Now;   // sonst fragt der nächste Start wieder
+                RecheckAt = null;
+            }
             if (!fromCache) SaveCache();
             CheckedAt = DateTime.Now;
         }
@@ -358,6 +368,7 @@ internal sealed partial class Updater : IDisposable
         if (Running != null) return Lang.T("update.anUpdateIsAlready");
         Running = w;
         bool updated = !Exists(w);
+        bool swapRan = SwapClient.ProcessRunning();
         try
         {
             switch (w)
@@ -385,7 +396,20 @@ internal sealed partial class Updater : IDisposable
             }
             return null;
         }
-        catch (Exception ex) { return ex.Message; }
+        catch (Exception ex)
+        {
+            ManagerLog.Write($"Update von {ToolName(w)} fehlgeschlagen: {ex}");
+            string error = ex.Message;
+            // llama-swap lief vorher und wurde fürs Update beendet: wieder starten, sonst blieben alle Modelle aus
+            if (startSwap && swapRan && !SwapClient.ProcessRunning())
+                try
+                {
+                    ProgressInfo = Lang.T("update.startingLlamaSwap");
+                    SwapClient.Launch();
+                }
+                catch (Exception e) { error += "\n" + e.Message; }
+            return error;
+        }
         finally
         {
             Running = null;
@@ -413,7 +437,14 @@ internal sealed partial class Updater : IDisposable
         string target = SwapClient.Exe;
         Directory.CreateDirectory(Paths.SwapFolder);
         if (File.Exists(target)) File.Copy(target, target + ".alt", true);          // Sicherung der alten Version
-        File.Copy(updated, target, true);
+        try { File.Copy(updated, target, true); }
+        catch
+        {
+            // halb geschriebene Datei durch die alte Version ersetzen
+            try { if (File.Exists(target + ".alt")) File.Copy(target + ".alt", target, true); }
+            catch (Exception ex) { ManagerLog.Write("Alte llama-swap-Version nicht zurückgeholt: " + ex.Message); }
+            throw;
+        }
         foreach (string f in Directory.GetFiles(Path.GetDirectoryName(updated)!))   // Lizenz und Hinweise mitnehmen
             if (!string.Equals(Path.GetFileName(f), exeName, StringComparison.OrdinalIgnoreCase))
                 File.Copy(f, Path.Combine(Paths.SwapFolder, Path.GetFileName(f)), true);
@@ -451,11 +482,7 @@ internal sealed partial class Updater : IDisposable
         string archive1 = await LoadAsync(main.Url, main.Name, main.Size);
         string? archive2 = cudart.Url != null ? await LoadAsync(cudart.Url, cudart.Name, cudart.Size) : null;
 
-        ProgressInfo = Lang.T("update.stoppingLlamaSwap");
-        await StopAllAsync(swap);
-        foreach (Process p in Process.GetProcessesByName("llama-server")) { Platform.Terminate(p, 3000); p.Dispose(); }
-        await Task.Delay(1500);
-
+        // Erst entpacken, dann stoppen: scheitert das Entpacken (z. B. Platte voll), läuft alles weiter
         string folder = Paths.LlamaCpp;
         string old = folder + "_alt";
         string updated = folder + "_neu";
@@ -489,12 +516,24 @@ internal sealed partial class Updater : IDisposable
                 Directory.Delete(rt, true);
             }
         }
+        ProgressInfo = Lang.T("update.stoppingLlamaSwap");
+        await StopAllAsync(swap);
+        foreach (Process p in Process.GetProcessesByName("llama-server")) { Platform.Terminate(p, 3000); p.Dispose(); }
+        await Task.Delay(1500);
+
+        bool backedUp = false;
         if (Directory.Exists(folder))
         {
             if (Directory.Exists(old)) Directory.Delete(old, true);
             Directory.Move(folder, old);                // Sicherung: llama.cpp_alt
+            backedUp = true;
         }
-        Directory.Move(updated, folder);
+        try { Directory.Move(updated, folder); }
+        catch
+        {
+            if (backedUp && !Directory.Exists(folder)) Directory.Move(old, folder);   // alte Version wieder an ihren Platz
+            throw;
+        }
         try { File.WriteAllText(Path.Combine(folder, VariantFile), variantKey); } catch { }   // für den Vergleich beim nächsten Prüfen
         File.Delete(archive1);
         if (archive2 != null) File.Delete(archive2);

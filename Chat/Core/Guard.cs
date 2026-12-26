@@ -9,7 +9,7 @@ namespace Local_AI_Chat;
 /// <item>Geheimnisse schwärzen: API-Keys, Tokens und Passwörter in jedem Werkzeug-Ergebnis werden zu [GEHEIM] – die KI sieht sie nie.</item>
 /// <item>Ausgang sperren: Werkzeuge, die etwas nach draußen schicken (Web, Befehle, MCP), laufen nicht, wenn ein Geheimnis darin steckt.</item>
 /// <item>Web = Daten: Web-Inhalte kommen markiert als fremde Daten, ohne unsichtbare Zeichen und mit Warnung bei verdächtigen Sätzen.</item>
-/// <item>Nachfragen nach Web: siehe <see cref="FileTools.MarkWeb"/> – nach Web-Inhalten fragt der Chat vor Befehlen und Änderungen immer.</item>
+/// <item>Rückfragen: vor Befehlen und Änderungen entscheidet allein der Modus des Chats (<see cref="PermissionModes"/>, Nutzer 17.12.2026).</item>
 /// </list>
 /// </summary>
 internal static class Guard

@@ -106,8 +106,7 @@ internal sealed class FileTools
     private sealed class WebMark { public volatile bool Read; }
 
     /// <summary>
-    /// Web-Inhalte sind im Verlauf: ab jetzt fragt der Chat vor jedem Befehl und jeder Änderung außerhalb „Ausgabe“ nach,
-    /// auch im YOLO-Modus (Schutz vor versteckten Anweisungen, Entscheidung des Nutzers 11.12.2026).
+    /// Web-Inhalte sind im Verlauf. Nur gemerkt: ob nachgefragt wird, entscheidet allein der Modus (Entscheidung des Nutzers 17.12.2026).
     /// </summary>
     public void MarkWeb() => web.Read = true;
 
@@ -313,7 +312,7 @@ internal sealed class FileTools
         if ((places.Any(g => g.Confirm) || PermissionModes.Asks(mode, kind)) && !await confirm(title, change, ct)) throw new ToolException(Lang.T("files.declined"));
     }
 
-    // ---------------- für Git (GitTools): Ordner auflösen, Rückfrage mit derselben Web-Regel wie Befehle
+    // ---------------- für Git (GitTools): Ordner auflösen, Rückfrage nach den Git-Rechten
 
     /// <summary>Freigegebene Orte: Name, voller Pfad, Schreibrecht.</summary>
     internal IEnumerable<(string Name, string Root, bool Write)> Roots => grants.Select(g => (g.Location.Name, g.Root, g.Write));
@@ -387,6 +386,23 @@ internal sealed class FileTools
         if (!IsInside(g.Root, full)) throw new ToolException(Lang.T("files.outside"));
         CheckLinks(g.Root, full);
         return (g, full);
+    }
+
+    /// <summary>
+    /// Schreiben der KI in einen Ordner „.git“ ablehnen: Über .git/config und .git/hooks startet Git Programme, das umginge
+    /// Rückfragen und verbotene Befehle (Entscheidung des Nutzers 26.12.2026). git selbst (git_*-Werkzeuge, Terminal) und
+    /// Aktionen des Nutzers sind nicht betroffen. Auch über Verknüpfungen und den 8.3-Namen (GIT~1).
+    /// </summary>
+    private static void CheckGitFolder(string full)
+    {
+        static bool HasGit(string path) => path.Split('/', '\\').Any(p => Regex.IsMatch(p.TrimEnd('.', ' '), @"^(?:\.git|git~\d+)$", RegexOptions.IgnoreCase));
+        if (HasGit(full)) throw new ToolException(Lang.T("files.gitProtected"));
+        for (string? d = full; d != null; d = Path.GetDirectoryName(d))
+        {
+            FileSystemInfo info = Directory.Exists(d) ? new DirectoryInfo(d) : new FileInfo(d);
+            if (info.Exists && info.LinkTarget != null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target && HasGit(target.FullName))
+                throw new ToolException(Lang.T("files.gitProtected"));
+        }
     }
 
     private static bool IsInside(string root, string full) =>
@@ -820,6 +836,7 @@ internal sealed class FileTools
     private async Task<string> WriteAsync(string path, string content, CancellationToken ct)
     {
         var (g, full) = Resolve(path, true);
+        CheckGitFolder(full);
         if (Directory.Exists(full)) throw new ToolException(Lang.T("files.isFolder"));
         bool exists = File.Exists(full);
         var change = new FileChange { Kind = exists ? "write" : "create", Path = Show(g, full) };
@@ -835,6 +852,7 @@ internal sealed class FileTools
     private async Task<string> CreateDocumentAsync(string path, string content, CancellationToken ct)
     {
         var (g, full) = Resolve(path, true);
+        CheckGitFolder(full);
         if (Directory.Exists(full)) throw new ToolException(Lang.T("files.isFolder"));
         string ext = Path.GetExtension(full).ToLowerInvariant();
         if (!DocumentWriter.Supports(ext)) throw new ToolException(Lang.T("files.document.extension"));
@@ -865,6 +883,7 @@ internal sealed class FileTools
     private async Task<string> ReplaceAsync(string path, string oldText, string newText, bool all, CancellationToken ct)
     {
         var (g, full) = Resolve(path, true);
+        CheckGitFolder(full);
         if (!File.Exists(full)) throw new ToolException(Lang.T("files.notFound", path));
         if (oldText.Length == 0) throw new ToolException(Lang.T("files.replace.empty"));
         string? content = ReadText(full, out _);
@@ -889,6 +908,7 @@ internal sealed class FileTools
     private async Task<string> CreateFolderAsync(string path, CancellationToken ct)
     {
         var (g, full) = Resolve(path, true);
+        CheckGitFolder(full);
         if (Directory.Exists(full)) return Lang.T("files.folder.exists", Show(g, full));
         var change = new FileChange { Kind = "folder", Path = Show(g, full) };
         await Allow(Lang.T("files.confirm.folder", Show(g, full)), change, ct, g);
@@ -901,6 +921,8 @@ internal sealed class FileTools
     {
         var (gFrom, source) = Resolve(from, true);
         var (gTo, target) = Resolve(to, true);
+        CheckGitFolder(source);
+        CheckGitFolder(target);
         bool folder = Directory.Exists(source);
         if (!folder && !File.Exists(source)) throw new ToolException(Lang.T("files.notFoundAny", from));
         if (source.Equals(gFrom.Root, PathComparison)) throw new ToolException(Lang.T("files.rootMove"));
@@ -923,6 +945,7 @@ internal sealed class FileTools
         if (!folder && !File.Exists(source)) throw new ToolException(Lang.T("files.notFoundAny", from));
         // Ziel ist ein vorhandener Ordner: hinein kopieren (wie im Explorer)
         if (Directory.Exists(target) && !(folder && target.Equals(source, PathComparison))) target = Path.Combine(target, Path.GetFileName(source));
+        CheckGitFolder(target);
         if (File.Exists(target) || Directory.Exists(target)) throw new ToolException(Lang.T("files.targetExists", Show(gTo, target)));
         if (folder && IsInside(source, target)) throw new ToolException(Lang.T("files.moveIntoItself"));
         var change = new FileChange { Kind = "copy", Path = Show(gFrom, source), Target = Show(gTo, target), Detail = folder ? Lang.T("files.arg.folder") : Size(new FileInfo(source).Length) };
@@ -952,6 +975,7 @@ internal sealed class FileTools
         {
             string dest = Path.GetFullPath(Path.Combine(root, e.FullName));
             if (!IsInside(root, Path.TrimEndingDirectorySeparator(dest))) throw new ToolException(Lang.T("files.unzip.outside", e.FullName));
+            CheckGitFolder(Path.TrimEndingDirectorySeparator(dest));
             if (e.Name.Length > 0 && File.Exists(dest)) existing.Add(e.FullName);
         }
         if (existing.Count > 0) throw new ToolException(Lang.T("files.unzip.exists", string.Join(", ", existing.Take(5)) + (existing.Count > 5 ? " …" : "")));
@@ -983,6 +1007,7 @@ internal sealed class FileTools
         if (paths.Count == 0) throw new ToolException(Lang.T("files.zip.nothing"));
         if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) archive += ".zip";
         var (gZip, zip) = Resolve(archive, true);
+        CheckGitFolder(zip);
         if (File.Exists(zip) || Directory.Exists(zip)) throw new ToolException(Lang.T("files.targetExists", archive));
         var sources = new List<(string Full, bool Folder)>();
         foreach (string p in paths)
@@ -1028,6 +1053,7 @@ internal sealed class FileTools
     private async Task<string> DeleteAsync(string path, CancellationToken ct)
     {
         var (g, full) = Resolve(path, true);
+        CheckGitFolder(full);
         bool folder = Directory.Exists(full);
         if (!folder && !File.Exists(full)) throw new ToolException(Lang.T("files.notFoundAny", path));
         if (full.Equals(g.Root, PathComparison)) throw new ToolException(Lang.T("files.rootDelete"));

@@ -8,8 +8,8 @@ internal sealed record BrowserResult(string Text, string? ScreenshotPath = null)
 /// <summary>
 /// Browser für die KI (Knopf „Browser“): öffnen, lesen, klicken, tippen, blättern, zurück, Bildschirmfoto. Seiten kommen als
 /// Text mit nummerierten Bedienelementen ([#5]); geklickt und getippt wird über diese Nummern. Öffnen, Lesen, Blättern und
-/// Links ohne Rückfrage; Tippen und alle anderen Klicks (Knöpfe, Formulare) nur nach Bestätigung, auch im YOLO-Modus
-/// (Entscheidung des Nutzers 11.12.2026). Nie in Passwortfelder tippen. Ein Fenster für alle Chats; Aufrufe nacheinander.
+/// Links ohne Rückfrage; ob Tippen und alle anderen Klicks (Knöpfe, Formulare) nachfragen, entscheidet der Modus des Chats
+/// (<see cref="PermissionModes"/>, Entscheidung des Nutzers 17.12.2026). Nie in Passwortfelder tippen. Ein Fenster für alle Chats; Aufrufe nacheinander.
 /// </summary>
 internal sealed class BrowserTools : IDisposable
 {

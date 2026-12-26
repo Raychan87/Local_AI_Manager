@@ -59,8 +59,8 @@ const state = {
   models: [], tools: [], chatId: null, busy: false, attachments: [], settings: {},
   running: [], gallery: [], imageInputs: {}, imageBusy: false, providers: [],
   locations: [], projects: [], skills: [], central: null,
-  // Einstellungen des offenen Chats; hub: ID des Bereichs oder anonymous (Frei), hubLocked: im Projekt (legt das Projekt fest)
-  chat: { projectId: null, hub: "anonymous", hubLocked: false, folders: [], mode: "askChanges", commands: false, git: { ...GIT_DEFAULT }, changes: [] },
+  // Einstellungen des offenen Chats; hub: ID des Bereichs oder anonymous (Frei)
+  chat: { projectId: null, hub: "anonymous", folders: [], mode: "askChanges", commands: false, git: { ...GIT_DEFAULT }, changes: [] },
   dragChat: null,                             // gerade gezogener Chat (Drag & Drop in Projekte)
 };
 /** Dateibereich: gewünscht offen, aufgeklappte Ordner, geöffnete Datei {source, path, editor, dirty, writable}. */
@@ -472,9 +472,8 @@ function showChat(c) {
   if (switched && c.model && state.models.some((m) => m.id === c.model)) $("#modelSelect").value = c.model;
   post({ type: "contextFor", model: $("#modelSelect").value || c.model || null });   // Füllstand und Maximum zum angezeigten Modell
   // Einstellungen dieses Chats: Projekt, Ordner, Modus, Befehle
-  state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous", hubLocked: !!c.hubLocked,
+  state.chat = { projectId: c.projectId || null, hub: c.hub || "anonymous",
                  folders: c.folders || [], mode: c.mode || "askChanges", commands: !!c.commands, git: { ...GIT_DEFAULT, ...(c.git || {}) }, changes: c.changes || [] };
-  showHub();
   // Seitenleiste folgt dem offenen Chat (Projekt, Bereich bzw. Frei); beim allerersten Chat gilt der gemerkte Ort
   followChat(!!c.messages?.length);
   refreshFilePanel();
@@ -1392,37 +1391,16 @@ function navTarget(n = state.nav) {
   return { projectId: null, hub: n.kind === "area" ? n.id : "anonymous" };
 }
 
-/** Auswahllisten der Bereiche (Eingabeleiste, Projekt, Skill-Art) neu füllen. */
+/** Auswahllisten der Bereiche (Projekt, Skill-Art) neu füllen. */
 function fillHubSelects() {
   const fill = (sel, ids, label) => {
     const v = sel.value; sel.innerHTML = "";
     for (const id of ids) { const o = el("option", null, label(id)); o.value = id; sel.append(o); }
     sel.value = ids.includes(v) ? v : ids[0];
   };
-  fill($("#hubSelect"), hubIds(), hubLabel);
   fill($("#projectHub"), hubIds(), (id) => id === "anonymous" ? T("project.hub.none") : hubLabel(id));
   fill($("#skillScope"), ["shared", ...areaList().map((a) => a.id)], (id) => id === "shared" ? T("settings.skills.scope.shared") : hubLabel(id));
-  showHub();
 }
-
-/** Auswahl des Bereichs neben „Helfer“: jederzeit wählbar, im Projekt gesperrt (legt das Projekt fest). */
-function showHub() {
-  const s = $("#hubSelect");
-  s.value = knownHub(state.chat.hub); s.disabled = state.chat.hubLocked;
-  fitLayout();   // gesperrt ohne Pfeil: andere Breite
-  s.title = state.chat.projectId ? T("hub.title.project") : T("hub.title.free");
-}
-$("#hubSelect").onchange = () => {
-  if (state.chat.hubLocked) return;
-  const hub = $("#hubSelect").value;
-  const saved = (state.chatList || []).some((c) => c.id === state.chatId);   // hat schon Nachrichten
-  if (saved && !moveAllowed(state.chat.hub, hub)) {
-    showHub(); return;
-  }
-  state.chat.hub = hub;
-  post({ type: "chatHub", id: state.chatId, hub });
-  refreshFilePanel();
-};
 
 /** „＋ Neuer Chat“ (auch Strg+N): am gewählten Ort der Seitenleiste. */
 function newChat() {
@@ -4475,7 +4453,7 @@ function onLanguage(m) {
   setImagesOff(state.imagesOff || null);
   applySidebarCollapsed();
   setBusy(state.busy);
-  showHub(); showFolderButton();
+  showFolderButton();
   if (state.connection) $("#connectionText").textContent = connectionText(state.connection);
   showModels(state.models, state.lastModel); showStatus();
   renderSidebar();
@@ -4587,7 +4565,7 @@ bridge.listen((m) => {
     }
     case "chatProject":
       if (m.id === state.chatId) {
-        state.chat.projectId = m.projectId || null; state.chat.hub = m.hub; state.chat.hubLocked = !!m.locked; showHub(); refreshFilePanel();
+        state.chat.projectId = m.projectId || null; state.chat.hub = m.hub; refreshFilePanel();
         followChat(true);
       }
       break;

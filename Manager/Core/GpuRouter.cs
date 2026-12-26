@@ -151,9 +151,8 @@ internal static class GpuRouter
                 LlamaSettings e = LlamaSettings.FromBlock(block);
                 if (e.Placement == Placement.Cpu) return 256;
                 if (Gguf.Read(e.ModelFile) is not GgufInfo info) return null;
-                long mm = e.MmprojFile is string f && File.Exists(f) ? new FileInfo(f).Length : 0;
                 int ngl = e.Placement == Placement.Mixed ? e.GpuLayers : 999;
-                Estimate est = VramEstimate.Calculate(info, e.Context, ngl, e.CpuMoe, e.CacheK, e.CacheV, e.FlashAttn != "off", mm, false);
+                Estimate est = VramEstimate.Calculate(info, e.Context, ngl, e.CpuMoe, e.CacheK, e.CacheV, e.FlashAttn != "off", e.ExtraSize, false);
                 return (int)((est.Gpu >> 20) * 1.1);
             }
             if (Basalt.IsBlock(b) && Basalt.FileOf(b) is string pack && File.Exists(Basalt.Full(pack)))

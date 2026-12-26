@@ -740,7 +740,7 @@ internal sealed partial class LlamaManagerWindow
             if (m.Base != null) info.Add(Lang.T("models.baseModel") + m.Base);
             if (m.License != null) info.Add(Lang.T("images.license2") + m.License);
             if (m.MarkChanged is DateTime d) info.Add(Lang.T("models.updatedOn") + d.ToString("dd.MM.yyyy"));
-            if (m.Downloads > 0) info.Add($"↓ {HuggingFace.Number(m.Downloads)} Downloads (30 Tage)");
+            if (m.Downloads > 0) info.Add("↓ " + Lang.T("models.downloads30Days", HuggingFace.Number(m.Downloads)));
             if (m.Likes > 0) info.Add($"♥ {HuggingFace.Number(m.Likes)}");
             if (m.Locked) info.Add(Lang.T("models.accessOnlyAfterLogin"));
             hfInfo.Text = string.Join("   ·   ", info);

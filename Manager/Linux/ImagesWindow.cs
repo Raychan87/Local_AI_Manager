@@ -1044,7 +1044,7 @@ internal sealed partial class ImagesWindow : Window
         {
             Canvas b = At(target, new Canvas(), 0, y, w, blockH - 8);
             y += blockH;
-            TextBlock header = At(b, Label($"{l.Family}   {(l.Exists ? "✓" : "✗ fehlt:")} {l.FileName}", l.Exists ? K.Text : K.Red, bold: true, trim: true), 0, 4, w - 170, 22);
+            TextBlock header = At(b, Label($"{l.Family}   {(l.Exists ? "✓" : "✗ " + Lang.T("images.missing") + ":")} {l.FileName}", l.Exists ? K.Text : K.Red, bold: true, trim: true), 0, 4, w - 170, 22);
             Tip(header, header.Text);
             Caption(b, Lang.T("images.strength"), w - 140, -3);
             NumericUpDown st = At(b, Decimal(0, 3, 0.05m), w - 76, 0, 76, 32);

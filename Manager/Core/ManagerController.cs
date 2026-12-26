@@ -1136,7 +1136,16 @@ internal sealed class ManagerController : IDisposable
         if (swapChanged) ImageMcp.Stop();
         if (searchChanged) SearXng.Stop();
         try { LocalPorts.Save(swapPort, mcpPort, searchPort); }
-        catch (Exception ex) { return "ports.json: " + ex.Message; }
+        catch (Exception ex)
+        {
+            // nicht gespeichert: alles auf den alten Ports wieder starten
+            ManagerLog.Write("ports.json nicht gespeichert: " + ex.Message);
+            if (swapChanged) ImageMcp.Restart();
+            if (searchChanged) SearXng.Restart();
+            if (swapRunning) await StartSwapAsync();
+            await host.RefreshDisplayAsync();
+            return "ports.json: " + ex.Message;
+        }
         ManagerLog.Info($"Ports geändert: llama-swap {swapPort}, Bild-MCP {mcpPort}, SearXNG {searchPort}");
         if (swapChanged) ImageMcp.Restart();   // startet von selbst, sobald llama-swap läuft
         if (searchChanged) SearXng.Restart();  // startet beim nächsten Takt auf dem neuen Port

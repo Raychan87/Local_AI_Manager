@@ -83,7 +83,8 @@ anlegen. **+ LoRA-Datei …** richtet eine Figur aus einer eigenen LoRA ein; das
 | EXL3-Modelle | `~/Local_AI/Data/Models/exl3/` | Fenster **Modelle** → exllamav3 |
 | Strata-Modelle | Strata-Launcher | Preset speichern, der Manager trägt es ein |
 | NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Menü → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[FLM-NPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. |
-| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ zeigt den Katalog von Basalt; Familie und .basalt-Datei wählen, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
+| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ sucht auf Hugging Face nach Basalt-Repos aller Anbieter (auch per Adresse); Repo, .basalt-Datei und Kontext wählen – die Liste zeigt, bis zu welchem Kontext jede Datei passt –, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
+| LoRA für ein GGUF-Modell | **Modelle …** → Reiter *llama.cpp* → Zeile **LoRA** | **suchen …** zeigt LoRAs (GGUF) zum Grundmodell und ob sie passen; „Laden als eigener Eintrag“ lässt das Original unverändert. Ablage: `Data/Models/llama.cpp/lora` |
 | Bildmodelle | `~/Local_AI/Tools/ComfyUI/ComfyUI/models/` | Fenster **ComfyUI** → Modelle (Quellen in `ComfyUI-MCP/models.json`) |
 
 Gelöschte Dateien landen über `gio trash` im Papierkorb.

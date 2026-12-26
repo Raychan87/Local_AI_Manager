@@ -182,8 +182,8 @@ internal static class ConfigFile
                        : Basalt.IsBlock(b) ? Basalt.Kind
                        : b.Contains("${llama}") || b.Contains("llama-server", StringComparison.OrdinalIgnoreCase) ? "llama.cpp"
                        : b.Contains("ComfyUI", StringComparison.OrdinalIgnoreCase) ? "ComfyUI" : Lang.T("models.kindOther");
-            string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? n.Groups[1].Value.Trim('"') : null;
-            var gguf = Regex.Matches(b, @"(?:-m|--model|--mmproj)\s+(\S+\.gguf)").Select(m => LlamaModels.RelOfCmd(m.Groups[1].Value)).ToList();   // relativ zum Modellordner
+            string? name = Regex.Match(b, @"(?m)^\s{4}name:\s*(.+?)\s*$") is { Success: true } n ? ModelBlock.ReadScalar(n.Groups[1].Value) : null;
+            var gguf = LlamaModels.GgufPaths(b).Select(LlamaModels.RelOfCmd).ToList();   // relativ zum Modellordner
             list.Add(new Model(header.Groups[1].Value.Trim().Trim('"'), name, kind, preset.Success ? Strata.PresetName(preset) : null, gguf,
                                kind == "FastFlowLM" ? Flm.TagOf(b) : null));
             i = j - 1;

@@ -25,6 +25,9 @@ internal sealed class GgufInfo
     public int Passes(int l) => LoopCount > 1 && l >= LoopStart && l < LoopEnd ? LoopCount : 1;
     public long ParameterCount;
     public bool IsMmproj, HasImage, HasAudio;
+    /// <summary>LoRA-Datei (kein ganzes Modell); dazu die Breite und Zahl der Schichten, für die sie gemacht ist (0 = unbekannt).</summary>
+    public bool IsLora;
+    public int LoraEmbedding, LoraLayers;
     /// <summary>Art des Bild-Projektors einer mmproj-Datei (clip.projector_type), z. B. „qwen3vl_merger“, „gemma3“.</summary>
     public string? Projector;
     public int Parts = 1;
@@ -138,6 +141,7 @@ internal static class Gguf
         g.FileType = Whole(values.GetValueOrDefault("general.file_type")) ?? -1;
         g.Parts = Whole(values.GetValueOrDefault("split.count")) ?? 1;
         g.IsMmproj = arch == "clip";
+        g.IsLora = values.GetValueOrDefault("general.type") as string == "adapter" || values.ContainsKey("adapter.type");
         g.HasImage = values.GetValueOrDefault("clip.has_vision_encoder") is true;
         g.HasAudio = values.GetValueOrDefault("clip.has_audio_encoder") is true;
         if (g.IsMmproj && !g.HasAudio && !values.ContainsKey("clip.has_vision_encoder")) g.HasImage = true;
@@ -181,7 +185,9 @@ internal static class Gguf
             string name = r.Text();
             uint dims = r.U32();
             long el = 1;
-            for (int d = 0; d < dims; d++) el *= (long)r.U64();
+            long[] size = new long[Math.Min(dims, 8)];
+            for (int d = 0; d < dims; d++) { long x = (long)r.U64(); el *= x; if (d < size.Length) size[d] = x; }
+            if (g.IsLora) ReadLoraSize(g, name, size);
             r.U32();   // Typ
             list.Add((name, r.U64(), el));
         }
@@ -225,6 +231,16 @@ internal static class Gguf
         g.LayerBytes = layer;
         g.ExpertBytes = experts;
         return g;
+    }
+
+    /// <summary>Breite des Grundmodells aus den Matrizen einer LoRA: Eingang von lora_a bzw. Ausgang von lora_b.</summary>
+    private static void ReadLoraSize(GgufInfo g, string name, long[] size)
+    {
+        if (Regex.Match(name, @"^blk\.(\d+)\.") is not { Success: true } m) return;
+        g.LoraLayers = Math.Max(g.LoraLayers, int.Parse(m.Groups[1].Value) + 1);
+        if (g.LoraEmbedding > 0 || size.Length < 2) return;
+        if (Regex.IsMatch(name, @"\.(attn_q|attn_k|attn_v|attn_qkv|ffn_gate|ffn_up)\.weight\.lora_a$")) g.LoraEmbedding = (int)size[0];
+        else if (Regex.IsMatch(name, @"\.(attn_output|ffn_down)\.weight\.lora_b$")) g.LoraEmbedding = (int)size[1];
     }
 
     private static int? Whole(object? o) => o switch
@@ -310,6 +326,8 @@ internal static class Gguf
 /// <summary>Geschätzter Speicherbedarf in Byte, aufgeteilt nach Grafikkarte und Arbeitsspeicher.</summary>
 internal sealed record Estimate(long Weights, long Context, long Buffer, long Image, long WeightsRam, long ContextRam)
 {
+    /// <summary>In Image steckt auch eine LoRA (nur für die Beschriftung).</summary>
+    public bool WithLora { get; init; }
     public long Gpu => Weights + Context + Buffer + Image;
     public long Ram => WeightsRam + ContextRam;
 }

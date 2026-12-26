@@ -72,10 +72,11 @@ Später nachholen: Statusfenster → **Versionen** → „fehlt → installieren
 | Was | Wo | So |
 |---|---|---|
 | Sprachmodelle (GGUF) | Tray → **Modelle …** → Reiter *llama.cpp* | **+ Hugging Face …** suchen, Variante wählen, laden – der Manager trägt das Modell ein |
+| LoRA für ein GGUF-Modell | **Modelle …** → Reiter *llama.cpp* → Zeile **LoRA** | **suchen …** zeigt LoRAs (GGUF) zum Grundmodell und ob sie passen; „Laden als eigener Eintrag“ lässt das Original unverändert. Ablage: `Data/Models/llama.cpp/lora` |
 | EXL3-Modelle | Reiter *exllamav3* | wie oben, je Bit-Stufe eine Variante |
 | Code-Modelle | Reiter *Strata* oder Tray → *Strata-Modelle …* | im Strata-Launcher ein Modell laden und als Preset speichern; der Manager trägt es automatisch ein |
 | NPU-Modelle | **Modelle …** → Reiter **FastFlowLM** (oder Tray → **NPU-Modelle (FastFlowLM) …**) | „+ Modell laden …“ zeigt den Katalog von FastFlowLM; Größe wählen, „Herunterladen & eintragen“. Der Manager trägt das Modell als „[FLM-NPU] …“ bzw. – Familien auf „-oga-hipep“, laufen auf der Radeon-GPU – als „[FLM-GPU] …“ in llama-swap ein – erreichbar über dieselbe API wie alle Modelle. Name, Kontext, Entladen nach und Anfrage-Parameter lassen sich dort einstellen, „Testen“ misst das Tempo. Ein NPU-Modell bleibt neben einem GPU-Modell geladen; FLM-GPU-Modelle teilen sich die Grafik mit llama.cpp und ComfyUI. |
-| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ zeigt den Katalog von Basalt; Familie und .basalt-Datei wählen, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
+| Basalt-Modelle | **Modelle …** → Reiter **Basalt** (nur mit NVIDIA Blackwell) | „+ Modell laden …“ sucht auf Hugging Face nach Basalt-Repos aller Anbieter (auch per Adresse); Repo, .basalt-Datei und Kontext wählen – die Liste zeigt, bis zu welchem Kontext jede Datei passt –, herunterladen. Die Datei liegt danach in `Data/Models/basalt`, der Manager trägt sie als „[Basalt] …“ in llama-swap ein. Name, Bild, Kontext und Entladen nach lassen sich dort einstellen – *noch ungetestet* |
 | Bildmodelle | Tray → **ComfyUI - Rezepte …** | **Alle fehlenden laden** oder je Rezept |
 
 <img src="images/manager-models.png" alt="Fenster Modelle" width="800">
